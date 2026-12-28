@@ -19,7 +19,7 @@ struct NotchCalendarSelection: View {
                 Text(FeatureStrings.notchCalendar(l10n.language).calendars).font(.subheadline.weight(.medium))
                 ForEach(groups, id: \.first?.sourceID) { group in
                     if let source = group.first?.source, !source.isEmpty {
-                        Text(source).font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                        Caption(source).padding(.top, 4)
                     }
                     ForEach(group) { choice in
                         Toggle(isOn: shown(choice.id)) {

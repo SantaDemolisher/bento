@@ -29,7 +29,6 @@ struct DuplicateMenuBarReviewCard: View {
     var visible = true
     var compact = false
     var fixture: Review? = nil
-    var fallbackFixture: String? = nil
     var onCheck: (_ hasContent: Bool) -> Void = { _ in }
 
     private var text: FeatureStrings.DuplicateMenuBarStrings { FeatureStrings.duplicateMenuBar(l10n.language) }
@@ -89,7 +88,7 @@ struct DuplicateMenuBarReviewCard: View {
                     VStack(alignment: .leading, spacing: 5) { settingsButton; note(text.restore) }
                 }
             }
-            if let fallback = fallbackFixture ?? fallback { note(fallback) }
+            if let fallback { note(fallback) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -119,7 +118,6 @@ struct DuplicateMenuBarReviewCard: View {
     }
 
     private func note(_ content: String) -> some View {
-        Text(content).font(.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Caption(content)
     }
 }

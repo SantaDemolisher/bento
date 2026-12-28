@@ -15,7 +15,6 @@ struct DisplayBrightnessLinkToggle: View {
 
 struct DisplayExtrasControls: View {
     let display: BrightnessDisplay
-    var example: Example?
     @ObservedObject private var modeService = DisplayModeService.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @AppStorage(DefaultsKey.displayPresets) private var stored = Data()
@@ -26,16 +25,9 @@ struct DisplayExtrasControls: View {
     @State private var presetName = ""
     @State private var saveResolution = true
 
-    struct Example {
-        let current: DisplayModeChoice
-        let modes: [DisplayModeChoice]
-        let presets: [DisplayPreset]
-    }
-
     private var identity: String? { DisplayModeSupport.identity(display.id) }
 
     private var presets: [DisplayPreset] {
-        if let example { return example.presets }
         guard let identity else { return [] }
         return DisplayPreset.decode(stored)[identity] ?? []
     }
@@ -51,19 +43,18 @@ struct DisplayExtrasControls: View {
                     Spacer()
                     modeMenu
                 }
-                if display.method == .software, CGDisplayIsInMirrorSet(display.id) == 0 || example != nil {
+                if display.method == .software, CGDisplayIsInMirrorSet(display.id) == 0 {
                     Toggle("Use software shade", isOn: Binding(
                         get: { brightness.prefersOverlayDimming(display) },
                         set: { brightness.setOverlayDimming($0, for: display) }))
                         .help("Use this if the standard software dimming slider has no visible effect.")
                     if brightness.overlayDimmingDisplays.contains(display.id) {
-                        Text("This display is using a software shade.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Caption("This display is using a software shade.")
                     }
                 }
-                if display.method != nil, identity != nil || example != nil { presetControls }
+                if display.method != nil, identity != nil { presetControls }
                 if let status = modeService.status {
-                    Text(status).font(.caption).foregroundStyle(.red)
+                    Text(status).captionStyle(.red)
                 }
             }
             .padding(.top, 9)
@@ -71,14 +62,11 @@ struct DisplayExtrasControls: View {
             HStack {
                 Text("Resolution & Presets")
                 if let current {
-                    Text(current.title).font(.caption).foregroundStyle(.secondary)
+                    Caption(current.title)
                 }
             }
         }
         .onChange(of: expanded) { _, open in if open { refreshModes() } }
-        .onAppear {
-            if example != nil { expanded = true; refreshModes() }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             if expanded { refreshModes() }
         }
@@ -89,9 +77,7 @@ struct DisplayExtrasControls: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Keep this resolution?", systemImage: "clock")
                 .font(.headline)
-            Text("The previous resolution returns after 15 seconds.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption("The previous resolution returns after 15 seconds.")
             HStack {
                 Button("Revert") { modeService.revert() }
                 Button("Keep") { modeService.keep() }
@@ -172,13 +158,8 @@ struct DisplayExtrasControls: View {
     }
 
     private func refreshModes() {
-        if let example {
-            current = example.current
-            modes = example.modes
-        } else {
-            current = CGDisplayCopyDisplayMode(display.id).map(DisplayModeSupport.choice)
-            modes = DisplayModeSupport.modes(display.id)
-        }
+        current = CGDisplayCopyDisplayMode(display.id).map(DisplayModeSupport.choice)
+        modes = DisplayModeSupport.modes(display.id)
     }
 
     private func saveCurrentPreset() {

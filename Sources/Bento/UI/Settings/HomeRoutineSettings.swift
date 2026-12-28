@@ -7,7 +7,7 @@ struct HomeRoutineSettings: View {
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var editor: HomeRoutine?
     @State private var confirmingRun: HomeRoutine?
-    @State private var addingPlaylist = false // Bento: cues
+    @State private var addingPlaylist = false
     @State private var mousePermissionGranted = CGPreflightListenEventAccess()
 
     var body: some View {
@@ -24,15 +24,15 @@ struct HomeRoutineSettings: View {
             for: NSWorkspace.didActivateApplicationNotification
         )) { _ in mousePermissionGranted = CGPreflightListenEventAccess() }
         .sheet(item: $editor) { item in
-            HomeRoutineEditor(routine: item, snapshot: nil) { updated in
+            HomeRoutineEditor(routine: item) { updated in
                 service.save(updated)
             }
         }
-        .sheet(isPresented: $addingPlaylist) { // Bento: cues
+        .sheet(isPresented: $addingPlaylist) {
             HomePlaylistSheet { service.save($0) }
         }
         .confirmationDialog("Run \(confirmingRun?.title ?? "routine")?",
-                            isPresented: Binding(get: { confirmingRun != nil }, set: { if !$0 { confirmingRun = nil } }),
+                            isPresented: $confirmingRun.isPresent(),
                             presenting: confirmingRun) { item in
             Button("Run Now") { service.runSaved(item) }
         } message: { item in
@@ -47,7 +47,7 @@ struct HomeRoutineSettings: View {
                 Spacer()
                 Menu {
                     Button("New Routine") { editor = HomeRoutine(title: "New routine", steps: []) }
-                    Button("Playlist Button…") { addingPlaylist = true } // Bento: cues
+                    Button("Playlist Button…") { addingPlaylist = true }
                     Divider()
                     Button("Lights Out Template") {
                         // Bento: automation — only the device steps this Mac can run.
@@ -84,7 +84,7 @@ struct HomeRoutineSettings: View {
                 }
             }
             if let status = service.status?.line(now: Date()) {
-                Text(status).font(.caption).foregroundStyle(.secondary)
+                Caption(status)
                     .textSelection(.enabled)
             }
             if service.lightingHeld {
@@ -100,16 +100,9 @@ struct HomeRoutineSettings: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
                 Text(routine.title).fontWeight(.medium)
-                if let date = routine.nextRun(after: Date()) {
-                    Text("Next run \(date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(routine.isPlaylist ? "Plays in one click"
-                         : "\(routine.steps.count) action\(routine.steps.count == 1 ? "" : "s")")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                let count = routine.steps.count
+                Caption(routine.nextRun(after: Date()).map { "Next run \($0.formatted(date: .abbreviated, time: .shortened))" }
+                        ?? (routine.isPlaylist ? "Plays in one click" : "\(count) action\(count == 1 ? "" : "s")"))
             }
             Spacer()
             if service.runningID == routine.id {
@@ -122,7 +115,7 @@ struct HomeRoutineSettings: View {
             }
             Button("Edit") { editor = routine }
             Menu {
-                Button(routine.menuBar == true ? "Remove from Menu Bar" : "Show in Menu Bar") { // Bento: cues
+                Button(routine.menuBar == true ? "Remove from Menu Bar" : "Show in Menu Bar") {
                     service.setMenuBar(routine.menuBar != true, for: routine.id)
                 }
                 .disabled(routine.steps.isEmpty)
@@ -180,18 +173,14 @@ private struct HueSettingsCard: View {
             }
             if pairingHost == nil, let error = service.hueStatus {
                 Label(error, systemImage: "exclamationmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .captionStyle(.orange)
             }
             if pairingHost == nil, service.hueNeedsPairing, service.hueHost != nil {
                 HStack {
-                    Text("Pairing again takes one button press on your bridge.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption("Pairing again takes one button press on your bridge.")
                     Spacer()
                     Button("Pair Again…", action: repair)
-                        .buttonStyle(.borderedProminent)
-                        .tint(PanelSectionID.home.accent)
+                        .homeAction()
                         .disabled(service.connecting)
                 }
             }
@@ -211,36 +200,20 @@ private struct HueSettingsCard: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Import from Lights Out") { Task { await service.importLightsOut() } }
-                        .buttonStyle(.borderedProminent)
-                        .tint(PanelSectionID.home.accent)
+                        .homeAction()
                 }
                 Divider()
             }
-            HStack(alignment: .top, spacing: 10) {
-                SetupStepNumber(number: 1, tint: PanelSectionID.home.accent, done: !host.isEmpty)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Your bridge's address").fontWeight(.medium)
-                    TextField("192.168.1.20", text: $host)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 260)
-                    Text("In the Hue app: Settings › My Hue System › your bridge › IP address.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            step(1, "Your bridge's address", done: !host.isEmpty) {
+                TextField("192.168.1.20", text: $host)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 260)
+                Caption("In the Hue app: Settings › My Hue System › your bridge › IP address.")
             }
-            HStack(alignment: .top, spacing: 10) {
-                SetupStepNumber(number: 2, tint: PanelSectionID.home.accent, done: false)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Pair with one button press").fontWeight(.medium)
-                    Button {
-                        pairingHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-                    } label: {
-                        Label("Pair with Bridge…", systemImage: "link")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(PanelSectionID.home.accent)
-                    .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.connecting)
-                }
+            step(2, "Pair with one button press", done: false) {
+                Button("Pair with Bridge…", systemImage: "link") { pairingHost = address }
+                    .homeAction()
+                    .disabled(address.isEmpty || service.connecting)
             }
             DisclosureGroup("I already have an app key") {
                 VStack(alignment: .leading, spacing: 9) {
@@ -260,12 +233,29 @@ private struct HueSettingsCard: View {
         .disabled(service.connecting)
     }
 
+    private var address: String { host.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func step(_ number: Int, _ title: String, done: Bool, @ViewBuilder content: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            SetupStepNumber(number: number, tint: PanelSectionID.home.accent, done: done)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).fontWeight(.medium)
+                content()
+            }
+        }
+    }
+
     private func repair() {
         service.hueRepairRequested = false
         guard let current = service.hueHost else { return }
         host = current
         pairingHost = current
     }
+}
+
+private extension View {
+    /// The one button that moves the page forward, in the Home colour.
+    func homeAction() -> some View { buttonStyle(.borderedProminent).tint(PanelSectionID.home.accent) }
 }
 
 /// A numbered step marker that turns into a tick when done.
@@ -301,19 +291,15 @@ struct HuePairingFlow: View {
 
     let host: String
     let finish: () -> Void
-    /// Offscreen snapshots: a fixed phase and seconds left; nothing is sent.
-    var preview: (phase: Phase, remaining: Int)?
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var phase: Phase = .waiting
     @State private var pairingWindow = HuePairingWindow()
     @State private var attempt: Task<Void, Never>?
     @State private var pulse = false
 
-    private var currentPhase: Phase { preview?.phase ?? phase }
-
     var body: some View {
         VStack(spacing: 14) {
-            switch currentPhase {
+            switch phase {
             case .waiting: waiting
             case .paired: paired
             case .timedOut: timedOut
@@ -331,13 +317,13 @@ struct HuePairingFlow: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(tint.opacity(0.28), lineWidth: 0.8)
         )
-        .onAppear { if preview == nil { start() } }
+        .onAppear(perform: start)
         .onDisappear { attempt?.cancel() }
-        .animation(.easeOut(duration: 0.25), value: currentPhase)
+        .animation(.easeOut(duration: 0.25), value: phase)
     }
 
     private var tint: Color {
-        switch currentPhase {
+        switch phase {
         case .waiting: return PanelSectionID.home.accent
         case .paired: return .green
         case .timedOut: return .orange
@@ -346,7 +332,7 @@ struct HuePairingFlow: View {
 
     private var waiting: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let remaining = preview?.remaining ?? pairingWindow.secondsRemaining()
+            let remaining = pairingWindow.secondsRemaining()
             VStack(spacing: 14) {
                 ZStack {
                     Circle()
@@ -364,12 +350,7 @@ struct HuePairingFlow: View {
                 VStack(spacing: 5) {
                     Text("Press the button on your bridge")
                         .font(.title3.bold())
-                    Text("It's the big round button on top of the Hue bridge. Bento keeps listening, so you don't need to click anything here.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 360)
+                    explanation("It's the big round button on top of the Hue bridge. Bento keeps listening, so you don't need to click anything here.")
                 }
                 HStack(spacing: 10) {
                     Label("\(remaining)s left", systemImage: "timer")
@@ -437,21 +418,24 @@ struct HuePairingFlow: View {
         VStack(spacing: 10) {
             PanelIconChip(symbol: "hand.raised.fill", tint: .orange, size: 52)
             Text("The bridge didn't hear a press").font(.title3.bold())
-            Text(service.hueStatus.flatMap { $0.contains("link button") ? nil : $0 }
-                 ?? "Make sure the address is right and the bridge is on the same network, then try again.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 360)
+            explanation(service.hueStatus.flatMap { $0.contains("link button") ? nil : $0 }
+                        ?? "Make sure the address is right and the bridge is on the same network, then try again.")
             HStack {
                 Button("Cancel", action: cancel)
                 Button("Try Again", action: start)
-                    .buttonStyle(.borderedProminent)
-                    .tint(PanelSectionID.home.accent)
+                    .homeAction()
             }
             .controlSize(.large)
         }
+    }
+
+    private func explanation(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 360)
     }
 
     private func start() {
@@ -532,9 +516,7 @@ struct HueRoomControls: View {
                             .frame(width: 38, alignment: .trailing)
                     }
                     if supportsColor {
-                        Button {
-                            showColor.toggle()
-                        } label: {
+                        Button { showColor.toggle() } label: {
                             Image(systemName: "paintpalette")
                                 .accessibilityLabel("Room color")
                         }
@@ -580,24 +562,7 @@ struct HomeRoutineEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var service = HomeRoutineService.shared
     @State var routine: HomeRoutine
-    let snapshot: HueSnapshot?
-    /// Offscreen snapshots: fixed accessories and Shortcuts; nothing is probed.
-    var previewDevices: HomeDevicePresence?
-    var previewShortcuts: [String]?
     let save: (HomeRoutine) -> Void
-
-    init(routine: HomeRoutine, snapshot: HueSnapshot?, previewDevices: HomeDevicePresence? = nil,
-         previewShortcuts: [String]? = nil, save: @escaping (HomeRoutine) -> Void) {
-        _routine = State(initialValue: routine)
-        self.snapshot = snapshot
-        self.previewDevices = previewDevices
-        self.previewShortcuts = previewShortcuts
-        self.save = save
-    }
-
-    private var devices: HomeDevicePresence { previewDevices ?? service.devices }
-    private var shortcutNames: [String] { previewShortcuts ?? service.shortcutNames }
-    private var hueSnapshot: HueSnapshot? { snapshot ?? service.snapshot }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -616,7 +581,7 @@ struct HomeRoutineEditor: View {
                     Toggle("Scheduled", isOn: $routine.scheduled).toggleStyle(.switch)
                 }
                 Spacer()
-                Toggle("Menu bar button", isOn: Binding(get: { routine.menuBar == true }, // Bento: cues
+                Toggle("Menu bar button", isOn: Binding(get: { routine.menuBar == true },
                                                         set: { routine.menuBar = $0 ? true : nil }))
                     .help("One click in the menu bar runs this routine.")
             }
@@ -630,12 +595,10 @@ struct HomeRoutineEditor: View {
                     }
                     .disabled(nightSwitchSchedule == nil)
                 }
-                Text("Night Switch requires an external display and keeps your Mac awake until the displays wake.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Caption("Night Switch requires an external display and keeps your Mac awake until the displays wake.")
             }
             if routine.scheduled && routine.scheduling != .manual {
-                Text("Scheduled routines run while Bento is open and the Mac is awake.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Caption("Scheduled routines run while Bento is open and the Mac is awake.")
             }
             Divider()
             ScrollView {
@@ -644,27 +607,17 @@ struct HomeRoutineEditor: View {
                         actionRow(index)
                     }
                     Menu {
-                        let offered = HomeRoutine.Action.offered(with: devices)
-                        ForEach(offered.filter { !Self.automation.contains($0) && !Self.cues.contains($0) }) { action in
-                            Button(action.title) { routine.steps.append(.new(action)) }
-                        }
-                        Section("Music and Alexa") { // Bento: cues
-                            ForEach(Self.cues) { action in
-                                Button(action.title) { routine.steps.append(.new(action)) }
-                            }
-                        }
-                        Section("Your own automation") {
-                            ForEach(Self.automation) { action in
-                                Button(action.title) { routine.steps.append(.new(action)) }
-                            }
-                        }
+                        additions(HomeRoutine.Action.offered(with: service.devices)
+                            .filter { !Self.automation.contains($0) && !Self.cues.contains($0) })
+                        Section("Music and Alexa") { additions(Self.cues) }
+                        Section("Your own automation") { additions(Self.automation) }
                     } label: {
                         Label("Add Action", systemImage: "plus")
                     }
                     .fixedSize()
                     // Bento: automation — look again for accessories as the menu is reached.
                     .onHover { inside in
-                        if inside, previewDevices == nil { Task { await service.refreshDevices(maxAge: .seconds(5)) } }
+                        if inside { Task { await service.refreshDevices(maxAge: .seconds(5)) } }
                     }
                 }
             }
@@ -686,7 +639,6 @@ struct HomeRoutineEditor: View {
         .padding(22)
         .frame(width: 590, height: 460)
         .task {
-            guard previewDevices == nil else { return }
             service.refreshShortcuts()
             await service.refreshDevices()
         }
@@ -724,48 +676,58 @@ struct HomeRoutineEditor: View {
         })
     }
 
+    private func additions(_ actions: [HomeRoutine.Action]) -> some View {
+        ForEach(actions) { action in Button(action.title) { routine.steps.append(.new(action)) } }
+    }
+
+    private func stepButton(_ symbol: String, _ label: String, role: ButtonRole? = nil,
+                            action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) { Image(systemName: symbol) }.help(label).accessibilityLabel(label)
+    }
+
     private func actionRow(_ index: Int) -> some View {
         let step = $routine.steps[index]
+        let action = step.wrappedValue.action
+        let argument = step.wrappedValue.argument
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(step.wrappedValue.action.title).fontWeight(.medium)
+                Text(action.title).fontWeight(.medium)
                 Spacer()
-                Button { routine.steps.swapAt(index, index - 1) } label: { Image(systemName: "chevron.up") }
-                    .disabled(index == 0).help("Move action up").accessibilityLabel("Move action up")
-                Button { routine.steps.swapAt(index, index + 1) } label: { Image(systemName: "chevron.down") }
-                    .disabled(index == routine.steps.count - 1).help("Move action down").accessibilityLabel("Move action down")
-                Button(role: .destructive) { routine.steps.remove(at: index) } label: { Image(systemName: "minus.circle") }
-                    .help("Remove action").accessibilityLabel("Remove action")
+                stepButton("chevron.up", "Move action up") { routine.steps.swapAt(index, index - 1) }
+                    .disabled(index == 0)
+                stepButton("chevron.down", "Move action down") { routine.steps.swapAt(index, index + 1) }
+                    .disabled(index == routine.steps.count - 1)
+                stepButton("minus.circle", "Remove action", role: .destructive) { routine.steps.remove(at: index) }
             }
             .buttonStyle(.borderless)
-            if step.wrappedValue.action.isMissingDevice(in: devices) {
+            if action.isMissingDevice(in: service.devices) {
                 Label("This device isn't connected. The step stays in the routine and works again once it's back.",
                       systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .captionStyle(.orange)
             }
-            switch step.wrappedValue.action {
+            switch action {
             case .fireplace:
-                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.timedScenes ?? [],
+                resourcePicker("Scene", selection: step.argument, resources: service.snapshot?.timedScenes ?? [],
                                placeholder: "Default Fireplace")
                 HStack(spacing: 18) {
-                    let brightness = Binding(get: { step.brightness.wrappedValue ?? HueOperation.windDownBrightness }, // Bento: cues
+                    let brightness = Binding(get: { step.brightness.wrappedValue ?? HueOperation.windDownBrightness },
                                              set: { step.brightness.wrappedValue = $0 })
                     Stepper("Dim to \(brightness.wrappedValue)%", value: brightness, in: 1...100)
                     Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
                 }
             case .hueScene:
-                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.scenes ?? [])
+                resourcePicker("Scene", selection: step.argument, resources: service.snapshot?.scenes ?? [])
             case .roomOff:
-                resourcePicker("Room", selection: step.argument, resources: hueSnapshot?.switchableRooms ?? [])
+                resourcePicker("Room", selection: step.argument, resources: service.snapshot?.switchableRooms ?? [])
             case .mouseColor:
                 ColorPicker("Mouse color", selection: Binding(get: {
-                    let rgb = HomeMouseColor(hex: step.argument.wrappedValue) ?? .black
+                    let rgb = HomeMouseColor(hex: argument) ?? .black
                     return Color(red: Double(rgb.red) / 255, green: Double(rgb.green) / 255, blue: Double(rgb.blue) / 255)
                 }, set: { picked in
                     guard let rgb = NSColor(picked).usingColorSpace(.sRGB) else { return }
                     func byte(_ channel: CGFloat) -> UInt8 { UInt8((min(max(channel, 0), 1) * 255).rounded()) }
-                    step.argument.wrappedValue = HomeMouseColor(red: byte(rgb.redComponent), green: byte(rgb.greenComponent),
+                    step.wrappedValue.argument = HomeMouseColor(red: byte(rgb.redComponent),
+                                                                green: byte(rgb.greenComponent),
                                                                  blue: byte(rgb.blueComponent)).hex
                 }), supportsOpacity: false)
             case .keepAwake:
@@ -774,40 +736,36 @@ struct HomeRoutineEditor: View {
             case .focus:
                 TextField("Shortcuts shortcut name", text: step.argument).textFieldStyle(.roundedBorder)
             case .quitApp:
-                Button(step.argument.wrappedValue.isEmpty ? "Choose Application…" : step.argument.wrappedValue) {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [.applicationBundle]
-                    panel.directoryURL = URL(fileURLWithPath: "/Applications")
-                    if panel.runModal() == .OK, let url = panel.url,
-                       let bundleID = Bundle(url: url)?.bundleIdentifier {
-                        step.argument.wrappedValue = bundleID
+                Button(argument.isEmpty ? "Choose Application…" : argument) {
+                    if let url = NSOpenPanel.pickApp(), let bundleID = Bundle(url: url)?.bundleIdentifier {
+                        step.wrappedValue.argument = bundleID
                     }
                 }
             case .wallpaper:
-                Button(step.argument.wrappedValue.isEmpty ? "Choose Image…" : URL(fileURLWithPath: step.argument.wrappedValue).lastPathComponent) {
+                Button(argument.isEmpty ? "Choose Image…" : URL(fileURLWithPath: argument).lastPathComponent) {
                     let panel = NSOpenPanel()
                     panel.allowedContentTypes = [.image]
                     if panel.runModal() == .OK, let url = panel.url {
-                        step.argument.wrappedValue = url.path
+                        step.wrappedValue.argument = url.path
                     }
                 }
             case .keyboardLightsOff:
-                caption("Dims the Mac's keyboard backlight, and an EPOMAKER Galaxy70 when one is connected.")
-            // Bento: automation
+                Caption("Dims the Mac's keyboard backlight, and an EPOMAKER Galaxy70 when one is connected.")
+           
             case .shortcut:
                 HStack {
                     TextField("Shortcut name", text: step.argument).textFieldStyle(.roundedBorder)
                     Menu("Choose") {
-                        if shortcutNames.isEmpty {
+                        if service.shortcutNames.isEmpty {
                             Text("No shortcuts found")
                         }
-                        ForEach(shortcutNames, id: \.self) { name in
-                            Button(name) { step.argument.wrappedValue = name }
+                        ForEach(service.shortcutNames, id: \.self) { name in
+                            Button(name) { step.wrappedValue.argument = name }
                         }
                     }
                     .fixedSize()
                 }
-                caption("Runs any shortcut from the Shortcuts app for up to a minute. Use one to control Apple Home (HomeKit) scenes and accessories.")
+                Caption("Runs any shortcut from the Shortcuts app for up to a minute. Use one to control Apple Home (HomeKit) scenes and accessories.")
             case .webhook:
                 webhookFields(step)
             case .script:
@@ -815,14 +773,14 @@ struct HomeRoutineEditor: View {
                     .lineLimit(1...4)
                     .font(.callout.monospaced())
                     .textFieldStyle(.roundedBorder)
-                caption("Runs with zsh for up to 30 seconds. A non-zero exit fails the step with its first error line.")
+                Caption("Runs with zsh for up to 30 seconds. A non-zero exit fails the step with its first error line.")
             case .openURL:
                 TextField("https://…, home://, shortcuts://…", text: step.argument).textFieldStyle(.roundedBorder)
-                if let problem = problem({ _ = try HomeLink.url(from: step.argument.wrappedValue) },
-                                         when: step.argument.wrappedValue) {
+                if let problem = problem({ _ = try HomeLink.url(from: argument) },
+                                         when: argument) {
                     problemLabel(problem)
                 }
-                caption("Opens a web page or an app link, such as home:// for the Home app or homeassistant:// for Home Assistant.")
+                Caption("Opens a web page or an app link, such as home:// for the Home app or homeassistant:// for Home Assistant.")
             case .wait:
                 HStack(spacing: 8) {
                     TextField("Seconds", value: Binding(get: { HomeWait.seconds(step.count.wrappedValue) },
@@ -833,11 +791,11 @@ struct HomeRoutineEditor: View {
                         .frame(width: 64)
                     Stepper(step.count.wrappedValue == 1 ? "second" : "seconds", value: step.count, in: HomeWait.range)
                 }
-                caption("Pauses before the next action. Canceling the routine ends the wait.")
-            // Bento: cues
+                Caption("Pauses before the next action. Canceling the routine ends the wait.")
+           
             case .dockLightOff:
-                caption("Cuts power to the empty USB sockets on a Dell D6000 dock, where a monitor light bar gets its power.")
-                if previewDevices == nil { HomeDockLightTest() }
+                Caption("Cuts power to the empty USB sockets on a Dell D6000 dock, where a monitor light bar gets its power.")
+                HomeDockLightTest()
             case .playMusic:
                 PlaylistField(link: step.argument)
             case .askAlexa:
@@ -846,7 +804,7 @@ struct HomeRoutineEditor: View {
                     TextField("play rain sounds", text: step.argument).textFieldStyle(.roundedBorder)
                     Text("”").foregroundStyle(.secondary)
                 }
-                caption("Your Mac says this out loud through its own speakers, so an Echo in the room hears it. Nothing is sent anywhere.")
+                Caption("Your Mac says this out loud through its own speakers, so an Echo in the room hears it. Nothing is sent anywhere.")
             default:
                 EmptyView()
             }
@@ -855,7 +813,7 @@ struct HomeRoutineEditor: View {
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    // Bento: automation
+   
     static let automation: [HomeRoutine.Action] = [.shortcut, .webhook, .script, .openURL, .wait]
     static let cues: [HomeRoutine.Action] = [.playMusic, .askAlexa]
 
@@ -889,8 +847,8 @@ struct HomeRoutineEditor: View {
         }, when: step.wrappedValue.argument) {
             problemLabel(problem)
         }
-        caption("Settings exports omit the webhook address and body. Enter them again if they are missing after import.")
-        caption("For Home Assistant, IFTTT, Node-RED and the like. Bento sends it only when the routine runs; a reply outside 200–299 fails the step.")
+        Caption("Settings exports omit the webhook address and body. Enter them again if they are missing after import.")
+        Caption("For Home Assistant, IFTTT, Node-RED and the like. Bento sends it only when the routine runs; a reply outside 200–299 fails the step.")
     }
 
     /// The validation message for a field the user has started filling in.
@@ -901,15 +859,7 @@ struct HomeRoutineEditor: View {
 
     private func problemLabel(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.circle")
-            .font(.caption)
-            .foregroundStyle(.orange)
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            .captionStyle(.orange)
     }
 
     private func resourcePicker(_ title: String, selection: Binding<String>, resources: [HueResource],
@@ -920,7 +870,7 @@ struct HomeRoutineEditor: View {
                 Text("Unavailable").tag(selection.wrappedValue)
             }
             ForEach(resources) { resource in
-                let group = hueSnapshot?.room(for: resource)
+                let group = service.snapshot?.room(for: resource)
                 Text(group.map { "\(resource.name) · \($0.name)" } ?? resource.name).tag(resource.id)
             }
         }

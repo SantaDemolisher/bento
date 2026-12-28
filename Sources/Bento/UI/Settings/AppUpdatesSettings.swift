@@ -20,9 +20,7 @@ struct AppUpdatesSettings: View {
     var body: some View {
         Form {
             Section(text.pageTitle) {
-                Text(text.caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.caption)
                 AppUpdatesListView()
                     .padding(.vertical, 2)
             }
@@ -36,9 +34,7 @@ struct AppUpdatesSettings: View {
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 if let next = updates.nextCheck {
-                    Text(String(format: text.nextCheckFormat, nextCheckText(next)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(String(format: text.nextCheckFormat, nextCheckText(next)))
                 }
                 Toggle(text.notifyToggle, isOn: $notify)
                     .disabled(AppUpdatesSupport.CheckFrequency.sanitized(frequencyRaw) == .off)
@@ -59,20 +55,14 @@ struct AppUpdatesSettings: View {
                     .onChange(of: includeAppStore) { _, _ in
                         updates.sourceSelectionDidChange()
                     }
-                Text(text.includeStoreCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.includeStoreCaption)
                 Toggle(text.includeOnlineToggle, isOn: $includeOnlineCatalog)
                     .disabled(includeOnlineCatalog && enabledSourceCount == 1)
                     .onChange(of: includeOnlineCatalog) { _, _ in
                         updates.sourceSelectionDidChange()
                     }
-                Text(text.includeOnlineCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("If Homebrew is installed, this also runs brew info, even with Homebrew off, so its apps aren't listed twice. Homebrew may go online.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.includeOnlineCaption)
+                Caption("If Homebrew is installed, this also runs brew info, even with Homebrew off, so its apps aren't listed twice. Homebrew may go online.")
             }
 
             Section {

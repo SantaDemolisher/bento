@@ -117,8 +117,7 @@ struct FeatureHubSettings: View {
         .animation(nil, value: neverUsed)
         .animation(nil, value: recentlyUninstalled)
         .alert(confirmingPreset.map { presetName($0) } ?? "",
-               isPresented: Binding(get: { confirmingPreset != nil },
-                                    set: { if !$0 { confirmingPreset = nil } }),
+               isPresented: $confirmingPreset.isPresent(),
                presenting: confirmingPreset) { preset in
             Button(hub.presetConfirmApply) {
                 withAnimation(.easeOut(duration: 0.22)) {
@@ -317,10 +316,7 @@ struct FeatureHubSettings: View {
                             }
                         }
                     }
-                    Text(hub.presetsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(hub.presetsCaption)
                 }
             }
         }
@@ -402,10 +398,7 @@ struct FeatureHubSettings: View {
                     }
                     if group == .monitor,
                        !FeatureVisibilitySupport.monitorFeatures.contains(where: \.isAvailable) {
-                        Text(hub.monitorAllOffNote)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Caption(hub.monitorAllOffNote)
                     }
                 }
             } label: {
@@ -628,10 +621,7 @@ private struct PresetCard: View {
             Text(name)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(caption)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             Button(applyTitle, action: onApply)
@@ -996,14 +986,8 @@ private struct PermissionPortalRow: View {
                         .fontWeight(.medium)
                     statusChip
                 }
-                Text(permission.explainer(hub))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(usedByLine)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(permission.explainer(hub))
+                Caption(usedByLine, .tertiary)
                 if status == .granted, activeFeatures.isEmpty {
                     unusedCard
                 }
@@ -1037,9 +1021,7 @@ private struct PermissionPortalRow: View {
             Circle()
                 .fill(statusColor)
                 .frame(width: 6, height: 6)
-            Text(chipText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(chipText)
         }
     }
 
@@ -1060,10 +1042,7 @@ private struct PermissionPortalRow: View {
     }
 
     private var unusedCard: some View {
-        Text(hub.unusedBanner)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Caption(hub.unusedBanner)
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(

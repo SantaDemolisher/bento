@@ -7,181 +7,80 @@ import SwiftUI
 /// and where the file lands. Everything a person rarely touches sits behind
 /// one disclosure, so the page reads at a glance.
 struct ScreenRecordingCaptureSettings: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = ScreenRecorderService.shared
     @AppStorage(DefaultsKey.recorderCountdown) private var countdown = 3
-    @AppStorage(DefaultsKey.recorderQuality) private var qualityRaw =
-        RecorderSupport.Quality.balanced.rawValue
+    @AppStorage(DefaultsKey.recorderQuality) private var quality = RecorderSupport.Quality.balanced.rawValue
     @AppStorage(DefaultsKey.recorderFrameRate) private var frameRate = 60
-    @AppStorage(DefaultsKey.recorderSystemAudio) private var systemAudio = true
-    @AppStorage(DefaultsKey.recorderMicrophone) private var microphone = false
-    @AppStorage(DefaultsKey.recorderSaveFolder) private var saveFolder = ""
-    @AppStorage(DefaultsKey.recorderOpenEditor) private var opensEditor = true
-    @AppStorage(DefaultsKey.recorderAutomaticZoom) private var automaticZoom = true
     @AppStorage(DefaultsKey.recorderGIFFrameRate) private var gifFrameRate = 12
+    @AppStorage(DefaultsKey.recorderMicrophone) private var microphone = false
     @State private var showsMoreOptions = false
-
-    private var strings: RecorderFeatureStrings {
-        FeatureStrings.recorder(l10n.language)
-    }
+    private let text = FeatureStrings.recorder(L10n.shared.language)
 
     var body: some View {
-        Group {
-            Section {
-                Button {
-                    ScreenRecorderService.shared.toggle()
-                } label: {
-                    Label(service.isRecording ? strings.stopButton : strings.startButton,
-                          systemImage: service.isRecording ? "stop.circle" : "record.circle")
-                }
-                Text(service.isRecording
-                     ? RecorderSupport.elapsedLabel(seconds: service.elapsedSeconds)
-                     : strings.panelCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                if !permissions.screenRecording {
-                    PermissionRow(kind: .screenRecording)
-                }
-                if !permissions.accessibility {
-                    PermissionRow(kind: .accessibility)
-                }
-            } header: {
-                Text(strings.pageTitle)
+        let isRecording = service.isRecording
+        Section(text.pageTitle) {
+            Button { service.toggle() } label: {
+                Label(isRecording ? text.stopButton : text.startButton,
+                      systemImage: isRecording ? "stop.circle" : "record.circle")
             }
-            .settingsFormSectionAnchor(.screenRecorder)
+            Text(isRecording ? RecorderSupport.elapsedLabel(seconds: service.elapsedSeconds) : text.panelCaption)
+                .captionStyle()
+                .monospacedDigit()
+            NeededPermission(.screenRecording, in: .row)
+            NeededPermission(.accessibility, in: .row)
+        }
+        .settingsFormSectionAnchor(.screenRecorder)
 
-            Section {
-                Picker(strings.countdownLabel, selection: $countdown) {
-                    ForEach(ScreenshotSupport.allowedDelays, id: \.self) { seconds in
-                        if seconds == 0 {
-                            Text(strings.countdownOff).tag(0)
-                        } else {
-                            Text(String(format: strings.countdownSecondsFormat, seconds)).tag(seconds)
-                        }
-                    }
-                }
-                .pickerStyle(.segmented)
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.systemAudioToggle, isOn: $systemAudio)
-                    Text(strings.systemAudioCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.microphoneToggle, isOn: $microphone)
-                        .onChange(of: microphone) { _, enabled in
-                            if enabled, permissions.microphone == .undetermined {
-                                permissions.requestMicrophone()
-                            }
-                        }
-                    Text(strings.microphoneCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if microphone, permissions.microphone != .granted {
-                        PermissionRow(kind: .microphone)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.openEditorToggle, isOn: $opensEditor)
-                    Text(strings.openEditorCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.automaticZoomToggle, isOn: $automaticZoom)
-                    Text(strings.automaticZoomCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        Section {
+            ChoicePicker(text.countdownLabel, $countdown, ScreenshotSupport.allowedDelays.map {
+                ($0 == 0 ? text.countdownOff : String(format: text.countdownSecondsFormat, $0), $0)
+            })
+            .pickerStyle(.segmented)
+            SettingsToggle(text.systemAudioToggle, DefaultsKey.recorderSystemAudio,
+                           caption: text.systemAudioCaption, together: true)
+            VStack(alignment: .leading, spacing: 4) {
+                SettingsToggle(text.microphoneToggle, DefaultsKey.recorderMicrophone,
+                               caption: text.microphoneCaption, changed: {
+                                   let permissions = Permissions.shared
+                                   if microphone, permissions.microphone == .undetermined {
+                                       permissions.requestMicrophone()
+                                   }
+                               })
+                NeededPermission(.microphone, when: microphone, in: .row)
             }
+            SettingsToggle(text.openEditorToggle, DefaultsKey.recorderOpenEditor,
+                           caption: text.openEditorCaption, together: true)
+            SettingsToggle(text.automaticZoomToggle, DefaultsKey.recorderAutomaticZoom,
+                           caption: text.automaticZoomCaption, together: true)
+        }
 
-            Section {
-                folderRow
-                DisclosureHeaderRow(isExpanded: $showsMoreOptions) {
-                    Text(strings.moreOptions)
-                    Spacer()
-                }
-                if showsMoreOptions {
-                    Group {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Picker(strings.qualityLabel, selection: $qualityRaw) {
-                                Text(strings.qualitySmall)
-                                    .tag(RecorderSupport.Quality.small.rawValue)
-                                Text(strings.qualityBalanced)
-                                    .tag(RecorderSupport.Quality.balanced.rawValue)
-                                Text(strings.qualityHigh)
-                                    .tag(RecorderSupport.Quality.high.rawValue)
-                            }
-                            Text(strings.qualityCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Picker(strings.frameRateLabel, selection: $frameRate) {
-                            ForEach(RecorderSupport.frameRates, id: \.self) { rate in
-                                Text(String(format: strings.frameRateFormat, rate)).tag(rate)
-                            }
-                        }
+        Section {
+            SaveFolderRow(text.folderLabel, choose: text.folderChoose, key: DefaultsKey.recorderSaveFolder)
+            DisclosureHeaderRow(isExpanded: $showsMoreOptions) {
+                Text(text.moreOptions)
+                Spacer()
+            }
+            if showsMoreOptions {
+                Group {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ChoicePicker(text.qualityLabel, $quality, [
+                            (text.qualitySmall, RecorderSupport.Quality.small.rawValue),
+                            (text.qualityBalanced, RecorderSupport.Quality.balanced.rawValue),
+                            (text.qualityHigh, RecorderSupport.Quality.high.rawValue),
+                        ])
+                        Caption(text.qualityCaption)
+                    }
+                    ChoicePicker(text.frameRateLabel, $frameRate, rates(RecorderSupport.frameRates))
                         .pickerStyle(.segmented)
-                        Picker(strings.gifFrameRateLabel, selection: $gifFrameRate) {
-                            ForEach(RecorderSupport.gifFrameRates, id: \.self) { rate in
-                                Text(String(format: strings.frameRateFormat, rate)).tag(rate)
-                            }
-                        }
+                    ChoicePicker(text.gifFrameRateLabel, $gifFrameRate, rates(RecorderSupport.gifFrameRates))
                         .pickerStyle(.segmented)
-                    }
-                    .disclosureIndent()
                 }
+                .disclosureIndent()
             }
         }
     }
 
-    private var folderRow: some View {
-        HStack {
-            Text(strings.folderLabel)
-            Spacer()
-            Text(currentFolderName)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if !saveFolder.isEmpty {
-                Button {
-                    saveFolder = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.borderless)
-                .screenshotSafeHelp(l10n.s.shortcutReset)
-            }
-            Button(strings.folderChoose) {
-                chooseFolder()
-            }
-        }
-    }
-
-    private var currentFolderName: String {
-        let manager = FileManager.default
-        if !saveFolder.isEmpty {
-            let expanded = (saveFolder as NSString).expandingTildeInPath
-            var isDirectory: ObjCBool = false
-            if manager.fileExists(atPath: expanded, isDirectory: &isDirectory), isDirectory.boolValue {
-                return manager.displayName(atPath: expanded)
-            }
-        }
-        let desktop = manager.urls(for: .desktopDirectory, in: .userDomainMask).first
-        return desktop.map { manager.displayName(atPath: $0.path) } ?? "Desktop"
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
-            saveFolder = url.path
-        }
+    private func rates(_ rates: [Int]) -> [(label: String, value: Int)] {
+        rates.map { (String(format: text.frameRateFormat, $0), $0) }
     }
 }

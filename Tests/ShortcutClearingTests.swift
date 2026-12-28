@@ -5,18 +5,13 @@ import AppKit
 import Carbon.HIToolbox
 import Foundation
 
-/// The generator supplies the production row actions, registrars, takeover,
+/// The generator supplies the production recording steps, registrars, takeover,
 /// recording lifecycle, snippet sync and backup import. Only OS calls, windows
 /// and unrelated feature services are doubles. No real hotkey or tap is installed.
 /// Native SwiftUI rendering and physical keyboard delivery remain integration checks.
 enum ShortcutClearingTests {
-    enum UserDefaults {
-        static let suiteName = "vorss.tests.shortcut-clearing.\(UUID().uuidString)"
-        static let standard = Foundation.UserDefaults(suiteName: suiteName)!
-        static func reopened() -> Foundation.UserDefaults {
-            Foundation.UserDefaults(suiteName: suiteName)!
-        }
-    }
+    /// The process's own saved settings: TestIsolation names the process apart.
+    static let domain = ProcessInfo.processInfo.processName
 
     typealias EventHotKeyRef = Int
     typealias EventHandlerRef = Int
@@ -168,21 +163,25 @@ enum ShortcutClearingTests {
         func reloadSnippets() { reloads += 1 }
         func refreshPanelLayout() {}
     }
-    class RowState {
-        struct English { let s = Strings.enUS }
-        let l10n = English()
+    /// The production row's recording state over the production slot.
+    final class Row {
         let role: GlobalShortcutRole
-        var includeInactiveConflicts = true
         var additionalConflict: (GlobalShortcut) -> String? = { _ in nil }
-        var errorText: String?
-        var pendingTakeOver: GlobalShortcut?
+        var recording = ShortcutRecording()
         var changes = 0
         var rawValue: String {
             get { UserDefaults.standard.string(forKey: role.storageKey) ?? role.defaultShortcut.storageValue }
             set { UserDefaults.standard.set(newValue, forKey: role.storageKey) }
         }
         init(_ role: GlobalShortcutRole) { self.role = role }
-        func onChange() { changes += 1; sync(role) }
+
+        var slot: ShortcutSlot {
+            .role(role, additionalConflict: additionalConflict,
+                  sync: { [self] in changes += 1; ShortcutClearingTests.sync(role) })
+        }
+        func clear() { recording.clear(slot) }
+        func reset() { recording.reset(slot) }
+        func save(_ shortcut: GlobalShortcut) { recording.save(shortcut, in: slot) }
     }
 
     static func sync(_ role: GlobalShortcutRole) {
@@ -190,13 +189,13 @@ enum ShortcutClearingTests {
         if role == .snippetLibrary { Library.shared.syncWithPreferences() }
     }
     static func assigned(_ role: GlobalShortcutRole) -> GlobalShortcut? {
-        role.assignedShortcut(storedValue: { UserDefaults.standard.string(forKey: $0) })
+        role.assignedShortcut()
     }
 
     static func run(_ suite: TestSuite) {
         let defaults = UserDefaults.standard
-        defaults.removePersistentDomain(forName: UserDefaults.suiteName)
-        let registration = defaults.volatileDomain(forName: Foundation.UserDefaults.registrationDomain)
+        defaults.removePersistentDomain(forName: domain)
+        let registration = defaults.volatileDomain(forName: UserDefaults.registrationDomain)
         defaults.register(defaults: Defaults.registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
         for role in [GlobalShortcutRole.keepAwake, .snippetLibrary] {
@@ -237,8 +236,8 @@ enum ShortcutClearingTests {
             }
             FeatureRuntime.shared.onSync = { _ in }
             ShortcutRecordingTap.end()
-            defaults.removePersistentDomain(forName: UserDefaults.suiteName)
-            defaults.setVolatileDomain(registration, forName: Foundation.UserDefaults.registrationDomain)
+            defaults.removePersistentDomain(forName: domain)
+            defaults.setVolatileDomain(registration, forName: UserDefaults.registrationDomain)
         }
 
         let devices = BluetoothDeviceShortcuts.shared
@@ -279,11 +278,11 @@ enum ShortcutClearingTests {
             // This is the same action wired to X. Clearing must keep the feature on.
             Library.shared.isVisible = true
             let hides = Library.shared.hides
-            row.pendingTakeOver = replacement
-            row.errorText = "old error"
+            row.recording.offered = replacement
+            row.recording.error = "old error"
             row.clear()
             suite.expect(assigned(role) == nil && !isRegistered(role.defaultShortcut)
-                         && row.errorText == nil && row.pendingTakeOver == nil,
+                         && row.recording.error == nil && row.recording.offered == nil,
                          "\(role) X clears the preference, registration and pending row state")
             suite.expect(role.requiredEnableKeys.allSatisfy { defaults.bool(forKey: $0) }
                          && Library.shared.isVisible && Library.shared.hides == hides
@@ -304,9 +303,10 @@ enum ShortcutClearingTests {
             suite.expect(assigned(role) == nil && registrationAttempts == clearedAttempts,
                          "\(role) stays cleared across enable and feature availability changes")
 
-            // A newly opened preferences reader sees the persisted sentinel.
-            let reopened = UserDefaults.reopened()
-            suite.expect(role.assignedShortcut(storedValue: { reopened.string(forKey: $0) }) == nil,
+            // What the next launch reads.
+            let saved = defaults.persistentDomain(forName: domain) ?? [:]
+            suite.expect(saved[role.storageKey] is String
+                         && role.assignedShortcut(storedValue: { saved[$0] as? String }) == nil,
                          "\(role) remains cleared for a fresh preferences reader")
             let payload = SettingsBackupSupport.payload(appVersion: "test") { defaults.object(forKey: $0) }
             do {
@@ -331,13 +331,13 @@ enum ShortcutClearingTests {
                          "another feature can use \(role)'s cleared combination")
             let beforeRejectedReset = row.changes
             row.reset()
-            suite.expect(assigned(role) == nil && row.errorText != nil && row.changes == beforeRejectedReset
+            suite.expect(assigned(role) == nil && row.recording.error != nil && row.changes == beforeRejectedReset
                          && isRegistered(role.defaultShortcut),
                          "\(role) reset rejects an occupied default without changing either binding")
             otherRow.reset()
             row.reset()
             suite.expect(assigned(role) == role.defaultShortcut && isRegistered(role.defaultShortcut)
-                         && row.errorText == nil,
+                         && row.recording.error == nil,
                          "\(role) reset restores a free default")
             row.save(replacement)
             suite.expect(assigned(role) == replacement && isRegistered(replacement)
@@ -345,15 +345,25 @@ enum ShortcutClearingTests {
                          "\(role) replacement releases its previous combination")
             row.additionalConflict = { _ in "window layout" }
             row.reset()
-            suite.expect(assigned(role) == replacement && row.errorText != nil && isRegistered(replacement),
+            suite.expect(assigned(role) == replacement && row.recording.error != nil && isRegistered(replacement),
                          "\(role) reset respects the caller's additional conflict check")
             row.additionalConflict = { _ in nil }
             SymbolicHotKeys.shortcuts = [28: role.defaultShortcut]
             SymbolicHotKeys.enabled = [28: true]
             row.reset()
-            suite.expect(assigned(role) == replacement && row.pendingTakeOver == role.defaultShortcut
+            suite.expect(assigned(role) == replacement && row.recording.offered == role.defaultShortcut
                          && isRegistered(replacement) && SymbolicHotKeys.enabled[28] == true,
                          "\(role) reset offers a macOS takeover without dropping the current binding")
+            row.recording.recordingChanged(true)
+            suite.expect(row.recording.offered == nil && row.recording.isRecording,
+                         "\(role) recording again withdraws the macOS offer")
+            row.recording.recordingChanged(false)
+            row.reset()
+            row.additionalConflict = { _ in "window layout" }
+            row.reset()
+            suite.expect(row.recording.offered == nil && row.recording.error != nil,
+                         "\(role) a refused reset withdraws the macOS offer")
+            row.additionalConflict = { _ in nil }
             SymbolicHotKeys.shortcuts = [:]
             SymbolicHotKeys.enabled = [:]
 
@@ -386,6 +396,11 @@ enum ShortcutClearingTests {
             suite.expect(SymbolicHotKeys.enabled[28] == true
                          && defaults.object(forKey: DefaultsKey.systemShortcutsSuppressed) == nil,
                          "the last release restores the macOS key and clears the crash marker")
+            row.rawValue = systemShortcut.storageValue
+            SystemShortcutTakeover.setTakeOver(role.storageKey, true)
+            row.save(replacement)
+            suite.expect(assigned(role) == replacement && !SystemShortcutTakeover.isTakenOver(role.storageKey),
+                         "\(role) saving a free combination ends an earlier takeover")
             row.rawValue = systemShortcut.storageValue
             SymbolicHotKeys.enabled[28] = false
             SystemShortcutTakeover.setTakeOver(role.storageKey, true)
@@ -485,5 +500,60 @@ enum ShortcutClearingTests {
         unsupported.clear()
         suite.expect(unsupported.rawValue == previous && unsupported.changes == 0,
                      "a role outside this change cannot be cleared by the row action")
+        slots(suite)
+    }
+
+    /// The slots every page's shortcut rows are made of.
+    private static func slots(_ suite: TestSuite) {
+        let defaults = UserDefaults.standard
+        let unused = GlobalShortcut(keyCode: Int64(kVK_F16), modifiers: [.control, .shift, .option])
+        for role in GlobalShortcutRole.allCases {
+            let slot = Row(role).slot
+            suite.expect(slot.key == role.storageKey && slot.fallback == role.defaultShortcut
+                         && slot.canClear == role.supportsClearing && slot.takesOver == role.supportsTakeOver
+                         && slot.macOSRole == role && slot.assigned(unused.storageValue) == unused,
+                         "\(role)'s row records under its own key, with its own default and rights")
+            defaults.set(unused.storageValue, forKey: role.storageKey)
+            suite.expect(slot.conflict(unused) == nil, "\(role)'s own combination is not in its way")
+            defaults.removeObject(forKey: role.storageKey)
+        }
+
+        // Rename keeps a plain key by default, and another feature may have it by now.
+        let rename = Row(.finderRename), other = Row(.keepAwake)
+        rename.save(unused)
+        other.rawValue = GlobalShortcut.finderRenameDefault.storageValue
+        rename.reset()
+        suite.expect(rename.rawValue == unused.storageValue && rename.recording.error != nil,
+                     "resetting Rename leaves its default to the feature that uses it now")
+        other.reset()
+        rename.reset()
+        suite.expect(rename.rawValue == GlobalShortcut.finderRenameDefault.storageValue
+                     && rename.recording.error == nil, "resetting Rename brings its default back")
+
+        defaults.set(true, forKey: DefaultsKey.windowLayoutShortcutsEnabled)
+        let actions = WindowLayoutAction.shortcutActions
+        for action in [actions.first { $0.defaultShortcut != nil }, actions.first { $0.defaultShortcut == nil }] {
+            guard let action, let neighbour = actions.first(where: { $0 != action }) else {
+                suite.expect(false, "window layout has actions with and without a default shortcut")
+                continue
+            }
+            var changes = 0, recording = ShortcutRecording()
+            var slot = ShortcutSlot.windowLayout(action)
+            slot.sync = { changes += 1 }
+            recording.save(unused, in: slot)
+            suite.expect(action.savedShortcut == unused && changes == 1 && slot.conflict(unused) == nil
+                         && slot.liveClash() == nil, "\(action) records its shortcut, which is not in its own way")
+            suite.expect(ShortcutSlot.windowLayout(neighbour).conflict(unused) != nil,
+                         "\(neighbour) cannot record \(action)'s shortcut")
+            other.rawValue = unused.storageValue
+            suite.expect(slot.liveClash() != nil, "\(action) reports a feature that is on with the same shortcut")
+            defaults.set(false, forKey: DefaultsKey.windowLayoutShortcutsEnabled)
+            suite.expect(slot.liveClash() == nil, "\(action) reports no clash while window shortcuts are off")
+            defaults.set(true, forKey: DefaultsKey.windowLayoutShortcutsEnabled)
+            other.reset()
+            recording.reset(slot)
+            suite.expect(action.savedShortcut == action.defaultShortcut && changes == 2,
+                         "resetting \(action) brings back what it starts with, a shortcut or none")
+        }
     }
 }

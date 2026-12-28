@@ -264,111 +264,184 @@ final class RecorderButton: NSButton {
     }
 }
 
-struct ShortcutPreferenceRow: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var superKey = SuperKeyService.shared
+/// One saved shortcut a row can record: where it is kept, and who has a say.
+struct ShortcutSlot {
+    let key: String
+    let fallback: GlobalShortcut?
+    /// Whether the shortcut may be removed for good, not just replaced.
+    var canClear = true
+    /// Whether the recorder may offer to take a combination over from macOS.
+    /// A slot that cannot refuses macOS combinations outright.
+    var takesOver = true
+    let assigned: (_ stored: String) -> GlobalShortcut?
+    /// What stands in the way of recording a combination here.
+    let conflict: (GlobalShortcut) -> String?
+    var macOSRole: GlobalShortcutRole?
+    /// Another live shortcut on this slot's own live combination, typically
+    /// after a switch elsewhere turned one of the two on.
+    let liveClash: () -> String?
+    var sync: () -> Void
 
-    private let role: GlobalShortcutRole
+    static func role(_ role: GlobalShortcutRole,
+                     additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
+                     sync: @escaping () -> Void) -> ShortcutSlot {
+        func inUse(by title: String) -> String { String(format: L10n.shared.s.shortcutConflictFormat, title) }
+        return ShortcutSlot(
+            key: role.storageKey, fallback: role.defaultShortcut, canClear: role.supportsClearing,
+            takesOver: role.supportsTakeOver,
+            assigned: { stored in role.assignedShortcut { _ in stored } },
+            conflict: { shortcut in
+                GlobalShortcutRole.claimConflictMessage(for: shortcut, excluding: .role(role))
+                    ?? additionalConflict(shortcut).map(inUse)
+            },
+            macOSRole: role, liveClash: { role.liveClash().map { inUse(by: $0.title) } }, sync: sync)
+    }
+
+    static func windowLayout(_ action: WindowLayoutAction) -> ShortcutSlot {
+        ShortcutSlot(
+            key: action.shortcutKey, fallback: action.defaultShortcut,
+            assigned: { WindowLayoutAction.resolvedShortcut(storedValue: $0, defaultShortcut: action.defaultShortcut) },
+            conflict: { GlobalShortcutRole.claimConflictMessage(for: $0, excluding: .windowLayout(.action(action))) },
+            liveClash: {
+                guard UserDefaults.standard.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled),
+                      let shortcut = action.savedShortcut else { return nil }
+                return GlobalShortcutRole.claimConflictMessage(
+                    for: shortcut, excluding: .windowLayout(.action(action)), includeInactive: false)
+            },
+            sync: { WindowLayoutService.shared.syncWithPreferences() })
+    }
+}
+
+/// What a recorder row is in the middle of, and what each of its buttons does
+/// to the saved shortcut.
+struct ShortcutRecording {
+    var error: String?
+    var isRecording = false
+    /// A macOS combination waiting for the person to say it may be taken over.
+    var offered: GlobalShortcut?
+
+    mutating func recordingChanged(_ recording: Bool) {
+        isRecording = recording
+        if recording { (error, offered) = (nil, nil) }
+    }
+
+    mutating func clear(_ slot: ShortcutSlot) {
+        guard slot.canClear else { return }
+        store(GlobalShortcutRole.clearedShortcutStorageValue, takingOver: false, in: slot)
+    }
+
+    mutating func reset(_ slot: ShortcutSlot) {
+        guard let fallback = slot.fallback else { return clear(slot) }
+        // The default may now belong to another action, so check it like a capture.
+        offered = nil
+        save(fallback, in: slot)
+    }
+
+    mutating func save(_ shortcut: GlobalShortcut, in slot: ShortcutSlot) {
+        error = slot.conflict(shortcut)
+        guard error == nil else { return }
+        let taken = slot.takesOver ? SystemShortcutTakeover.conflictsWithMacOS(shortcut, for: slot.macOSRole)
+            : shortcut.conflictsWithSystemShortcut(for: slot.macOSRole)
+        guard slot.takesOver || !taken else { return refuse() }
+        // The offer is the last word on a combination: every other check has
+        // already passed, so accepting it writes exactly what a save writes.
+        switch SystemShortcutTakeoverSupport.recorderDecision(
+            shortcut: shortcut, conflictsWithMacOS: taken,
+            takenOver: SystemShortcutTakeover.isTakenOver(slot.key),
+            current: UserDefaults.standard.string(forKey: slot.key).flatMap(GlobalShortcut.init(storageValue:))) {
+        case .offer: offered = shortcut
+        case .save(let clearTakeOver):
+            store(shortcut.storageValue, takingOver: clearTakeOver ? false : nil, in: slot)
+        }
+    }
+
+    mutating func acceptOffer(_ slot: ShortcutSlot) {
+        if let offered { store(offered.storageValue, takingOver: true, in: slot) }
+    }
+
+    mutating func refuse() {
+        offered = nil
+        error = String(format: L10n.shared.s.shortcutConflictFormat, "macOS")
+    }
+
+    private mutating func store(_ value: String, takingOver: Bool?, in slot: ShortcutSlot) {
+        (error, offered) = (nil, nil)
+        UserDefaults.standard.set(value, forKey: slot.key)
+        if let takingOver { SystemShortcutTakeover.setTakeOver(slot.key, takingOver) }
+        slot.sync()
+    }
+}
+
+/// A label with the field that records its shortcut, the buttons that clear
+/// and reset it, and whatever has to be said about the combination.
+struct ShortcutRecorderRow<Label: View>: View {
+    private let slot: ShortcutSlot
     private let isEnabled: Bool
-    private let label: String?
-    private let symbolName: String?
-    private let contextLabel: String?
-    private let statusText: String?
-    private let statusIsActive: Bool
-    private let showsSuperKeyAlternative: Bool
-    private let superKeyModifiers: GlobalShortcutModifiers
-    private let includeInactiveConflicts: Bool
+    private let alignment: VerticalAlignment
+    private let superKeyModifiers: GlobalShortcutModifiers?
     private let reservesClearButtonSpace: Bool
-    private let onChange: () -> Void
-    private let additionalConflict: (GlobalShortcut) -> String?
-    @AppStorage private var rawValue: String
-    @State private var errorText: String?
-    @State private var isRecording = false
-    @State private var pendingTakeOver: GlobalShortcut?
-    /// Another live shortcut on this row's combination.
+    private let label: () -> Label
+    @AppStorage private var stored: String
+    @ObservedObject private var superKey = SuperKeyService.shared
+    @State private var recording = ShortcutRecording()
     @State private var liveClash: String?
 
-    init(role: GlobalShortcutRole,
-         isEnabled: Bool = true,
-         label: String? = nil,
-         symbolName: String? = nil,
-         contextLabel: String? = nil,
-         statusText: String? = nil,
-         statusIsActive: Bool = false,
-         showsSuperKeyAlternative: Bool = false,
-         superKeyModifiers: GlobalShortcutModifiers = .validMask,
-         includeInactiveConflicts: Bool = true,
-         reservesClearButtonSpace: Bool = false,
-         additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
-         onChange: @escaping () -> Void) {
-        self.role = role
+    /// `superKeyModifiers` adds the way to press the shortcut with the Super
+    /// key; `reservesClearButtonSpace` lines a row that cannot be cleared up
+    /// with rows that can.
+    init(_ slot: ShortcutSlot, isEnabled: Bool = true, alignment: VerticalAlignment = .top,
+         superKeyModifiers: GlobalShortcutModifiers? = nil, reservesClearButtonSpace: Bool = false,
+         @ViewBuilder label: @escaping () -> Label) {
+        self.slot = slot
         self.isEnabled = isEnabled
-        self.label = label
-        self.symbolName = symbolName
-        self.contextLabel = contextLabel
-        self.statusText = statusText
-        self.statusIsActive = statusIsActive
-        self.showsSuperKeyAlternative = showsSuperKeyAlternative
+        self.alignment = alignment
         self.superKeyModifiers = superKeyModifiers
-        self.includeInactiveConflicts = includeInactiveConflicts
         self.reservesClearButtonSpace = reservesClearButtonSpace
-        self.additionalConflict = additionalConflict
-        self.onChange = onChange
-        _rawValue = AppStorage(wrappedValue: role.defaultShortcut.storageValue, role.storageKey)
+        self.label = label
+        _stored = AppStorage(
+            wrappedValue: slot.fallback?.storageValue ?? GlobalShortcutRole.clearedShortcutStorageValue, slot.key)
     }
 
     var body: some View {
+        let s = L10n.shared.s
+        let assigned = slot.assigned(stored)
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 8) {
-                ShortcutRowLabel(title: label ?? l10n.s.shelfHotkeyLabel,
-                                 symbolName: symbolName,
-                                 contextLabel: contextLabel,
-                                 statusText: statusText,
-                                 statusIsActive: statusIsActive)
+            HStack(alignment: alignment, spacing: 8) {
+                label()
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     HStack(spacing: 8) {
-                        ShortcutRecorderButton(shortcut: pendingTakeOver ?? shortcut,
-                                               isEnabled: isEnabled,
-                                               waitingTitle: l10n.s.shortcutPressKeys,
-                                               emptyTitle: role.supportsClearing && assignedShortcut == nil
-                                                   && pendingTakeOver == nil ? l10n.s.shortcutNone : nil,
-                                               clearAction: role.supportsClearing ? clear : nil,
-                                               notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
-                                               recordingChanged: { recording in
-                                                   isRecording = recording
-                                                   if recording {
-                                                       errorText = nil
-                                                       pendingTakeOver = nil
-                                                   }
-                                               },
-                                               invalidAction: {
-                                                   errorText = l10n.s.shortcutInvalid
-                                               },
-                                               captureAction: save)
+                        ShortcutRecorderButton(
+                            shortcut: recording.offered ?? assigned ?? .keepAwakeDefault,
+                            isEnabled: isEnabled,
+                            waitingTitle: s.shortcutPressKeys,
+                            emptyTitle: assigned == nil && recording.offered == nil ? s.shortcutNone : nil,
+                            clearAction: slot.canClear ? { recording.clear(slot) } : nil,
+                            notCapturedAction: { recording.error = s.shortcutNotCaptured },
+                            recordingChanged: { recording.recordingChanged($0) },
+                            invalidAction: { recording.error = s.shortcutInvalid },
+                            captureAction: { recording.save($0, in: slot) })
                             .frame(width: 108)
                             .disabled(!isEnabled)
-                        if role.supportsClearing {
-                            Button(action: clear) {
+                        if slot.canClear || reservesClearButtonSpace {
+                            Button { recording.clear(slot) } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .symbolRenderingMode(.hierarchical)
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
-                            .disabled(!isEnabled || assignedShortcut == nil)
-                            .help(l10n.s.shortcutClear)
-                            .accessibilityLabel(l10n.s.shortcutClear)
-                        } else if reservesClearButtonSpace {
-                            // Keep recorders aligned with rows that have a clear button.
-                            Image(systemName: "xmark.circle.fill")
-                                .hidden()
-                                .accessibilityHidden(true)
+                            .disabled(!isEnabled || assigned == nil)
+                            .help(s.shortcutClear)
+                            .accessibilityLabel(s.shortcutClear)
+                            .opacity(slot.canClear ? 1 : 0)
+                            .allowsHitTesting(slot.canClear)
+                            .accessibilityHidden(!slot.canClear)
                         }
-                        Button(l10n.s.shortcutReset, action: reset)
-                        .disabled(!isEnabled || (assignedShortcut == role.defaultShortcut))
+                        Button(s.shortcutReset) { recording.reset(slot) }
+                            .disabled(!isEnabled || assigned == slot.fallback)
                     }
-                    if let alternative = superKeyAlternative {
-                        Text(String(format: FeatureStrings.shortcuts(l10n.language)
+                    if let alternative = superKeyAlternative(to: assigned) {
+                        Text(String(format: FeatureStrings.shortcuts(L10n.shared.language)
                             .superKeyAlternativeFormat, alternative))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -376,148 +449,80 @@ struct ShortcutPreferenceRow: View {
                     }
                 }
             }
-
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            } else if isRecording {
-                Text(ShortcutRecordingCaption.text(l10n.s, canClear: role.supportsClearing))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if let liveClash, pendingTakeOver == nil {
-                Text(liveClash)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+            if let error = recording.error {
+                Text(error).captionStyle(.orange)
+            } else if recording.isRecording {
+                Text(ShortcutRecordingCaption.text(s, canClear: slot.canClear)).captionStyle()
+            } else if let liveClash, isEnabled, recording.offered == nil {
+                Text(liveClash).captionStyle(.orange)
             }
-            if let pendingTakeOver {
-                SystemShortcutTakeOverOffer(shortcut: pendingTakeOver,
-                                            onAccept: {
-                                                rawValue = pendingTakeOver.storageValue
-                                                SystemShortcutTakeover.setTakeOver(role.storageKey, true)
-                                                self.pendingTakeOver = nil
-                                                onChange()
-                                            },
-                                            onDismiss: {
-                                                self.pendingTakeOver = nil
-                                                errorText = String(format: l10n.s.shortcutConflictFormat, "macOS")
-                                            })
+            if let offered = recording.offered {
+                SystemShortcutTakeOverOffer(shortcut: offered, onAccept: { recording.acceptOffer(slot) },
+                                            onDismiss: { recording.refuse() })
             }
         }
-        .onChange(of: l10n.language) { _, _ in
-            errorText = nil
-            refreshLiveClash()
-        }
-        .onAppear(perform: refreshLiveClash)
+        .onAppear { liveClash = slot.liveClash() }
         // Toggles elsewhere can create clashes, so watch preferences.
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)) { _ in refreshLiveClash() }
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)) { _ in
+            let clash = slot.liveClash()
+            if liveClash != clash { liveClash = clash }
+        }
     }
 
-    private func refreshLiveClash() {
-        let message = role.liveClash().map { String(format: l10n.s.shortcutConflictFormat, $0.title) }
-        if liveClash != message { liveClash = message }
-    }
-
-    private var shortcut: GlobalShortcut {
-        GlobalShortcut(storageValue: rawValue) ?? role.defaultShortcut
-    }
-
-    private var assignedShortcut: GlobalShortcut? {
-        role.assignedShortcut(storedValue: { _ in rawValue })
-    }
-
-    private func clear() {
-        guard role.supportsClearing else { return }
-        rawValue = GlobalShortcutRole.clearedShortcutStorageValue
-        errorText = nil
-        pendingTakeOver = nil
-        SystemShortcutTakeover.setTakeOver(role.storageKey, false)
-        onChange()
-    }
-
-    private func reset() {
-        // The default may now belong to another action, so check it like a capture.
-        pendingTakeOver = nil
-        save(role.defaultShortcut)
-    }
-
-    private var superKeyAlternative: String? {
-        guard showsSuperKeyAlternative, let assignedShortcut else { return nil }
-        return assignedShortcut.superKeyAlternative(
-            sourceLabel: FeatureStrings.superKey(l10n.language).sourceLabel(superKey.source),
+    private func superKeyAlternative(to shortcut: GlobalShortcut?) -> String? {
+        guard let superKeyModifiers else { return nil }
+        return shortcut?.superKeyAlternative(
+            sourceLabel: FeatureStrings.superKey(L10n.shared.language).sourceLabel(superKey.source),
             superKeyModifiers: superKeyModifiers)
-    }
-
-    private func save(_ shortcut: GlobalShortcut) {
-        if let conflict = GlobalShortcutRole.claimant(for: shortcut,
-                                                      excluding: .role(role),
-                                                      includeInactive: includeInactiveConflicts) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, conflict.title)
-            return
-        }
-        if let conflict = additionalConflict(shortcut) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, conflict)
-            return
-        }
-        // Roles without a take-over refuse macOS combinations outright.
-        if !role.supportsTakeOver, shortcut.conflictsWithSystemShortcut(for: role) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, "macOS")
-            return
-        }
-        switch SystemShortcutTakeoverSupport.recorderDecision(
-            shortcut: shortcut,
-            conflictsWithMacOS: role.supportsTakeOver
-                && SystemShortcutTakeover.conflictsWithMacOS(shortcut, for: role),
-            takenOver: SystemShortcutTakeover.isTakenOver(role.storageKey),
-            current: GlobalShortcut(storageValue: rawValue)) {
-        case .offer:
-            pendingTakeOver = shortcut
-            errorText = nil
-            return
-        case .save(let clearTakeOver):
-            rawValue = shortcut.storageValue
-            errorText = nil
-            if clearTakeOver { SystemShortcutTakeover.setTakeOver(role.storageKey, false) }
-        }
-        onChange()
     }
 }
 
-struct ShortcutRowLabel: View {
-    let title: String
-    let symbolName: String?
-    let contextLabel: String?
-    let statusText: String?
-    let statusIsActive: Bool
+/// The recorder for one of Bento's own shortcuts, named `label` or "Shortcut".
+struct ShortcutPreferenceRow: View {
+    let role: GlobalShortcutRole
+    var isEnabled = true
+    var label: String?
+    var symbolName: String?
+    var alignment: VerticalAlignment = .top
+    var additionalConflict: (GlobalShortcut) -> String? = { _ in nil }
+    let onChange: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 7) {
-            if let symbolName {
-                Image(systemName: symbolName)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 18)
+        ShortcutRecorderRow(.role(role, additionalConflict: additionalConflict, sync: onChange),
+                            isEnabled: isEnabled, alignment: alignment) {
+            HStack(alignment: .top, spacing: 7) {
+                if let symbolName {
+                    Image(systemName: symbolName).foregroundStyle(Color.accentColor).frame(width: 18)
+                }
+                Text(label ?? L10n.shared.s.shelfHotkeyLabel)
             }
+        }
+    }
+}
+
+/// A shortcut's or a group's name with its icon and whether it works now.
+struct ShortcutRowLabel: View {
+    let title: String
+    let symbolName: String
+    var contextLabel: String?
+    let isActive: Bool
+
+    var body: some View {
+        let text = FeatureStrings.shortcuts(L10n.shared.language)
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: symbolName).foregroundStyle(Color.accentColor).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if contextLabel != nil || statusText != nil {
-                    HStack(spacing: 5) {
-                        if let contextLabel {
-                            Text(contextLabel)
-                        }
-                        if contextLabel != nil, statusText != nil {
-                            Text("•")
-                        }
-                        if let statusText {
-                            Circle()
-                                .fill(statusIsActive ? Color.green : Color.secondary)
-                                .frame(width: 5, height: 5)
-                            Text(statusText)
-                        }
+                HStack(spacing: 5) {
+                    if let contextLabel {
+                        Text(contextLabel)
+                        Text("•")
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    Circle().fill(isActive ? Color.green : .secondary).frame(width: 5, height: 5)
+                    Text(isActive ? text.active : text.inactive)
                 }
+                .captionStyle()
             }
         }
     }

@@ -11,7 +11,6 @@ import UniformTypeIdentifiers
 /// the next click on the menu bar icon opens. Pointing at a row lights its
 /// tab in the miniature, which is how an icon gets its name.
 struct PanelLayoutEditor: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @AppStorage(DefaultsKey.panelShowFanControl) private var showFanControl = true
     @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
@@ -24,18 +23,24 @@ struct PanelLayoutEditor: View {
     /// "can't hide the last one" guard recompute.
     @State private var visibilityChanges = 0
 
-    private var text: GeneralSettingsStrings { FeatureStrings.generalSettings(l10n.language) }
-
     var body: some View {
+        let sections = order.filter {
+            $0.isAvailable && ($0 != .fanControl || showFanControl) && ($0 != .brightness || brightnessEnabled)
+        }
+        // The tabs the panel would show right now, in order, and the one the
+        // miniature opens: the row under the pointer, else the one last
+        // clicked, else the panel's own first tab. A hidden section has no tab
+        // to open, so it falls through.
+        let tabs = sections.filter(PanelLayout.isVisibleInPanel)
+        let open = [hovered, selected].compactMap { $0 }.first(where: tabs.contains) ?? tabs.first
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 20) {
-                miniature
-                rows
-                    .frame(minWidth: 300, idealWidth: 320, maxWidth: .infinity)
+                miniature(tabs, open)
+                rows(sections, tabs, open).frame(minWidth: 300, idealWidth: 320, maxWidth: .infinity)
             }
             VStack(alignment: .leading, spacing: 16) {
-                miniature
-                rows
+                miniature(tabs, open)
+                rows(sections, tabs, open)
             }
         }
         .onAppear { order = PanelLayout.order }
@@ -43,81 +48,30 @@ struct PanelLayoutEditor: View {
     }
 
     /// The picture with its one-line caption under it.
-    private var miniature: some View {
+    private func miniature(_ tabs: [PanelSectionID], _ open: PanelSectionID?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            MenuBarPanelMiniature(sections: visibleSections, active: previewSection) { id in
-                selected = id
-            }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: visibleSections)
-            Text(text.panelReorderHint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            MenuBarPanelMiniature(sections: tabs, active: open) { selected = $0 }
+                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: tabs)
+            Caption(FeatureStrings.generalSettings(L10n.shared.language).panelReorderHint)
         }
         .frame(width: MenuBarPanelMiniature.width)
     }
 
-    private var rows: some View {
-        let ids = editableOrder
-        return VStack(spacing: 0) {
-            ForEach(ids) { id in
-                PanelSectionRow(id: id,
-                                title: id.title(l10n.s),
-                                description: id.description(text),
-                                isActive: previewSection == id,
-                                isHovered: hovered == id,
-                                isDragging: dragging == id,
-                                // Fan Control is governed by its own toggle on
-                                // Monitor, so it has no separate show/hide here.
-                                showsSwitch: id != .fanControl,
-                                // Keep at least one section visible.
-                                canHide: visibleSections.count > 1,
-                                dragProvider: {
-                                    dragging = id
-                                    return NSItemProvider(object: id.rawValue as NSString)
-                                },
-                                onSelect: { selected = id },
-                                onHover: { inside in
-                                    if inside {
-                                        hovered = id
-                                    } else if hovered == id {
-                                        hovered = nil
-                                    }
-                                },
-                                onVisibilityChange: {
-                                    // Its own tab takes the weather out of Today for good.
-                                    if id == .weather, PanelLayout.isShown(id) { WeatherPlacement.setPanel(.ownTab) }
-                                    visibilityChanges += 1
-                                })
-                    .onDrop(of: [UTType.text],
-                            delegate: PanelOrderDropDelegate(target: id, order: $order, dragging: $dragging))
-                if id != ids.last {
-                    Divider().padding(.leading, 68)
+    private func rows(_ sections: [PanelSectionID], _ tabs: [PanelSectionID], _ open: PanelSectionID?) -> some View {
+        VStack(spacing: 0) {
+            ForEach(sections) { id in
+                // Keep at least one section visible.
+                PanelSectionRow(id: id, isOpen: open == id, canHide: tabs.count > 1, dragging: $dragging,
+                                selected: $selected, hovered: $hovered) {
+                    // Its own tab takes the weather out of Today for good.
+                    if id == .weather, PanelLayout.isShown(id) { WeatherPlacement.setPanel(.ownTab) }
+                    visibilityChanges += 1
                 }
+                .onDrop(of: [UTType.text],
+                        delegate: PanelOrderDropDelegate(target: id, order: $order, dragging: $dragging))
+                if id != sections.last { Divider().padding(.leading, 68) }
             }
         }
-    }
-
-    private var editableOrder: [PanelSectionID] {
-        order.filter {
-            $0.isAvailable
-                && ($0 != .fanControl || showFanControl)
-                && ($0 != .brightness || brightnessEnabled)
-        }
-    }
-
-    /// The tabs the panel would show right now, in order.
-    private var visibleSections: [PanelSectionID] {
-        _ = visibilityChanges
-        return editableOrder.filter(PanelLayout.isVisibleInPanel)
-    }
-
-    /// The tab the miniature opens: the row under the pointer, else the one
-    /// last clicked, else the panel's own first tab. A hidden section has no
-    /// tab to open, so it falls through.
-    private var previewSection: PanelSectionID? {
-        let visible = visibleSections
-        return [hovered, selected].compactMap { $0 }.first { visible.contains($0) } ?? visible.first
     }
 }
 
@@ -155,39 +109,30 @@ private extension PanelSectionID {
 /// updates immediately.
 private struct PanelSectionRow: View {
     let id: PanelSectionID
-    let title: String
-    let description: String
-    let isActive: Bool
-    let isHovered: Bool
-    let isDragging: Bool
-    let showsSwitch: Bool
+    let isOpen: Bool
     let canHide: Bool
-    let dragProvider: () -> NSItemProvider
-    let onSelect: () -> Void
-    let onHover: (Bool) -> Void
-    let onVisibilityChange: () -> Void
+    @Binding var dragging: PanelSectionID?
+    @Binding var selected: PanelSectionID?
+    @Binding var hovered: PanelSectionID?
+    let visibilityChanged: () -> Void
     @AppStorage private var shown: Bool
 
-    init(id: PanelSectionID, title: String, description: String, isActive: Bool, isHovered: Bool,
-         isDragging: Bool, showsSwitch: Bool, canHide: Bool, dragProvider: @escaping () -> NSItemProvider,
-         onSelect: @escaping () -> Void, onHover: @escaping (Bool) -> Void,
-         onVisibilityChange: @escaping () -> Void) {
+    init(id: PanelSectionID, isOpen: Bool, canHide: Bool, dragging: Binding<PanelSectionID?>,
+         selected: Binding<PanelSectionID?>, hovered: Binding<PanelSectionID?>,
+         visibilityChanged: @escaping () -> Void) {
         self.id = id
-        self.title = title
-        self.description = description
-        self.isActive = isActive
-        self.isHovered = isHovered
-        self.isDragging = isDragging
-        self.showsSwitch = showsSwitch
+        self.isOpen = isOpen
         self.canHide = canHide
-        self.dragProvider = dragProvider
-        self.onSelect = onSelect
-        self.onHover = onHover
-        self.onVisibilityChange = onVisibilityChange
+        _dragging = dragging
+        _selected = selected
+        _hovered = hovered
+        self.visibilityChanged = visibilityChanged
         _shown = AppStorage(wrappedValue: id.shownByDefault, id.visibilityKey)
     }
 
     var body: some View {
+        let title = id.title(L10n.shared.s)
+        let tint = shown ? Color.accentColor : .secondary
         HStack(spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "line.3.horizontal")
@@ -196,44 +141,41 @@ private struct PanelSectionRow: View {
                     .frame(width: 14)
                 Image(systemName: id.symbolName)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(shown ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(tint)
                     .frame(width: 26, height: 26)
-                    .background((shown ? Color.accentColor : Color.secondary).opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(shown ? .primary : .secondary)
-                    Text(description)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.callout.weight(.medium)).foregroundStyle(shown ? .primary : .secondary)
+                    Caption(id.description(FeatureStrings.generalSettings(L10n.shared.language)))
                 }
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
-            .onDrag(dragProvider)
-            if showsSwitch {
+            .onDrag {
+                dragging = id
+                return NSItemProvider(object: id.rawValue as NSString)
+            }
+            // Fan Control is governed by its own toggle on Monitor, so it has
+            // no separate show/hide here.
+            if id != .fanControl {
                 Toggle(title, isOn: $shown)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .disabled(shown && !canHide)
-                    .onChange(of: shown) { _, _ in onVisibilityChange() }
+                    .onChange(of: shown) { _, _ in visibilityChanged() }
             }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
-        .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(isOpen ? Color.accentColor.opacity(0.10) : hovered == id ? .primary.opacity(0.04) : .clear,
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
-        .opacity(isDragging ? 0.45 : 1)
-        .onHover(perform: onHover)
-        .onTapGesture(perform: onSelect)
-    }
-
-    private var rowFill: Color {
-        if isActive { return Color.accentColor.opacity(0.10) }
-        return isHovered ? Color.primary.opacity(0.04) : Color.clear
+        .opacity(dragging == id ? 0.45 : 1)
+        .onHover { inside in
+            if inside { hovered = id } else if hovered == id { hovered = nil }
+        }
+        .onTapGesture { selected = id }
     }
 }
 
@@ -245,15 +187,9 @@ private struct MenuBarPanelMiniature: View {
     let sections: [PanelSectionID]
     let active: PanelSectionID?
     let onSelect: (PanelSectionID) -> Void
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
 
     static let width: CGFloat = 232
-    private static let padding: CGFloat = 8
-    private static let arrowHeight: CGFloat = 7
-    /// The glyph's center measured from the right edge, so the popover's
-    /// arrow points at it.
-    private static let glyphCenterFromTrailing: CGFloat = 12 + 10
 
     var body: some View {
         VStack(spacing: 2) {
@@ -267,13 +203,9 @@ private struct MenuBarPanelMiniature: View {
     private var menuBar: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 0)
-            Image(systemName: "wifi")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.white.opacity(0.5))
+            Image(systemName: "wifi").font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.5))
             if PowerSampler.hasInternalBattery {
-                Image(systemName: "battery.75")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.5))
+                Image(systemName: "battery.75").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
             }
             MenuBarGlyph()
                 .frame(width: 20, height: 15)
@@ -297,13 +229,23 @@ private struct MenuBarPanelMiniature: View {
                 .accessibilityHidden(true)
             tabStrip
             openTab
-            footer
+            HStack(spacing: 6) {
+                ForEach(["gearshape", "power"], id: \.self) { symbol in
+                    plate(radius: 5) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 8, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 18)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
         }
-        .padding(Self.padding)
-        .padding(.top, Self.arrowHeight)
+        .padding(8)
+        .padding(.top, PopoverBubble.arrow.height)
         .background {
-            let bubble = PopoverBubble(cornerRadius: 12, arrowWidth: 14, arrowHeight: Self.arrowHeight,
-                                       arrowCenterFromTrailing: Self.glyphCenterFromTrailing)
+            let bubble = PopoverBubble()
             // An opaque plate carries the shadow; the material above it is
             // what the real panel is made of.
             bubble.fill(Color(nsColor: .windowBackgroundColor))
@@ -315,124 +257,79 @@ private struct MenuBarPanelMiniature: View {
     }
 
     private var tabStrip: some View {
-        HStack(spacing: 1) {
-            ForEach(sections) { id in
-                let isActive = active == id
-                Button {
-                    onSelect(id)
-                } label: {
-                    Image(systemName: id.symbolName)
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 20)
-                        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        plate(radius: 8) {
+            HStack(spacing: 1) {
+                ForEach(sections) { id in
+                    let isActive = active == id
+                    let tab = RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    Button { onSelect(id) } label: {
+                        Image(systemName: id.symbolName)
+                            .font(.system(size: 9, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 20)
+                            .contentShape(tab)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(isActive ? Color.accentColor : .secondary.opacity(0.86))
+                    .background(isActive ? Color.accentColor.opacity(colorScheme == .light ? 0.13 : 0.20) : .clear,
+                                in: tab)
+                    .help(id.title(L10n.shared.s))
+                    .accessibilityLabel(id.title(L10n.shared.s))
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(isActive ? Color.accentColor : Color.secondary.opacity(0.86))
-                .background(isActive ? activeFill : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .help(id.title(l10n.s))
-                .accessibilityLabel(id.title(l10n.s))
-                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
+            .padding(3)
         }
-        .padding(3)
-        .background(PanelSurface.cardFill(for: colorScheme),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-        }
-    }
-
-    private var activeFill: Color {
-        colorScheme == .light ? Color.accentColor.opacity(0.13) : Color.accentColor.opacity(0.20)
     }
 
     private var openTab: some View {
-        let inner = Self.width - 2 * Self.padding - 2 * 8
-        return VStack(alignment: .leading, spacing: 7) {
-            if let active {
-                Text(active.title(l10n.s).uppercased())
-                    .font(.system(size: 8, weight: .semibold))
-                    .kerning(0.4)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        plate(radius: 8) {
+            VStack(alignment: .leading, spacing: 7) {
+                if let active {
+                    Text(active.title(L10n.shared.s).uppercased())
+                        .font(.system(size: 8, weight: .semibold))
+                        .kerning(0.4)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                ForEach([1, 0.62, 0.8], id: \.self) { share in
+                    Capsule()
+                        .fill(PanelSurface.controlFill(for: colorScheme))
+                        .frame(width: (Self.width - 32) * share, height: 5)
+                }
             }
-            placeholderLine(width: inner)
-            placeholderLine(width: inner * 0.62)
-            placeholderLine(width: inner * 0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(PanelSurface.cardFill(for: colorScheme),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(8)
         }
         .accessibilityHidden(true)
     }
 
-    private func placeholderLine(width: CGFloat) -> some View {
-        Capsule()
-            .fill(PanelSurface.controlFill(for: colorScheme))
-            .frame(width: width, height: 5)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 6) {
-            footerPill("gearshape")
-            footerPill("power")
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func footerPill(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 8, weight: .medium))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 18)
-            .background(PanelSurface.cardFill(for: colorScheme),
-                        in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-            }
+    private func plate(radius: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return content()
+            .background(PanelSurface.cardFill(for: colorScheme), in: shape)
+            .overlay { shape.strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7) }
     }
 }
 
-/// A popover balloon: rounded body with an arrow on the top edge.
+/// A popover balloon: rounded body with an arrow on the top edge, pointing at
+/// the menu bar glyph.
 private struct PopoverBubble: Shape {
-    let cornerRadius: CGFloat
-    let arrowWidth: CGFloat
-    let arrowHeight: CGFloat
-    let arrowCenterFromTrailing: CGFloat
+    static let arrow = CGSize(width: 14, height: 7)
 
     func path(in rect: CGRect) -> Path {
-        let body = CGRect(x: rect.minX, y: rect.minY + arrowHeight,
-                          width: rect.width, height: rect.height - arrowHeight)
-        let tipX = rect.maxX - arrowCenterFromTrailing
-        var path = Path()
-        path.move(to: CGPoint(x: body.minX + cornerRadius, y: body.minY))
-        path.addLine(to: CGPoint(x: tipX - arrowWidth / 2, y: body.minY))
-        path.addLine(to: CGPoint(x: tipX, y: rect.minY))
-        path.addLine(to: CGPoint(x: tipX + arrowWidth / 2, y: body.minY))
-        path.addLine(to: CGPoint(x: body.maxX - cornerRadius, y: body.minY))
-        path.addArc(center: CGPoint(x: body.maxX - cornerRadius, y: body.minY + cornerRadius),
-                    radius: cornerRadius, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
-        path.addLine(to: CGPoint(x: body.maxX, y: body.maxY - cornerRadius))
-        path.addArc(center: CGPoint(x: body.maxX - cornerRadius, y: body.maxY - cornerRadius),
-                    radius: cornerRadius, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-        path.addLine(to: CGPoint(x: body.minX + cornerRadius, y: body.maxY))
-        path.addArc(center: CGPoint(x: body.minX + cornerRadius, y: body.maxY - cornerRadius),
-                    radius: cornerRadius, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-        path.addLine(to: CGPoint(x: body.minX, y: body.minY + cornerRadius))
-        path.addArc(center: CGPoint(x: body.minX + cornerRadius, y: body.minY + cornerRadius),
-                    radius: cornerRadius, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-        path.closeSubpath()
-        return path
+        let (width, height) = (Self.arrow.width, Self.arrow.height)
+        let tip = CGPoint(x: rect.maxX - 22, y: rect.minY)
+        var body = rect
+        body.origin.y += height
+        body.size.height -= height
+        let arrow = Path { path in
+            path.addLines([CGPoint(x: tip.x - width / 2, y: body.minY + 1), CGPoint(x: tip.x - width / 2, y: body.minY),
+                           tip, CGPoint(x: tip.x + width / 2, y: body.minY),
+                           CGPoint(x: tip.x + width / 2, y: body.minY + 1)])
+            path.closeSubpath()
+        }
+        return Path(roundedRect: body, cornerRadius: 12, style: .circular).union(arrow)
     }
 }
 

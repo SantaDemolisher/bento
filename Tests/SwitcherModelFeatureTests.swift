@@ -300,6 +300,14 @@ enum SwitcherModelFeatureTests {
                 "Carbon yields during recording, disablement and failed registration, and resumes only when usable")
         }
 
+        for (replacing, holder, covered, shown) in [(true, SecureInputSupport.Holder.unknown, false, true),
+                                                    (true, .unknown, true, false), (false, .unknown, false, false),
+                                                    (true, .off, false, false)] {
+            suite.expect(SwitcherSettings.explainsSecureInput(replacing: replacing, holder: holder, covered: covered)
+                         == shown,
+                "Settings explains the macOS switcher under secure input only when no Carbon stand-in covers it")
+        }
+
         var delayed = SwitcherPendingSessionStart(generation: 7, shortcut: commandTab,
             scope: .allApps, reversed: false, additionalNavigation: 2, isSecureInputReplay: true)
         delayed.reconcileReplayedModifiers([])

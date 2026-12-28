@@ -112,9 +112,7 @@ struct SettingsView: View {
         return Binding(
             get: {
                 if let pick = sidebarPick, pick.requestID == router.requestID { return pick.id }
-                return SettingsSidebarSupport.selection(
-                    for: router.destination, in: sidebarItems,
-                    preferredID: router.sidebarFeature.map { .feature($0) })
+                return routedSidebarItem
             },
             // Publish the route after the list's view update has finished.
             set: { selectedID in
@@ -190,18 +188,12 @@ struct SettingsView: View {
             }
             ToolbarItemGroup(placement: .navigation) {
                 let strings = SettingsNavigationStrings.localized(l10n.language)
-                Button {
-                    router.goBack(isPageVisible: isPageVisible)
-                } label: {
-                    Label(strings.back, systemImage: "chevron.backward")
-                }
-                .disabled(!router.canGoBack(isPageVisible: isPageVisible))
-                .help(strings.back)
+                Button(strings.back, systemImage: "chevron.backward") { router.goBack(isPageVisible: isPageVisible) }
+                    .disabled(!router.canGoBack(isPageVisible: isPageVisible))
+                    .help(strings.back)
 
-                Button {
+                Button(strings.forward, systemImage: "chevron.forward") {
                     router.goForward(isPageVisible: isPageVisible)
-                } label: {
-                    Label(strings.forward, systemImage: "chevron.forward")
                 }
                 .disabled(!router.canGoForward(isPageVisible: isPageVisible))
                 .help(strings.forward)
@@ -242,10 +234,7 @@ struct SettingsView: View {
     private func sidebar(searchResults: SearchResultsSnapshot) -> some View {
 #if compiler(>=6.2)
         if #available(macOS 27, *) {
-            sidebarList(searchResults: searchResults)
-                .searchable(text: $searchQuery,
-                            placement: .sidebar,
-                            prompt: l10n.s.settingsSearchPlaceholder)
+            searchableList(searchResults: searchResults)
                 .scrollEdgeEffectStyle(.hard, for: .top)
         } else if #available(macOS 26, *) {
             VStack(spacing: 0) {
@@ -253,17 +242,16 @@ struct SettingsView: View {
                 sidebarList(searchResults: searchResults)
             }
         } else {
-            sidebarList(searchResults: searchResults)
-                .searchable(text: $searchQuery,
-                            placement: .sidebar,
-                            prompt: l10n.s.settingsSearchPlaceholder)
+            searchableList(searchResults: searchResults)
         }
 #else
-        sidebarList(searchResults: searchResults)
-            .searchable(text: $searchQuery,
-                        placement: .sidebar,
-                        prompt: l10n.s.settingsSearchPlaceholder)
+        searchableList(searchResults: searchResults)
 #endif
+    }
+
+    private func searchableList(searchResults: SearchResultsSnapshot) -> some View {
+        sidebarList(searchResults: searchResults)
+            .searchable(text: $searchQuery, placement: .sidebar, prompt: l10n.s.settingsSearchPlaceholder)
     }
 
     private var hasSearchQuery: Bool {
@@ -330,11 +318,13 @@ struct SettingsView: View {
         }
     }
 
+    private var routedSidebarItem: SettingsSidebarItem.ID? {
+        SettingsSidebarSupport.selection(for: router.destination, in: sidebarItems,
+                                         preferredID: router.sidebarFeature.map { .feature($0) })
+    }
+
     private var selectedSidebarItem: SettingsSidebarItem.ID? {
-        let items = sidebarItems
-        return SettingsSidebarSupport.selection(for: router.destination, in: items,
-                                                preferredID: router.sidebarFeature.map { .feature($0) })
-            ?? items.first?.id
+        routedSidebarItem ?? sidebarItems.first?.id
     }
 
     private func scrollSidebarToSelection(_ proxy: ScrollViewProxy) {
@@ -352,11 +342,8 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var normalSidebarRows: some View {
-        let sections = sidebarSections
-        let items = directoryCache.items
-        let selectedID = SettingsSidebarSupport.selection(for: router.destination, in: items,
-                                                          preferredID: router.sidebarFeature.map { .feature($0) })
-        ForEach(sections) { section in
+        let selectedID = routedSidebarItem
+        ForEach(sidebarSections) { section in
             Section {
                 if !collapsedSectionIDs.contains(section.id) {
                     ForEach(section.items) { item in
@@ -395,40 +382,24 @@ struct SettingsView: View {
     @ViewBuilder
     private func searchResultRows(_ searchResults: SearchResultsSnapshot) -> some View {
         ForEach(searchResults.groups, id: \.parentSuggestion.id) { group in
-            searchPageRow(group, searchResults: searchResults)
+            searchRow(group.parentSuggestion, title: group.pageItem.title, icon: group.pageItem.icon, isPage: true,
+                      in: searchResults)
             ForEach(group.suggestions) { suggestion in
-                searchSuggestionRow(suggestion, searchResults: searchResults)
+                searchRow(suggestion, title: suggestion.title, icon: suggestion.icon, isPage: false, in: searchResults)
             }
         }
     }
 
-    private func searchPageRow(_ group: SettingsSearchGroup,
-                               searchResults: SearchResultsSnapshot) -> some View {
-        let suggestion = group.parentSuggestion
+    /// A page, or a setting on it one step in.
+    private func searchRow(_ suggestion: SettingsSearchSuggestion, title: String, icon: String, isPage: Bool,
+                           in searchResults: SearchResultsSnapshot) -> some View {
         let selectionIndex = searchResults.items.firstIndex { $0.id == suggestion.id }
         let isSelected = selectionIndex == activeSearchIndex
-        return Button {
-            requestSearchItem(suggestion)
-        } label: {
-            Label(group.pageItem.title, systemImage: group.pageItem.icon)
-                .fontWeight(.semibold)
+        return Button { requestSearchItem(suggestion) } label: {
+            Label(title, systemImage: icon)
+                .fontWeight(isPage ? .semibold : nil)
                 .searchResultRowStyle(isSelected: isSelected)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .id(suggestion.id)
-    }
-
-    private func searchSuggestionRow(_ suggestion: SettingsSearchSuggestion,
-                                     searchResults: SearchResultsSnapshot) -> some View {
-        let selectionIndex = searchResults.items.firstIndex { $0.id == suggestion.id }
-        let isSelected = selectionIndex == activeSearchIndex
-        return Button {
-            requestSearchItem(suggestion)
-        } label: {
-            Label(suggestion.title, systemImage: suggestion.icon)
-                .searchResultRowStyle(isSelected: isSelected)
-                .padding(.leading, 18)
+                .padding(.leading, isPage ? 0 : 18)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -438,15 +409,10 @@ struct SettingsView: View {
     private func handleSearchKey(_ keyCode: UInt16,
                                   searchResults: [SettingsSearchSuggestion]) -> Bool {
         switch keyCode {
-        case 126: // Up
+        case 126, 125: // Up, Down
             guard !searchResults.isEmpty else { return false }
             activeSearchIndex = SettingsSearchSupport.moveSelection(
-                index: activeSearchIndex, delta: -1, count: searchResults.count)
-            return true
-        case 125: // Down
-            guard !searchResults.isEmpty else { return false }
-            activeSearchIndex = SettingsSearchSupport.moveSelection(
-                index: activeSearchIndex, delta: 1, count: searchResults.count)
+                index: activeSearchIndex, delta: keyCode == 126 ? -1 : 1, count: searchResults.count)
             return true
         case 36, 76: // Return / Keypad Enter
             guard let index = activeSearchIndex,
@@ -649,7 +615,7 @@ struct UpdatesView: View {
                     .onChange(of: includeBetas) { _, value in
                         UpdateService.shared.includeBetaUpdates = value
                     }
-                SettingsCaptionText(l10n.s.includeBetaUpdatesCaption)
+                Caption(l10n.s.includeBetaUpdatesCaption)
             }
 
             Toggle(FeatureStrings.whatsNew(l10n.language).showPreviewToggle, isOn: $showReleaseNotesFirst)
@@ -674,9 +640,7 @@ struct UpdatesView: View {
             }
 
             if let lastChecked = updates.lastChecked {
-                Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))").captionStyle(.tertiary)
             }
         }
     }
@@ -785,11 +749,9 @@ struct AboutSettings: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Link(destination: AppInfo.repositoryURL) {
-                Text("Based on Vorssaint, GPL-3.0-or-later")
-                    .font(.caption)
-            }
-            .help(AppInfo.repositoryURL.absoluteString)
+            Link("Based on Vorssaint, GPL-3.0-or-later", destination: AppInfo.repositoryURL)
+                .font(.caption)
+                .help(AppInfo.repositoryURL.absoluteString)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
@@ -807,9 +769,7 @@ struct ReleaseNotesSettings: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(l10n.s.obWhatsNewTitle)
                     .font(.title2.bold())
-                Text(versionLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(versionLine)
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -902,13 +862,8 @@ struct ReleaseNotesSettings: View {
     }
 
     private func releaseNoteImage(_ image: ReleaseNoteImage) -> NSImage? {
-        var path = image.path
-        if let resourcesRange = path.range(of: "Resources/") {
-            path = String(path[resourcesRange.lowerBound...])
-        }
-        if path.hasPrefix("Resources/") {
-            path.removeFirst("Resources/".count)
-        }
+        // The notes name the picture from the repository; the bundle holds what is inside Resources.
+        let path = image.path.range(of: "Resources/").map { String(image.path[$0.upperBound...]) } ?? image.path
         let nsPath = path as NSString
         let ext = nsPath.pathExtension
         let name = (nsPath.deletingPathExtension as NSString).lastPathComponent
@@ -931,24 +886,6 @@ struct ReleaseNotesSettings: View {
     }
 }
 
-// MARK: - Shared settings rows
-
-private struct SettingsCaptionText: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 // MARK: - Shared permission row
 
 enum PermissionKind {
@@ -964,27 +901,19 @@ struct PermissionRow: View {
     @State private var pollingDemandID = UUID()
     let kind: PermissionKind
 
-    private var granted: Bool {
-        switch kind {
-        case .accessibility: return permissions.accessibility
-        case .screenRecording: return permissions.screenRecording
-        case .microphone: return permissions.microphone == .granted
-        }
-    }
+    private var granted: Bool { permissions.has(kind) }
 
-    private var monitorsActivePermission: Bool {
+    private var access: (name: String, request: () -> Void, openSettings: () -> Void) {
         switch kind {
-        case .accessibility, .screenRecording: return true
-        case .microphone: return false
-        }
-    }
-
-    private var name: String {
-        switch kind {
-        case .accessibility: return l10n.s.permissionAccessibility
-        case .screenRecording: return l10n.s.permissionScreenRecording
+        case .accessibility:
+            return (l10n.s.permissionAccessibility, permissions.requestAccessibility,
+                    permissions.openAccessibilitySettings)
+        case .screenRecording:
+            return (l10n.s.permissionScreenRecording, permissions.requestScreenRecording,
+                    permissions.openScreenRecordingSettings)
         case .microphone:
-            return FeatureStrings.recorder(l10n.language).microphonePermissionName
+            return (FeatureStrings.recorder(l10n.language).microphonePermissionName,
+                    { permissions.requestMicrophone() }, permissions.openMicrophoneSettings)
         }
     }
 
@@ -993,7 +922,7 @@ struct PermissionRow: View {
             HStack(spacing: 8) {
                 Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(granted ? .green : .orange)
-                Text(name)
+                Text(access.name)
                 Spacer()
                 Text(granted ? l10n.s.permissionGranted : l10n.s.permissionMissing)
                     .font(.caption)
@@ -1001,34 +930,15 @@ struct PermissionRow: View {
             }
             if !granted {
                 HStack(spacing: 8) {
-                    Button(l10n.s.permissionRequest) {
-                        switch kind {
-                        case .accessibility:
-                            permissions.requestAccessibility()
-                        case .screenRecording:
-                            permissions.requestScreenRecording()
-                        case .microphone:
-                            permissions.requestMicrophone()
-                        }
-                    }
-                    Button(l10n.s.permissionOpenSettings) {
-                        switch kind {
-                        case .accessibility:
-                            permissions.openAccessibilitySettings()
-                        case .screenRecording:
-                            permissions.openScreenRecordingSettings()
-                        case .microphone:
-                            permissions.openMicrophoneSettings()
-                        }
-                    }
+                    Button(l10n.s.permissionRequest, action: access.request)
+                    Button(l10n.s.permissionOpenSettings, action: access.openSettings)
                 }
                 .controlSize(.small)
             }
         }
         .onAppear {
-            if monitorsActivePermission {
-                permissions.setActivePermissionSurface(pollingDemandID, visible: true)
-            }
+            // macOS says nothing when these two change, so they are polled.
+            if kind != .microphone { permissions.setActivePermissionSurface(pollingDemandID, visible: true) }
         }
         .onDisappear {
             permissions.setActivePermissionSurface(pollingDemandID, visible: false)
@@ -1066,24 +976,20 @@ struct SecureInputRow: View {
     @ObservedObject private var monitor = SecureInputMonitor.shared
 
     var body: some View {
+        let s = l10n.s
         let switcher = blocking == .switcher
         switch monitor.holder {
         case .off:
             EmptyView()
         case .app(let name, _):
-            row(caption: String(format: switcher ? l10n.s.secureInputSwitcherHeldFormat
-                                                 : l10n.s.secureInputHeldFormat, name)) {
-                Button(String(format: l10n.s.secureInputRevealFormat, name)) {
-                    monitor.revealHolder()
-                }
-                .controlSize(.small)
+            row(caption: String(format: switcher ? s.secureInputSwitcherHeldFormat : s.secureInputHeldFormat, name)) {
+                Button(String(format: s.secureInputRevealFormat, name)) { monitor.revealHolder() }
+                    .controlSize(.small)
             }
         case .unattributed:
-            row(caption: switcher ? l10n.s.secureInputSwitcherUnattributed
-                                  : l10n.s.secureInputUnattributed) { EmptyView() }
+            row(caption: switcher ? s.secureInputSwitcherUnattributed : s.secureInputUnattributed) { EmptyView() }
         case .unknown:
-            row(caption: switcher ? l10n.s.secureInputSwitcherUnidentified
-                                  : l10n.s.secureInputUnidentified) { EmptyView() }
+            row(caption: switcher ? s.secureInputSwitcherUnidentified : s.secureInputUnidentified) { EmptyView() }
         }
     }
 
@@ -1096,10 +1002,7 @@ struct SecureInputRow: View {
                 Text(l10n.s.secureInputTitle)
                 Spacer()
             }
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(caption)
             action()
         }
     }
@@ -1116,11 +1019,13 @@ private struct SecureInputObservation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { SecureInputMonitor.shared.setObservingSurface(demandID, visible: isActive) }
-            .onDisappear { SecureInputMonitor.shared.setObservingSurface(demandID, visible: false) }
-            .onChange(of: isActive) { _, active in
-                SecureInputMonitor.shared.setObservingSurface(demandID, visible: active)
-            }
+            .onChange(of: isActive) { _, active in observe(active) }
+            .onAppear { observe(isActive) }
+            .onDisappear { observe(false) }
+    }
+
+    private func observe(_ visible: Bool) {
+        SecureInputMonitor.shared.setObservingSurface(demandID, visible: visible)
     }
 }
 
@@ -1148,14 +1053,7 @@ private struct SidebarSearchField: View {
                 .focused(isFocused)
                 .onExitCommand { query = "" }
             if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(l10n.s.urlCleanerClearButton)
+                ClearButton(label: l10n.s.urlCleanerClearButton) { query = "" }
             }
         }
         .padding(.vertical, 5)

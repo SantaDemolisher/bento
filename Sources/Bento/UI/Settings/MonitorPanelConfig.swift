@@ -10,306 +10,209 @@ import SwiftUI
 /// items as tiles under it. Both write the same keys.
 struct MonitorPanelConfig: View {
     var tiles = false
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    @State private var expandedBlocks = Set<PanelConfigBlock>()
-    @State private var selectedBlock: PanelConfigBlock?
-
-    @AppStorage(DefaultsKey.monitorShowSystem) private var showSystem = true
-    @AppStorage(DefaultsKey.monitorSysTemps) private var sysTemps = true
-    @AppStorage(DefaultsKey.monitorSysCPU) private var sysCPU = true
-    @AppStorage(DefaultsKey.monitorSysCPUCores) private var sysCPUCores = true
-    @AppStorage(DefaultsKey.monitorSysGPU) private var sysGPU = true
-    @AppStorage(DefaultsKey.monitorPwrTemperature) private var pwrTemperature = true
-    @AppStorage(DefaultsKey.monitorSysBattery) private var sysBattery = true
-    @AppStorage(DefaultsKey.monitorSysMemory) private var sysMemory = true
-    @AppStorage(DefaultsKey.monitorSysUptime) private var sysUptime = true
-    @AppStorage(DefaultsKey.monitorSysConnectedDevices) private var sysConnectedDevices = true
-
-    @AppStorage(DefaultsKey.monitorShowNetwork) private var showNetwork = true
-    @AppStorage(DefaultsKey.monitorNetSpeed) private var netSpeed = true
-    @AppStorage(DefaultsKey.monitorNetApps) private var netApps = true
-    @AppStorage(DefaultsKey.monitorNetTotals) private var netTotals = true
-    @AppStorage(DefaultsKey.monitorNetTest) private var netTest = true
-    @AppStorage(DefaultsKey.monitorNetAddresses) private var netAddresses = true
-
-    @AppStorage(DefaultsKey.monitorShowDisk) private var showDisk = true
-    @AppStorage(DefaultsKey.monitorDiskUsage) private var diskUsage = true
-    @AppStorage(DefaultsKey.monitorDiskActivity) private var diskActivity = true
-    @AppStorage(DefaultsKey.monitorDiskSMART) private var diskSMART = true
-    @AppStorage(DefaultsKey.monitorDiskProtection) private var diskProtection = true
-    @AppStorage(DefaultsKey.monitorDiskTools) private var diskTools = true
-
-    @AppStorage(DefaultsKey.monitorShowPower) private var showPower = true
-    @AppStorage(DefaultsKey.monitorPwrSystem) private var pwrSystem = true
-    @AppStorage(DefaultsKey.monitorPwrAdapter) private var pwrAdapter = true
-    @AppStorage(DefaultsKey.monitorPwrBattery) private var pwrBattery = true
-    @AppStorage(DefaultsKey.monitorPwrTimeRemaining) private var pwrTimeRemaining = true
-    @AppStorage(DefaultsKey.monitorPwrHealth) private var pwrHealth = true
-    @AppStorage(DefaultsKey.monitorPwrPeripherals) private var pwrPeripherals = false
-
-    @AppStorage(DefaultsKey.monitorShowMixer) private var showMixer = true
-
-    @AppStorage(DefaultsKey.monitorGraphCPU) private var graphCPU = true
-    @AppStorage(DefaultsKey.monitorGraphGPU) private var graphGPU = true
-    @AppStorage(DefaultsKey.monitorGraphMemory) private var graphMemory = true
-    @AppStorage(DefaultsKey.monitorGraphNetwork) private var graphNetwork = true
-    @AppStorage(DefaultsKey.monitorGraphDisk) private var graphDisk = true
-    @AppStorage(DefaultsKey.monitorGraphPower) private var graphPower = true
-    @AppStorage(DefaultsKey.monitorGraphBattery) private var graphBattery = true
+    @State private var expandedBlocks = Set<PanelSectionID>()
+    @State private var selectedBlock = PanelSectionID.system
 
     var body: some View {
+        // The mixer is a per-app list, so it has no items, just show or hide.
+        let blocks = [PanelSectionID.system, .network, .disk, .power, .mixer].filter(\.isAvailable)
         if tiles {
-            tileLayout
+            let current = blocks.contains(selectedBlock) ? selectedBlock : blocks.first
+            VStack(alignment: .leading, spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 10)], spacing: 10) {
+                    ForEach(blocks) { block in
+                        PanelBlockTile(block: block, isSelected: block == current) { selectedBlock = block }
+                    }
+                }
+                if let current, current != .mixer {
+                    MinorHeading(current.title(L10n.shared.s))
+                    LazyVGrid(columns: monitorLargeTokenColumns, spacing: 10) {
+                        ForEach(PanelConfigItem.shown(in: current)) { PanelItemTile(item: $0, block: current) }
+                    }
+                    .monitorTokenGroup()
+                }
+            }
         } else {
-            rowLayout
-        }
-    }
-
-    // MARK: - Tiles
-
-    private var availableBlocks: [PanelConfigBlock] {
-        PanelConfigBlock.allCases.filter { $0.section.isAvailable }
-    }
-
-    private var currentBlock: PanelConfigBlock? {
-        let blocks = availableBlocks
-        if let selectedBlock, blocks.contains(selectedBlock) { return selectedBlock }
-        return blocks.first
-    }
-
-    private var tileLayout: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 10)], spacing: 10) {
-                ForEach(availableBlocks, id: \.self) { block in
-                    MonitorToken(symbol: block.section.symbolName,
-                                 title: block.section.title(l10n.s),
-                                 included: master(block),
-                                 selected: currentBlock == block,
-                                 large: true) {
-                        selectedBlock = block
-                    }
-                }
-            }
-            if let block = currentBlock, block != .mixer {
-                Text(block.section.title(l10n.s))
-                    .font(.subheadline.weight(.medium))
-                LazyVGrid(columns: monitorLargeTokenColumns, spacing: 10) {
-                    itemTiles(for: block)
-                }
-                .monitorTokenGroup()
-            }
-        }
-    }
-
-    private func master(_ block: PanelConfigBlock) -> Binding<Bool> {
-        switch block {
-        case .system: return $showSystem
-        case .network: return $showNetwork
-        case .disk: return $showDisk
-        case .power: return $showPower
-        case .mixer: return $showMixer
-        }
-    }
-
-    /// The block's items as tiles, greyed while the whole block is hidden.
-    @ViewBuilder
-    private func itemTiles(for block: PanelConfigBlock) -> some View {
-        let available = master(block).wrappedValue
-        switch block {
-        case .system:
-            if AppFeature.monitorCPU.isAvailable || AppFeature.monitorGPU.isAvailable {
-                itemTile(l10n.s.temperatures, symbol: "thermometer.medium", value: $sysTemps, available: available)
-            }
-            if AppFeature.monitorCPU.isAvailable {
-                itemTile(l10n.s.cpuLabel, symbol: MenuBarMetric.cpu.symbolName, value: $sysCPU, available: available,
-                         options: AnyView(VStack(spacing: 10) {
-                             chartOption($graphCPU)
-                             MonitorTokenOption(symbol: "square.grid.3x2",
-                                                title: FeatureStrings.cpuCores(l10n.language).perCore,
-                                                isOn: $sysCPUCores)
-                         }),
-                         summary: summary([(l10n.s.monitorGraphsSection, graphCPU),
-                                           (FeatureStrings.cpuCores(l10n.language).perCore, sysCPUCores)]))
-            }
-            if AppFeature.monitorGPU.isAvailable {
-                itemTile(l10n.s.gpuLabel, symbol: MenuBarMetric.gpu.symbolName, value: $sysGPU, available: available,
-                         options: AnyView(chartOption($graphGPU)), summary: chartSummary(graphGPU))
-            }
-            if AppFeature.monitorMemory.isAvailable {
-                itemTile(l10n.s.memorySection, symbol: MenuBarMetric.memory.symbolName, value: $sysMemory, available: available,
-                         options: AnyView(chartOption($graphMemory)), summary: chartSummary(graphMemory))
-            }
-            itemTile(l10n.s.monitorItemUptime, symbol: "clock", value: $sysUptime, available: available)
-            if AppFeature.connectedDevices.isAvailable {
-                itemTile(FeatureStrings.connectedDevices(l10n.language).title, symbol: "cable.connector",
-                         value: $sysConnectedDevices, available: available)
-            }
-        case .network:
-            itemTile(l10n.s.monitorItemNetSpeed, symbol: "speedometer", value: $netSpeed, available: available,
-                     options: AnyView(chartOption($graphNetwork)), summary: chartSummary(graphNetwork))
-            itemTile(l10n.s.networkApps, symbol: "app.badge", value: $netApps, available: available)
-            itemTile(l10n.s.monitorItemNetTotals, symbol: "sum", value: $netTotals, available: available)
-            itemTile(l10n.s.networkIPAddresses, symbol: "network", value: $netAddresses, available: available)
-            itemTile(l10n.s.monitorItemNetTest, symbol: "gauge.with.needle", value: $netTest, available: available)
-        case .disk:
-            itemTile(l10n.s.monitorItemDiskUsage, symbol: "internaldrive", value: $diskUsage, available: available)
-            itemTile(l10n.s.monitorItemDiskActivity, symbol: "arrow.up.arrow.down", value: $diskActivity, available: available,
-                     options: AnyView(chartOption($graphDisk)), summary: chartSummary(graphDisk))
-            itemTile(l10n.s.monitorItemDiskSMART, symbol: "heart.text.square", value: $diskSMART, available: available)
-            itemTile(l10n.s.monitorItemDiskProtection, symbol: "shield", value: $diskProtection, available: available)
-            itemTile(l10n.s.monitorItemDiskTools, symbol: "wrench.and.screwdriver", value: $diskTools, available: available)
-        case .power:
-            itemTile(l10n.s.powerSystem, symbol: "bolt", value: $pwrSystem, available: available,
-                     options: AnyView(chartOption($graphPower)), summary: chartSummary(graphPower))
-            itemTile(l10n.s.powerAdapter, symbol: "powerplug", value: $pwrAdapter, available: available)
-            if PowerSampler.hasInternalBattery {
-                itemTile(l10n.s.batteryCharge, symbol: "battery.75percent", value: $sysBattery, available: available,
-                         options: AnyView(chartOption($graphBattery)), summary: chartSummary(graphBattery))
-                itemTile(l10n.s.powerBattery, symbol: "battery.100percent.bolt", value: $pwrBattery, available: available)
-                itemTile(FeatureStrings.batteryTime(l10n.language).title, symbol: "clock", value: $pwrTimeRemaining,
-                         available: available)
-                itemTile(l10n.s.monitorShowBatteryTemperature, symbol: "thermometer.medium", value: $pwrTemperature,
-                         available: available)
-                itemTile(l10n.s.powerHealth, symbol: "heart", value: $pwrHealth, available: available)
-            }
-            itemTile(l10n.s.monitorShowPeripheralBattery, symbol: MenuBarMetric.peripheralBattery.symbolName,
-                     value: $pwrPeripherals, available: available)
-        case .mixer:
-            EmptyView()
-        }
-    }
-
-    private func itemTile(_ title: String, symbol: String, value: Binding<Bool>, available: Bool,
-                          options: AnyView? = nil, summary: String = "") -> some View {
-        MonitorToken(symbol: symbol, title: title, included: value, available: available,
-                     options: options, optionsSummary: summary, large: true)
-    }
-
-    /// The names of the options that are on, or a plain "options" when none is.
-    private func summary(_ options: [(String, Bool)]) -> String {
-        let on = options.filter(\.1).map(\.0)
-        return on.isEmpty ? FeatureStrings.mouseClickDebounce(l10n.language).moreOptions : on.joined(separator: " · ")
-    }
-
-    private func chartSummary(_ isOn: Bool) -> String {
-        summary([(l10n.s.monitorGraphsSection, isOn)])
-    }
-
-    private func chartOption(_ isOn: Binding<Bool>) -> some View {
-        MonitorTokenOption(symbol: "chart.xyaxis.line", title: l10n.s.monitorGraphsSection, isOn: isOn)
-    }
-
-    // MARK: - Rows
-
-    @ViewBuilder
-    private var rowLayout: some View {
-        if PanelSectionID.system.isAvailable {
-            block(.system, title: l10n.s.systemSection, master: $showSystem) {
-                if AppFeature.monitorCPU.isAvailable || AppFeature.monitorGPU.isAvailable {
-                    Toggle(l10n.s.temperatures, isOn: $sysTemps)
-                }
-                if AppFeature.monitorCPU.isAvailable {
-                    Toggle(l10n.s.cpuLabel, isOn: $sysCPU)
-                }
-                if AppFeature.monitorGPU.isAvailable {
-                    Toggle(l10n.s.gpuLabel, isOn: $sysGPU)
-                }
-                if AppFeature.monitorMemory.isAvailable {
-                    Toggle(l10n.s.memorySection, isOn: $sysMemory)
-                }
-                Toggle(l10n.s.monitorItemUptime, isOn: $sysUptime)
-                if AppFeature.connectedDevices.isAvailable {
-                    Toggle(FeatureStrings.connectedDevices(l10n.language).title, isOn: $sysConnectedDevices)
-                }
-            }
-        }
-        if AppFeature.monitorNetwork.isAvailable {
-            block(.network, title: l10n.s.networkSection, master: $showNetwork) {
-                Toggle(l10n.s.monitorItemNetSpeed, isOn: $netSpeed)
-                Toggle(l10n.s.networkApps, isOn: $netApps)
-                Toggle(l10n.s.monitorItemNetTotals, isOn: $netTotals)
-                Toggle(l10n.s.networkIPAddresses, isOn: $netAddresses)
-                Toggle(l10n.s.monitorItemNetTest, isOn: $netTest)
-            }
-        }
-        if AppFeature.monitorDisk.isAvailable {
-            block(.disk, title: l10n.s.diskSection, master: $showDisk) {
-                Toggle(l10n.s.monitorItemDiskUsage, isOn: $diskUsage)
-                Toggle(l10n.s.monitorItemDiskActivity, isOn: $diskActivity)
-                Toggle(l10n.s.monitorItemDiskSMART, isOn: $diskSMART)
-                Toggle(l10n.s.monitorItemDiskProtection, isOn: $diskProtection)
-                Toggle(l10n.s.monitorItemDiskTools, isOn: $diskTools)
-            }
-        }
-        if AppFeature.monitorPower.isAvailable {
-            block(.power, title: l10n.s.powerSection, master: $showPower) {
-                Toggle(l10n.s.powerSystem, isOn: $pwrSystem)
-                Toggle(l10n.s.powerAdapter, isOn: $pwrAdapter)
-                if PowerSampler.hasInternalBattery {
-                    Toggle(l10n.s.batteryCharge, isOn: $sysBattery)
-                    Toggle(l10n.s.powerBattery, isOn: $pwrBattery)
-                    Toggle(FeatureStrings.batteryTime(l10n.language).title, isOn: $pwrTimeRemaining)
-                    DisclosureGroup(FeatureStrings.mouseClickDebounce(l10n.language).moreOptions) {
-                        Toggle(l10n.s.monitorShowBatteryTemperature, isOn: $pwrTemperature)
-                        Toggle(l10n.s.powerHealth, isOn: $pwrHealth)
-                    }
-                }
-                Toggle(l10n.s.monitorShowPeripheralBattery, isOn: $pwrPeripherals)
-            }
-        }
-        // The mixer is a per-app list, so it has no sub-items — just show/hide.
-        if AppFeature.mixer.isAvailable {
-            Toggle(l10n.s.mixerSection, isOn: $showMixer)
-        }
-    }
-
-    /// One expandable section: a master "show in panel" toggle, then the per-item
-    /// toggles (disabled while the whole block is hidden).
-    @ViewBuilder
-    private func block<Content: View>(_ id: PanelConfigBlock,
-                                      title: String,
-                                      master: Binding<Bool>,
-                                      @ViewBuilder _ items: @escaping () -> Content) -> some View {
-        DisclosureHeaderRow(isExpanded: expansionBinding(for: id)) {
-            Text(title)
-            Spacer()
-        }
-        if expandedBlocks.contains(id) {
-            Group {
-                Toggle(l10n.s.monitorShowInPanel, isOn: master)
-                items()
-                    .disabled(!master.wrappedValue)
-            }
-            .disclosureIndent()
-        }
-    }
-
-    private func expansionBinding(for id: PanelConfigBlock) -> Binding<Bool> {
-        Binding(
-            get: { expandedBlocks.contains(id) },
-            set: { expanded in
-                if expanded {
-                    expandedBlocks.insert(id)
+            ForEach(blocks) { block in
+                if block == .mixer {
+                    SettingsToggle(block.title(L10n.shared.s), block.visibilityKey)
                 } else {
-                    expandedBlocks.remove(id)
+                    DisclosureHeaderRow(isExpanded: $expandedBlocks.contains(block)) {
+                        Text(block.title(L10n.shared.s))
+                        Spacer()
+                    }
+                    if expandedBlocks.contains(block) { PanelBlockRows(block: block).disclosureIndent() }
                 }
             }
-        )
+        }
     }
-
 }
 
-private enum PanelConfigBlock: CaseIterable, Hashable {
-    case system, network, disk, power, mixer
+/// One thing a panel section can show, and the options that belong to it.
+struct PanelConfigItem: Identifiable {
+    let title: String
+    let symbol: String
+    let key: String
+    /// Shown while any of these is installed, or always when it needs none.
+    var features: [AppFeature] = []
+    var needsBattery = false
+    /// Where the item's history graph is switched on, when it draws one.
+    var graphKey: String?
+    var otherOption: (symbol: String, title: String, key: String)?
+    /// Kept behind "More options" where the items are plain rows.
+    var isExtra = false
+    var id: String { key }
 
-    var section: PanelSectionID {
-        switch self {
-        case .system: return .system
-        case .network: return .network
-        case .disk: return .disk
-        case .power: return .power
-        case .mixer: return .mixer
+    static func shown(in block: PanelSectionID) -> [PanelConfigItem] {
+        all(in: block).filter { item in
+            (item.features.isEmpty || item.features.contains(where: \.isAvailable))
+                && (!item.needsBattery || PowerSampler.hasInternalBattery)
         }
+    }
+
+    static func all(in block: PanelSectionID) -> [PanelConfigItem] {
+        let s = L10n.shared.s
+        let language = L10n.shared.language
+        switch block {
+        case .system:
+            return [
+                .init(title: s.temperatures, symbol: "thermometer.medium", key: DefaultsKey.monitorSysTemps,
+                      features: [.monitorCPU, .monitorGPU]),
+                .init(title: s.cpuLabel, symbol: MenuBarMetric.cpu.symbolName, key: DefaultsKey.monitorSysCPU,
+                      features: [.monitorCPU], graphKey: DefaultsKey.monitorGraphCPU,
+                      otherOption: ("square.grid.3x2", FeatureStrings.cpuCores(language).perCore,
+                                    DefaultsKey.monitorSysCPUCores)),
+                .init(title: s.gpuLabel, symbol: MenuBarMetric.gpu.symbolName, key: DefaultsKey.monitorSysGPU,
+                      features: [.monitorGPU], graphKey: DefaultsKey.monitorGraphGPU),
+                .init(title: s.memorySection, symbol: MenuBarMetric.memory.symbolName,
+                      key: DefaultsKey.monitorSysMemory, features: [.monitorMemory],
+                      graphKey: DefaultsKey.monitorGraphMemory),
+                .init(title: s.monitorItemUptime, symbol: "clock", key: DefaultsKey.monitorSysUptime),
+                .init(title: FeatureStrings.connectedDevices(language).title, symbol: "cable.connector",
+                      key: DefaultsKey.monitorSysConnectedDevices, features: [.connectedDevices]),
+            ]
+        case .network:
+            return [
+                .init(title: s.monitorItemNetSpeed, symbol: "speedometer", key: DefaultsKey.monitorNetSpeed,
+                      graphKey: DefaultsKey.monitorGraphNetwork),
+                .init(title: s.networkApps, symbol: "app.badge", key: DefaultsKey.monitorNetApps),
+                .init(title: s.monitorItemNetTotals, symbol: "sum", key: DefaultsKey.monitorNetTotals),
+                .init(title: s.networkIPAddresses, symbol: "network", key: DefaultsKey.monitorNetAddresses),
+                .init(title: s.monitorItemNetTest, symbol: "gauge.with.needle", key: DefaultsKey.monitorNetTest),
+            ]
+        case .disk:
+            return [
+                .init(title: s.monitorItemDiskUsage, symbol: "internaldrive", key: DefaultsKey.monitorDiskUsage),
+                .init(title: s.monitorItemDiskActivity, symbol: "arrow.up.arrow.down",
+                      key: DefaultsKey.monitorDiskActivity, graphKey: DefaultsKey.monitorGraphDisk),
+                .init(title: s.monitorItemDiskSMART, symbol: "heart.text.square", key: DefaultsKey.monitorDiskSMART),
+                .init(title: s.monitorItemDiskProtection, symbol: "shield", key: DefaultsKey.monitorDiskProtection),
+                .init(title: s.monitorItemDiskTools, symbol: "wrench.and.screwdriver",
+                      key: DefaultsKey.monitorDiskTools),
+            ]
+        case .power:
+            return [
+                .init(title: s.powerSystem, symbol: "bolt", key: DefaultsKey.monitorPwrSystem,
+                      graphKey: DefaultsKey.monitorGraphPower),
+                .init(title: s.powerAdapter, symbol: "powerplug", key: DefaultsKey.monitorPwrAdapter),
+                .init(title: s.batteryCharge, symbol: "battery.75percent", key: DefaultsKey.monitorSysBattery,
+                      needsBattery: true, graphKey: DefaultsKey.monitorGraphBattery),
+                .init(title: s.powerBattery, symbol: "battery.100percent.bolt", key: DefaultsKey.monitorPwrBattery,
+                      needsBattery: true),
+                .init(title: FeatureStrings.batteryTime(language).title, symbol: "clock",
+                      key: DefaultsKey.monitorPwrTimeRemaining, needsBattery: true),
+                .init(title: s.monitorShowBatteryTemperature, symbol: "thermometer.medium",
+                      key: DefaultsKey.monitorPwrTemperature, needsBattery: true, isExtra: true),
+                .init(title: s.powerHealth, symbol: "heart", key: DefaultsKey.monitorPwrHealth,
+                      needsBattery: true, isExtra: true),
+                .init(title: s.monitorShowPeripheralBattery, symbol: MenuBarMetric.peripheralBattery.symbolName,
+                      key: DefaultsKey.monitorPwrPeripherals),
+            ]
+        default: return []
+        }
+    }
+}
+
+private struct PanelBlockTile: View {
+    let block: PanelSectionID
+    let isSelected: Bool
+    let select: () -> Void
+    @AppStorage private var shown: Bool
+
+    init(block: PanelSectionID, isSelected: Bool, select: @escaping () -> Void) {
+        self.block = block
+        self.isSelected = isSelected
+        self.select = select
+        _shown = AppStorage(wrappedValue: true, block.visibilityKey)
+    }
+
+    var body: some View {
+        MonitorToken(symbol: block.symbolName, title: block.title(L10n.shared.s), included: $shown,
+                     selected: isSelected, large: true, select: select)
+    }
+}
+
+/// An item as a tile, greyed while its whole block is hidden.
+private struct PanelItemTile: View {
+    let item: PanelConfigItem
+    @AppStorage private var blockShown: Bool
+    @AppStorage private var shown: Bool
+    @AppStorage private var drawsGraph: Bool
+    @AppStorage private var other: Bool
+
+    init(item: PanelConfigItem, block: PanelSectionID) {
+        self.item = item
+        _blockShown = AppStorage(wrappedValue: true, block.visibilityKey)
+        _shown = AppStorage(wrappedValue: true, item.key)
+        _drawsGraph = AppStorage(wrappedValue: true, item.graphKey ?? item.key)
+        _other = AppStorage(wrappedValue: true, item.otherOption?.key ?? item.key)
+    }
+
+    var body: some View {
+        let graph = L10n.shared.s.monitorGraphsSection
+        // The names of the options that are on, or a plain "options" when none is.
+        let on = [drawsGraph ? graph : nil, other ? item.otherOption?.title : nil].compactMap { $0 }
+        MonitorToken(
+            symbol: item.symbol, title: item.title, included: $shown, available: blockShown,
+            options: item.graphKey == nil ? nil : AnyView(VStack(spacing: 10) {
+                MonitorTokenOption(symbol: "chart.xyaxis.line", title: graph, isOn: $drawsGraph)
+                if let option = item.otherOption {
+                    MonitorTokenOption(symbol: option.symbol, title: option.title, isOn: $other)
+                }
+            }),
+            optionsSummary: on.isEmpty ? FeatureStrings.mouseClickDebounce(L10n.shared.language).moreOptions
+                : on.joined(separator: " · "),
+            large: true)
+    }
+}
+
+/// An opened block as rows: a master "show in panel" toggle, then the items,
+/// which rest while the whole block is hidden.
+private struct PanelBlockRows: View {
+    let block: PanelSectionID
+    @AppStorage private var shown: Bool
+
+    init(block: PanelSectionID) {
+        self.block = block
+        _shown = AppStorage(wrappedValue: true, block.visibilityKey)
+    }
+
+    var body: some View {
+        let items = PanelConfigItem.shown(in: block)
+        let extras = items.filter(\.isExtra)
+        Toggle(L10n.shared.s.monitorShowInPanel, isOn: $shown)
+        Group {
+            ForEach(items) { item in
+                if item.id == extras.first?.id {
+                    DisclosureGroup(FeatureStrings.mouseClickDebounce(L10n.shared.language).moreOptions) {
+                        ForEach(extras) { SettingsToggle($0.title, $0.key) }
+                    }
+                } else if !item.isExtra {
+                    SettingsToggle(item.title, item.key)
+                }
+            }
+        }
+        .disabled(!shown)
     }
 }

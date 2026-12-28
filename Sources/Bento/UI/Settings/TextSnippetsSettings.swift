@@ -8,91 +8,38 @@ import SwiftUI
 /// editor sheet. Edits persist to defaults and nudge the service, so a change
 /// works on the very next keystroke.
 struct TextSnippetsSettings: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var library = SnippetLibraryService.shared
     @ObservedObject private var secureInput = SecureInputMonitor.shared
     @AppStorage(DefaultsKey.textSnippetsEnabled) private var enabled = false
     @AppStorage(DefaultsKey.snippetLibraryEnabled) private var libraryEnabled = false
     @AppStorage(DefaultsKey.snippetSoundEnabled) private var soundEnabled = false
     @AppStorage(DefaultsKey.snippetSoundName) private var soundName = Defaults.defaultSnippetSoundName
-    @State private var snippets: [TextSnippet] = TextSnippetSupport.decode(
+    @State private var snippets = TextSnippetSupport.decode(
         UserDefaults.standard.data(forKey: DefaultsKey.textSnippets))
     @State private var editing: TextSnippet?
-    @State private var creating = false
-
-    private var text: SnippetFeatureStrings {
-        FeatureStrings.snippets(l10n.language)
-    }
+    private let service = TextSnippetService.shared
+    private let text = FeatureStrings.snippets(L10n.shared.language)
 
     var body: some View {
         Form {
             Section {
-                Toggle(text.enable, isOn: $enabled)
-                    .onChange(of: enabled) { _, _ in
-                        TextSnippetService.shared.syncWithPreferences()
-                    }
-                Text(text.enableCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if enabled, !permissions.accessibility {
-                    PermissionRow(kind: .accessibility)
-                }
+                SettingsToggle(text.enable, DefaultsKey.textSnippetsEnabled, caption: text.enableCaption,
+                               changed: service.syncWithPreferences)
+                NeededPermission(.accessibility, when: enabled, in: .row)
                 if enabled {
-                    Toggle(text.soundToggle, isOn: $soundEnabled)
-                        .onChange(of: soundEnabled) { _, _ in
-                            TextSnippetService.shared.syncExpansionSound()
-                        }
-                    Text(text.soundCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if soundEnabled {
-                        Picker(text.soundPickerLabel, selection: $soundName) {
-                            ForEach(AlertSoundStrings.sortedNames(TextSnippetSupport.alertSoundNames,
-                                                                  language: l10n.language), id: \.self) { name in
-                                Text(AlertSoundStrings.displayName(for: name, language: l10n.language)).tag(name)
-                            }
-                            // A name stored on another Mac, or dropped by a
-                            // macOS update, needs a row of its own or the
-                            // picker shows an empty selection. Asked through
-                            // the same resolver the service arms the sound
-                            // with, so the row cannot call a name usable that
-                            // an expansion would substitute away from.
-                            if TextSnippetSupport.resolvedSoundName(stored: soundName) != soundName {
-                                Text(text.soundUnavailable).tag(soundName)
-                            }
-                        }
-                        .onChange(of: soundName) { _, _ in
-                            TextSnippetService.shared.syncExpansionSound()
-                            TextSnippetService.shared.previewExpansionSound()
-                        }
-                    }
+                    SettingsToggle(text.soundToggle, DefaultsKey.snippetSoundEnabled, caption: text.soundCaption,
+                                   changed: { service.syncExpansionSound() })
+                    if soundEnabled { soundPicker }
                 }
             }
-
-            Section {
-                Toggle(text.libraryToggle, isOn: $libraryEnabled)
-                    .onChange(of: libraryEnabled) { _, _ in
-                        SnippetLibraryService.shared.syncWithPreferences()
-                    }
-                Text(text.libraryCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section(text.libraryTitle) {
+                SettingsToggle(text.libraryToggle, DefaultsKey.snippetLibraryEnabled, caption: text.libraryCaption,
+                               changed: library.syncWithPreferences)
                 if libraryEnabled {
-                    ShortcutPreferenceRow(role: .snippetLibrary,
-                                          isEnabled: libraryEnabled) {
-                        SnippetLibraryService.shared.syncWithPreferences()
-                    }
-                    if library.shortcutRegistrationFailed {
-                        Text(l10n.s.shortcutUnavailable)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
+                    ShortcutPreferenceRow(role: .snippetLibrary, onChange: library.syncWithPreferences)
+                    if library.shortcutRegistrationFailed { ShortcutUnavailable() }
                 }
-            } header: {
-                Text(text.libraryTitle)
             }
-
             // The library beeps under secure input whether or not trigger
             // expansion is on, so either toggle earns the explanation. It
             // answers to both, so it sits under both rather than inside the
@@ -100,105 +47,64 @@ struct TextSnippetsSettings: View {
             if enabled || libraryEnabled, secureInput.holder != .off {
                 Section { SecureInputRow() }
             }
-
             Section {
-                if snippets.isEmpty {
-                    Text(text.emptyList)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(TextSnippetSupport.sortedForDisplay(snippets)) { snippet in
-                    SnippetRow(snippet: snippet,
-                               modeLabel: snippet.expansion == .immediate
-                                   ? text.expansionImmediate
-                                   : text.expansionDelimiter,
-                               toggle: { setEnabled($0, id: snippet.id) },
-                               edit: { editing = snippet })
-                }
-                Button {
-                    creating = true
-                } label: {
-                    Label(text.addButton, systemImage: "plus")
-                }
+                if snippets.isEmpty { Caption(text.emptyList) }
+                ForEach(TextSnippetSupport.sortedForDisplay(snippets), content: row)
+                Button { editing = TextSnippet() } label: { Label(text.addButton, systemImage: "plus") }
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.variablesHint)
                     Text(text.variablesCaption)
                     Text(text.variablesFormatCaption)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .captionStyle()
             }
         }
         .formStyle(.grouped)
         .observesSecureInput(isActive: enabled || libraryEnabled)
-        .sheet(isPresented: $creating) {
-            SnippetEditor(text: text,
-                          snippet: TextSnippet(),
-                          isNew: true,
-                          others: snippets,
-                          save: { upsert($0) },
-                          delete: nil)
-        }
         .sheet(item: $editing) { snippet in
-            SnippetEditor(text: text,
-                          snippet: snippet,
-                          isNew: false,
+            let isNew = !snippets.contains { $0.id == snippet.id }
+            SnippetEditor(text: text, snippet: snippet, isNew: isNew,
                           others: snippets.filter { $0.id != snippet.id },
-                          save: { upsert($0) },
-                          delete: { remove(id: snippet.id) })
+                          save: { replace(snippet.id, with: $0) },
+                          delete: isNew ? nil : { replace(snippet.id, with: nil) })
         }
     }
 
-    private func upsert(_ snippet: TextSnippet) {
-        if let index = snippets.firstIndex(where: { $0.id == snippet.id }) {
-            snippets[index] = snippet
-        } else {
-            snippets.append(snippet)
+    private var soundPicker: some View {
+        let language = L10n.shared.language
+        return Picker(text.soundPickerLabel, selection: $soundName) {
+            ForEach(AlertSoundStrings.sortedNames(TextSnippetSupport.alertSoundNames, language: language),
+                    id: \.self) { name in
+                Text(AlertSoundStrings.displayName(for: name, language: language)).tag(name)
+            }
+            // A name stored on another Mac, or dropped by a macOS update,
+            // needs a row of its own or the picker shows an empty selection.
+            // Asked through the same resolver the service arms the sound with,
+            // so the row cannot call a name usable that an expansion would
+            // substitute away from.
+            if TextSnippetSupport.resolvedSoundName(stored: soundName) != soundName {
+                Text(text.soundUnavailable).tag(soundName)
+            }
         }
-        persist()
+        .onChange(of: soundName) { _, _ in
+            service.syncExpansionSound()
+            service.previewExpansionSound()
+        }
     }
 
-    private func remove(id: UUID) {
-        snippets.removeAll { $0.id == id }
-        persist()
-    }
-
-    private func setEnabled(_ on: Bool, id: UUID) {
-        guard let index = snippets.firstIndex(where: { $0.id == id }) else { return }
-        snippets[index].enabled = on
-        persist()
-    }
-
-    private func persist() {
-        UserDefaults.standard.set(TextSnippetSupport.encode(snippets),
-                                  forKey: DefaultsKey.textSnippets)
-        TextSnippetService.shared.syncWithPreferences()
-        SnippetLibraryService.shared.syncWithPreferences()
-    }
-}
-
-private struct SnippetRow: View {
-    let snippet: TextSnippet
-    let modeLabel: String
-    let toggle: (Bool) -> Void
-    let edit: () -> Void
-
-    var body: some View {
+    private func row(_ snippet: TextSnippet) -> some View {
         HStack(spacing: 10) {
-            Button(action: edit) {
+            Button { editing = snippet } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(snippet.name.isEmpty ? snippet.trigger : snippet.name)
-                            .fontWeight(.medium)
+                        Text(snippet.name.isEmpty ? snippet.trigger : snippet.name).fontWeight(.medium)
                         Text(snippet.trigger)
                             .font(.caption.monospaced())
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(Color.primary.opacity(0.07))
-                            )
+                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color.primary.opacity(0.07)))
                         if !snippet.folder.isEmpty {
                             Label(snippet.folder, systemImage: "folder")
                                 .font(.caption2)
@@ -206,28 +112,37 @@ private struct SnippetRow: View {
                                 .lineLimit(1)
                         }
                     }
-                    Text(preview)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(snippet.replacement.replacingOccurrences(of: "\n", with: " ")).captionStyle().lineLimit(1)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             Spacer(minLength: 8)
-            Text(modeLabel)
+            Text(snippet.expansion == .immediate ? text.expansionImmediate : text.expansionDelimiter)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-            Toggle("", isOn: Binding(get: { snippet.enabled }, set: toggle))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            Toggle("", isOn: Binding(get: { snippet.enabled }, set: { on in
+                var switched = snippet
+                switched.enabled = on
+                replace(snippet.id, with: switched)
+            }))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
         }
         .padding(.vertical, 1)
     }
 
-    private var preview: String {
-        snippet.replacement.replacingOccurrences(of: "\n", with: " ")
+    /// Saves an edited or new snippet, or removes one.
+    private func replace(_ id: UUID, with snippet: TextSnippet?) {
+        if let index = snippets.firstIndex(where: { $0.id == id }) {
+            snippets.replaceSubrange(index...index, with: snippet.map { [$0] } ?? [])
+        } else if let snippet {
+            snippets.append(snippet)
+        }
+        UserDefaults.standard.set(TextSnippetSupport.encode(snippets), forKey: DefaultsKey.textSnippets)
+        service.syncWithPreferences()
+        library.syncWithPreferences()
     }
 }
 
@@ -245,7 +160,6 @@ private struct SnippetEditor: View {
     let save: (TextSnippet) -> Void
     let delete: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var l10n = L10n.shared
     @State private var replacementSelection: Range<Int>?
     @State private var showingDateBuilder = false
     @State private var dateBuilderInitial: TextSnippetSupport.DetectedDateToken?
@@ -254,34 +168,18 @@ private struct SnippetEditor: View {
     /// publishing a change from inside a view update.
     @State private var replacementEditor = EditorHandle()
 
-    private var sanitizedTrigger: String {
-        TextSnippetSupport.sanitizedTrigger(snippet.trigger)
-    }
-
-    private var triggerTooShort: Bool {
-        sanitizedTrigger.count < 2
-    }
+    private var trigger: String { TextSnippetSupport.sanitizedTrigger(snippet.trigger) }
 
     private var duplicateTrigger: Bool {
         others.contains { other in
-            if snippet.ignoresCase || other.ignoresCase {
-                return other.trigger.compare(sanitizedTrigger, options: .caseInsensitive) == .orderedSame
-            }
-            return other.trigger == sanitizedTrigger
+            TextSnippetSupport.isSameTrigger(other.trigger, trigger,
+                                             ignoresCase: snippet.ignoresCase || other.ignoresCase)
         }
     }
 
-    private var folderSuggestions: [String] {
-        TextSnippetSupport.folderSuggestions(others)
-    }
-
-    private var selectedRange: Range<String.Index> {
-        TextSnippetSupport.selectionRange(in: snippet.replacement,
-                                          offsets: replacementSelection)
-    }
-
     private var detectedTokenAtCursor: TextSnippetSupport.DetectedDateToken? {
-        TextSnippetSupport.dateToken(in: snippet.replacement, at: selectedRange.lowerBound)
+        TextSnippetSupport.dateToken(in: snippet.replacement, at: TextSnippetSupport.selectionRange(
+            in: snippet.replacement, offsets: replacementSelection).lowerBound)
     }
 
     /// Splices the built token into the replacement text, replacing an
@@ -307,25 +205,23 @@ private struct SnippetEditor: View {
     }
 
     var body: some View {
+        let triggerTooShort = trigger.count < 2
         VStack(alignment: .leading, spacing: 14) {
-            Text(isNew ? text.newTitle : text.editTitle)
-                .font(.headline)
+            Text(isNew ? text.newTitle : text.editTitle).font(.headline)
             Form {
                 TextField(text.nameLabel, text: $snippet.name, prompt: Text(text.namePlaceholder))
                 TextField(text.triggerLabel, text: $snippet.trigger, prompt: Text(text.triggerPlaceholder))
                     .font(.body.monospaced())
-                Picker(text.expansionLabel, selection: $snippet.expansion) {
-                    Text(text.expansionDelimiter).tag(TextSnippet.Expansion.afterDelimiter)
-                    Text(text.expansionImmediate).tag(TextSnippet.Expansion.immediate)
-                }
+                ChoicePicker(text.expansionLabel, $snippet.expansion, [
+                    (text.expansionDelimiter, .afterDelimiter), (text.expansionImmediate, .immediate),
+                ])
                 Toggle(text.ignoreCaseLabel, isOn: $snippet.ignoresCase)
                 HStack(spacing: 6) {
                     TextField(text.folderLabel, text: $snippet.folder, prompt: Text(text.folderPlaceholder))
-                    if !folderSuggestions.isEmpty {
+                    let folders = TextSnippetSupport.folderSuggestions(others)
+                    if !folders.isEmpty {
                         Menu {
-                            ForEach(folderSuggestions, id: \.self) { name in
-                                Button(name) { snippet.folder = name }
-                            }
+                            ForEach(folders, id: \.self) { name in Button(name) { snippet.folder = name } }
                         } label: {
                             Image(systemName: "folder")
                         }
@@ -334,73 +230,23 @@ private struct SnippetEditor: View {
                     }
                 }
                 Toggle(text.showInLibraryLabel, isOn: $snippet.showsInLibrary)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(text.replacementLabel)
-                        Spacer()
-                        Button {
-                            dateBuilderInitial = detectedTokenAtCursor
-                            showingDateBuilder = true
-                        } label: {
-                            Label(detectedTokenAtCursor == nil ? text.dateTimeInsertButton : text.dateTimeEditButton,
-                                  systemImage: "calendar.badge.plus")
-                        }
-                        .popover(isPresented: $showingDateBuilder) {
-                            DateVariableBuilder(
-                                text: text,
-                                cancelLabel: l10n.s.uninstallerCancel,
-                                locale: .current,
-                                initial: dateBuilderInitial,
-                                confirm: { tokenText in
-                                    insertDateToken(tokenText)
-                                    showingDateBuilder = false
-                                },
-                                cancel: { showingDateBuilder = false }
-                            )
-                            .frame(width: 340)
-                        }
-                    }
-                    PlainTextEditor(text: $snippet.replacement,
-                                    selectedRange: $replacementSelection,
-                                    onCreate: { replacementEditor.view = $0 })
-                        .frame(minHeight: 76)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.12))
-                        )
-                    Text(text.variablesHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(text.editorFormatCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                replacementField
             }
             .formStyle(.columns)
-            if triggerTooShort, !snippet.trigger.isEmpty {
-                Text(text.triggerTooShort)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-            if duplicateTrigger {
-                Text(text.duplicateTrigger)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
+            if triggerTooShort, !snippet.trigger.isEmpty { Text(text.triggerTooShort).captionStyle(.orange) }
+            if duplicateTrigger { Text(text.duplicateTrigger).captionStyle(.orange) }
             HStack {
                 if let delete {
-                    Button(role: .destructive) {
+                    Button(text.deleteButton, role: .destructive) {
                         delete()
                         dismiss()
-                    } label: {
-                        Text(text.deleteButton)
                     }
                 }
                 Spacer()
-                Button(l10n.s.uninstallerCancel) { dismiss() }
+                Button(L10n.shared.s.uninstallerCancel) { dismiss() }
                 Button(text.saveButton) {
                     var saved = snippet
-                    saved.trigger = sanitizedTrigger
+                    saved.trigger = trigger
                     saved.name = snippet.name.trimmingCharacters(in: .whitespaces)
                     saved.folder = TextSnippetSupport.sanitizedFolder(snippet.folder)
                     save(saved)
@@ -412,5 +258,38 @@ private struct SnippetEditor: View {
         }
         .padding(18)
         .frame(width: 440)
+    }
+
+    private var replacementField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(text.replacementLabel)
+                Spacer()
+                Button {
+                    dateBuilderInitial = detectedTokenAtCursor
+                    showingDateBuilder = true
+                } label: {
+                    Label(detectedTokenAtCursor == nil ? text.dateTimeInsertButton : text.dateTimeEditButton,
+                          systemImage: "calendar.badge.plus")
+                }
+                .popover(isPresented: $showingDateBuilder) {
+                    DateVariableBuilder(text: text, cancelLabel: L10n.shared.s.uninstallerCancel, locale: .current,
+                                        initial: dateBuilderInitial,
+                                        confirm: { tokenText in
+                                            insertDateToken(tokenText)
+                                            showingDateBuilder = false
+                                        },
+                                        cancel: { showingDateBuilder = false })
+                        .frame(width: 340)
+                }
+            }
+            PlainTextEditor(text: $snippet.replacement, selectedRange: $replacementSelection,
+                            onCreate: { replacementEditor.view = $0 })
+                .frame(minHeight: 76)
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.12)))
+            Text(text.variablesHint).captionStyle()
+            Text(text.editorFormatCaption).captionStyle()
+        }
     }
 }

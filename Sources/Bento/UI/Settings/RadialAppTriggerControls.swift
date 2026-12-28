@@ -30,8 +30,7 @@ struct RadialAppTriggerControls: View {
                 }
             }
             if swipe != nil {
-                Text("A matching macOS trackpad gesture may also run.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Caption("A matching macOS trackpad gesture may also run.")
             }
             Picker("On trigger", selection: $behavior) {
                 ForEach(RadialMenuProfile.TriggerBehavior.allCases) { option in
@@ -39,8 +38,7 @@ struct RadialAppTriggerControls: View {
                 }
             }
             if behavior == .sequence {
-                Text("Runs actions from left to right in the Actions list.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Caption("Runs actions from left to right in the Actions list.")
             }
         }
     }
@@ -70,9 +68,7 @@ struct RadialAppleScriptEditor: View {
                 .frame(minHeight: 110)
                 .accessibilityLabel("AppleScript source")
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-            Text("Scripts that control other apps may ask for Automation permission.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption("Scripts that control other apps may ask for Automation permission.")
         }
     }
 }
