@@ -79,6 +79,7 @@ enum ScreenshotNamingTests {
             ("340", "Call +1 (555) 340-2291 later"), ("4821", "Card 4929 1182 3344 4821 expires"),
             ("9aK2", "Production key sk-live-9aK2mPq77XbT41LwZ0 here"), ("hunter", "Password: hunter2 for wifi"),
             ("a81H", "Webhook a81Hd02kLpQx9930zzT rotate"), ("482913", "Your code is 482913 now"),
+            ("48213", "Order 48213 has shipped"),
         ] {
             suite.expect(!ScreenshotTitle.redacted(line).contains(secret)
                     && ScreenshotTitle.cleaned(line)?.contains(secret) != true, "\(secret) stays out of names and search")
@@ -228,6 +229,11 @@ enum ScreenshotNamingTests {
         defaults.set(true, forKey: DefaultsKey.screenshotAutoName)
         suite.expect(ScreenshotNamer.shared.begin(image, id: UUID(), area: .zero) == nil,
                      "a picture whose surroundings were never noted is not named")
+        ScreenshotNamer.shared.captureWillBegin()
+        defaults.set(false, forKey: DefaultsKey.screenshotAutoName)
+        suite.expect(ScreenshotNamer.shared.begin(image, id: UUID(), area: .zero) == nil,
+                     "switching it off while choosing an area stops that capture's name")
+        defaults.set(true, forKey: DefaultsKey.screenshotAutoName)
         suite.expect(ScreenshotNamer.renamesFiles(), "without a pattern files are renamed")
         defaults.set("Shot %#", forKey: DefaultsKey.screenshotFileNamePattern)
         suite.expect(!ScreenshotNamer.renamesFiles(), "somebody's own name pattern is kept")

@@ -117,7 +117,9 @@ final class ScreenshotNamer {
     /// The heading when there is one, then the Mac's own model, then the line
     /// that says most.
     static func suggestion(blocks: [ScreenshotTitle.Block], app: String?,
-                           askModel: @escaping @Sendable (String) async -> String? = ScreenshotTitleModel.title(for:))
+                           askModel: @escaping @Sendable (String) async -> String? = {
+                               await ScreenshotTitleModel.title(for: $0)
+                           })
         async -> Suggestion {
         let text = blocks.map { ScreenshotTitle.redacted($0.text) }.filter { !$0.isEmpty }.joined(separator: "\n")
         let pick = ScreenshotTitle.prominent(in: blocks)
