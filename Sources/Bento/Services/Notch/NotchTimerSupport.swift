@@ -115,6 +115,8 @@ struct NotchTimerSession: Equatable {
     var deadline: TimeInterval? { countsUp ? nil : anchor }
     var cycleFinished: Bool { mode == .pomodoro && completed && completedFocuses >= configuration.totalSessions }
     var canStartNext: Bool { mode == .pomodoro && completed && !cycleFinished }
+    /// A running Pomodoro has its page; a finished one rings, perhaps with no island to stop it from.
+    var hasLauncherControls: Bool { hasSession && !isFocusOwned && (mode != .pomodoro || completed) }
     var sessionNumber: Int {
         min(configuration.totalSessions, completedFocuses + (phase == .focus && !completed ? 1 : 0))
     }
