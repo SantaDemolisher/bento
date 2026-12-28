@@ -143,6 +143,10 @@ enum NotchActivityTests {
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
+        suite.expect(NotchSupport.crossedLowBattery(from: 30, to: 15) && NotchSupport.crossedLowBattery(from: 21, to: 20)
+                     && !NotchSupport.crossedLowBattery(from: 18, to: 15) && !NotchSupport.crossedLowBattery(from: nil, to: 15)
+                     && !NotchSupport.crossedLowBattery(from: 30, to: nil),
+                     "the low notice needs a charge known to have been above 20 percent")
         suite.expect(NotchSupport.batteryWarning(percent: 5, externalConnected: false, in: defaults) == .none,
                      "missing preferences show no warning")
         defaults.set(true, forKey: DefaultsKey.notchLowBatteryTint)

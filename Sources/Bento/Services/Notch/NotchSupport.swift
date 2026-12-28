@@ -2034,6 +2034,10 @@ enum NotchSupport {
         }
     }
 
+    static func crossedLowBattery(from before: Int?, to next: Int?) -> Bool {
+        (next ?? 100) <= 20 && (before ?? 0) > 20
+    }
+
     /// A notice the pointer holds open is being read.
     static func shouldReplace(_ current: NotchEvent?, with incoming: NotchEvent, held: Bool = false) -> Bool {
         guard let current else { return true }

@@ -4658,7 +4658,15 @@ final class NotchService: ObservableObject {
     private func startPower() {
         guard PowerSampler.hasInternalBattery else { return }
         powerSampler = PowerSampler(smc: nil)
+        let before = power
         power = powerSampler?.sample() ?? PowerReading()
+        // The charge can run low while the Mac is locked or its display dark.
+        if !power.externalConnected, NotchSupport.crossedLowBattery(from: before.chargePercent, to: power.chargePercent) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.announcePower(from: before, to: self.power)
+            }
+        }
         let callback: IOPowerSourceCallbackType = { context in
             guard let context else { return }
             let owner = Unmanaged<NotchService>.fromOpaque(context).takeUnretainedValue()
@@ -4682,10 +4690,13 @@ final class NotchService: ObservableObject {
     private func powerChanged() {
         guard running, !suspended, let sampler = powerSampler else { return }
         let before = power
-        let next = sampler.sample()
-        power = next
+        power = sampler.sample()
+        announcePower(from: before, to: power)
+    }
+
+    private func announcePower(from before: PowerReading, to next: PowerReading) {
         let pluggedIn = !before.externalConnected && next.externalConnected
-        let low = (next.chargePercent ?? 100) <= 20 && (before.chargePercent ?? 0) > 20
+        let low = NotchSupport.crossedLowBattery(from: before.chargePercent, to: next.chargePercent)
         guard before.externalConnected != next.externalConnected || low
                 || (before.isCharging && !next.isCharging && next.chargePercent == 100) else { return }
         let text = FeatureStrings.notch(L10n.shared.language)
