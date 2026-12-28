@@ -81,6 +81,16 @@ struct AgentSession: Identifiable, Equatable {
         phaseSince = time
     }
 
+    mutating func endTurn() {
+        action = nil
+        detail = nil
+        tool = nil
+        toolRunning = false
+        turnStarted = nil
+        waitingCalls = []
+        runningCalls = [:]
+    }
+
     /// T3 Code's delegated children belong under the thread that started them.
     var isDelegate: Bool { context.isT3Delegate }
 
@@ -318,7 +328,12 @@ struct AgentSessionTracker: Equatable {
         case "idle_prompt":
             // Claude Code says this a minute after a turn ends; a finished
             // turn already says the same. Only a turn that never reported
-            // its end becomes a wait.
+            // its end becomes a wait. A permission turned down ends the turn
+            // with no other word.
+            if session.phase == .waitingPermission {
+                session.endTurn()
+                move(.ready)
+            }
             guard session.phase == .working else { return nil }
             session.toolRunning = false
             session.action = nil
@@ -388,11 +403,11 @@ struct AgentSessionTracker: Equatable {
         }
     }
 
-    /// Working sessions quiet long enough that an interruption, which no
+    /// Sessions working or waiting, quiet long enough that an interruption, which no
     /// hook reports, may explain it.
     func quietSessions(now: Date) -> [AgentSession] {
         sessions.values.filter { session in
-            session.phase == .working && session.transcriptPath != nil
+            (session.phase == .working || session.phase.needsYou) && session.transcriptPath != nil
                 && now.timeIntervalSince(session.lastEvent) >= Self.quietCheck
                 && now.timeIntervalSince(session.lastQuietCheck ?? .distantPast) >= Self.quietCheck
         }
@@ -401,13 +416,11 @@ struct AgentSessionTracker: Equatable {
     mutating func noteQuietCheck(_ id: String, at now: Date, interrupted: Bool) {
         guard var session = sessions[id] else { return }
         session.lastQuietCheck = now
-        if interrupted, session.phase == .working {
+        if interrupted, session.phase == .working || session.phase.needsYou {
             session.phase = .interrupted
             session.phaseSince = now
             session.lastOutcome = now
-            session.action = nil
-            session.toolRunning = false
-            session.turnStarted = nil
+            session.endTurn()
         }
         sessions[id] = session
     }
