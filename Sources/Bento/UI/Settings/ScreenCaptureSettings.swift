@@ -11,7 +11,7 @@ struct ScreenCaptureSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var router = SettingsRouter.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    @State private var selectedTool = ScreenCaptureTool.screenshot
+    @State private var selectedTool = snapshotTool ?? ScreenCaptureTool.screenshot
 
     private var strings: ScreenshotFeatureStrings {
         FeatureStrings.screenshot(l10n.language)

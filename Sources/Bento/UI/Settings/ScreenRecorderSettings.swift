@@ -20,7 +20,7 @@ struct ScreenRecordingCaptureSettings: View {
     @AppStorage(DefaultsKey.recorderOpenEditor) private var opensEditor = true
     @AppStorage(DefaultsKey.recorderAutomaticZoom) private var automaticZoom = true
     @AppStorage(DefaultsKey.recorderGIFFrameRate) private var gifFrameRate = 12
-    @State private var showsMoreOptions = false
+    @State private var showsMoreOptions = snapshotOpen
 
     private var strings: RecorderFeatureStrings {
         FeatureStrings.recorder(l10n.language)

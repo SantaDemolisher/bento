@@ -25,7 +25,7 @@ struct RadialMenuSettings: View {
     @State private var openSubmenuID: UUID?
     @State private var editing: RadialMenuItem?
     @State private var dragging: RadialMenuItem?
-    @State private var showList = false
+    @State private var showList = snapshotOpen
     @State private var confirmingDeletion: RadialMenuProfile?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -812,7 +812,7 @@ private struct RadialItemDropDelegate: DropDelegate {
 
 // MARK: - Editor sheet
 
-private struct RadialItemEditor: View {
+struct RadialItemEditor: View {
     let text: RadialMenuFeatureStrings
     @State var item: RadialMenuItem
     let isNew: Bool

@@ -38,7 +38,7 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var keepAwakeActiveIcon = KeepAwakeActiveIcon.bento.rawValue
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
-    @State private var brightnessOptionsExpanded = false
+    @State private var brightnessOptionsExpanded = snapshotOpen
 
     private var overviewHeader: some View {
         VStack(alignment: .leading, spacing: 5) {

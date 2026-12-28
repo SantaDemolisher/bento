@@ -16,7 +16,7 @@ struct URLCleanerSettings: View {
     @State private var siteParameterDraft = ""
     @State private var input = ""
     @State private var copied: String?
-    @State private var showingAddSite = false
+    @State private var showingAddSite = snapshotOpen
     /// Worked out from the field on every render, so Copy always takes the
     /// link that is in the field now under the rules in force now.
     private var result: URLCleaning.Result? {
@@ -58,7 +58,7 @@ struct URLCleanerSettings: View {
 
             Section(l10n.s.urlCleanerRulesTitle) {
                 ForEach(URLCleaning.ruleGroups(rules: rules)) { group in
-                    DisclosureGroup {
+                    DisclosureGroup(isExpanded: .constant(snapshotOpen)) {
                         parameterGrid(for: group)
                         addParameterRow(site: group.site)
                     } label: {

@@ -23,7 +23,7 @@ enum SnapshotCatalog {
 
     /// Each workstream appends `+ <ws>` here for its own `Snapshots+<ws>.swift`.
     @MainActor static var all: [Entry] {
-        base
+        base + settings
     }
 
     /// Proves the renderer itself works.
@@ -67,9 +67,10 @@ enum SnapshotRenderer {
         NSApp.setActivationPolicy(.prohibited)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
+        if filter == "?" { SnapshotCatalog.all.forEach { print($0.name) }; exit(0) }
         var written = 0
         var failed = 0
-        for entry in SnapshotCatalog.all where filter.map({ entry.name.contains($0) }) ?? true {
+        for entry in SnapshotCatalog.all where filter.map({ entry.name == $0 }) ?? true {
             for (suffix, name) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
                 let url = directory.appendingPathComponent("\(entry.name)-\(suffix).png")
                 if let appearance = NSAppearance(named: name), render(entry, appearance: appearance, to: url) {
@@ -104,6 +105,8 @@ enum SnapshotRenderer {
         // Let onAppear work, async state and images settle before drawing.
         RunLoop.main.run(until: Date().addingTimeInterval(0.25))
         host.layoutSubtreeIfNeeded()
+        let tree = accessibilityLines(host, 0).joined(separator: "\n")
+        try? tree.write(to: url.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
 
         // Bento: BENTO_SNAPSHOT_SCALE=2 renders Retina images (README screenshots).
         let scale = Double(ProcessInfo.processInfo.environment["BENTO_SNAPSHOT_SCALE"] ?? "") ?? 1
@@ -119,6 +122,22 @@ enum SnapshotRenderer {
         window.close()
         guard let data = bitmap.representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: url)) != nil
+    }
+
+    @MainActor static func children(_ object: NSObject) -> [NSObject] {
+        ((object as? NSAccessibilityProtocol)?.accessibilityChildren() as? [NSObject]) ?? []
+    }
+
+    @MainActor static func accessibilityLines(_ object: NSObject, _ depth: Int) -> [String] {
+        guard depth < 40, let ax = object as? NSAccessibilityProtocol else { return [] }
+        let line = String(repeating: " ", count: depth) + [
+            ax.accessibilityRole()?.rawValue, ax.accessibilityLabel(), ax.accessibilityTitle(),
+            ax.accessibilityValue().map { "\($0)".hasPrefix("<") ? "" : "\($0)" }, ax.accessibilityHelp(),
+            ax.isAccessibilityEnabled() ? nil : "disabled",
+            ax.isAccessibilitySelected() ? "selected" : nil,
+            ax.accessibilityIdentifier().flatMap { $0.contains("NSHosting") ? nil : $0 },
+        ].compactMap { $0 }.joined(separator: " | ")
+        return [line] + children(object).flatMap { accessibilityLines($0, depth + 1) }
     }
 }
 #endif

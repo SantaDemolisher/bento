@@ -19,10 +19,10 @@ struct DisplayExtrasControls: View {
     @ObservedObject private var modeService = DisplayModeService.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @AppStorage(DefaultsKey.displayPresets) private var stored = Data()
-    @State private var expanded = false
+    @State private var expanded = snapshotOpen
     @State private var modes: [DisplayModeChoice] = []
     @State private var current: DisplayModeChoice?
-    @State private var naming = false
+    @State private var naming = snapshotOpen
     @State private var presetName = ""
     @State private var saveResolution = true
 

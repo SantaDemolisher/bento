@@ -15,7 +15,7 @@ struct ShortcutsSettings: View {
     @AppStorage(DefaultsKey.keepAwakeShortcut) private var keepAwakeShortcut = GlobalShortcut.keepAwakeDefault.storageValue
     @AppStorage(DefaultsKey.snippetLibraryShortcut) private var snippetLibraryShortcut = GlobalShortcut.snippetLibraryDefault.storageValue
     /// Keyed by group too: brightness has a row in two groups, and each opens on its own.
-    @State private var expandedFeatures: [FeatureGroup: Set<AppFeature>] = [.tools: [.screenshot]]
+    @State private var expandedFeatures: [FeatureGroup: Set<AppFeature>] = snapshotOpen ? Dictionary(uniqueKeysWithValues: FeatureGroup.allCases.map { ($0, Set(AppFeature.allCases)) }) : [.tools: [.screenshot]]
     @State private var showsAppShortcuts = false
 
     private var text: ShortcutSettingsStrings { FeatureStrings.shortcuts(l10n.language) }

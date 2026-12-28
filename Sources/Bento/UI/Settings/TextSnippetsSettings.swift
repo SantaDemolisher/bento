@@ -237,7 +237,7 @@ private final class EditorHandle {
     weak var view: NSTextView?
 }
 
-private struct SnippetEditor: View {
+struct SnippetEditor: View {
     let text: SnippetFeatureStrings
     @State var snippet: TextSnippet
     let isNew: Bool

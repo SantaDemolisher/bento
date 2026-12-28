@@ -23,8 +23,8 @@ struct CommandBarSettings: View {
     @AppStorage(DefaultsKey.commandBarFileIgnores) private var fileIgnoresRaw = ""
     @State private var editing: CommandBarLink?
     @State private var ignoreDraft = ""
-    @State private var showsFileOptions = false
-    @State private var showsLayoutOptions = false
+    @State private var showsFileOptions = snapshotOpen
+    @State private var showsLayoutOptions = snapshotOpen
     @State private var showsAppShortcuts = false
 
     private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
@@ -580,7 +580,7 @@ struct CommandBarSettings: View {
 /// Saving a place: a name to call it by, where it goes, and the words that
 /// get filled in when it opens. Deliberately three fields and a picker — the
 /// person has to look at it once and know what to do.
-private struct CommandBarLinkEditor: View {
+struct CommandBarLinkEditor: View {
     @State var draft: CommandBarLink
     let text: CommandBarFeatureStrings
     let common: SnippetFeatureStrings
