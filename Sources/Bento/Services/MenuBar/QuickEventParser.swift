@@ -291,8 +291,9 @@ enum QuickEventParser {
             var hour = typed.hour
             if typed.says.isEmpty, let part {
                 hour = part.hour(hour)
-            } else if typed.says.isEmpty, finish == nil || reminder {
-                let namesDay = day != nil && twelveHour && !typed.leadingZero
+            } else if typed.says.isEmpty, finish.map({ !$0.says.isEmpty || $0.hour * 60 + $0.minute > hour * 60 + typed.minute }) != false {
+                // "work 7-3" starts in the morning; "class 3-5" doesn't.
+                let namesDay = (day != nil || !reminder) && twelveHour && !typed.leadingZero
                 if namesDay, (4...7).contains(hour), find(#"\b(?:wake|alarm|breakfast|get\s+up)\b"#, in: text) != nil {
                     // "wake up tomorrow at 7"
                 } else if (1...7).contains(hour) && typed.isBare || (1...5).contains(hour) && namesDay {
@@ -324,7 +325,8 @@ enum QuickEventParser {
             let early = typed.hour % 12 * 60 + typed.minute + shift
             let readings = [time(early, on: today), time(early + 720, on: today), time(early, on: today, plus: 1)]
             let isNight = (0..<5).contains(typed.hour % 12)
-            begins = zip(readings, 0...).compactMap { $1 != 1 && isNight ? nil : $0 }.first { $0 > now }
+            let isMorning = !isNight && find(#"\b(?:wake|get)\s+up\b"#, in: text) != nil
+            begins = zip(readings, 0...).compactMap { $1 != 1 && isNight || $1 == 1 && isMorning ? nil : $0 }.first { $0 > now }
                 ?? time(early + 720, on: today, plus: 1) ?? begins
         } else if day == nil && begins < now.addingTimeInterval(reminder ? 0 : -3600) {
             guard let tomorrow = time(startMinutes, on: baseDay, plus: 1) else { return nil }
@@ -366,6 +368,7 @@ enum QuickEventParser {
         // "sun cream" and "dr. sun" are no Sunday, but "sun at 5" is.
         let notName = reminder ? #"(?!sat\s+(?:prep|tests?|exams?|scores?)\b)(?:(?!sun\b)|(?<=\b(?:this|next)\s)|(?<=[ap]m\s)|(?=sun\s*(?:$|[.,!\d]|(?:to|about|with|for|at|from|noon|midnight|morning|afternoon|evening|night)\b)))"#
             + (namesTheTest(text) ? #"(?!(?-i:SAT)\b)"# : "") : ""
+        let monday = weekdayAhead("mon", next: false).date, nextMonday = monday == today ? ahead(7) : monday
         let year = #"(?:,?\s+(20[2-9]\d)\b)?"#, by = reminder ? "(?:on|by)" : "on"
         let afterNth = #"(?=[.,!]?\s*(?:$|\d{1,2}(?:[:.]\d|\s*[ap]\.?m)|(?:at|from|to|about|for|noon|midnight|morning|afternoon|evening|night)\b)|,)"#
         return [
@@ -403,6 +406,15 @@ enum QuickEventParser {
                 day.staysInTitle = true
                 return .means(day)
             }),
+        ] + (reminder ? [
+            (#"\bnext\s+week(?:\s+(?:on\s+)?"# + weekday + ")?" + end + #"|\b(?:on\s+)?"# + weekday + #"\s+next\s+week"# + end, { groups, _ in
+                let name = groups[1] + groups[2]
+                return reading(calendar.date(byAdding: .day, value: name.isEmpty ? 0 : (weekdayIndex(name) + 5) % 7, to: nextMonday))
+            }),
+            (#"\bthis\s+weekend"# + end, { _, _ in
+                reading(calendar.isDateInWeekend(today) ? today : weekdayAhead("sat", next: false).date)
+            }),
+        ] : []) + [
             (#"\b(?:on\s+|this\s+)?(next\s+)?"# + notThe + notName + weekday + end, { groups, _ in .means(weekdayAhead(groups[2], next: !groups[1].isEmpty)) }),
         ]
     }
@@ -490,15 +502,15 @@ enum QuickEventParser {
             .compactMap { Range($0.range(withName: "email"), in: text) }
     }
 
-    /// Finds the first case-insensitive match, blanks it out of `text`, and returns its capture
-    /// groups (index 0 is the whole match; missing groups are empty strings, everything
-    /// lowercased).
     private static func isFraction(_ groups: [String], monthFirst: Bool) -> Bool {
         guard groups[3].isEmpty, let a = Int(groups[1]), let b = Int(groups[2]) else { return false }
         if monthFirst, a == 24, b == 7 { return true }
         return !((1...12).contains(a) && (1...31).contains(b)) && !((1...12).contains(b) && (1...31).contains(a))
     }
 
+    /// Finds the first case-insensitive match, blanks it out of `text`, and returns its capture
+    /// groups (index 0 is the whole match; missing groups are empty strings, everything
+    /// lowercased).
     private static func take(_ pattern: String, from text: inout String, leaving gap: String = " ",
                              where accepts: ([String]) -> Bool = { _ in true }) -> [String]? {
         guard let match = matches(pattern, in: text).first(where: { accepts($0.groups) }) else { return nil }
@@ -584,8 +596,9 @@ enum QuickEventParser {
 
     private static func cleanTitle(_ text: String) -> String {
         var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        let dangling: Set<String> = ["on", "at", "from", "for", "by", "the", "-", "–", ","]
+        let dangling: Set<String> = ["on", "at", "from", "for", "by", "before", "the", "-", "–", ","]
         while let last = words.last, dangling.contains(last.lowercased()) { words.removeLast() }
+        if let last = words.last, last.hasSuffix(",") { words[words.count - 1].removeLast() }
         while let first = words.first, ["on", "at", "-", "–", ","].contains(first.lowercased()) { words.removeFirst() }
         return words.joined(separator: " ").replacingOccurrences(of: " ,", with: ",")
     }
