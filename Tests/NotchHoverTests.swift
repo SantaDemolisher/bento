@@ -128,7 +128,18 @@ enum NotchHoverTests {
         func refreshCapsuleMusic() { capsuleMusicRefreshes += 1 }
         var compactActivity: NotchCompactActivity?
         var compactActivities: [NotchCompactActivity] = []
-        var activityPickerMenuOpen = false
+        var activityPickerMenuOpen = false, pickerRevealed = false
+        var showsCompactActivityPicker: Bool { false }
+        func settleHover() {}
+        var panel: NotchMusicVisibilityTests.Panel?
+        var selectedMetric: Bool?, highlightedSection: NotchModule?
+        var showingCommandBar = false, showingAppPanel = false, showingSections = false, clipboardPinnedOnly = false
+        var sectionQuery = "", sectionRow = 0
+        func detachCaptureIfClosingOnCollapse() -> (() -> Void)? { nil }
+        func commandBarDidClose() {}
+        func resignPanelKey() {}
+        func removeEventMonitors() {}
+        func syncVisibleConsumers() {}
         var hoverState = NotchHoverState()
         var hiddenHoverMonitors: [Any] = []
         var hoverExitMonitors: [Any] = []
@@ -152,6 +163,10 @@ enum NotchHoverTests {
             }
             if expanded { return geometry.expanded }
             if peeking { return geometry.peek }
+            if showsCompactActivityPicker {
+                return NotchActivityPickerLayout(count: 2, labelWidth: 56, stripSize: geometry.collapsed,
+                                                 screenWidth: geometry.screen.width).size
+            }
             let resting = compactActivity == nil ? geometry.collapsed : compactActivityGeometry.compactActivitySize
             return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry) : resting
         }
@@ -163,17 +178,11 @@ enum NotchHoverTests {
             hoverState.open(); hoverWork?.cancel(); hoverWork = nil
             updateBounds()
         }
-        func collapse() {
-            // The production collapse refuses while a drag holds the island.
-            guard !heldDrag else { return }
-            closures += 1; expanded = false; peeking = false; openedByHover = false
-            hoverState.close(pointerInside: windowHost?.containsHover(NSEvent.mouseLocation) == true)
-            hoverWork?.cancel(); hoverWork = nil
-            updateBounds()
+        func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) {
+            change(); settleHover(); updateBounds()
         }
-        func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) { change(); updateBounds() }
         var refreshes = 0, menuSpaceSyncs = 0
-        func refreshPresentation() { refreshes += 1; updateBounds() }
+        func refreshPresentation() { refreshes += 1; settleHover(); updateBounds() }
         func mascotNoticeBridgeStart(for incoming: NotchNotice) -> CGFloat? { nil }
         func bridgeMascotIntoNotice(_ shown: NotchNotice, from: CGFloat) {}
         func mascotNoticeBridgeBackStart(from ending: NotchNotice?) -> CGFloat? { nil }
@@ -196,6 +205,7 @@ enum NotchHoverTests {
             NSEvent.local = [:]
             AssistiveKeyboard.active = false
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion = false
+            NSEvent.pressedMouseButtons = 0
             let service = Service()
             if physical {
                 service.geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1470, height: 956),
@@ -215,9 +225,33 @@ enum NotchHoverTests {
                 picker.compactActivity = .agents
                 picker.compactActivities = [.agents, .music]
                 NSWorkspace.shared.accessibilityDisplayShouldReduceMotion = reduced
+                picker.updateBounds()
+                let resting = picker.surfaceSize
+                func untouched() -> Bool {
+                    !picker.showsCompactActivityPicker && picker.surfaceSize.height <= resting.height + 5
+                        && picker.surfaceSize.width <= resting.width + 20
+                }
                 picker.hover(true)
+                DispatchQueue.main.advance(0.2)
+                suite.expect(untouched(), "the pointer reaching the island opens no activity chooser by itself")
+                leave(picker)
+                DispatchQueue.main.advance(1)
+                suite.expect(untouched() && picker.surfaceSize == resting, "a pass along the menu bar leaves the island alone")
+                let entry = CGPoint(x: picker.geometry.screen.midX, y: picker.geometry.screen.maxY)
+                NSEvent.mouseLocation = CGPoint(x: entry.x - 40, y: entry.y)
+                picker.hover(true)
+                for step in 1...4 {
+                    NSEvent.mouseLocation = CGPoint(x: entry.x - 40 + CGFloat(step) * 20, y: entry.y)
+                    DispatchQueue.main.advance(0.24)
+                }
+                suite.expect(untouched(), "a slow pass keeps the chooser waiting for the pointer to rest")
+                NSEvent.pressedMouseButtons = 1
+                DispatchQueue.main.advance(1)
+                suite.expect(untouched(), "a drag resting on the island opens no chooser")
+                NSEvent.pressedMouseButtons = 0
+                DispatchQueue.main.advance(0.26)
                 suite.expect(picker.showsCompactActivityPicker && picker.hoverWork == nil,
-                             "hover exposes named choices without an automatic opening deadline, including Reduce Motion")
+                             "resting on the island exposes the named choices, including with Reduce Motion")
                 DispatchQueue.main.advance(2)
                 suite.expect(picker.openings == 0, "the activity chooser stays available while the person decides")
                 picker.activityPickerMenuOpen = true
@@ -227,7 +261,7 @@ enum NotchHoverTests {
                 leave(picker)
                 suite.expect(!picker.showsCompactActivityPicker, "leaving hides the activity chooser")
                 picker.expanded = true
-                picker.inside = true
+                picker.pickerRevealed = true
                 suite.expect(!picker.showsCompactActivityPicker, "the chooser does not cover an open page")
                 picker.expanded = false
                 picker.captureControls = true
@@ -240,6 +274,63 @@ enum NotchHoverTests {
                 suite.expect(!picker.showsCompactActivityPicker, "full-screen content hiding retains priority")
             }
         }
+        // An explicit close stays closed, wherever the pointer is.
+        for physical in [false, true] {
+            for opensOnHover in [false, true] {
+                for joins in [false, true] {
+                    let closed = fixture(physical: physical)
+                    UserDefaults.standard.enabled = opensOnHover
+                    closed.compactActivity = .agents
+                    closed.compactActivities = joins ? [.agents] : [.agents, .music]
+                    closed.updateBounds()
+                    let resting = closed.surfaceSize
+                    closed.hover(true)
+                    closed.open(takeFocus: true)
+                    let top = closed.geometry.screen.maxY
+                    NSEvent.mouseLocation = CGPoint(x: closed.geometry.screen.midX, y: top - 200)
+                    closed.hover(true)
+                    closed.collapse()
+                    suite.expect(!closed.inside && !closed.hoverEmphasized && closed.surfaceSize == resting,
+                                 "closing with the pointer over the page returns to the resting strip")
+                    closed.compactActivities = [.agents, .music]
+                    closed.refreshPresentation()
+                    DispatchQueue.main.advance(2)
+                    suite.expect(!closed.showsCompactActivityPicker && closed.surfaceSize == resting,
+                                 "a second activity that starts later never opens the chooser by itself")
+                    NSEvent.mouseLocation = CGPoint(x: closed.geometry.screen.midX, y: top)
+                    closed.hover(true)
+                    closed.open(takeFocus: true)
+                    closed.collapse()
+                    closed.hover(true)
+                    DispatchQueue.main.advance(2)
+                    suite.expect(!closed.showsCompactActivityPicker && closed.openings == 2,
+                                 "closing with the pointer on the strip keeps the chooser away while it stays")
+                    leave(closed)
+                    NSEvent.mouseLocation = CGPoint(x: closed.geometry.screen.midX, y: top)
+                    closed.hover(true)
+                    DispatchQueue.main.advance(0.26)
+                    suite.expect(closed.showsCompactActivityPicker, "coming back to rest on the strip offers the choice again")
+                    closed.notice = volume
+                    closed.refreshPresentation()
+                    closed.notice = nil
+                    closed.refreshPresentation()
+                    suite.expect(!closed.showsCompactActivityPicker, "a chooser a notice replaced does not come back by itself")
+                }
+            }
+        }
+        // A notice narrower than the pointer's place leaves the pointer behind.
+        let shrinking = fixture()
+        shrinking.compactActivity = .agents
+        shrinking.compactActivities = [.agents, .music]
+        shrinking.notice = volume
+        shrinking.updateBounds()
+        NSEvent.mouseLocation = CGPoint(x: shrinking.windowHost!.rect.minX + 2, y: shrinking.geometry.screen.maxY - 2)
+        shrinking.hover(true)
+        suite.expect(shrinking.inside, "precondition: the pointer is on the notice")
+        shrinking.notice = nil
+        shrinking.refreshPresentation()
+        suite.expect(!shrinking.inside && !shrinking.showsCompactActivityPicker,
+                     "a notice shrinking away from a still pointer leaves nothing under it")
         for physical in [false, true] {
             let clickOnly = fixture(physical: physical)
             UserDefaults.standard.enabled = false
@@ -700,7 +791,10 @@ enum NotchHoverTests {
             NSEvent.mouseLocation = CGPoint(x: top.midX, y: top.maxY - 1)
             joined.hover(true)
             joined.compactActivities = [.agents, .music]
-            DispatchQueue.main.advance(1)
+            DispatchQueue.main.advance(0.26)
+            suite.expect(joined.openings == 0 && !joined.showsCompactActivityPicker,
+                         "a second activity that starts during a hover opening waits its own moment")
+            DispatchQueue.main.advance(0.26)
             suite.expect(joined.openings == 0 && joined.showsCompactActivityPicker
                          && NSEvent.global.count == 1 && NSEvent.local.count == 1,
                          "a picker that appears during a hover opening keeps following the pointer")

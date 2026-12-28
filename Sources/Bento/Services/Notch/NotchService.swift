@@ -223,6 +223,8 @@ final class NotchService: ObservableObject {
     private var hoverEmphasized = false
     private var activitySelection = NotchActivitySelection()
     private var activityPickerMenuOpen = false
+    /// The pointer rested on the closed island, so it shows its activity choices.
+    private var pickerRevealed = false
     private var hoverState = NotchHoverState()
     private var openedByHover = false
     /// A click inside the open island, which may be what brings another app forward.
@@ -587,10 +589,16 @@ final class NotchService: ObservableObject {
                                       music: hasMusicActivity, keepAwake: hasKeepAwakeActivity)
     }
 
-    var showsCompactActivityPicker: Bool {
-        (inside || activityPickerMenuOpen) && !hiddenInFullscreen && !hiddenUntilHover && !expanded && !peeking
+    /// Several activities compete for the closed island, so resting on it
+    /// offers the choice in place of any opening.
+    private var offersActivityPicker: Bool {
+        !hiddenInFullscreen && !hiddenUntilHover && !expanded && !peeking
             && !dragPlaceholder && notice == nil && captureControls == nil
             && compactActivities.count > 1
+    }
+
+    var showsCompactActivityPicker: Bool {
+        (pickerRevealed || activityPickerMenuOpen) && offersActivityPicker
     }
 
     var compactActivityPickerLayout: NotchActivityPickerLayout {
@@ -1373,6 +1381,7 @@ final class NotchService: ObservableObject {
         hoverEmphasized = false
         activitySelection = NotchActivitySelection()
         activityPickerMenuOpen = false
+        pickerRevealed = false
         hoverState = NotchHoverState()
         openedByHover = false
         removeEventMonitors()
@@ -1522,6 +1531,8 @@ final class NotchService: ObservableObject {
             if noticeExpanded { notice = nil; noticeExpanded = false }
             expanded = false
             openedByHover = false
+            hoverEmphasized = false
+            pickerRevealed = false
             peeking = false
             selectedMetric = nil
             showingAppPanel = false
@@ -1584,12 +1595,13 @@ final class NotchService: ObservableObject {
             && windowHost?.isConcealedForMissionControl == false
             : windowHost?.containsHover(point) == true || pointerOverChildWindow(point)
         hoverState.update(pointerInside: inside)
+        if !inside, !activityPickerMenuOpen { pickerRevealed = false }
         // The music strip names its song only while the pointer stays on the
         // island: leaving ends it, and a name left from before goes on return.
         let unnamesMusic = inside != wasInside && endMusicStripHover(leaving: !inside)
         // A full hover opening goes straight from its resting size to the page.
         let opensOnHover = hoverOpeningEnabled
-            && UserDefaults.standard.bool(forKey: DefaultsKey.notchHoverExpands) && !showsCompactActivityPicker
+            && UserDefaults.standard.bool(forKey: DefaultsKey.notchHoverExpands) && !offersActivityPicker
         let emphasize = inside && !hiddenInFullscreen && !hiddenUntilHover && !expanded && !peeking && !dragPlaceholder
             && notice == nil && captureControls == nil && !opensOnHover
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -1617,9 +1629,7 @@ final class NotchService: ObservableObject {
         // Overlapping tracking areas can report the same presence repeatedly.
         if inside == wasInside, let hoverWork, !hoverWork.isCancelled { return }
         hoverWork?.cancel(); hoverWork = nil
-        // The visible choices replace automatic opening while several
-        // activities compete.
-        if showsCompactActivityPicker { return }
+        if offersActivityPicker { scheduleActivityPicker(); return }
         if inside {
             if holdsNotification, let id = notice?.notificationID { holdNotification(id); return }
             guard !hoverState.suppressed, (notice == nil || hiddenUntilHover), !expanded, !peeking, !dragPlaceholder,
@@ -1629,12 +1639,13 @@ final class NotchService: ObservableObject {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.hoverWork = nil
+                // A second activity started meanwhile.
+                if self.offersActivityPicker { self.scheduleActivityPicker(); return }
                 // An opening that is no longer eligible keeps any following:
-                // an emphasis or a picker may still show, and the next move
-                // decides whether it is still needed.
+                // an emphasis may still show, and the next move decides
+                // whether it is still needed.
                 guard self.running, !self.suspended, self.inside, !self.hoverState.suppressed,
                       !self.expanded, !self.peeking, !self.pinned, !self.heldDrag, !self.keepsWorkingSurface,
-                      !self.showsCompactActivityPicker,
                       self.captureControls == nil, (self.notice == nil || self.hiddenUntilHover), !self.dragPlaceholder,
                       NSEvent.pressedMouseButtons & 1 == 0, self.hoverOpeningEnabled,
                       self.windowHost?.blocksHoverReveal() == false,
@@ -1671,6 +1682,44 @@ final class NotchService: ObservableObject {
         }
     }
 
+    /// A pass along the menu bar, a drag, or an island just closed under the
+    /// pointer leaves the choices alone; only a pointer at rest shows them.
+    private func scheduleActivityPicker() {
+        guard inside, !pickerRevealed, !hoverState.suppressed else { return }
+        let start = NSEvent.mouseLocation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.hoverWork = nil
+            let point = NSEvent.mouseLocation
+            guard self.running, !self.suspended, self.inside, self.offersActivityPicker,
+                  !self.pinned, !self.heldDrag, !self.keepsWorkingSurface,
+                  self.geometry.contains(point, in: self.surfaceSize) else { return }
+            guard NSEvent.pressedMouseButtons == 0, hypot(point.x - start.x, point.y - start.y) < 8 else {
+                self.scheduleActivityPicker()
+                return
+            }
+            guard !self.hoverState.suppressed, self.windowHost?.blocksHoverReveal() == false else { return }
+            self.pickerRevealed = true
+            self.refreshPresentation()
+        }
+        hoverWork = work
+        let delay = max(NotchSupport.defaultHoverDelay,
+                        NotchSupport.sanitizedHoverDelay(UserDefaults.standard.double(forKey: DefaultsKey.notchHoverDelay)))
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Closing, or a notice ending, can shrink the island away from a pointer
+    /// that has not moved, and AppKit then reports no exit.
+    private func settleHover() {
+        if !offersActivityPicker { pickerRevealed = false }
+        guard inside, !expanded, !peeking, captureControls == nil, !activityPickerMenuOpen, !watchesHiddenHover,
+              !holdsNotification, !geometry.contains(NSEvent.mouseLocation, in: surfaceSize) else { return }
+        inside = false
+        hoverEmphasized = false
+        pickerRevealed = false
+        if endMusicStripHover(leaving: true) { syncMenuSpaceMonitoring() }
+    }
+
     /// AppKit reports hover from the mouse moves it receives, and those can
     /// stop while the pointer crosses the transparent margin around the
     /// floating controls.
@@ -1679,8 +1728,8 @@ final class NotchService: ObservableObject {
         // ends, and each followed move would tell it the pointer left, which
         // restarts its dismissal under a pointer that came back to reopen it.
         let followsClosedHover = inside && !expanded && !peeking && notice == nil
-            && (hoverWork?.isCancelled == false
-                || hoverState.suppressed && hoverOpeningEnabled)
+            && (hoverWork?.isCancelled == false || pickerRevealed
+                || hoverState.suppressed && (hoverOpeningEnabled || offersActivityPicker))
         // The music strip's name, or a song paused from its button, lasts
         // until the pointer leaves, with or without an emphasis to follow.
         let keepsMusicStrip = musicStripNamed || musicStripHeldSong != nil
@@ -2682,6 +2731,7 @@ final class NotchService: ObservableObject {
         syncMascotKeepAwake()
         syncMascotAgents()
         activitySelection.reconcile(available: compactActivities)
+        settleHover()
         if fullscreenCompact {
             finishMusicDeparture()
             presentedMusic = nil
@@ -3017,7 +3067,7 @@ final class NotchService: ObservableObject {
     /// Whether the closed music strip answers the pointer on `part` itself.
     func musicStripAnswers(_ part: NotchMusicStripPart) -> Bool {
         guard compactMusicIsVisible, !hiddenUntilHover else { return false }
-        if showsCompactActivityPicker { return part == .bars }
+        if offersActivityPicker { return part == .bars }
         guard UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover) else { return true }
         // A preview opens over a strip without wings, as a capsule's is where
         // the menus leave it little room.

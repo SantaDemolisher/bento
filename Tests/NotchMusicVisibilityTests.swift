@@ -55,7 +55,7 @@ enum NotchMusicVisibilityTests {
         func compactCompanions(of primary: NotchCompactActivity) -> [NotchCompactActivity] {
             primary == .timer ? timerCompanions : []
         }
-        var showsCompactActivityPicker = false
+        var showsCompactActivityPicker = false, pickerRevealed = false
         var compactActivityPickerLayout = NotchActivityPickerLayout(
             count: 2, labelWidth: 80, stripSize: CGSize(width: 300, height: 32), screenWidth: 1440)
         var hiddenInFullscreen = false

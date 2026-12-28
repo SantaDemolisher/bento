@@ -1930,7 +1930,8 @@ def main():
               "    private var hoverOpeningEnabled:", "    private var watchesHiddenHover:", "    func hover(",
               "    func shelfDragMoved(",
               "    private func syncHoverExitMonitoring(", "    private func removeHoverExitMonitors(",
-              "    var showsCompactActivityPicker:",
+              "    private var offersActivityPicker:", "    var showsCompactActivityPicker:",
+              "    private func scheduleActivityPicker(", "    private func settleHover(", "    func collapse(",
               "    private func missionControlDidRestore()",
               "    private var holdsNotification:", "    private func holdNotification(",
               "    private func syncNoticeWithPreferences(",
@@ -1947,6 +1948,9 @@ def main():
           .replace("NotchSupport.routes(notice.event)", "routesNotices")
           .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
           .replace("NotchSupport.closeDelay()", "NotchSupport.sanitizedCloseDelay(UserDefaults.standard.closeDelay)")
+          .replace("    var showsCompactActivityPicker", "    override var showsCompactActivityPicker")
+          .replace("    func settleHover", "    override func settleHover")
+          .replace("        let closeCapture = ", "        closures += 1\n        let closeCapture = ")
           + capsule_music
           + declaration(notch, "    func toggleMusicStripSong(")
               .replace("    func toggleMusicStripSong", "    @discardableResult\n    func toggleMusicStripSong", 1)
