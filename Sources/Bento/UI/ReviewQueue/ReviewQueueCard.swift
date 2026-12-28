@@ -7,8 +7,6 @@ import SwiftUI
 struct ReviewQueueCard: View {
     let content: ReviewCardContent
     var checking = false
-    /// Nil in snapshots, which draw a state without running anything.
-    var queue: ReviewQueue?
     @ObservedObject private var l10n = L10n.shared
 
     private var text: ReviewQueueStrings { ReviewQueueStrings.language(l10n.language) }
@@ -24,7 +22,7 @@ struct ReviewQueueCard: View {
                                 .monospacedDigit()
                                 .foregroundStyle(.white.opacity(0.5))
                         }
-                        Button { queue?.open(asked: true) } label: {
+                        Button { ReviewQueue.shared.open(asked: true) } label: {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.5))
@@ -42,7 +40,7 @@ struct ReviewQueueCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let message = content.message { line(message) }
                     VStack(spacing: ReviewCardContent.rowSpacing) {
-                        ForEach(content.rows) { ReviewQueueRow(row: $0, text: text, queue: queue) }
+                        ForEach(content.rows) { ReviewQueueRow(row: $0, text: text) }
                     }
                     if let footer = content.footer { footerButton(footer) }
                 }
@@ -52,12 +50,10 @@ struct ReviewQueueCard: View {
     }
 
     private func line(_ message: ReviewCardContent.Message) -> some View {
-        let words: String
-        let symbol: String
-        switch message {
-        case .checking(let count): (words, symbol) = (text.checking(count), "clock")
-        case .caughtUp: (words, symbol) = (text.caughtUp, "checkmark.circle")
-        case .needsGit: (words, symbol) = (text.needsGit, "exclamationmark.triangle")
+        let (words, symbol) = switch message {
+        case .checking(let count): (text.checking(count), "clock")
+        case .caughtUp: (text.caughtUp, "checkmark.circle")
+        case .needsGit: (text.needsGit, "exclamationmark.triangle")
         }
         return HStack(spacing: 8) {
             Image(systemName: symbol).font(.system(size: 10, weight: .medium)).frame(width: 18)
@@ -71,23 +67,14 @@ struct ReviewQueueCard: View {
     }
 
     private func footerButton(_ footer: ReviewCardContent.Footer) -> some View {
-        let title: String
-        switch footer {
-        case .showAll(let count): title = text.showAll(count)
-        case .more(let count): title = text.more(count)
-        case .older(let count): title = text.older(count)
-        case .showLess: title = text.showLess
+        let queue = ReviewQueue.shared
+        let (title, action): (String, () -> Void) = switch footer {
+        case .showAll(let count): (text.showAll(count), { queue.expanded = true })
+        case .more(let count): (text.more(count), { queue.open(asked: true) })
+        case .older(let count): (text.older(count), { queue.expanded = true; queue.open(asked: true, older: true) })
+        case .showLess: (text.showLess, queue.collapse)
         }
-        return Button {
-            switch footer {
-            case .showAll: queue?.expanded = true
-            case .more: queue?.open(asked: true)
-            case .older:
-                queue?.expanded = true
-                queue?.open(asked: true, older: true)
-            case .showLess: queue?.collapse()
-            }
-        } label: {
+        return Button(action: action) {
             Text(title)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.white.opacity(0.6))
@@ -105,7 +92,6 @@ struct ReviewQueueCard: View {
 struct ReviewQueueRow: View {
     let row: ReviewRow
     let text: ReviewQueueStrings
-    var queue: ReviewQueue?
     @State var hovering = false
     @Environment(\.locale) private var locale
 
@@ -139,13 +125,13 @@ struct ReviewQueueRow: View {
         .frame(height: ReviewCardContent.rowHeight)
         .background(.white.opacity(hovering ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .onTapGesture { queue?.openEditor(row) }
+        .onTapGesture { ReviewQueue.shared.openFirst(row) }
         .onHover { hovering = $0 }
         .help(row.problem == .noAccess ? text.noAccessHelp : (row.root as NSString).abbreviatingWithTildeInPath)
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { queue?.openEditor(row) }
+        .accessibilityAction { ReviewQueue.shared.openFirst(row) }
         .accessibilityActions { menu }
     }
 
@@ -168,14 +154,8 @@ struct ReviewQueueRow: View {
 
     private var buttons: some View {
         HStack(spacing: 4) {
-            if row.sessionID != nil {
-                button("arrow.up.forward.app", text.session) { queue?.openSession(row) }
-            }
-            if let editor = ReviewApps.editor {
-                button("chevron.left.forwardslash.chevron.right", text.openIn(editor.name)) { queue?.openEditor(row) }
-            }
-            button("terminal", text.openTerminal) { queue?.openTerminal(row) }
-            button("eye.slash", text.ignore) { queue?.setIgnored(true, root: row.root) }
+            // Finder is in the menu, so the row keeps room for its text.
+            ForEach(ReviewQueue.shared.actions(row).filter { $0.id != "finder" }) { button($0.symbol, $0.title, $0.run) }
         }
     }
 
@@ -193,12 +173,8 @@ struct ReviewQueueRow: View {
         .accessibilityLabel(title)
     }
 
-    @ViewBuilder private var menu: some View {
-        if row.sessionID != nil { Button(text.session) { queue?.openSession(row) } }
-        if let editor = ReviewApps.editor { Button(text.openIn(editor.name)) { queue?.openEditor(row) } }
-        Button(text.openTerminal) { queue?.openTerminal(row) }
-        Button(text.finder) { queue?.showInFinder(row) }
-        Button(text.ignore) { queue?.setIgnored(true, root: row.root) }
+    private var menu: some View {
+        ForEach(ReviewQueue.shared.actions(row)) { Button($0.title, action: $0.run) }
     }
 }
 
@@ -206,13 +182,11 @@ struct ReviewQueueRow: View {
 struct ReviewQueueSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var queue = ReviewQueue.shared
-    /// Set only by snapshots.
-    var previewIgnored: [String]?
 
     private var text: ReviewQueueStrings { ReviewQueueStrings.language(l10n.language) }
 
     var body: some View {
-        let ignored = previewIgnored ?? queue.list.checkouts.filter(\.ignored).map(\.root).sorted()
+        let ignored = queue.list.checkouts.filter(\.ignored).map(\.root).sorted()
         VStack(alignment: .leading, spacing: 14) {
             Text(text.title).font(.subheadline.weight(.medium))
             Text(text.settingsNote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -221,25 +195,9 @@ struct ReviewQueueSettings: View {
                 Text(text.ignoredNone).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(ignored, id: \.self) { root in
-                HStack(spacing: 12) {
-                    Image(systemName: "eye.slash")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 26, height: 26)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text((root as NSString).lastPathComponent)
-                        Text((root as NSString).abbreviatingWithTildeInPath)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    Spacer(minLength: 12)
-                    Button(text.stopIgnoring) { queue.setIgnored(false, root: root) }
-                }
+                SettingsProjectRow(symbol: "eye.slash", project: root, button: text.stopIgnoring) { queue.setIgnored(false, root: root) }
             }
         }
-        .onAppear { if previewIgnored == nil { queue.load() } }
+        .onAppear { queue.load() }
     }
 }

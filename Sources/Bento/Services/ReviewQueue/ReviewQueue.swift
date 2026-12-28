@@ -36,17 +36,9 @@ final class ReviewQueue: ObservableObject {
         queue.qualityOfService = .userInitiated
         return queue
     }()
-    /// Opening the island again this soon shows what was just read.
-    private static let freshness: TimeInterval = 30
-
-    /// On while agents are followed and the card is shown.
-    static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
-        NotchAgentSupport.monitorsUsage(in: defaults) && !NotchAgentSupport.hiddenCards(in: defaults).contains(.review)
-    }
 
     /// Called once at launch. Costs nothing until a session shows up.
     func start() {
-        guard rowsSubscription == nil else { return }
         rowsSubscription = AgentSessionCenter.shared.$rows
             .map(ReviewSession.sessions)
             .removeDuplicates()
@@ -57,11 +49,18 @@ final class ReviewQueue: ObservableObject {
     // MARK: What shows
 
     func rows(now: Date = Date()) -> [ReviewRow] {
-        ReviewRow.rows(list.recent(now: now) + (showsOlder ? list.older(now: now) : []), results: results,
-                       working: working, sessions: sessionIDs)
+        ReviewRow.rows(shown(now), results: results, working: working, sessions: sessionIDs)
     }
 
-    var olderCount: Int { showsOlder ? 0 : list.older(now: Date()).count }
+    private func shown(_ now: Date) -> [ReviewCheckout] {
+        let providers = NotchAgentSupport.providers()
+        return list.recent(now: now, providers: providers)
+            + (showsOlder ? list.recent(now: now, providers: providers, older: true) : [])
+    }
+
+    var olderCount: Int {
+        showsOlder ? 0 : list.recent(now: Date(), providers: NotchAgentSupport.providers(), older: true).count
+    }
 
     var card: ReviewCardContent {
         ReviewCardContent(all: rows(), skipped: skipped, older: olderCount, expanded: expanded, showsOlder: showsOlder,
@@ -75,7 +74,7 @@ final class ReviewQueue: ObservableObject {
     /// macOS ask about a folder. `then` runs on the main thread once the list
     /// is current.
     func open(asked: Bool = false, older: Bool = false, then: (() -> Void)? = nil) {
-        guard Self.isEnabled() else { then?(); return }
+        guard NotchAgentSupport.reviewShows() else { then?(); return }
         load()
         if older { showsOlder = true }
         if checking != nil {
@@ -83,13 +82,15 @@ final class ReviewQueue: ObservableObject {
             waiting.append { [weak self] in asked ? self?.open(asked: true, then: then) : then?() }
             return
         }
-        guard asked || Date().timeIntervalSince(lastCheck) > Self.freshness else { then?(); return }
+        // Opening the island again within 30 seconds shows what was just read.
+        guard asked || Date().timeIntervalSince(lastCheck) > 30 else { then?(); return }
         if let then { waiting.append(then) }
         checking = 0
         let now = Date()
-        let horizon = list.swept ?? now.addingTimeInterval(-ReviewCheckoutList.firstSweep)
         let roots = AgentLogRoot.all(claudeProfile: AgentUsageService.shared.claudeProfile,
                                      providers: ReviewLogs.providers.intersection(NotchAgentSupport.providers()))
+        let sweptRoots = Set(roots.map(\.url.path))
+        let horizon = list.horizon(for: sweptRoots, now: now)
         let saved = list.checkouts.map(\.root)
         io.async { [weak self] in
             let git = ReviewGit.locate()
@@ -103,12 +104,12 @@ final class ReviewQueue: ObservableObject {
                 found.forEach { self.list.note($0.root, agent: $0.provider, at: $0.seen) }
                 // A log can still be written while it is looked through.
                 self.list.swept = now.addingTimeInterval(-60)
+                self.list.sweptRoots = sweptRoots
                 self.list.prune(now: now, gone: gone)
                 self.save()
                 self.needsGit = git == nil
                 missing.forEach { self.results[$0] = nil }
-                let wanted = (self.list.recent(now: now) + (self.showsOlder ? self.list.older(now: now) : []))
-                    .filter { !missing.contains($0.root) }
+                let wanted = self.shown(now).filter { !missing.contains($0.root) }
                 let readable = wanted.filter { $0.mayBeRead(asked: asked, asking: asking) }.map(\.root)
                 self.skipped = wanted.filter { !readable.contains($0.root) && self.results[$0.root] == nil }.count
                 self.check(readable, asking: asking, git: git)
@@ -136,7 +137,7 @@ final class ReviewQueue: ObservableObject {
     }
 
     private func finishCheck(_ read: [String: ReviewResult], asking: Set<String>) {
-        for root in asking { if let result = read[root] { list.setAllowed(result.problem == nil, root: root) } }
+        for root in asking { if let result = read[root] { list.set(\.allowed, to: result.problem == nil, root: root) } }
         if !asking.isEmpty { save() }
         lastCheck = Date()
         results.merge(read) { _, new in new }
@@ -151,11 +152,9 @@ final class ReviewQueue: ObservableObject {
     private func follow(_ next: [String: ReviewSession]) {
         let finished = ReviewSession.finished(sessions, next)
         sessions = next
-        guard Self.isEnabled() else {
+        guard NotchAgentSupport.reviewShows() else {
             // Off keeps nothing in memory; the ignored folders stay saved.
-            if !results.isEmpty { results = [:] }
-            if !working.isEmpty { working = [] }
-            if !sessionIDs.isEmpty { sessionIDs = [:] }
+            if !(results.isEmpty && working.isEmpty && sessionIDs.isEmpty) { (results, working, sessionIDs) = ([:], [], [:]) }
             lastCheck = .distantPast
             return
         }
@@ -186,7 +185,7 @@ final class ReviewQueue: ObservableObject {
 
     /// Remembers checkouts agents are in, and reads them when `git` is given.
     private func note(_ places: [(String, AgentProvider)], git: String?) {
-        guard !places.isEmpty, Self.isEnabled() else { return }
+        guard !places.isEmpty, NotchAgentSupport.reviewShows() else { return }
         places.forEach { list.note($0.0, agent: $0.1, at: Date()) }
         save()
         guard let git else { return }
@@ -210,32 +209,46 @@ final class ReviewQueue: ObservableObject {
 
     func setIgnored(_ ignored: Bool, root: String) {
         load()
-        list.setIgnored(ignored, root: root)
+        list.set(\.ignored, to: ignored, root: root)
         save()
     }
 
-    func openEditor(_ row: ReviewRow) {
-        guard let editor = ReviewApps.editor ?? ReviewApps.terminal else { return showInFinder(row) }
-        open(row, with: editor)
+    /// What a row offers, for its buttons, its menu and the launcher.
+    struct Action: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let run: () -> Void
     }
 
-    func openTerminal(_ row: ReviewRow) {
-        if let terminal = ReviewApps.terminal { open(row, with: terminal) }
+    func actions(_ row: ReviewRow) -> [Action] {
+        let text = ReviewQueueStrings.language(L10n.shared.language)
+        var actions: [Action] = []
+        if let editor = ReviewApps.editor {
+            actions.append(Action(id: "editor", title: text.openIn(editor.name), symbol: "chevron.left.forwardslash.chevron.right") {
+                AgentSessionJumper.perform([.openFolder(path: row.root, bundleID: editor.id)])
+            })
+        }
+        if let terminal = ReviewApps.terminal {
+            actions.append(Action(id: "terminal", title: text.openTerminal, symbol: "terminal") {
+                AgentSessionJumper.perform([.openFolder(path: row.root, bundleID: terminal.id)])
+            })
+        }
+        if let session = row.sessionID {
+            actions.append(Action(id: "session", title: text.session, symbol: "arrow.up.forward.app") {
+                AgentSessionCenter.shared.jump(sessionID: session)
+            })
+        }
+        actions.append(Action(id: "finder", title: text.finder, symbol: "folder") {
+            AgentSessionJumper.perform([.revealInFinder(path: row.root)])
+        })
+        actions.append(Action(id: "ignore", title: text.ignore, symbol: "eye.slash") { self.setIgnored(true, root: row.root) })
+        return actions
     }
 
-    func openSession(_ row: ReviewRow) {
-        if let id = row.sessionID { AgentSessionCenter.shared.jump(sessionID: id) }
-    }
-
-    func showInFinder(_ row: ReviewRow) {
-        NotchService.shared.dismissForJump()
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: row.root, isDirectory: true)])
-    }
-
-    private func open(_ row: ReviewRow, with app: ReviewApps.App) {
-        NotchService.shared.dismissForJump()
-        NSWorkspace.shared.open([URL(fileURLWithPath: row.root, isDirectory: true)], withApplicationAt: app.url,
-                                configuration: NSWorkspace.OpenConfiguration())
+    /// A click on a row: the editor, else the terminal, else Finder.
+    func openFirst(_ row: ReviewRow) {
+        actions(row).first { $0.id != "session" }?.run()
     }
 
     // MARK: Saving
@@ -268,23 +281,21 @@ final class ReviewQueue: ObservableObject {
 /// The editor and terminal a checkout opens in: one already running, else
 /// the first installed.
 enum ReviewApps {
-    struct App {
-        let url: URL
-        var name: String { FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "") }
-    }
-
     static let editors = [AgentSessionHost.cursorID, "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium",
                           AgentSessionHost.zedID, "dev.zed.Zed-Preview", "com.exafunction.windsurf", "com.sublimetext.4",
                           "com.panic.Nova"]
     static let terminals = [AgentSessionHost.iTermID, "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
                             AgentSessionHost.terminalID]
 
-    static var editor: App? { pick(editors) }
-    static var terminal: App? { pick(terminals) }
+    static var editor: (id: String, name: String)? { pick(editors) }
+    static var terminal: (id: String, name: String)? { pick(terminals) }
 
-    private static func pick(_ ids: [String]) -> App? {
+    private static func pick(_ ids: [String]) -> (id: String, name: String)? {
         let running = ids.first { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
-        return ([running].compactMap { $0 } + ids).lazy
-            .compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first.map(App.init)
+        return ([running].compactMap { $0 } + ids).lazy.compactMap { id in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map {
+                (id, FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: ""))
+            }
+        }.first
     }
 }

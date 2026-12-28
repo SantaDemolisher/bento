@@ -6,8 +6,6 @@ import Foundation
 /// Ready to Check in the launcher: a page with the whole list, and a row for
 /// each checkout already known to need a look.
 enum ReviewQueueCommands {
-    static let rowPrefix = "action.readyToCheck.folder."
-
     static func register() {
         ReviewQueue.shared.start()
         LauncherCommands.register(id: "ready-to-check") { entries() }
@@ -16,7 +14,7 @@ enum ReviewQueueCommands {
     private static var text: ReviewQueueStrings { ReviewQueueStrings.language(L10n.shared.language) }
 
     static func entries() -> [CommandBarEntry] {
-        guard ReviewQueue.isEnabled() else { return [] }
+        guard NotchAgentSupport.reviewShows() else { return [] }
         return [CommandBarEntry(id: "action.readyToCheck", title: text.title, subtitle: text.commandSubtitle,
                                 keywords: "review agents changes uncommitted unpushed commits git worktree claude codex",
                                 icon: .symbol(NotchAgentCard.review.symbol), keepsBarOpen: true) { _ in openPage() }]
@@ -24,12 +22,12 @@ enum ReviewQueueCommands {
     }
 
     static func entry(_ row: ReviewRow) -> CommandBarEntry {
-        var entry = CommandBarEntry(id: rowPrefix + row.root,
+        var entry = CommandBarEntry(id: reviewRowPrefix + row.root,
                                     title: [row.project, row.branch].compactMap { $0 }.joined(separator: " · "),
                                     subtitle: text.summary(row), keywords: "review \(row.root)",
                                     icon: .symbol(row.linked ? "square.stack.3d.up" : "folder"),
                                     countsUsage: false) { _ in
-            ReviewQueue.shared.openEditor(row)
+            ReviewQueue.shared.openFirst(row)
         }
         entry.launcher = LauncherRowDetail(primaryActionTitle: text.open, accessory: row.working ? text.working
             : row.changed.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
@@ -53,7 +51,7 @@ enum ReviewQueueCommands {
 
     private static func openPage() {
         ReviewQueue.shared.collapse()
-        let model = LauncherListModel(rows: ReviewQueue.isEnabled() ? pageRows() : [], primaryActionTitle: text.open)
+        let model = LauncherListModel(rows: NotchAgentSupport.reviewShows() ? pageRows() : [], primaryActionTitle: text.open)
         page = model
         fill(model, older: false)
         LauncherNavigator.shared.push(.list(text.title, icon: .symbol(NotchAgentCard.review.symbol), model: model))
@@ -73,29 +71,15 @@ enum ReviewQueueCommands {
 
     /// ⌘K on a checkout's row.
     static func actions(for id: String) -> [CommandBarService.RowAction] {
-        guard id.hasPrefix(rowPrefix),
-              let row = ReviewQueue.shared.rows().first(where: { rowPrefix + $0.root == id }) else { return [] }
-        func action(_ id: String, _ title: String, _ symbol: String, _ run: @escaping () -> Void) -> CommandBarService.RowAction {
-            .init(id: id, title: title, symbolName: symbol) {
-                CommandBarService.shared.hide()
-                run()
+        guard id.hasPrefix(reviewRowPrefix),
+              let row = ReviewQueue.shared.rows().first(where: { reviewRowPrefix + $0.root == id }) else { return [] }
+        return ReviewQueue.shared.actions(row).map { action in
+            .init(id: action.id, title: action.title, symbolName: action.symbol) {
+                // Ignoring keeps the page open; from the search, nothing would show it worked.
+                if action.id != "ignore" || page == nil { CommandBarService.shared.hide() }
+                action.run()
+                if action.id == "ignore" { page?.replaceRows(pageRows()) }
             }
         }
-        var actions: [CommandBarService.RowAction] = []
-        if let editor = ReviewApps.editor {
-            actions.append(action("editor", text.openIn(editor.name), "chevron.left.forwardslash.chevron.right") {
-                ReviewQueue.shared.openEditor(row)
-            })
-        }
-        actions.append(action("terminal", text.openTerminal, "terminal") { ReviewQueue.shared.openTerminal(row) })
-        if row.sessionID != nil {
-            actions.append(action("session", text.session, "arrow.up.forward.app") { ReviewQueue.shared.openSession(row) })
-        }
-        actions.append(action("finder", text.finder, "folder") { ReviewQueue.shared.showInFinder(row) })
-        actions.append(.init(id: "ignore", title: text.ignore, symbolName: "eye.slash") {
-            ReviewQueue.shared.setIgnored(true, root: row.root)
-            page?.replaceRows(pageRows())
-        })
-        return actions
     }
 }

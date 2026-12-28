@@ -254,6 +254,7 @@ enum CommandBarPreferences {
     /// or a window is a different thing every time the app changes, and a name
     /// pinned to one would silently point somewhere else tomorrow.
     static func acceptsAlias(rowID: String) -> Bool {
+        if rowID.hasPrefix(reviewRowPrefix) { return false } // Bento: ready-to-check
         switch source(ofRowID: rowID) {
         case .menus, .windows, .clipboard, .selection, .files, .killProcess, .uninstallApps: return false
         case .actions, .apps, .quitApps, .settingsPages, .macSettings, .snippets, .emoji,
@@ -337,6 +338,7 @@ enum CommandBarPreferences {
     /// so pinning one would be stored, listed in Settings and never seen
     /// again, which reads as the pin being broken.
     static func acceptsPin(rowID: String) -> Bool {
+        if rowID.hasPrefix(reviewRowPrefix) { return false } // Bento: ready-to-check
         switch source(ofRowID: rowID) {
         case .menus, .quitApps, .uninstallApps, .clipboard, .emoji, .selection, .files, .killProcess:
             return false

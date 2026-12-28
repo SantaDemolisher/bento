@@ -40,13 +40,7 @@ struct ReviewQueueStrings {
 
     /// "6 files changed · 3 commits not pushed"
     func summary(_ row: ReviewRow) -> String {
-        if let problem = row.problem {
-            switch problem {
-            case .noAccess: return noAccess
-            case .slow: return slow
-            case .failed: return failed
-            }
-        }
+        if let problem = row.problem { return problem == .noAccess ? noAccess : problem == .slow ? slow : failed }
         var parts: [String] = []
         if row.files > 0 { parts.append(row.files == 1 ? "1 file changed" : "\(row.files) files changed") }
         if row.commits > 0 {
@@ -55,8 +49,4 @@ struct ReviewQueueStrings {
         }
         return parts.joined(separator: " · ")
     }
-}
-
-extension FeatureStrings {
-    static func reviewQueue(_ language: AppLanguage) -> ReviewQueueStrings { ReviewQueueStrings.language(language) }
 }

@@ -163,7 +163,7 @@ struct NotchAgentsView: View {
         case .activity:
             NotchAgentActivityCard(snapshot: snapshot, text: text)
         case .review: // Bento: ready-to-check
-            ReviewQueueCard(content: review.card, checking: review.checking != nil, queue: review)
+            ReviewQueueCard(content: review.card, checking: review.checking != nil)
                 .onAppear { if !preview { review.open() } }
                 .onDisappear { if !preview { review.collapse() } }
         case .resets:

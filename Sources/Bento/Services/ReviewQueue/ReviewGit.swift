@@ -5,7 +5,7 @@ import Foundation
 
 /// `git status --porcelain=v2 --branch -z`, reduced to what a row needs.
 struct ReviewStatus: Equatable {
-    var hasCommits = false
+    /// Empty before the first one.
     var commit = ""
     /// Nil while no branch is checked out.
     var branch: String?
@@ -13,32 +13,30 @@ struct ReviewStatus: Equatable {
     /// Nil when the upstream branch no longer exists.
     var ahead: Int?
     var paths: [String] = []
+    /// Folders inside with a repository of their own, each ending in "/".
+    var nested: [String] = []
 
-    static func parse(_ data: Data) -> ReviewStatus? {
+    static func parse(_ output: Data) -> ReviewStatus? {
+        // Git's complaints share the pipe and come first.
+        guard let start = output.range(of: Data("# branch.oid ".utf8))?.lowerBound else { return nil }
+        let data = output[start...]
         var status = ReviewStatus()
-        var sawHeader = false
         var skipsName = false
         for field in data.split(separator: 0) {
             // The old name of a renamed file, not a file of its own.
             if skipsName { skipsName = false; continue }
-            var record = String(decoding: field, as: UTF8.self)
-            // Git's complaints share the pipe and end in a line break.
-            while ["warning: ", "error: ", "hint: "].contains(where: record.hasPrefix), let end = record.firstIndex(of: "\n") {
-                record = String(record[record.index(after: end)...])
-            }
+            let record = String(decoding: field, as: UTF8.self)
             func path(after spaces: Int) {
                 let parts = record.split(separator: " ", maxSplits: spaces, omittingEmptySubsequences: false)
                 if parts.count > spaces { status.paths.append(String(parts[spaces])) }
             }
             switch record.first {
             case "#":
-                sawHeader = true
                 let parts = record.split(separator: " ", maxSplits: 2).map(String.init)
                 guard parts.count == 3 else { continue }
                 switch parts[1] {
                 case "branch.oid":
-                    status.hasCommits = parts[2] != "(initial)"
-                    status.commit = parts[2]
+                    if parts[2] != "(initial)" { status.commit = parts[2] }
                 case "branch.head": status.branch = parts[2] == "(detached)" ? nil : parts[2]
                 case "branch.upstream": status.upstream = parts[2]
                 case "branch.ab": status.ahead = parts[2].split(separator: " ").first.flatMap { Int($0.dropFirst()) }
@@ -47,12 +45,11 @@ struct ReviewStatus: Equatable {
             case "1": path(after: 8)
             case "2": path(after: 9); skipsName = true
             case "u": path(after: 10)
-            // A folder here is another checkout inside this one, listed by itself.
-            case "?": if !record.hasSuffix("/") { path(after: 1) }
+            case "?": if record.hasSuffix("/") { status.nested.append(String(record.dropFirst(2))) } else { path(after: 1) }
             default: break
             }
         }
-        return sawHeader ? status : nil
+        return status
     }
 }
 
@@ -92,18 +89,13 @@ struct ReviewGit {
     /// on files with a new date, and one like Git LFS writes inside .git. The
     /// cost is that such a file can count as changed when it is not.
     static func withoutFilters(_ keys: Data) -> [String: String] {
-        let names = Set(keys.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }.compactMap { key -> String? in
-            guard key.hasPrefix("filter."), let end = key.lastIndex(of: ".") else { return nil }
-            return String(key[..<end])
-        })
+        let settings = keys.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }.filter { $0.hasPrefix("filter.") }
         var environment = environment
-        for (index, name) in names.enumerated() {
-            for (offset, setting) in [("clean", ""), ("process", ""), ("required", "false")].enumerated() {
-                environment["GIT_CONFIG_KEY_\(index * 3 + offset)"] = name + "." + setting.0
-                environment["GIT_CONFIG_VALUE_\(index * 3 + offset)"] = setting.1
-            }
+        environment["GIT_CONFIG_COUNT"] = String(settings.count)
+        for (index, setting) in settings.enumerated() {
+            environment["GIT_CONFIG_KEY_\(index)"] = setting
+            environment["GIT_CONFIG_VALUE_\(index)"] = setting.hasSuffix(".required") ? "false" : ""
         }
-        environment["GIT_CONFIG_COUNT"] = String(names.count * 3)
         return environment
     }
 
@@ -115,12 +107,9 @@ struct ReviewGit {
                                      maxOutputBytes: bytes, environment: environment)
         }
         let gitFile = try? String(contentsOfFile: root + "/.git", encoding: .utf8)
-        var result = ReviewResult(project: ReviewCheckout.project(root: root, gitFile: gitFile),
-                                  linked: gitFile?.contains("/worktrees/") == true)
-        // "gitdir: /Code/App/.git/worktrees/fix" in a worktree of /Code/App.
-        result.repository = gitFile.flatMap { file in
-            file.range(of: "/worktrees/", options: .backwards).map { file[..<$0.lowerBound].replacingOccurrences(of: "gitdir: ", with: "") }
-        } ?? root + "/.git"
+        let repository = ReviewCheckout.repository(root: root, gitFile: gitFile)
+        var result = ReviewResult(project: ReviewCheckout.project(root: root, repository: repository),
+                                  linked: gitFile?.contains("/worktrees/") == true, repository: repository)
         func failed(_ run: BoundedProcessRunner.Result) -> ReviewResult {
             let text = String(decoding: run.output.suffix(4096), as: UTF8.self)
             result.problem = run.timedOut ? .slow
@@ -134,18 +123,23 @@ struct ReviewGit {
         environment = Self.withoutFilters(filters.output)
         let read = git(Self.statusCommand, bytes: 4 * 1024 * 1024)
         guard read.status == 0, let status = ReviewStatus.parse(read.output) else { return failed(read) }
-        result.branch = status.branch ?? (status.hasCommits ? String(status.commit.prefix(7)) : nil)
+        result.branch = status.branch ?? (status.commit.isEmpty ? nil : String(status.commit.prefix(7)))
         result.detached = status.branch == nil
         result.head = status.commit
-        result.files = status.paths.count
-        result.changed = Self.lastChange(status.paths, in: root)
-        guard status.hasCommits else { return result }
+        // A repository an agent made in here is new work; a worktree is listed by itself.
+        let changed = status.paths + status.nested.filter {
+            (try? String(contentsOfFile: root + "/" + $0 + ".git", encoding: .utf8))?.contains("/worktrees/") != true
+        }
+        result.files = changed.count
+        result.changed = Self.lastChange(changed, in: root)
+        guard !status.commit.isEmpty else { return result }
 
         if status.ahead != 0 {
             let refs = git(["for-each-ref", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes"], bytes: 1024 * 1024)
             guard refs.status == 0 else { return failed(refs) }
-            if let base = Self.base(status, refs: String(decoding: refs.output, as: UTF8.self)) {
-                let count = git(["rev-list", "--count", "HEAD", "--not"] + base.exclude)
+            let main = try? String(contentsOfFile: repository + "/HEAD", encoding: .utf8)
+            if let base = Self.base(status, refs: String(decoding: refs.output, as: UTF8.self), mainHead: main) {
+                let count = git(["rev-list", "--count", "HEAD", "--not"] + base.exclude + ["--"])
                 guard count.status == 0, let commits = Self.lastLine(count.output).flatMap({ Int($0) }) else { return failed(count) }
                 result.commits = commits
                 result.notOn = commits > 0 ? base.name : nil
@@ -153,7 +147,7 @@ struct ReviewGit {
         }
         if result.commits > 0 {
             // Plumbing, since `git log` can be set to check signatures.
-            let head = git(["rev-list", "--timestamp", "--max-count=1", "HEAD"])
+            let head = git(["rev-list", "--timestamp", "--max-count=1", "HEAD", "--"])
             if head.status == 0, let time = Self.lastLine(head.output)?.split(separator: " ").first.flatMap({ TimeInterval($0) }) {
                 result.changed = max(result.changed ?? .distantPast, Date(timeIntervalSince1970: time))
             }
@@ -173,8 +167,9 @@ struct ReviewGit {
     /// branch are pushed, whichever branch that is. Without an upstream the
     /// default branch counts too, and `name` says so, since after a squash
     /// merge "not pushed" would mislead. Nil when there is nothing to compare
-    /// with, as in a repository with one branch and no remote.
-    static func base(_ status: ReviewStatus, refs: String) -> (exclude: [String], name: String?)? {
+    /// with, as in a repository with one branch and no remote. `mainHead` is
+    /// the main checkout's HEAD, for a default branch with a name of its own.
+    static func base(_ status: ReviewStatus, refs: String, mainHead: String? = nil) -> (exclude: [String], name: String?)? {
         var known = Set<String>()
         var defaults: [String: String] = [:]
         for line in refs.split(separator: "\n") {
@@ -194,6 +189,8 @@ struct ReviewGit {
         }
         let name = defaults["origin"] ?? defaults.sorted { $0.key < $1.key }.first?.value
             ?? ["main", "master"].first { known.contains("refs/remotes/origin/" + $0) || known.contains("refs/heads/" + $0) }
+            ?? mainHead.map { $0.trimmingCharacters(in: .newlines).replacingOccurrences(of: "ref: refs/heads/", with: "") }
+                .flatMap { known.contains("refs/heads/" + $0) ? $0 : nil }
         guard let name else { return hasRemote ? (["--remotes"], nil) : nil }
         if status.branch == name { return hasRemote ? (["--remotes"], nil) : nil }
         let local = "refs/heads/" + name
