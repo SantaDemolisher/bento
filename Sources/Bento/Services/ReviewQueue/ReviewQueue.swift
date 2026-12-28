@@ -16,6 +16,8 @@ final class ReviewQueue: ObservableObject {
     @Published private(set) var needsGit = false
     /// How many checkouts are being read now; nil while none are.
     @Published private(set) var checking: Int?
+    /// Checkouts not read yet, since macOS could ask about them.
+    @Published private(set) var skipped = 0
     @Published var expanded = false
     @Published private(set) var showsOlder = false
     @Published private var working: Set<String> = []
@@ -62,24 +64,26 @@ final class ReviewQueue: ObservableObject {
     var olderCount: Int { showsOlder ? 0 : list.older(now: Date()).count }
 
     var card: ReviewCardContent {
-        ReviewCardContent(all: rows(), older: olderCount, expanded: expanded, showsOlder: showsOlder,
+        ReviewCardContent(all: rows(), skipped: skipped, older: olderCount, expanded: expanded, showsOlder: showsOlder,
                           checking: checking, needsGit: needsGit)
     }
 
     // MARK: Checking
 
-    /// Reads the checkouts shown. `then` runs on the main thread once the
-    /// list is current.
-    func open(force: Bool = false, older: Bool = false, then: (() -> Void)? = nil) {
+    /// Reads the checkouts shown. `asked` is for a click or a command, not
+    /// for the island opening, which a passing pointer can do; only then may
+    /// macOS ask about a folder. `then` runs on the main thread once the list
+    /// is current.
+    func open(asked: Bool = false, older: Bool = false, then: (() -> Void)? = nil) {
         guard Self.isEnabled() else { then?(); return }
         load()
         if older { showsOlder = true }
         if checking != nil {
-            // Older folders asked for during a check are read after it.
-            waiting.append { [weak self] in older ? self?.open(force: true, then: then) : then?() }
+            // What the person asked for during a check is read after it.
+            waiting.append { [weak self] in asked ? self?.open(asked: true, then: then) : then?() }
             return
         }
-        guard force || older || Date().timeIntervalSince(lastCheck) > Self.freshness else { then?(); return }
+        guard asked || Date().timeIntervalSince(lastCheck) > Self.freshness else { then?(); return }
         if let then { waiting.append(then) }
         checking = 0
         let now = Date()
@@ -92,6 +96,7 @@ final class ReviewQueue: ObservableObject {
             let found = ReviewLogs.checkouts(roots, since: horizon)
             // Looked at here, since a share that stopped answering blocks.
             let missing = Set((saved + found.map(\.root)).filter { !FileManager.default.fileExists(atPath: $0) })
+            let asking = Set((saved + found.map(\.root)).filter { !missing.contains($0) && ReviewCheckout.asksPermission($0) })
             let gone = missing.filter { !ReviewCheckout.isUnplugged($0) }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -102,14 +107,17 @@ final class ReviewQueue: ObservableObject {
                 self.save()
                 self.needsGit = git == nil
                 missing.forEach { self.results[$0] = nil }
-                let wanted = self.list.recent(now: now) + (self.showsOlder ? self.list.older(now: now) : [])
-                self.check(wanted.map(\.root).filter { !missing.contains($0) }, git: git)
+                let wanted = (self.list.recent(now: now) + (self.showsOlder ? self.list.older(now: now) : []))
+                    .filter { !missing.contains($0.root) }
+                let readable = wanted.filter { $0.mayBeRead(asked: asked, asking: asking) }.map(\.root)
+                self.skipped = wanted.filter { !readable.contains($0.root) && self.results[$0.root] == nil }.count
+                self.check(readable, asking: asking, git: git)
             }
         }
     }
 
-    private func check(_ roots: [String], git: String?) {
-        guard let git, !roots.isEmpty else { return finishCheck([:]) }
+    private func check(_ roots: [String], asking: Set<String>, git: String?) {
+        guard let git, !roots.isEmpty else { return finishCheck([:], asking: []) }
         checking = roots.count
         let lock = NSLock()
         var read: [String: ReviewResult] = [:]
@@ -123,11 +131,13 @@ final class ReviewQueue: ObservableObject {
             var read = lock.withLock { read }
             ReviewResult.markCovered(&read, independent: ReviewGit(path: git).independent)
             let marked = read
-            DispatchQueue.main.async { self?.finishCheck(marked) }
+            DispatchQueue.main.async { self?.finishCheck(marked, asking: asking) }
         }
     }
 
-    private func finishCheck(_ read: [String: ReviewResult]) {
+    private func finishCheck(_ read: [String: ReviewResult], asking: Set<String>) {
+        for root in asking { if let result = read[root] { list.setAllowed(result.problem == nil, root: root) } }
+        if !asking.isEmpty { save() }
         lastCheck = Date()
         results.merge(read) { _, new in new }
         checking = nil
@@ -181,8 +191,9 @@ final class ReviewQueue: ObservableObject {
         save()
         guard let git else { return }
         let ignored = Set(list.checkouts.filter(\.ignored).map(\.root))
-        for root in Set(places.map(\.0)) where !ignored.contains(root) && !ReviewCheckout.asksPermission(root) {
+        for root in Set(places.map(\.0)) where !ignored.contains(root) {
             checks.addOperation { [weak self] in
+                guard !ReviewCheckout.asksPermission(root) else { return }
                 let result = ReviewGit(path: git).check(root)
                 DispatchQueue.main.async { self?.results[root] = result }
             }

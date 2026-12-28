@@ -24,7 +24,7 @@ struct ReviewQueueCard: View {
                                 .monospacedDigit()
                                 .foregroundStyle(.white.opacity(0.5))
                         }
-                        Button { queue?.open(force: true) } label: {
+                        Button { queue?.open(asked: true) } label: {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.5))
@@ -74,15 +74,17 @@ struct ReviewQueueCard: View {
         let title: String
         switch footer {
         case .showAll(let count): title = text.showAll(count)
+        case .more(let count): title = text.more(count)
         case .older(let count): title = text.older(count)
         case .showLess: title = text.showLess
         }
         return Button {
             switch footer {
             case .showAll: queue?.expanded = true
+            case .more: queue?.open(asked: true)
             case .older:
                 queue?.expanded = true
-                queue?.open(older: true)
+                queue?.open(asked: true, older: true)
             case .showLess: queue?.collapse()
             }
         } label: {

@@ -13,6 +13,7 @@ enum ReviewQueueTests {
         folders(suite)
         savedList(suite)
         unplugged(suite)
+        permissions(suite)
         logs(suite)
         statusParsing(suite)
         comparisons(suite)
@@ -36,10 +37,6 @@ enum ReviewQueueTests {
                         && ReviewCheckout.project(root: "/w/lib", gitFile: "gitdir: ../.git/modules/lib\n") == "lib"
                         && ReviewCheckout.project(root: "/w/site", gitFile: nil) == "site",
                      "a linked worktree goes by its project's name")
-        suite.expect(ReviewCheckout.asksPermission("/Users/dev/Documents/app", home: "/Users/dev")
-                        && ReviewCheckout.asksPermission("/Volumes/disk/app", home: "/Users/dev")
-                        && !ReviewCheckout.asksPermission("/Users/dev/Documents2/app", home: "/Users/dev"),
-                     "folders macOS asks about are known")
     }
 
     private static func savedList(_ suite: TestSuite) {
@@ -74,6 +71,33 @@ enum ReviewQueueTests {
                      "an unplugged disk keeps its projects and which were ignored")
         list.prune(now: now, gone: gone(["/Volumes/Work"]))
         suite.expect(list.checkouts.isEmpty, "a folder missing from a connected disk was removed")
+    }
+
+    private static func permissions(_ suite: TestSuite) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bento-places-\(UUID().uuidString)")
+        for name in ["Documents/app", "Documents2/app", "tree"] {
+            try? FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let home = AgentLogRoot.canonical(folder).path
+        try? FileManager.default.createSymbolicLink(atPath: home + "/link", withDestinationPath: home + "/Documents/app")
+        try? Data("gitdir: \(home)/Documents/app/.git/worktrees/tree\n".utf8).write(to: URL(fileURLWithPath: home + "/tree/.git"))
+        suite.expect(["/Documents/app", "/link", "/tree"].allSatisfy { ReviewCheckout.asksPermission(home + $0, home: home) }
+                        && ReviewCheckout.asksPermission("/Volumes/disk/app", home: home)
+                        && !ReviewCheckout.asksPermission(home + "/Documents2/app", home: home),
+                     "folders macOS asks about are known, through links and worktrees too")
+        var list = ReviewCheckoutList()
+        list.note("/a", agent: .claude, at: now)
+        func read(asked: Bool) -> Bool { list.checkouts[0].mayBeRead(asked: asked, asking: ["/a"]) }
+        suite.expect(!read(asked: false) && read(asked: true), "a guarded folder waits until the person asks")
+        list.setAllowed(true, root: "/a")
+        suite.expect(read(asked: false), "once it could be read, opening the list reads it")
+        list.setAllowed(false, root: "/a")
+        suite.expect(!read(asked: false) && list.checkouts[0].mayBeRead(asked: false, asking: []), "a refused one waits again, others never do")
+        let old = Data(#"{"checkouts":[{"root":"/a","agent":"claude","seen":0,"ignored":true}],"swept":0}"#.utf8)
+        suite.expect((try? JSONDecoder().decode(ReviewCheckoutList.self, from: old))?.checkouts.first?.ignored == true, "an older list still opens")
+        let card = ReviewCardContent(all: [], skipped: 2, older: 3, expanded: false, showsOlder: false, checking: nil, needsGit: false)
+        suite.expect(card.message == nil && card.footer == .more(2), "folders waiting are offered, not called caught up")
     }
 
     private static func logs(_ suite: TestSuite) {

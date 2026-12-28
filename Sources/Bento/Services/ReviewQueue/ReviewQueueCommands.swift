@@ -62,7 +62,7 @@ enum ReviewQueueCommands {
     private static func fill(_ model: LauncherListModel, older: Bool) {
         model.loadRows { [weak model] in
             let checked = DispatchSemaphore(value: 0)
-            DispatchQueue.main.async { ReviewQueue.shared.open(older: older) { checked.signal() } }
+            DispatchQueue.main.async { ReviewQueue.shared.open(asked: true, older: older) { checked.signal() } }
             _ = checked.wait(timeout: .now() + 60)
             return DispatchQueue.main.sync {
                 model?.emptyMessage = ReviewQueue.shared.needsGit ? text.needsGit : text.caughtUp

@@ -34,6 +34,7 @@ struct ReviewQueueStrings {
         count == 0 ? "Checking…" : count == 1 ? "Checking 1 folder…" : "Checking \(count) folders…"
     }
     func showAll(_ count: Int) -> String { "Show All \(count)" }
+    func more(_ count: Int) -> String { count == 1 ? "Check 1 More Folder" : "Check \(count) More Folders" }
     func older(_ count: Int) -> String { count == 1 ? "Check 1 Older Folder" : "Check \(count) Older Folders" }
     func openIn(_ app: String) -> String { "Open in \(app)" }
 

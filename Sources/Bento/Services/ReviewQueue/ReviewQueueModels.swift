@@ -4,12 +4,14 @@
 import CoreGraphics
 import Foundation
 
-/// A checkout an agent worked in. Only these four facts are kept.
+/// A checkout an agent worked in. Only these facts are kept.
 struct ReviewCheckout: Codable, Equatable {
     let root: String
     var agent: String
     var seen: Date
     var ignored = false
+    /// It asks for permission, and was read once the person opened the list.
+    var allowed: Bool?
 
     var provider: AgentProvider { AgentProvider(rawValue: agent) ?? .claude }
 
@@ -45,12 +47,23 @@ struct ReviewCheckout: Codable, Equatable {
         return parts.count > 1 && parts[0] == "Volumes" && !exists("/Volumes/" + parts[1])
     }
 
-    /// Folders macOS asks about before an app may read them. Bento checks
-    /// them only when the list is opened, never out of the blue.
+    /// Whether macOS may ask before Bento reads this checkout: it, where a
+    /// link to it leads, or a worktree's main checkout is in a guarded place.
+    /// Such a one is read only when the person asks, never out of the blue.
     static func asksPermission(_ root: String, home: String = NSHomeDirectory()) -> Bool {
-        root.hasPrefix("/Volumes/") || ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
-            .contains { (root + "/").hasPrefix("\(home)/\($0)/") }
+        func guarded(_ path: String) -> Bool {
+            path.hasPrefix("/Volumes/") || ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
+                .contains { (path + "/").hasPrefix("\(home)/\($0)/") }
+        }
+        if guarded(root) || guarded(AgentLogRoot.canonical(URL(fileURLWithPath: root)).path) { return true }
+        return (try? String(contentsOfFile: root + "/.git", encoding: .utf8)).map {
+            guarded(URL(fileURLWithPath: String($0.dropFirst("gitdir: ".count)), relativeTo: URL(fileURLWithPath: root, isDirectory: true))
+                .standardizedFileURL.path)
+        } ?? false
     }
+
+    /// `asking` holds the checkouts macOS may ask about.
+    func mayBeRead(asked: Bool, asking: Set<String>) -> Bool { asked || allowed == true || !asking.contains(root) }
 }
 
 /// Every checkout known, as saved in Bento's private folder.
@@ -76,6 +89,11 @@ struct ReviewCheckoutList: Codable, Equatable {
     mutating func setIgnored(_ ignored: Bool, root: String) {
         guard let index = checkouts.firstIndex(where: { $0.root == root }) else { return }
         checkouts[index].ignored = ignored
+    }
+
+    mutating func setAllowed(_ allowed: Bool, root: String) {
+        guard let index = checkouts.firstIndex(where: { $0.root == root }) else { return }
+        checkouts[index].allowed = allowed
     }
 
     /// Removed folders and long-quiet ones leave; an ignored one stays
@@ -173,7 +191,7 @@ struct ReviewRow: Identifiable, Equatable {
 /// page before drawing it.
 struct ReviewCardContent: Equatable {
     enum Message: Equatable { case checking(Int), caughtUp, needsGit }
-    enum Footer: Equatable { case showAll(Int), older(Int), showLess }
+    enum Footer: Equatable { case showAll(Int), more(Int), older(Int), showLess }
 
     var rows: [ReviewRow] = []
     var total = 0
@@ -185,16 +203,19 @@ struct ReviewCardContent: Equatable {
     static let rowSpacing: CGFloat = 2
     static let lineHeight: CGFloat = 22
 
-    init(all: [ReviewRow], older: Int, expanded: Bool, showsOlder: Bool, checking: Int?, needsGit: Bool) {
+    /// `skipped` counts checkouts left for when the person asks.
+    init(all: [ReviewRow], skipped: Int = 0, older: Int, expanded: Bool, showsOlder: Bool, checking: Int?, needsGit: Bool) {
         total = all.count
         guard !needsGit else {
             message = .needsGit
             return
         }
         rows = expanded ? all : Array(all.prefix(Self.limit))
-        if rows.isEmpty { message = checking.map { .checking($0) } ?? .caughtUp }
+        if rows.isEmpty { message = checking.map { .checking($0) } ?? (skipped > 0 ? nil : .caughtUp) }
         if !expanded, all.count > Self.limit {
             footer = .showAll(all.count)
+        } else if skipped > 0 {
+            footer = .more(skipped)
         } else if older > 0, !showsOlder {
             footer = checking == nil || !rows.isEmpty ? .older(older) : nil
         } else if expanded, all.count > Self.limit {
