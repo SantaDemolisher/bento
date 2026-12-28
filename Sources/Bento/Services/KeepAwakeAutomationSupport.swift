@@ -7,6 +7,7 @@ enum KeepAwakeAutomationCondition: String, CaseIterable, Hashable {
     case externalDisplay
     case power
     case runningApps
+    case agents // Bento: agents-awake
 }
 
 enum KeepAwakeAutomationAction: Equatable {
@@ -15,26 +16,29 @@ enum KeepAwakeAutomationAction: Equatable {
     case deactivate
 }
 
-struct KeepAwakePowerDisconnectGrace {
-    private var disconnectedAt: ContinuousClock.Instant?
+/// Lets a condition keep counting for a while after it stops holding: Power
+/// after unplugging, agents after their last turn.
+struct KeepAwakeGrace {
+    private var lostAt: [KeepAwakeAutomationCondition: ContinuousClock.Instant] = [:]
 
-    mutating func deadline(powerEnabled: Bool,
-                           wasOnPower: Bool,
-                           onPower: Bool,
-                           delaySeconds: Int,
-                           now: ContinuousClock.Instant = .now) -> ContinuousClock.Instant? {
-        guard powerEnabled, !onPower, delaySeconds > 0 else {
-            disconnectedAt = nil
-            return nil
+    /// When each lost condition stops counting. One that did not hold in
+    /// `previous` was never lost, so it cannot start a wait.
+    mutating func deadlines(enabled: Set<KeepAwakeAutomationCondition>,
+                            previous: Set<KeepAwakeAutomationCondition>,
+                            matching: Set<KeepAwakeAutomationCondition>,
+                            seconds: [KeepAwakeAutomationCondition: Int],
+                            now: ContinuousClock.Instant = .now) -> [KeepAwakeAutomationCondition: ContinuousClock.Instant] {
+        var deadlines: [KeepAwakeAutomationCondition: ContinuousClock.Instant] = [:]
+        for (condition, delay) in seconds {
+            guard enabled.contains(condition), !matching.contains(condition), delay > 0 else {
+                lostAt[condition] = nil
+                continue
+            }
+            if previous.contains(condition) { lostAt[condition] = now }
+            guard let lost = lostAt[condition] else { continue }
+            if now < lost + .seconds(delay) { deadlines[condition] = lost + .seconds(delay) } else { lostAt[condition] = nil }
         }
-        if wasOnPower { disconnectedAt = now }
-        guard let disconnectedAt else { return nil }
-        let deadline = disconnectedAt + .seconds(delaySeconds)
-        guard now < deadline else {
-            self.disconnectedAt = nil
-            return nil
-        }
-        return deadline
+        return deadlines
     }
 }
 
@@ -81,7 +85,8 @@ enum KeepAwakeAutomationSupport {
                                    powerEnabled: Bool,
                                    connectedToPower: Bool,
                                    runningAppsEnabled: Bool,
-                                   selectedAppsRunning: Bool) -> Set<KeepAwakeAutomationCondition> {
+                                   selectedAppsRunning: Bool,
+                                   agentsWorking: Bool = false) -> Set<KeepAwakeAutomationCondition> {
         var matches = Set<KeepAwakeAutomationCondition>()
         if externalDisplayEnabled, externalDisplayConnected {
             matches.insert(.externalDisplay)
@@ -92,19 +97,23 @@ enum KeepAwakeAutomationSupport {
         if runningAppsEnabled, selectedAppsRunning {
             matches.insert(.runningApps)
         }
+        if agentsWorking { matches.insert(.agents) }
         return matches
     }
 
     /// The conditions switched on, whether or not they hold now. An app rule
-    /// with no apps chosen doesn't count, or All could never be satisfied.
+    /// with no apps chosen, or an agent rule with no agent to follow, doesn't
+    /// count, or All could never be satisfied.
     static func enabledConditions(externalDisplayEnabled: Bool,
                                   powerEnabled: Bool,
                                   runningAppsEnabled: Bool,
-                                  hasSelectedApps: Bool = true) -> Set<KeepAwakeAutomationCondition> {
+                                  hasSelectedApps: Bool = true,
+                                  agentsTracked: Bool = false) -> Set<KeepAwakeAutomationCondition> {
         var enabled = Set<KeepAwakeAutomationCondition>()
         if externalDisplayEnabled { enabled.insert(.externalDisplay) }
         if powerEnabled { enabled.insert(.power) }
         if runningAppsEnabled, hasSelectedApps { enabled.insert(.runningApps) }
+        if agentsTracked { enabled.insert(.agents) }
         return enabled
     }
 

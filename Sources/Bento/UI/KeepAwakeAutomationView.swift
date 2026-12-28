@@ -10,13 +10,15 @@ struct KeepAwakeAutomationEditor: View {
     @AppStorage(DefaultsKey.keepAwakeConnectedToPower) private var connectedToPower = false
     @AppStorage(DefaultsKey.keepAwakePowerDisconnectDelay) private var powerDisconnectDelay = 0
     @AppStorage(DefaultsKey.keepAwakeRunningApps) private var runningApps = false
+    @AppStorage(DefaultsKey.keepAwakeAgents) private var agents = false
     @AppStorage(DefaultsKey.keepAwakeAutomationRequireAll) private var requireAll = false
 
     var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 10) {
-            HStack(alignment: .top, spacing: compact ? 6 : 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compact ? 6 : 8), count: compact ? 2 : 4),
+                      spacing: compact ? 6 : 8) {
                 conditionTile(
                     title: strings.externalDisplayToggle,
                     icon: "display",
@@ -40,6 +42,9 @@ struct KeepAwakeAutomationEditor: View {
                 ) {
                     runningApps.toggle()
                     awake.automationPreferencesDidChange()
+                }
+                conditionTile(title: strings.agentsToggle, icon: KeepAwakeAgents.symbol, selected: agents) {
+                    awake.setAgentRule(!agents)
                 }
             }
             // Any/All only matters with more than one condition.
@@ -75,6 +80,7 @@ struct KeepAwakeAutomationEditor: View {
                     .fixedSize()
                 }
             }
+            if agents { KeepAwakeAgentsOptions(compact: compact) }
             if runningApps {
                 AppBundleList(title: strings.runningAppsListTitle,
                               caption: strings.runningAppsListCaption,
@@ -89,7 +95,7 @@ struct KeepAwakeAutomationEditor: View {
     }
 
     private var selectedConditionCount: Int {
-        [externalDisplay, connectedToPower, runningApps].filter { $0 }.count
+        [externalDisplay, connectedToPower, runningApps, agents].filter { $0 }.count
     }
 
     private var strings: KeepAwakeAutomationStrings {
@@ -126,6 +132,8 @@ struct KeepAwakeAutomationEditor: View {
                             .foregroundStyle(Color.accentColor)
                     }
                 }
+                // Symbols differ in height; the titles still share a line.
+                .frame(height: compact ? 16 : 20)
                 Text(title)
                     .font(.system(size: compact ? 10 : 12, weight: .medium))
                     .foregroundStyle(.primary)

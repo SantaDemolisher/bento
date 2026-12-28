@@ -3006,7 +3006,8 @@ def main():
         "    private func evaluateAutomation(",
         "    private var powerDisconnectDelay:",
         "    private func activeAutomationMatches(",
-        "    private func clearPowerDisconnectGrace(",
+        "    private func clearGrace(",
+        "    private func noteSleepRestored(",
         "    private func automationConditionsHold(",
         "    private func continueAutomaticallyAfterTimerIfNeeded(",
         "    private var wantsClamshell:",
@@ -3054,16 +3055,17 @@ def main():
           + "var clamshellSetupInProgress = false\nvar clamshellSetupFailed = false\nvar passwordlessClamshell = true\n"
           + "var recoveryCompleted = false\nvar launchActivationPending = true\nvar screenLocked = false\nvar assertionsHeld = false\n"
           + "var assertionReleases = 0\nvar automationSuppressedUntilConditionsClear = false\n"
-          + "var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()\n"
-          + "var powerDisconnectEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
+          + "var grace = KeepAwakeGrace()\nlet lidGuard = ClosedLidGuard()\n"
+          + "var graceEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
           + "var endTimer: Timer?\nvar batteryTimer: Timer?\nvar endDate: Date?\nvar sessionTrigger: SessionTrigger?\nvar sessionMinutes: Int?\n"
           + "var activeAutomationConditions = Set<KeepAwakeAutomationCondition>()\n"
-          + "var waitingForPower = false\nvar powerSourceRunLoopSource: PowerNotificationSource?\n"
+          + "var waitingFor = Set<KeepAwakeAutomationCondition>()\nvar waitingForPower: Bool { waitingFor.contains(.power) }\nvar workingAgents: [AgentWork] = []\nvar powerSourceRunLoopSource: PowerNotificationSource?\n"
           + "var automationEvaluationWorkItem: DispatchWorkItem?\nvar lastExternalDisplayConnected: Bool?\n"
           + "let runningAppBundleIDs = [\"com.example.selected\"]\n"
           + "var powerSample: (isOnBattery: Bool, isOnExternalPower: Bool)?\n"
           + "var matchingConditions = Set<KeepAwakeAutomationCondition>() { didSet {\n"
-          + "let powered = matchingConditions.contains(.power)\npowerSample = (!powered, powered)\n} }\n"
+          + "let powered = matchingConditions.contains(.power)\npowerSample = (!powered, powered)\n"
+          + "workingAgents = matchingConditions.contains(.agents) ? [AgentWork(provider: .codex, project: \"bento\", since: Date())] : []\n} }\n"
           + "var enabledConditions: Set<KeepAwakeAutomationCondition> = [.power]\nvar requireAll = false\n"
           + keep_awake_matches
           + "func currentEnabledAutomationConditions() -> Set<KeepAwakeAutomationCondition> { enabledConditions }\n"

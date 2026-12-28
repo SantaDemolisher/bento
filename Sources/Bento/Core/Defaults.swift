@@ -64,6 +64,9 @@ enum DefaultsKey {
     // to match, and losing one ends the session). Issue #1587.
     static let keepAwakeAutomationRequireAll = "keepAwakeAutomationRequireAll"
     static let keepAwakePauseWhenLocked = "keepAwakePauseWhenLocked"
+    // Bento: agents-awake
+    static let keepAwakeAgents = "keepAwakeAgents"
+    static let keepAwakeAgentsGrace = "keepAwakeAgentsGraceMinutes"
     static let keepAwakeSwitchUsesUntil = "keepAwakeSwitchUsesUntil" // panel switch restarts the Until chip
     static let keepAwakeUntilTime = "keepAwakeUntilTime"  // last picked end time; 0 = none yet
     // The running manual session's end (0 = indefinite) and selected preset, if any.
@@ -1336,6 +1339,8 @@ enum Defaults {
         DefaultsKey.keepAwakeRunningAppBundleIDs: [String](),
         DefaultsKey.keepAwakeAutomationRequireAll: false,
         DefaultsKey.keepAwakePauseWhenLocked: false,
+        DefaultsKey.keepAwakeAgents: false,
+        DefaultsKey.keepAwakeAgentsGrace: 5,
         DefaultsKey.keepAwakeSwitchUsesUntil: false,
         DefaultsKey.keepAwakeUntilTime: 0.0,
         DefaultsKey.keepAwakeMouseJiggleEnabled: false,

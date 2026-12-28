@@ -87,8 +87,18 @@ enum NotchAgentSupport {
         AppFeature.agentUsage.isAvailable(in: defaults)
     }
 
-    static func monitorsUsage(in defaults: UserDefaults = .standard) -> Bool {
+    /// Whether something shows usage, so prices and sounds are wanted too.
+    static func showsUsage(in defaults: UserDefaults = .standard) -> Bool {
         monitorsFromMenu(in: defaults) || isEnabled(in: defaults)
+    }
+
+    /// Reading goes on while the island is away: locked, lid closed or off.
+    static func monitorsBehindIsland(in defaults: UserDefaults = .standard) -> Bool {
+        monitorsFromMenu(in: defaults) || !KeepAwakeAgents.tracked(in: defaults).isEmpty
+    }
+
+    static func monitorsUsage(in defaults: UserDefaults = .standard) -> Bool {
+        showsUsage(in: defaults) || monitorsBehindIsland(in: defaults)
     }
 
     /// Whether a question may wait for an answer here: only while the island
