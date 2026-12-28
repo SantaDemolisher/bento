@@ -422,7 +422,7 @@ struct SwitcherView: View {
 }
 
 /// A scroll view that keeps the selected entry on screen.
-private struct RevealingScrollView<ID: Hashable, Content: View>: View {
+struct RevealingScrollView<ID: Hashable, Content: View>: View {
     let axis: Axis.Set
     let target: ID?
     let items: [ID]
