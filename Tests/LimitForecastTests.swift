@@ -107,6 +107,15 @@ enum LimitForecastTests {
                      "a reset in the middle starts the count over")
         suite.expect(forecast(before + [reading(2.95, 71), reading(2.97, 74)])?.runsOut != nil,
                      "sessions a point or two out of step are no reset")
+        for hours in stride(from: 1.0, through: 3, by: 0.25) {
+            var late = before.filter { $0.observedAt <= at(hours) }
+            late.append(reading(hours + 0.02, max(0, (hours * 25).rounded(.down) - 4)))
+            late += before.filter { $0.observedAt > at(hours + 0.02) } + [reading(3.05, 76)]
+            suite.expect(forecast(late) == forecast(before + [reading(3.05, 76)]), "a late log line changes no forecast (\(hours))")
+        }
+        let slow = readings(-1...0.6, every: 1 / 60) { ($0 + 1) * 40 }
+        suite.expect(slow.indices.allSatisfy { forecast(Array(slow[...$0])) == nil || slow[$0].observedAt > zero },
+                     "a clock an hour slow says nothing instead of stopping Bento")
         suite.expect(forecast(before + [reading(3.1, 78, resets: 6)]) == nil, "another account's window starts over")
         var signedOut = AgentLimitHistory()
         before.forEach { _ = signedOut.note($0) }
@@ -118,6 +127,8 @@ enum LimitForecastTests {
         suite.expect(forecast(log + [reading(3.02, 90)]) == nil
                         && forecast(log + [reading(3.02, 90), reading(3.05, 76, source: .sessionLog)]) == nil,
                      "two sources that disagree say nothing")
+        suite.expect(forecast([reading(-0.5, 0, resets: 4.5)] + log)?.runsOut != nil,
+                     "a check from before the window began does not silence its forecast")
         suite.expect(forecast(before.map { AgentLimits(provider: .codex, windows: $0.windows, observedAt: $0.observedAt, source: .claudeApp) }) == nil
                         && forecast((1...36).map { reading(Double($0) / 12, Double($0) * 2, estimated: true) }) == nil,
                      "a reset Bento placed itself is no ground for a forecast")
@@ -153,13 +164,21 @@ enum LimitForecastTests {
         let week = forecast(readings(1...82, every: 1, weekly: true, workdays(20)))
         suite.expect(say(week, 82) == "At this pace you run out tomorrow, 3 days before it resets.", "a week is told by the day")
 
+        let days = [6.0, 7].compactMap { week?.moment(at(82 + $0 * 24), now: at(82), calendar: calendar, locale: locale) }
+        suite.expect(days == ["around Sunday", "around Jan 25"], "past the coming days a month's limit is told by its date")
+
         var snapshot = AgentUsageSnapshot()
         let limits = reading(3, 75)
+        snapshot.limits[.codex] = reading(2, 75)
+        let unsure = LimitForecastCommands.entries(snapshot, now: at(2)).first
         snapshot.limits[.codex] = limits
-        let unsure = LimitForecastCommands.entries(snapshot, now: at(3)).first
         let old = LimitForecastCommands.entries(snapshot, now: at(4.1)).first
+        snapshot.limits[.codex] = reading(4.8, 40)
+        let ending = LimitForecastCommands.entries(snapshot, now: at(4.8)).first
+        snapshot.limits[.codex] = limits
         snapshot.forecasts["session"] = forecast(readings(0.1...3, every: 1 / 12) { $0 * 25 })
         let sure = LimitForecastCommands.entries(snapshot, now: at(3)).first
+        suite.expect(ending?.subtitle == "Session: 60% left. Resets in 12 minutes.", "near its end a window says when it resets")
         suite.expect(unsure?.subtitle == "Session: 25% left. Too early to tell if it lasts."
                         && old?.subtitle == "Session: 25% left. Last checked 1 hour ago."
                         && sure?.subtitle.hasPrefix("Session: At this pace you run out around ") == true,

@@ -50,8 +50,9 @@ struct AgentLimitHistory: Codable, Equatable {
             if let last = runs[key]?.readings.last, last.date >= reading.date { continue }
             var start = resets.addingTimeInterval(-length)
             if var run = runs[key], Self.same(run.resets, resets), let last = run.readings.last {
-                // Sessions side by side report a point or two out of step: only a real fall is a reset.
-                if reading.used < last.used, reading.used + 3 > last.used { continue }
+                // Sessions side by side report points out of step, as Codex logs a reply's figures only when it
+                // ends: just a fall by half and ten points is a reset.
+                if reading.used < last.used, reading.used > last.used / 2 || reading.used + 10 > last.used { continue }
                 if reading.used >= last.used {
                     // Frequent readings share a place, so a run stays near three hundred.
                     if run.readings.count > 1,
@@ -116,7 +117,10 @@ struct AgentLimitHistory: Codable, Equatable {
     private static func disagree(_ one: Run, _ other: Run) -> Bool {
         func conflicts(_ run: Run, with latest: Run) -> Bool {
             guard let last = latest.readings.last, last.date >= run.start else { return false }
-            if !same(run.resets, latest.resets) { return true }
+            // One that ended before the other began was only an older window, or an account signed out since.
+            if !same(run.resets, latest.resets) {
+                return latest.readings[0].date <= run.readings[run.readings.count - 1].date && run.readings[0].date <= last.date
+            }
             let before = run.readings.last { $0.date <= last.date }, after = run.readings.first { $0.date >= last.date }
             return (before?.used ?? 0) > last.used + 2 || (after?.used ?? 100) + 2 < last.used
         }

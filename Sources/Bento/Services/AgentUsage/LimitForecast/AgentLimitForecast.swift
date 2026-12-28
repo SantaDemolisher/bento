@@ -32,7 +32,8 @@ struct AgentLimitForecast: Equatable {
 
     /// `readings` are oldest first, and the window counted from zero at `start`.
     init?(_ readings: [Reading], start: Date, resets: Date, length: TimeInterval) {
-        guard let last = readings.last, last.used < 100, last.date < resets,
+        // A clock set wrong can put the window's start after its readings.
+        guard let last = readings.last, last.used < 100, last.date > start, last.date < resets,
               let pace = Self.isLong(length) ? Self.dailyPace(readings, start: start)
                   : Self.recentPace(readings, start: start, length: length),
               pace.slow > 0 else { return nil }
@@ -129,7 +130,7 @@ extension AgentLimitForecast {
         }
     }
 
-    /// When it runs out: "around 4:10 PM", or "around Thursday" for a week.
+    /// When it runs out: "around 4:10 PM", "around Thursday" for a week, or "around Jan 14" past the coming days.
     func moment(_ date: Date, now: Date, calendar: Calendar = .autoupdatingCurrent,
                 locale: Locale = .autoupdatingCurrent) -> String {
         guard isLong else { return "around " + Self.style(calendar, locale, date: .omitted, time: .shortened).format(Self.rounded(date)) }
@@ -137,7 +138,9 @@ extension AgentLimitForecast {
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return "tomorrow"
         }
-        return "around " + Self.style(calendar, locale).weekday(.wide).format(date)
+        let style = Self.style(calendar, locale)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: date).day ?? 0
+        return "around " + (days < 7 ? style.weekday(.wide) : style.month(.abbreviated).day()).format(date)
     }
 
     private static func style(_ calendar: Calendar, _ locale: Locale, date: Date.FormatStyle.DateStyle? = nil,

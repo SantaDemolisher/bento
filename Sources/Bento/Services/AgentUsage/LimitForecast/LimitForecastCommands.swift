@@ -7,7 +7,7 @@ import Foundation
 enum LimitForecastCommands {
     static func register() {
         LauncherCommands.register(id: "limit-forecast") {
-            guard NotchAgentSupport.monitorsUsage() else { return [] }
+            guard NotchAgentSupport.showsUsage() else { return [] }
             return entries(AgentUsageService.shared.snapshot, now: Date())
         }
     }
@@ -42,7 +42,11 @@ enum LimitForecastCommands {
         guard age < 15 * 60 else {
             return left + "Last checked \(AgentFormat.duration(age, locale: .autoupdatingCurrent, units: 1, style: .full)) ago."
         }
-        return left + (window.usedPercent >= 100 ? "It’s used up until it resets." : "Too early to tell if it lasts.")
+        guard window.usedPercent < 100 else { return left + "It’s used up until it resets." }
+        if let minutes = window.minutes, let time = window.resetsAt?.timeIntervalSince(now), time < Double(minutes) * 30 {
+            return left + "Resets in \(AgentFormat.duration(time, locale: .autoupdatingCurrent, units: 1, style: .full))."
+        }
+        return left + "Too early to tell if it lasts."
     }
 
     private static func name(_ window: AgentLimitWindow) -> String {
