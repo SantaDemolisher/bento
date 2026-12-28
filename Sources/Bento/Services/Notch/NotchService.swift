@@ -1555,12 +1555,15 @@ final class NotchService: ObservableObject {
 
     func toggle() { expanded ? collapse() : open() }
 
+    private var bentoIsInFront: Bool {
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+    }
+
     /// The island stays on screen, so only a manual resign takes its keyboard.
     func resignPanelKey() {
         guard let panel else { return }
         panel.resignKey()
-        guard NSApp.keyWindow === panel,
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+        guard NSApp.keyWindow === panel, bentoIsInFront,
               let next = NSApp.orderedWindows.first(where: {
                   $0 !== panel && $0.isVisible && $0.isOnActiveSpace && $0.canBecomeMain
               })
@@ -3978,6 +3981,15 @@ final class NotchService: ObservableObject {
             // drops the candidate; the island takes the next one.
             if event.type == .keyDown, event.window === self.panel, event.keyCode == 53,
                (self.panel?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+            // The menu bar still belongs to the app in front, so quitting or
+            // hiding means that app: the island lets go of the keyboard, and
+            // the next press reaches it.
+            if event.type == .keyDown, event.window === self.panel, !self.bentoIsInFront,
+               event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+               ["q", "h"].contains(event.charactersIgnoringModifiers?.lowercased()) {
+                self.collapse()
+                return nil
+            }
             // The Command Bar inside the island reads its own keys, Escape included.
             if event.type == .keyDown, event.window === self.panel, self.showingCommandBar { return event }
             if event.type == .keyDown, event.window === self.panel, self.captureControls == nil {
@@ -4010,6 +4022,10 @@ final class NotchService: ObservableObject {
                 if self.handleSectionKey(event) { return nil }
                 if self.handleScratchpadKey(event) { return nil }
                 if self.handleClipboardPasteKey(event) { return nil }
+                if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "w" {
+                    self.collapse()
+                    return nil
+                }
             }
             if event.type == .keyDown, event.window === self.panel, self.selected == .tools, !self.showingAppPanel, !self.showingSections {
                 let launcher = QuickLauncherService.shared
