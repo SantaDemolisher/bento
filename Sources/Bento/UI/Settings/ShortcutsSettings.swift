@@ -147,7 +147,7 @@ struct ShortcutsSettings: View {
                 ShortcutRowLabel(title: action.title(FeatureStrings.windowLayout(L10n.shared.language)),
                                  symbolName: AppFeature.windowLayout.symbolName, isActive: row.isActive)
             }
-        case .wheels: wheelsRow
+        case .wheels: WheelShortcutsRow()
         case .role(let role):
             let title = role.title(s)
             let feature = role.feature.hubTitle(s, hub: hub)
@@ -166,28 +166,32 @@ struct ShortcutsSettings: View {
         }
     }
 
-    private var wheelsRow: some View {
+    private func revealKeyboardBrightnessShortcuts() {
+        guard router.destination == FeatureSettingsDestination(
+            .shortcuts, sectionAnchor: .keyboardBrightnessShortcuts) else { return }
+        expanded.insert(Slot(group: .mouseKeyboard, feature: .brightness))
+    }
+}
+
+/// What the radial menu's wheels answer to, with the way to their page.
+struct WheelShortcutsRow: View {
+    var body: some View {
+        let s = L10n.shared.s
         let shortcuts = RadialMenuSupport.profileShortcuts().map(\.displayString)
         let feature = AppFeature.radialMenu
-        return HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             ShortcutRowLabel(title: GlobalShortcutRole.radialMenu.title(s), symbolName: feature.symbolName,
-                             isActive: Row.wheels.isActive)
+                             isActive: ShortcutsSettings.Row.wheels.isActive)
             Spacer()
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(shortcuts.isEmpty ? s.shortcutNone : shortcuts.joined(separator: "\n"))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
                 Button(FeatureStrings.radialMenu(L10n.shared.language).manageButton) {
-                    router.request(feature.settingsDestination, sidebarFeature: feature)
+                    SettingsRouter.shared.request(feature.settingsDestination, sidebarFeature: feature)
                 }
             }
         }
-    }
-
-    private func revealKeyboardBrightnessShortcuts() {
-        guard router.destination == FeatureSettingsDestination(
-            .shortcuts, sectionAnchor: .keyboardBrightnessShortcuts) else { return }
-        expanded.insert(Slot(group: .mouseKeyboard, feature: .brightness))
     }
 }
 

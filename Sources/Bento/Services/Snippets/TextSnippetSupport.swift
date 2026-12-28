@@ -125,6 +125,12 @@ enum TextSnippetSupport {
         return best
     }
 
+    /// Whether two triggers fire on the same typing. An accented letter counts
+    /// as itself however it is encoded, as it does when matching.
+    static func isSameTrigger(_ first: String, _ second: String, ignoresCase: Bool) -> Bool {
+        ignoresCase ? first.compare(second, options: .caseInsensitive) == .orderedSame : first == second
+    }
+
     /// Whether the buffer just finished typing the trigger.
     static func completes(_ buffer: String, trigger: String, ignoresCase: Bool) -> Bool {
         guard ignoresCase else { return buffer.hasSuffix(trigger) }

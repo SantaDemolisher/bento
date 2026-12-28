@@ -431,10 +431,11 @@ enum RepositoryFeatureTests {
              "https://user:pass@[2001:db8::192.0.2.1]:8080/x"),
         ]
         for entry in siteInputs {
-            let host = URLCleaning.siteKey(from: entry.input) ?? ""
             var added = URLCleanerNames(disabled: "\(entry.host)|ref")
-            added.add("ref", to: host)
+            var draft = URLCleanerSiteDraft(site: entry.input, name: " Ref ")
+            draft.add(to: &added)
             expectEqual(added.site, "\(entry.host)|ref", "site creation stores only the host from \(entry.input)")
+            suite.expect(draft == URLCleanerSiteDraft(), "successful site creation clears both drafts")
             suite.expect(added.disabled.isEmpty, "a name typed back in after being switched off is on again")
             let restored = URLCleaning.rules(globalNames: added.global, siteNames: added.site,
                                              disabledNames: added.disabled)
@@ -454,8 +455,12 @@ enum RepositoryFeatureTests {
                 suite.expect(false, "the saved site rule has a group")
             }
         }
-        for invalidSite in ["not a host", ".example.com", "https://user@:8080/x", "example.com|ref"] {
-            suite.expect(URLCleaning.siteKey(from: invalidSite) == nil, "\(invalidSite) is refused as a site")
+        for (site, name) in [("not a host", "ref"), (".example.com", "ref"), ("https://user@:8080/x", "ref"),
+                             ("example.com|ref", "ref"), ("example.com", "a=b"), ("example.com", " ")] {
+            var draft = URLCleanerSiteDraft(site: site, name: name), stored = URLCleanerNames()
+            draft.add(to: &stored)
+            suite.expect(stored == URLCleanerNames() && draft == URLCleanerSiteDraft(site: site, name: name),
+                         "invalid site creation keeps its draft and stores no rule: \(site), \(name)")
         }
         suite.expect(URLCleaning.siteKey(from: "not a host") == nil,
                "text that is not a host is refused rather than stored")

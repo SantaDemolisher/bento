@@ -280,7 +280,7 @@ struct ShortcutSlot {
     /// Another live shortcut on this slot's own live combination, typically
     /// after a switch elsewhere turned one of the two on.
     let liveClash: () -> String?
-    let sync: () -> Void
+    var sync: () -> Void
 
     static func role(_ role: GlobalShortcutRole,
                      additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },

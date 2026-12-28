@@ -53,22 +53,10 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     shortcut_row = "Sources/Bento/UI/ShortcutRecorderButton.swift"
     # Keep the registrars, takeover ownership and recording lifecycle intact.
-    # Only the existing preference-reader arguments point at the isolated suite;
     # Carbon, WindowServer, windows and unrelated features are boundary doubles.
-    def shortcut_preferences(body):
-        if body.count(".assignedShortcut()") != 1:
-            raise ValueError("Expected one shortcut preference reader in the registrar")
-        return (body.replace(".assignedShortcut()",
-                             ".assignedShortcut(storedValue: { UserDefaults.standard.string(forKey: $0) })")
-                .replace("AppFeature.keepAwake.isAvailable",
-                         "AppFeature.keepAwake.isAvailable(in: UserDefaults.standard)")
-                .replace("AppFeature.textSnippets.isAvailable",
-                         "AppFeature.textSnippets.isAvailable(in: UserDefaults.standard)"))
-
     write("ShortcutClearing.swift", "import AppKit\nimport Carbon.HIToolbox\nimport Combine\n"
           + "extension ShortcutClearingTests {\n"
-          + shortcut_preferences(declaration("Sources/Bento/Services/HotkeyManager.swift",
-                                              "final class HotkeyManager:"))
+          + declaration("Sources/Bento/Services/HotkeyManager.swift", "final class HotkeyManager:")
           + declaration("Sources/Bento/Services/Bluetooth/BluetoothDeviceShortcuts.swift",
                         "final class BluetoothDeviceShortcuts:")
           + declaration("Sources/Bento/Services/QuickTools/QuickToolHotkey.swift", "final class QuickToolHotkey {")
@@ -76,8 +64,7 @@ def main():
           + declaration("Sources/Bento/Services/ShortcutCapture.swift", "enum ShortcutCapture {")
           + declaration(shortcut_row, "final class RecorderButton:")
           + "final class Library: LibraryState {\nstatic let shared = Library()\n"
-          + shortcut_preferences(declaration("Sources/Bento/Services/Snippets/SnippetLibraryService.swift",
-                                              "    func syncWithPreferences()"))
+          + declaration("Sources/Bento/Services/Snippets/SnippetLibraryService.swift", "    func syncWithPreferences()")
           + "}\n" + declaration(shortcut_row, "struct ShortcutRecording {")
           + "enum Backup {\n"
           + declaration("Sources/Bento/Services/SettingsBackup.swift", "    static func apply(settings:")

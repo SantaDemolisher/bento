@@ -240,6 +240,13 @@ enum UtilitiesFeatureTests {
         suite.expect(TextSnippetSupport.match(buffer: "x ;email2", expansion: .afterDelimiter,
                                         snippets: [email, email2]) == email2,
                "the longest trigger wins")
+        for (first, second, ignoresCase, same) in [(";e", ";e", false, true), (";e", ";E", false, false),
+                                                   (";e", ";E", true, true), (";\u{E9}", ";e\u{301}", false, true),
+                                                   (";\u{E9}", ";E\u{301}", true, true), (";e", ";\u{E9}", true, false)] {
+            suite.expect(TextSnippetSupport.isSameTrigger(first, second, ignoresCase: ignoresCase) == same,
+                         "\(first.debugDescription) and \(second.debugDescription) \(same ? "are" : "are not") one trigger"
+                         + (ignoresCase ? " when case is ignored" : ""))
+        }
         suite.expect(TextSnippetSupport.match(buffer: ";emai", expansion: .afterDelimiter,
                                         snippets: [email]) == nil,
                "a half-typed trigger stays quiet")

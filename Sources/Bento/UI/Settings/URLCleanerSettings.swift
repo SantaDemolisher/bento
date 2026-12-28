@@ -58,6 +58,26 @@ struct URLCleanerNames: Equatable {
     }
 }
 
+/// The two fields that add a site. A site arrives with its first name: an
+/// empty site is not a rule, so there is nothing to store until one is typed.
+struct URLCleanerSiteDraft: Equatable {
+    var site = ""
+    var name = ""
+
+    var rule: (site: String, name: String)? {
+        guard let site = URLCleaning.siteKey(from: site),
+              let name = URLCleaning.parameterName(from: name) else { return nil }
+        return (site, name)
+    }
+
+    /// Stores the rule and empties both fields, or leaves them to be corrected.
+    mutating func add(to names: inout URLCleanerNames) {
+        guard let rule else { return }
+        names.add(rule.name, to: rule.site)
+        self = URLCleanerSiteDraft()
+    }
+}
+
 struct URLCleanerSettings: View {
     @ObservedObject private var cleaner = URLCleanerService.shared
     @AppStorage(DefaultsKey.urlCleanerEnabled) private var enabled = false
@@ -65,8 +85,7 @@ struct URLCleanerSettings: View {
     @AppStorage(DefaultsKey.urlCleanerSiteParameters) private var siteNames = ""
     @AppStorage(DefaultsKey.urlCleanerDisabledParameters) private var disabledNames = ""
     @State private var parameterDrafts: [String: String] = [:]
-    @State private var siteDraft = ""
-    @State private var siteParameterDraft = ""
+    @State private var siteDraft = URLCleanerSiteDraft()
     @State private var input = ""
     @State private var copied: String?
     @State private var showingAddSite = false
@@ -195,21 +214,12 @@ struct URLCleanerSettings: View {
         }
     }
 
-    /// A site arrives with its first name. An empty site is not a rule, so
-    /// there is nothing to store or to list until one is typed.
     private var addSiteRow: some View {
-        let site = URLCleaning.siteKey(from: siteDraft)
-        let name = URLCleaning.parameterName(from: siteParameterDraft)
-        func add() {
-            guard let site, let name else { return }
-            siteDraft = ""
-            siteParameterDraft = ""
-            edit { $0.add(name, to: site) }
-        }
+        func add() { edit { siteDraft.add(to: &$0) } }
         return HStack(spacing: 8) {
-            field(s.urlCleanerRulesAddSite, prompt: "example.com", $siteDraft, submit: add)
-            field(s.urlCleanerRulesParameterPlaceholder, $siteParameterDraft, submit: add)
-            Button(s.urlCleanerRulesAddButton, action: add).disabled(site == nil || name == nil)
+            field(s.urlCleanerRulesAddSite, prompt: "example.com", $siteDraft.site, submit: add)
+            field(s.urlCleanerRulesParameterPlaceholder, $siteDraft.name, submit: add)
+            Button(s.urlCleanerRulesAddButton, action: add).disabled(siteDraft.rule == nil)
         }
     }
 

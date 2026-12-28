@@ -34,6 +34,10 @@ struct SwitcherSettings: View {
         engaged && takesOverSystemShortcuts && permissions.accessibility
     }
 
+    static func explainsSecureInput(replacing: Bool, holder: SecureInputSupport.Holder, covered: Bool) -> Bool {
+        replacing && holder != .off && !covered
+    }
+
     var body: some View {
         SettingsPageScroll {
             PageHeader(s.tabSwitcher, pages.switcherDescription)
@@ -88,7 +92,8 @@ struct SwitcherSettings: View {
                 // its Carbon stand-ins cannot register, ⌘Tab goes back to macOS
                 // until it ends, and without a word here the macOS switcher
                 // looks like the replacement stopped working.
-                if replacesSystemShortcuts, secureInput.holder != .off, !coversSecureInput {
+                if Self.explainsSecureInput(replacing: replacesSystemShortcuts, holder: secureInput.holder,
+                                            covered: coversSecureInput) {
                     SecureInputRow(blocking: .switcher).underRowText()
                 }
                 Caption(String(format: s.switcherUsageHintFormat,

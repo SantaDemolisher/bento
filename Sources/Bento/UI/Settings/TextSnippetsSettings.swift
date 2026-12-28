@@ -172,8 +172,8 @@ private struct SnippetEditor: View {
 
     private var duplicateTrigger: Bool {
         others.contains { other in
-            other.trigger.compare(trigger, options: snippet.ignoresCase || other.ignoresCase
-                                  ? .caseInsensitive : .literal) == .orderedSame
+            TextSnippetSupport.isSameTrigger(other.trigger, trigger,
+                                             ignoresCase: snippet.ignoresCase || other.ignoresCase)
         }
     }
 

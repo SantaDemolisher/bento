@@ -64,9 +64,7 @@ struct MonitorSettings: View {
                 }
                 FeatureSection(.fanControl) {
                     SettingsCard {
-                        let fans = FeatureStrings.fanControl(L10n.shared.language)
-                        SettingsSwitch(symbol: "fanblades.fill", title: fans.title, badge: s.betaBadge,
-                                       caption: fans.settingsCaption, key: DefaultsKey.panelShowFanControl)
+                        FanControlPanelSwitch()
                         Caption(s.betaFeatureWarning).underRowText()
                     }
                 }
@@ -344,6 +342,20 @@ private struct MenuBarUsageBarSettings: View {
         }, supportsOpacity: false)
         .onAppear {
             storage.wrappedValue = MenuBarUsageBarSupport.sanitizedColorHex(storage.wrappedValue, fallback: fallback)
+        }
+    }
+}
+
+/// Shows or hides the fans in the panel; it does not turn fan control on or
+/// off, so its spoken name says what it does.
+struct FanControlPanelSwitch: View {
+    @AppStorage(DefaultsKey.panelShowFanControl) private var isOn = false
+
+    var body: some View {
+        let fans = FeatureStrings.fanControl(L10n.shared.language)
+        SettingsRow(symbol: "fanblades.fill", title: fans.title, badge: L10n.shared.s.betaBadge,
+                    caption: fans.settingsCaption) {
+            Toggle(fans.showInPanel, isOn: $isOn).labelsHidden().toggleStyle(.switch)
         }
     }
 }

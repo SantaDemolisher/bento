@@ -127,7 +127,7 @@ struct MonitorAlert: Identifiable {
     }
 }
 
-private struct MonitorAlertRow: View {
+struct MonitorAlertRow: View {
     let alert: MonitorAlert
     let compact: Bool
     let unit: TemperatureUnit
@@ -151,7 +151,6 @@ private struct MonitorAlertRow: View {
             : "\(threshold)%"
         let stepper = alert.limit.map { limit in
             Stepper(value: $threshold, in: limit.range, step: 5) { Text("\(limit.label) \(shown)").monospacedDigit() }
-                .sanitizing($threshold) { Defaults.sanitizedPercent($0, fallback: fallback, range: limit.range) }
         }
         Group {
             if compact {
@@ -162,6 +161,10 @@ private struct MonitorAlertRow: View {
                              options: stepper.map { AnyView($0) },
                              optionsSummary: alert.limit == nil ? "" : shown)
             }
+        }
+        // On the row, not the stepper: Settings builds that only once its options open.
+        .sanitizing($threshold) { value in
+            alert.limit.map { Defaults.sanitizedPercent(value, fallback: fallback, range: $0.range) } ?? value
         }
         .onChange(of: isOn) { _, _ in changed() }
     }

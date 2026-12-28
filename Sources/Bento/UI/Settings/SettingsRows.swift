@@ -214,7 +214,7 @@ struct SliderRow: View {
             Slider(value: $value.double, in: Double(range.lowerBound)...Double(range.upperBound),
                    step: Double(step)) { Text(title) }
                 .labelsHidden()
-            Text("\(value)\(unit)")
+            Text(verbatim: "\(value)\(unit)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 60, alignment: .trailing)
