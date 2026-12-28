@@ -769,7 +769,26 @@ final class KeepAwakeManager: ObservableObject {
         lidGuard.disarm()
     }
 
+    /// Someone who works with the lid shut at a desk may keep sleep off
+    /// themselves. That setting is theirs: a session then has nothing to
+    /// change, and nothing to turn back on when it ends.
     private func enableClamshell() {
+        guard !UserDefaults.standard.bool(forKey: DefaultsKey.sleepDisabledFlag) else { return turnLidSleepOff() }
+        clamshellBusy = true
+        Sudoers.sleepIsOff { off in
+            DispatchQueue.main.async {
+                guard !self.isTerminating else { return }
+                self.clamshellBusy = false
+                guard self.wantsClamshell, !off else {
+                    self.clamshellActive = self.wantsClamshell
+                    return self.syncClamshell()
+                }
+                self.turnLidSleepOff()
+            }
+        }
+    }
+
+    private func turnLidSleepOff() {
         // Without something to turn sleep back on after a crash, it stays on.
         guard lidGuard.arm() else { return markClamshellSetupFailed() }
         clamshellBusy = true
@@ -793,6 +812,7 @@ final class KeepAwakeManager: ObservableObject {
 
     private func disableClamshell() {
         clamshellActive = false
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.sleepDisabledFlag) else { return }
         restoreSleep(prompt: L10n.shared.s.adminPromptClamshellOff)
     }
 

@@ -205,6 +205,14 @@ enum Sudoers {
         }
     }
 
+    /// Whether lid sleep is off now, whoever turned it off.
+    static func sleepIsOff(completion: @escaping (Bool) -> Void) {
+        sleepStateQueue.async {
+            let report = Shell.run("/usr/bin/pmset", ["-g"])
+            completion(report.status == 0 && SudoersSupport.sleepDisabled(inPmsetOutput: report.output))
+        }
+    }
+
     /// Completes earlier probes before authorization can restore sleep and
     /// suspends later probes until it finishes. The queue remains free for a
     /// silent restore during quit; the main-thread guard cancels stale prompts.

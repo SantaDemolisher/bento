@@ -3018,6 +3018,7 @@ def main():
         "    private func finishClamshellSetup(",
         "    private func markClamshellSetupFailed(",
         "    private func enableClamshell(",
+        "    private func turnLidSleepOff(",
         "    private func disableClamshell(",
         "    private func restoreSleep(",
         "    private func restoreSleepBeforeQuit(",
@@ -3096,6 +3097,7 @@ def main():
           + "}\n}\n"
           + "extension KeepAwakeLidSleepContract.Sudoers {\n"
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func isConfigured()")
+          + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func sleepIsOff(")
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func restoreSleepWithAuthorization(")
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    private static func pmsetDisableSleepOnQueue(")
                 .replace("private static func pmsetDisableSleepOnQueue(", "static func shippedSleepWrite(", 1)

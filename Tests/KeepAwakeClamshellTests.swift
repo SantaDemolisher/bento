@@ -486,9 +486,19 @@ enum KeepAwakeClamshellTests {
                && C.calls == 0 && C.AdminShell.prompts == 0,
                "failed silent quit keeps recovery evidence and does not bypass native sleep protection")
 
+        for ends in [{ (service: C.Service) in service.deactivate(reason: .quit) }, { $0.deactivate(reason: .manual) }] {
+            let looking = C.reset()
+            looking.activate(minutes: 0)
+            ends(looking); C.drain()
+            expect(C.Sudoers.calls.isEmpty && !looking.clamshellActive && (looking.isTerminating || !looking.clamshellBusy) && !looking.lidGuard.armed
+                   && !prefs.bool(forKey: Key.sleepDisabledFlag),
+                   "a session that ends while the setting is being read never touches it")
+        }
+
         let enabling = C.reset(); enabling.isActive = true
         enabling.enableClamshell()
-        expect(C.UserDefaults.standard.bool(forKey: C.DefaultsKey.sleepDisabledFlag),
+        C.DispatchQueue.native.flush(); C.DispatchQueue.main.flush()
+        expect(C.Sudoers.calls.isEmpty && C.UserDefaults.standard.bool(forKey: C.DefaultsKey.sleepDisabledFlag),
                "an in-flight enable is recorded before its native command or main reply finishes")
         enabling.deactivate(reason: .quit)
         C.DispatchQueue.main.flush()
@@ -600,6 +610,16 @@ enum KeepAwakeClamshellTests {
         C.AdminShell.answer(true); C.drain()
         expect(C.Sudoers.isConfigured() && C.Sudoers.probeWrites.last == false && !C.Sudoers.disabled,
                "probes resume only after authorization finishes and then observe the restored state")
+
+        let desk = C.reset(); C.Sudoers.disabled = true
+        desk.activate(minutes: 0); C.drain()
+        expect(desk.clamshellActive && !desk.lidGuard.armed && !prefs.bool(forKey: Key.sleepDisabledFlag),
+               "a Mac whose sleep is already off keeps awake with nothing changed")
+        desk.deactivate(reason: .manual); C.drain()
+        desk.activate(minutes: 0); C.drain()
+        desk.deactivate(reason: .quit); C.drain()
+        expect(!desk.clamshellActive && !desk.clamshellBusy && C.Sudoers.calls.isEmpty && C.Sudoers.disabled && C.calls == 0,
+               "and ending the session or quitting leaves that setting as its owner had it")
 
         C.Shell.commands = []
         C.Sudoers.isOffLimits = true
