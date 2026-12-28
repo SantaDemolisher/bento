@@ -179,7 +179,7 @@ enum EventAlertTests {
             notify: { self.notices.append("\($0): \($1)") }, open: { self.opened.append($0) }))
 
         init(_ name: String, on: Bool = true) {
-            let domain = "bento.tests.event-alerts." + name
+            let domain = "com.sachinmitra.bento.tests.event-alerts." + name
             defaults = UserDefaults(suiteName: domain)!
             defaults.removePersistentDomain(forName: domain)
             defaults.set(on, forKey: DefaultsKey.eventAlertsEnabled)
@@ -334,10 +334,10 @@ enum EventAlertTests {
 
     private static func displays(_ suite: TestSuite) {
         let left = NSRect(x: 0, y: 0, width: 2560, height: 1440), right = NSRect(x: 2560, y: 0, width: 1920, height: 1080)
-        func match(_ panels: [NSRect], _ screens: [NSRect]) -> ([Int], [NSRect]) { EventAlertPresenter.match(panels, to: screens) }
+        func match(_ panels: [NSRect], _ screens: [NSRect]) -> ([NSRect], [NSRect]) { EventAlertPresenter.match(panels, to: screens) }
         suite.expect(match([], [left, right]) == ([], [left, right]), "every display gets a card")
-        suite.expect(match([left, right], [left]) == ([0], []), "one unplugged loses only its own")
-        suite.expect(match([left], [left, right]) == ([0], [right]), "one plugged in gets one")
+        suite.expect(match([left, right], [left]) == ([left], []), "one unplugged loses only its own")
+        suite.expect(match([left], [left, right]) == ([left], [right]), "one plugged in gets one")
         suite.expect(match([left, right], []) == ([], []) && match([], [left]) == ([], [left]), "a moment without displays is survived")
 
         let wait = EventAlertPresenter.keyWait

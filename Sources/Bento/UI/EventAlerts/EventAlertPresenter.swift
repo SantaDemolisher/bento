@@ -47,24 +47,15 @@ final class EventAlertPresenter {
         // With no display for a moment, as when a lid closes, there is nothing
         // to cover; the next change of displays brings the card back.
         let (kept, missing) = Self.match(panels.map(\.frame), to: NSScreen.screens.map(\.frame))
-        for (index, panel) in panels.enumerated() where !kept.contains(index) { panel.orderOut(nil) }
-        panels = kept.map { panels[$0] } + missing.map { EventAlertPanel(frame: $0, model: model, onKey: answer) }
+        for panel in panels where !kept.contains(panel.frame) { panel.orderOut(nil) }
+        panels = panels.filter { kept.contains($0.frame) } + missing.map { EventAlertPanel(frame: $0, model: model, onKey: answer) }
         for panel in panels where !panel.isVisible { panel.appear() }
         if !panels.contains(where: \.isKeyWindow) { takeKeysWhenQuiet() }
     }
 
-    /// Which panels stay, and the displays that still need one.
-    static func match(_ panels: [NSRect], to screens: [NSRect]) -> (kept: [Int], missing: [NSRect]) {
-        var kept: [Int] = []
-        var missing: [NSRect] = []
-        for screen in screens {
-            if let index = panels.indices.first(where: { panels[$0] == screen && !kept.contains($0) }) {
-                kept.append(index)
-            } else {
-                missing.append(screen)
-            }
-        }
-        return (kept, missing)
+    /// Which panels stay, and the displays that still need one. A mirrored set counts as one display.
+    static func match(_ panels: [NSRect], to screens: [NSRect]) -> (kept: [NSRect], missing: [NSRect]) {
+        (panels.filter(screens.contains), screens.filter { !panels.contains($0) })
     }
 
     private func hide() {
