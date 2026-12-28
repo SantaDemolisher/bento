@@ -33,6 +33,7 @@ enum SwitcherSessionTests {
         panelSizeChecks(suite)
         confirmationChecks(suite)
         guardChecks(suite)
+        inventoryChecks(suite)
     }
 
     /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
@@ -991,6 +992,96 @@ enum SwitcherSessionTests {
             keys.unregister()
             suite.expect(rig.hotKeys.live.isEmpty && !keys.guardActions(for: .switcherDefault),
                          "without stand-ins there is nothing to guard")
+        }
+    }
+
+    // MARK: - Keeping the list current
+
+    private static func inventoryChecks(_ suite: TestSuite) {
+        /// A scan has read the desktop, but main has not taken it in yet.
+        func scanned(_ rig: SwitcherRig) {
+            rig.inventory.invalidate()
+            rig.desktop.heldLanes = [.inventory]
+            rig.desktop.advance(by: 0.2)
+            rig.desktop.heldLanes = [.main]
+            rig.desktop.settle()
+        }
+        func quit(_ rig: SwitcherRig) {
+            rig.desktop.apps[20] = nil
+            rig.desktop.windows.removeAll { $0.owner == 20 }
+            rig.inventory.appTerminated(20)
+        }
+        func close(_ rig: SwitcherRig) {
+            rig.desktop.windows.removeAll { $0.id == 5 }
+            rig.inventory.receive(.destroyed(5))
+        }
+        let cases: [(name: String, change: Step, wait: TimeInterval, listed: Set<CGWindowID>)] = [
+            ("an app that quit", quit, 0, [1, 2, 5]), ("a window that closed", close, 0, [1, 2, 3, 4]),
+            ("an app that quit during a scan", { scanned($0); quit($0) }, 0, [1, 2, 5]),
+            ("a window that closed during a scan", { scanned($0); close($0) }, 0, [1, 2, 3, 4]),
+            ("an app that opened its first window", { rig in
+                rig.desktop.addApp(40, "Notes", windows: [7])
+                rig.inventory.invalidate(pid: 40)
+            }, 0.2, [1, 2, 3, 4, 5, 7]),
+            ("a window opened during a scan", { rig in
+                scanned(rig)
+                rig.desktop.addApp(40, "Notes", windows: [7])
+                rig.inventory.invalidate(pid: 40)
+            }, 0.4, [1, 2, 3, 4, 5, 7]),
+        ]
+        for (name, change, wait, listed) in cases {
+            rig { rig in
+                rig.tracker.recordSwitch(to: 3, pid: 20, from: 5, focusPID: nil, sourceRequest: nil)
+                change(rig)
+                rig.desktop.heldLanes = []
+                rig.desktop.advance(by: wait)
+                suite.expect(rig.inventory.knownWindowIDs == listed, "\(name): \(rig.inventory.knownWindowIDs.sorted())")
+                suite.expect(rig.tracker.windows.allSatisfy(listed.contains), "\(name): the use order names only open windows")
+                rig.desktop.advance(by: 1)
+                suite.expect(rig.inventory.knownWindowIDs == listed && !rig.desktop.hasPendingWork, "\(name): and stays so")
+            }
+        }
+        rig { rig in
+            // Watching the titles for the first time asks for them again.
+            rig.desktop.advance(by: 1)
+            let reads = rig.desktop.reads.count
+            rig.desktop[5].title = "Inbox"
+            for _ in 0..<5 { rig.inventory.receive(.changed(5)) }
+            rig.desktop.advance(by: 1)
+            let asked = rig.desktop.reads.dropFirst(reads).filter { $0.hasPrefix("AXWindows of") }
+            suite.expect(asked == ["AXWindows of app 30"], "a burst of changes asks only the changed app, once: \(asked)")
+            suite.expect(rig.inventory.knownWindowIDs == [1, 2, 3, 4, 5], "and keeps every other app's windows")
+        }
+        rig { rig in
+            let inventory = rig.inventory, revision = inventory.spaceRevision
+            inventory.checkSpaces(notified: true)
+            suite.expect(inventory.spaceRevision == revision && inventory.readyForSession(currentSpaceOnly: true),
+                         "a notification without a new Space changes nothing")
+            scanned(rig)
+            rig.desktop.displays[0].current = 2
+            suite.expect(inventory.readyForSession(currentSpaceOnly: false), "a list of all desktops needs no new scan")
+            suite.expect(!inventory.readyForSession(currentSpaceOnly: true) && inventory.spaceRevision == revision + 1,
+                         "a shortcut notices the new Space before its notification")
+            inventory.checkSpaces(notified: true)
+            suite.expect(inventory.spaceRevision == revision + 1, "the notification that follows is not a second change")
+            var published = 0
+            inventory.onReady = { _ in published += 1 }
+            rig.desktop.heldLanes = []
+            rig.desktop.settle()
+            suite.expect(published == 1 && inventory.readyForSession(currentSpaceOnly: true),
+                         "a scan of the old Space is thrown away for one of the new")
+            rig.desktop.displays = []
+            inventory.checkSpaces(notified: true)
+            rig.desktop.settle()
+            let unknown = inventory.spaceRevision
+            inventory.checkSpaces(notified: true)
+            suite.expect(inventory.spaceRevision == unknown + 1, "without Space ids every notification counts")
+            rig.desktop.settle()
+            inventory.stop()
+            inventory.invalidate()
+            inventory.checkSpaces(notified: true)
+            inventory.receive(.changed(77))
+            suite.expect(!rig.desktop.hasPendingWork, "a stopped list asks for nothing more")
         }
     }
 }
