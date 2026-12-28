@@ -3799,5 +3799,10 @@ enum RadialMenuProfileDeletionContract {
         settings.deleteProfile(id: third.id)
         suite.expect(settings.profiles.map(\.id) == [third.id] && settings.selectedProfileID == third.id,
                      "the last profile is never deleted and stays selected")
+        settings.profiles = [first, second, third]
+        settings.deleteProfile(id: second.id)
+        suite.expect(settings.selectedProfileID == third.id, "the profile after the deleted one is selected")
+        settings.deleteProfile(id: third.id)
+        suite.expect(settings.selectedProfileID == first.id, "deleting the last in the list selects the one before it")
     }
 }

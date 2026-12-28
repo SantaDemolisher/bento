@@ -803,11 +803,15 @@ enum FeatureCatalogTests {
         let compactMonitorBody = compactMember("var body: some View {", in: monitorSettingsSource)
         let monitorPreviewAboveScroll: Bool = {
             guard let preview = compactMonitorBody.range(of: "MenuBarMetricsPreview()"),
-                  let scroll = compactMonitorBody.range(of: "ScrollView{VStack(") else { return false }
+                  let scroll = compactMonitorBody.range(of: "SettingsPageScroll{") else { return false }
             return preview.upperBound <= scroll.lowerBound
         }()
+        let pageScrollSource = ((try? String(contentsOfFile: "Sources/Bento/UI/Settings/SettingsRows.swift",
+                                             encoding: .utf8)) ?? "")
+            .components(separatedBy: "struct SettingsPageScroll<").dropFirst().first ?? ""
         suite.expect(compactMonitorBody.hasPrefix("VStack(spacing:0){")
                 && monitorPreviewAboveScroll
+                && compactMember("var body: some View {", in: pageScrollSource).hasPrefix("ScrollView{VStack(")
                 && !compactMonitorBody.contains("LazyVStack("),
                "the Monitor page lays its rows out eagerly, with the live preview above its scroll view")
         suite.expect(AppFeature.diskImageInstaller.group == .clipboardFiles

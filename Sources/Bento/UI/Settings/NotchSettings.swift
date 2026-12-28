@@ -263,13 +263,13 @@ struct NotchSettings: View {
                 }
             }
             SettingsCard {
-                switchRow("capsule", text.showOutline, key: DefaultsKey.notchOutlineEnabled)
+                SettingsSwitch(symbol: "capsule", title: text.showOutline, key: DefaultsKey.notchOutlineEnabled)
             }
             // Only a physical camera has an outline to match.
             if NotchSupport.hasNotchedDisplay {
                 SettingsCard(title: text.cameraFit) {
-                    switchRow("rectangle.topthird.inset.filled", text.hideMenuBarGap,
-                              caption: text.hideMenuBarGapHint, key: DefaultsKey.notchHideMenuBarGap)
+                    SettingsSwitch(symbol: "rectangle.topthird.inset.filled", title: text.hideMenuBarGap,
+                                   caption: text.hideMenuBarGapHint, key: DefaultsKey.notchHideMenuBarGap)
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                         // Whole points keep the island centred on the camera's pixels.
                         fitSlider(text.width, card: text.cameraFit, value: $cameraFitWidth,
@@ -406,8 +406,9 @@ struct NotchSettings: View {
                                      caption: activities.keepAwakeActivityHint, isOn: $keepAwakeActivity, feature: .keepAwake)
         case .music:
             let music = FeatureStrings.notchMusicExtras(l10n.language)
-            switchRow("music.note", text.playingMusic, key: DefaultsKey.notchShowPlayingMusic)
-            switchRow("play.rectangle", music.includeOtherPlayers, key: DefaultsKey.notchIncludeOtherPlayers)
+            SettingsSwitch(symbol: "music.note", title: text.playingMusic, key: DefaultsKey.notchShowPlayingMusic)
+            SettingsSwitch(symbol: "play.rectangle", title: music.includeOtherPlayers,
+                           key: DefaultsKey.notchIncludeOtherPlayers)
             SettingsFeatureSwitchRow(symbol: "speaker.wave.2", title: music.showVolume,
                                      isOn: $musicShowVolume, feature: .mixer)
             SettingsRow(symbol: "arrow.up.forward.app", title: music.preferredPlayer, caption: music.preferredPlayerHint) {
@@ -425,7 +426,8 @@ struct NotchSettings: View {
             }
             SettingsFeatureSwitchRow(symbol: "text.quote", title: music.enableLyrics, isOn: $lyricsEnabled, feature: .notchLyrics)
             if lyricsEnabled, AppFeature.notchLyrics.isAvailable {
-                switchRow("globe", music.online, caption: music.onlineHint, key: DefaultsKey.notchLyricsOnline)
+                SettingsSwitch(symbol: "globe", title: music.online, caption: music.onlineHint,
+                               key: DefaultsKey.notchLyricsOnline)
                     .underRowText()
             }
             switchRow("photo", music.browserCovers, caption: music.browserCoversHint, isOn: $browserCovers)
@@ -436,8 +438,9 @@ struct NotchSettings: View {
                                      isOn: $liveEqualizer, feature: .notchLiveEqualizer, enabled: NotchAudioLevelSupport.isSupported)
         case .notifications:
             let notifications = FeatureStrings.notchNotifications(l10n.language)
-            switchRow("bell.slash", notifications.hideSystemBanner, caption: notifications.hideSystemBannerHint,
-                      key: DefaultsKey.notchDismissNativeNotifications)
+            SettingsSwitch(symbol: "bell.slash", title: notifications.hideSystemBanner,
+                           caption: notifications.hideSystemBannerHint,
+                           key: DefaultsKey.notchDismissNativeNotifications)
             if notificationsEnabled, !permissions.accessibility { PermissionRow(kind: .accessibility) }
         case .downloads:
             NotchDownloadsSettingsControls()
@@ -452,8 +455,8 @@ struct NotchSettings: View {
                 Button(calendar.settings, action: permissions.openCalendarSettings)
             }
             Divider()
-            switchRow("calendar.badge.clock", calendar.countdown, caption: calendar.countdownHint,
-                      key: DefaultsKey.notchCalendarCountdown)
+            SettingsSwitch(symbol: "calendar.badge.clock", title: calendar.countdown, caption: calendar.countdownHint,
+                           key: DefaultsKey.notchCalendarCountdown)
             // Shown with the countdown off too: events chosen from their menu use the same lead.
             // A value outside the presets, from a backup or an older build, stays selectable.
             let lead = NotchCalendarSupport.countdownLeadMinutes(calendarCountdownLead)
@@ -464,16 +467,17 @@ struct NotchSettings: View {
                                               style: .short)).tag(minutes)
                 }
             }
-            switchRow("hourglass", calendar.timeLeft, caption: calendar.timeLeftHint,
-                      key: DefaultsKey.notchCalendarTimeLeft)
-            switchRow("number", calendar.weekNumbers, key: DefaultsKey.notchCalendarWeekNumbers)
+            SettingsSwitch(symbol: "hourglass", title: calendar.timeLeft, caption: calendar.timeLeftHint,
+                           key: DefaultsKey.notchCalendarTimeLeft)
+            SettingsSwitch(symbol: "number", title: calendar.weekNumbers, key: DefaultsKey.notchCalendarWeekNumbers)
             if permissions.calendarAccess == .fullAccess { NotchCalendarSelection() }
         case .timer:
             let activities = FeatureStrings.notchActivities(l10n.language)
-            switchRow("eye.slash", activities.hideTimerCountdown,
-                      key: DefaultsKey.notchHideTimerCountdown)
+            SettingsSwitch(symbol: "eye.slash", title: activities.hideTimerCountdown,
+                           key: DefaultsKey.notchHideTimerCountdown)
                 .disabled(!AppFeature.notchTimer.isAvailable)
-            switchRow("speaker.wave.2", activities.soundEnabled, key: DefaultsKey.notchTimerSoundEnabled)
+            SettingsSwitch(symbol: "speaker.wave.2", title: activities.soundEnabled,
+                           key: DefaultsKey.notchTimerSoundEnabled)
                 .disabled(!AppFeature.notchTimer.isAvailable)
         case .camera:
             Text(FeatureStrings.notchActivities(l10n.language).cameraHint).font(.callout).foregroundStyle(.secondary)
@@ -485,7 +489,7 @@ struct NotchSettings: View {
             }
         case .files:
             destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable)
-            if shelfWindow { switchRow("hand.draw", text.dragReveal, key: DefaultsKey.notchDragReveal) }
+            if shelfWindow { SettingsSwitch(symbol: "hand.draw", title: text.dragReveal, key: DefaultsKey.notchDragReveal) }
             if AppFeature.mediaTools.isAvailable {
                 Caption(FeatureStrings.notchFiles(l10n.language).optimizeDropHint)
             }
@@ -547,8 +551,8 @@ struct NotchSettings: View {
                     }
                 }
                 if restingChoice == .battery { lowBatteryControls }
-                switchRow("menubar.rectangle", text.coverMenus, caption: text.coverMenusHint,
-                          key: DefaultsKey.notchCoversMenus)
+                SettingsSwitch(symbol: "menubar.rectangle", title: text.coverMenus, caption: text.coverMenusHint,
+                               key: DefaultsKey.notchCoversMenus)
             }
             SettingsCard(title: editor.feedback) {
                 let cards = feedbackCards
@@ -564,8 +568,10 @@ struct NotchSettings: View {
             }
             let locked = FeatureStrings.notchLockScreen(l10n.language)
             SettingsCard(title: locked.title) {
-                switchRow("lock.display", locked.show, caption: locked.showHint, key: DefaultsKey.notchLockScreen)
-                switchRow("speaker.wave.2", locked.sounds, caption: locked.soundsHint, key: DefaultsKey.notchLockSounds)
+                SettingsSwitch(symbol: "lock.display", title: locked.show, caption: locked.showHint,
+                               key: DefaultsKey.notchLockScreen)
+                SettingsSwitch(symbol: "speaker.wave.2", title: locked.sounds, caption: locked.soundsHint,
+                               key: DefaultsKey.notchLockSounds)
             }
         }
     }
@@ -664,7 +670,8 @@ struct NotchSettings: View {
                 SettingsFeatureSwitchRow(symbol: "hand.draw", title: FeatureStrings.notchGestures(l10n.language).title,
                                          caption: gesturesEnabled ? FeatureStrings.notchGestures(l10n.language).hint : nil,
                                          isOn: $gesturesEnabled, feature: .notchGestures)
-                switchRow("waveform.path", text.hapticFeedback, key: DefaultsKey.notchHapticFeedback)
+                SettingsSwitch(symbol: "waveform.path", title: text.hapticFeedback,
+                               key: DefaultsKey.notchHapticFeedback)
                 SettingsRow(symbol: "arrow.uturn.backward", title: editor.reopening) {
                     Picker(editor.reopening, selection: Binding(get: {
                         guard returnHome else { return "" }
@@ -688,8 +695,8 @@ struct NotchSettings: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                 }
-                switchRow("livephoto", editor.openActivity, caption: editor.openActivityHint,
-                          key: DefaultsKey.notchOpensActivity)
+                SettingsSwitch(symbol: "livephoto", title: editor.openActivity, caption: editor.openActivityHint,
+                               key: DefaultsKey.notchOpensActivity)
             }
             SettingsCard(title: text.display) {
                 switchRow("arrow.up.left.and.arrow.down.right", text.hideInFullscreen, isOn: $hideInFullscreen)
@@ -723,7 +730,8 @@ struct NotchSettings: View {
                 destination(FeatureStrings.scratchpad(l10n.language).pageTitle, symbol: "note.text", value: $scratchpad, available: AppFeature.scratchpad.isAvailable)
             }
             SettingsCard(title: editor.privacy) {
-                switchRow("camera.viewfinder", text.showInCaptures, key: DefaultsKey.notchShowInCaptures)
+                SettingsSwitch(symbol: "camera.viewfinder", title: text.showInCaptures,
+                               key: DefaultsKey.notchShowInCaptures)
             }
         }
     }
@@ -750,7 +758,8 @@ struct NotchSettings: View {
                             value: Binding(get: { NotchSupport.earlyBatteryThreshold(earlyBatteryThreshold, above: red) },
                                            set: { earlyBatteryThreshold = NotchSupport.earlyBatteryThreshold($0, above: red) }))
             }
-            switchRow("menubar.rectangle", strings.menuBar, key: DefaultsKey.notchLowBatteryMenuBar)
+            SettingsSwitch(symbol: "menubar.rectangle", title: strings.menuBar,
+                           key: DefaultsKey.notchLowBatteryMenuBar)
         }
     }
 
@@ -967,10 +976,6 @@ struct NotchSettings: View {
             Text(text.title).tag(true)
             Text(editor.separate).tag(false)
         }.disabled(!available)
-    }
-
-    private func switchRow(_ symbol: String, _ title: String, caption: String? = nil, key: String) -> some View {
-        SettingsSwitch(symbol: symbol, title: title, caption: caption, key: key)
     }
 
     /// An option with its icon, one line and a switch, like every other page.

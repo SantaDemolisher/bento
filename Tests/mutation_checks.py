@@ -680,7 +680,7 @@ MUTATIONS = [
      "under secure input Carbon stands in for ⌘Tab, ⇧⌘Tab, ⌘` and ⇧⌘`"),
     ("the secure input note ignores the stand-ins", "switcher-model",
      "Sources/Bento/UI/Settings/SwitcherSettings.swift",
-     "secureInput.holder != .off, !switcherCoversSecureInput {",
+     "secureInput.holder != .off, !coversSecureInput {",
      "secureInput.holder != .off {",
      "Settings explains the macOS switcher under secure input only when no Carbon stand-in covers it"),
     ("the stand-ins omit the all-windows shortcut", "switcher-model",

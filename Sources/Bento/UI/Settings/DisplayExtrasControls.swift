@@ -15,7 +15,6 @@ struct DisplayBrightnessLinkToggle: View {
 
 struct DisplayExtrasControls: View {
     let display: BrightnessDisplay
-    var example: Example?
     @ObservedObject private var modeService = DisplayModeService.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @AppStorage(DefaultsKey.displayPresets) private var stored = Data()
@@ -26,16 +25,9 @@ struct DisplayExtrasControls: View {
     @State private var presetName = ""
     @State private var saveResolution = true
 
-    struct Example {
-        let current: DisplayModeChoice
-        let modes: [DisplayModeChoice]
-        let presets: [DisplayPreset]
-    }
-
     private var identity: String? { DisplayModeSupport.identity(display.id) }
 
     private var presets: [DisplayPreset] {
-        if let example { return example.presets }
         guard let identity else { return [] }
         return DisplayPreset.decode(stored)[identity] ?? []
     }
@@ -51,7 +43,7 @@ struct DisplayExtrasControls: View {
                     Spacer()
                     modeMenu
                 }
-                if display.method == .software, CGDisplayIsInMirrorSet(display.id) == 0 || example != nil {
+                if display.method == .software, CGDisplayIsInMirrorSet(display.id) == 0 {
                     Toggle("Use software shade", isOn: Binding(
                         get: { brightness.prefersOverlayDimming(display) },
                         set: { brightness.setOverlayDimming($0, for: display) }))
@@ -60,7 +52,7 @@ struct DisplayExtrasControls: View {
                         Caption("This display is using a software shade.")
                     }
                 }
-                if display.method != nil, identity != nil || example != nil { presetControls }
+                if display.method != nil, identity != nil { presetControls }
                 if let status = modeService.status {
                     Text(status).captionStyle(.red)
                 }
@@ -75,9 +67,6 @@ struct DisplayExtrasControls: View {
             }
         }
         .onChange(of: expanded) { _, open in if open { refreshModes() } }
-        .onAppear {
-            if example != nil { expanded = true; refreshModes() }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             if expanded { refreshModes() }
         }
@@ -169,13 +158,8 @@ struct DisplayExtrasControls: View {
     }
 
     private func refreshModes() {
-        if let example {
-            current = example.current
-            modes = example.modes
-        } else {
-            current = CGDisplayCopyDisplayMode(display.id).map(DisplayModeSupport.choice)
-            modes = DisplayModeSupport.modes(display.id)
-        }
+        current = CGDisplayCopyDisplayMode(display.id).map(DisplayModeSupport.choice)
+        modes = DisplayModeSupport.modes(display.id)
     }
 
     private func saveCurrentPreset() {
