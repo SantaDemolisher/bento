@@ -15,24 +15,53 @@ enum ScreenshotTitle {
 
     // MARK: - Private details
 
-    /// Signs that a picture shows a password, a key or a one-time code. Any of
-    /// them means no name and no stored words at all: cutting out only the
-    /// secret would mean knowing where it is.
+    /// Words for a password, and for a key or token whose kind is named.
+    private static let password = #"(?:pass[ _-]?(?:word|code|phrase)s?|passwort|kennwort|contraseñas?|mot de passe|palavra[- ]passe|\bsenha\b|wachtwoord|lösenord|пароль|パスワード|密码|密碼|비밀번호|암호|كلمة المرور|[şs]ifre\w{0,4}|\bparola\w{0,3}\b|\bhas[łl]o\b|\bheslo\b)"#
+    private static let label = "(?:" + password + #"|(?:api|private|access|secret|licen[sc]e|product|recovery|encryption|security|ssh|signing|client|activation|pre-?shared|network|wi-?fi|wpa\d?|wireless|set-?up)[ _-]?keys?|(?:recovery|seed|secret)[ _]phrase|(?:access|api|auth|bearer|refresh|session)[ _-]?tokens?|client[ _-]?secrets?)"#
+    /// "Code" and "pin" mean many things, so these count only next to a value.
+    private static let code = #"(?<!\b(?:qr|zip|postal|bar|area|country|dress|source|error|exit|status|color|colour|promo)[ -]?)(?:(?:\b|ungs|heits|gangs|melde|einmal)codes?\b|\bpin\b|\bcombination\b|\botp\b|código|codigo|codice|\bkod\w{0,4}\b|\bкод\w{0,2}\b|コード|[码碼]|코드|인증번호)"#
+
+    /// Strong signs: a label with its value, or something shaped like a key.
+    /// Any of them means no name and no stored words at all: cutting out only
+    /// the secret would mean knowing where it is.
     private static let secretSigns = patterns([
-        #"(?i)pass[ _-]?(?:word|code|phrase)|passwort|kennwort|contraseña|mot de passe|palavra[- ]passe|\bsenha\b|wachtwoord|lösenord|пароль|パスワード|密码|密碼|비밀번호|كلمة المرور"#,
-        #"(?i)\b(?:pass|passwd|pwd|pw)["']?\s*[:=]|[_-](?:pass|passwd|pwd|key)\w*\s*=|(?:token|secret|credential)s?(?:[_-]\w*)?["']?\s*[:=]\s*\S"#,
-        #"(?im)(?:api|private|access|secret|licen[sc]e|product|recovery|encryption|security|ssh|signing|client|activation)[ _-]?keys?\b|^\W*(?:\w+ )?(?:token|secret)s?\W*$"#,
-        #"(?i)\b(?:token|secret|key|code) is\s*:?\s*(?=\S*\d)\S{4,}|\b(?:recovery|seed|secret) phrase"#,
-        #"(?i)\b(?:verification|security|log[- ]?in|sign[- ]?in|confirmation|access|authenti\w+|door|gate|entry|backup|unlock|pairing|activation|reset|sms) codes?\b"#,
-        #"(?i)\b(?:otp|2fa|cv[vc]2?|authenticator)\b|\bone[- ]time\b|two[- ](?:factor|step)|bestätigungscode|código de verificación|code de vérification|codice di verifica|認証コード|确认码|验证码|驗證碼|인증번호"#,
-        #"\bPINs?\b|(?m)^\W*\d{3}[ \-\u2010-\u2015]\d{3}\W*$"#,
+        // DB_PASS: value, "password": "value", SECRET_KEY=value. Types and calls in code are no values.
+        "(?i)(?:" + label + #"|(?<![a-z])(?:pass|passwd|pwd|pw|pin)|(?-i:(?<=[a-z])(?:Pass|Pwd|Pin)))(?:_\w+)?["']?\s*[:=：](?!=)\s*+"# + noValue,
+        #"(?i)(?!tokens["']?\s*[:=]\s*\d)(?:(?<!\b(?:primary|foreign|sort|partition|cache|unique|public))_key|tokens?|secrets?|credentials?)(?:_\w+)?["']?\s*[:=](?!=)\s*+"# + noValue,
+        #"(?im)^\W*key\s*[:=]\s*[\w-]{5,}$|"# + code + #"["']?\s*[:=：]\s*(?=\S*\d)\S{4,}"#,
+        // "The password for guests is value", but not "is incorrect".
+        "(?i)" + label + #"(?:\s(?:for|de|del|para|zum|für|do|da)(?:\s\S+){1,3}?)?\s+(?:is|was|ist|lautet|es|è|é|est|(?:(?:is|was)\s)?(?:now|set|changed|reset)\s+to)\b:?\s*+(?!(?:incorrect|wrong|invalid|required|expired|not|too|weak|strong|changed|reset|set|now|no|missing|correct|protected|needed|about|used|stored|saved|encrypted|unknown|empty|case)\b)|(?:パスワードは|密[码碼][是为為]|비밀번호[는은])"#,
+        "(?im)" + label + #"(?:['’]s| ?(?:-+>?|–|→)) \S+$|(?<![a-z])(?:pwd?|bearer) +\S{4,}$|^\W*key +(?=\S*\d)(?=\S*[a-z])\S{5}"#,
+        #"(?im)(?<![a-z])(?:pass|pwd|pw)\s+is:?\s+(?:\S+\W*$|(?=\S*\d)\S{4})|\b(?:token|secret|key|code|pin) is\s*:?\s*(?=\S*\d)\S{4,}"#,
+        // The label alone, as above a field, or with one word beside it.
+        #"(?im)^\W*(?!(?:forgot|reset|change|show|hide|update|remember|save)\b)(?:[^\s]+ +){0,2}"# + label + #"[^\w\n]*$|^\W*(?!(?:input|output|total|cached|max)\b)(?:\w+ )?(?:token|secrets?|(?-i:PIN))[^\w\n]*$"#,
+        #"(?im)^\W*(?:[^\s]+ +){0,2}"# + label + #" +(?:(?!(?:managers?|reset|policy|settings|options|required|protect\w+|security|changed?|strength|recovery|help|hint|field|incorrect|expired|updated|generator|rules|tips|requirements|features|management|rotation)\b)\S+[^\w\n]*$|(?=\S*\d)(?=\S*[a-z])\S{5})"#,
+        #"(?i)\b(?:recovery|backup)[ _-]?codes?\b|\bcv[vc]2?\b|(?m)^[^\w\n$€£¥]*(?:\d{3}[ \-\u2010-\u2015]\d{3}|\d(?: \d){5})[^\w\n$€£¥]*$"#,
         // Things shaped like a key, wherever they are.
-        #"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][-_A-Za-z0-9]{8,}|\b(?:AKIA|AIza|eyJ)[-_A-Za-z0-9]{8,}|\b[0-9a-fA-F]{32,}\b"#,
+        #"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][-_A-Za-z0-9]{8,}|\b(?:AKIA|AIza|eyJ)[-_A-Za-z0-9]{8,}|\b[0-9a-fA-F]{32,}\b|BEGIN [A-Z ]*PRIVATE KEY"#,
         #"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8}){3,}\b|\b(?=[-_+=A-Za-z0-9]{16})(?:[-_+=A-Za-z0-9]*?(?:[A-Za-z][0-9]|[0-9][A-Za-z])){3}"#,
     ])
-    /// "Code" and "pin" mean many things, so these count only next to a number.
-    private static let codeWord = patterns([#"(?i)(?<!\b(?:qr|zip|postal|bar|area|country|dress|source|error|exit|status|color|colour|promo)[ -]?)\bcodes?\b|\bpin\b"#])
-    private static let codeNumber = patterns([#"(?<!\d)\d{4,8}(?!\d)|(?<!\d)\d{3}[ \-\u2010-\u2015]\d{3}(?!\d)"#])
+    private static let noValue = #"(?!(?:string|str|int|bool|boolean|true|false|nil|null|none|optional)\b|\d{1,3}(?:[,;%\s]|$)|[A-Za-z_.]+\([^)]*\))"#
+    /// Hashes and parcel numbers look like keys but open nothing.
+    private static let harmless = patterns([#"(?i)\bcommit\s+[0-9a-f]{7,40}\b|\b1Z[0-9A-Z]{16}\b"#])
+    private static let labelAtEnd = patterns(["(?i)(?:" + label + #"|\btoken|\bsecret)(?: for(?: \S+){1,3})?\W*$"#])
+
+    /// Weak signs only mention such a thing: a name of plain words, and no
+    /// words kept.
+    private static let mentions = patterns(["(?i)" + label + #"|\b(?:tokens?|secrets?|credentials?|2fa|otp|authenticator)\b|(?-i:\bPINs?\b)|\bone-time\b|\bone[- ]time (?:code|pin)|\btwo[- ](?:factor|step)|(?:verification|security|log[- ]?in|sign[- ]?in) codes?\b"#])
+
+    private static let codeWord = patterns(["(?i)" + code])
+    /// Neither a year nor a price.
+    private static let codeNumber = patterns([
+        #"(?<![\d$€£¥]|[$€£¥] )(?!(?:19|20)\d\d(?!\d))(?:\d{4,8}|\d{3}[ \-\u2010-\u2015]\d{3}|\d\d(?:[ \-]\d\d){2,3})(?!\d| ?[€£¥])"#])
+    /// Capitals with digits, which 4 or more characters make a code.
+    private static let codeLetters = patterns([#"\b(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{4,}\b"#])
+    /// Letters and digits in one word. "1990s" and "1080p" are ordinary.
+    private static let mixedWord = patterns([#"(?!\b\d+[a-z]{1,2}\b)\b(?=[^\W_]*\d)(?=[^\W_]*\p{L})[^\W_]{5,}\b"#])
+    /// A line that is nothing but a code: digits, or one word with digits in it.
+    private static let codeAlone = patterns([
+        #"^\W*(?!(?:19|20)\d\d(?:\W+(?:19|20)\d\d|\W\d\d?\W\d\d?)?\W*$)\d(?:[ \-\u2010-\u2015]?\d){3,7}[^\w$€£¥]*$"#,
+        #"^\W*(?!\d+[a-z]{1,2}\W*$)(?=\S*\d)(?=\S*[A-Za-z])(?=\S{4})[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\W*$"#])
 
     /// Addresses, and card, phone and account numbers by how many digits they
     /// have. Two years joined by a dash are neither.
@@ -53,27 +82,61 @@ enum ScreenshotTitle {
 
     static func showsSecret(_ blocks: [Block]) -> Bool {
         let lines = blocks.map { Block(text: $0.text.replacingOccurrences(of: "\u{A0}", with: " "), box: $0.box) }
-        guard !matches(secretSigns, lines.map(\.text).joined(separator: "\n")) else { return true }
+        let text = lines.map(\.text).joined(separator: "\n")
+        guard !matches(secretSigns, removing(harmless, from: text)) else { return true }
         // An authenticator shows its code larger than anything else.
-        let digits = lines.filter { $0.text.allSatisfy { $0.isNumber || " -–".contains($0) } && $0.text.filter(\.isNumber).count >= 4 }
         let largest = lines.map(\.box.height).max() ?? 0
-        if digits.contains(where: { $0.box.height == largest && (5...8).contains($0.text.filter(\.isNumber).count) }) { return true }
+        if lines.contains(where: { $0.box.height == largest && $0.text.allSatisfy(\.isNumber) && $0.text.count == 6 }) { return true }
+        let codes = lines.filter { matches(codeAlone, $0.text) }
         return lines.contains { line in
-            matches(codeWord, line.text)
-                && (matches(codeNumber, line.text) || digits.contains {
+            // One word right under a label, or beside it, is its value.
+            matches(labelAtEnd, line.text) && lines.contains {
+                $0 != line && (-0.02...0.12).contains(line.box.midY - $0.box.midY) && $0.text.count >= 4
+                    && !$0.text.contains(" ") && !isChrome($0.text) && !["email", "username"].contains($0.text.lowercased())
+            } || matches(codeWord, line.text)
+                && (matches(codeNumber + codeLetters, line.text) || codes.contains {
                     abs($0.box.midY - line.box.midY) < 0.2 || $0.box.height > line.box.height * 1.3
                 })
         }
     }
 
+    /// Whether the picture talks about passwords or codes without showing one.
+    static func mentionsSecret(_ blocks: [Block]) -> Bool {
+        blocks.contains { matches(mentions, $0.text) }
+    }
+
+    /// Tells which lines may become a name or be kept, whatever the signs above
+    /// missed: none with a code in it, and where secrets are mentioned none of
+    /// a single word.
+    static func plainLines(in blocks: [Block]) -> (String) -> Bool {
+        let isMentioned = mentionsSecret(blocks)
+        let isCoded = isMentioned || blocks.contains { matches(codeWord, $0.text) }
+        return { line in
+            !matches(mixedWord + codeLetters + (isCoded ? codeNumber : []), line) && (!isMentioned || line.contains(" "))
+        }
+    }
+
+    /// The words to keep for searching: none when secrets are mentioned, no
+    /// codes, and no card number read as four pieces in a row.
+    static func searchable(_ blocks: [Block]) -> String {
+        guard !mentionsSecret(blocks) else { return "" }
+        let isPlain = blocks.contains { matches(codeWord, $0.text) } ? plainLines(in: blocks) : { _ in true }
+        let groups = blocks.filter { $0.text.count == 4 && $0.text.allSatisfy(\.isNumber) }
+        return blocks.filter { block in
+            let row = groups.contains(block) ? groups.filter { abs($0.box.midY - block.box.midY) < 0.03 } : []
+            return isPlain(block.text) && !(row.count >= 3 && row.contains { matches(codeNumber, $0.text) })
+        }.map { redacted($0.text) }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     /// The text without addresses and long numbers.
     static func redacted(_ text: String) -> String {
-        var result = text
-        for pattern in privatePatterns {
-            result = pattern.stringByReplacingMatches(
-                in: result, range: NSRange(result.startIndex..., in: result), withTemplate: " ")
+        removing(privatePatterns, from: text).split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+    }
+
+    private static func removing(_ patterns: [NSRegularExpression], from text: String) -> String {
+        patterns.reduce(text) {
+            $1.stringByReplacingMatches(in: $0, range: NSRange($0.startIndex..., in: $0), withTemplate: " ")
         }
-        return result.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
     }
 
     // MARK: - Shaping
@@ -163,11 +226,13 @@ enum ScreenshotTitle {
     static func prominent(in blocks: [Block]) -> Pick? {
         let lines = blocks.filter { $0.box.height > 0 && !$0.text.isEmpty }
         guard !lines.isEmpty else { return nil }
+        let isPlain = plainLines(in: blocks)
         let heights = lines.map(\.box.height).sorted()
         // The lower quarter, so a slide that is mostly heading still has one.
         let usual = heights[(heights.count - 1) / 4]
-        if let name = codeName(in: lines) { return Pick(title: name, isHeading: true) }
-        let ranked = lines.compactMap { block -> (block: Block, pick: Pick, score: Double, isLarge: Bool)? in
+        if let name = codeName(in: lines), isPlain(name) { return Pick(title: name, isHeading: true) }
+        let plain = lines.filter { isPlain($0.text) }
+        let ranked = plain.compactMap { block -> (block: Block, pick: Pick, score: Double, isLarge: Bool)? in
             guard let title = cleaned(block.text), !isChrome(title) else { return nil }
             let words = title.split(separator: " ").count
             let ratio = Double(block.box.height / usual)
@@ -183,7 +248,7 @@ enum ScreenshotTitle {
             return (block, Pick(title: title, isHeading: isLarge && ratio >= 1.6), score, isLarge)
         }
         guard let best = ranked.max(by: { $0.score < $1.score }) else { return nil }
-        if best.isLarge, let whole = joinedHeading(from: best.block, in: lines) {
+        if best.isLarge, let whole = joinedHeading(from: best.block, in: plain) {
             return Pick(title: whole, isHeading: best.pick.isHeading)
         }
         return best.pick

@@ -105,6 +105,10 @@ enum ScreenshotNamingTests {
         ["Tu código de Uber es 4821. Nunca compartas este código"], ["Tu código de WhatsApp: 482-913"], ["Il tuo codice Uber è 4821"],
         ["Seu código Uber é 4821"], ["Ваш код: 4821"], ["確認コード: 4821"], ["您的验证码是 4821"], ["Parola", "denizfeneri"], ["암호", "sudal"],
         ["Şifre: denizfeneri"], ["Hasło: latarnia"], ["Heslo", "majak"], ["La contraseña es otterlamp"],
+        ["Netflix login", "user maya, pw otterlamp"], ["Key otterlamp88"], ["Authorization: Bearer otterlampboat"], ["password's otterlamp"],
+        ["Safe combination 12-34-56"], ["Ihr Bestätigungscode lautet 4821"], ["Password for guest network", "otterlamp"],
+        ["Guest password -> otterlamp"], ["Password - otterlamp"], ["Enter code 48 29 13"], ["SSID Harbour", "Network Security Key", "otterlamp"],
+        ["Username maya Password otterlamp"], ["Card PIN is 4821"], ["验证码：4821"], ["G-482913 is your Acme verification code."],
     ]
 
     /// Ordinary pictures: their lines, the name each must get, and whether
@@ -133,6 +137,10 @@ enum ScreenshotNamingTests {
         ([("How to Pick a Strong Password", 0.05), ("Use several unrelated words", 0.02), ("Never reuse one", 0.02)], "How to Pick a Strong Password", false),
         ([("Tide Table for Eastport", 0.05), ("2023", 0.02), ("2024", 0.02), ("High water at noon", 0.02)], "Tide Table for Eastport", true),
         ([("Code Review Notes", 0.05), ("Rename the tide helper", 0.02), ("Add a test for spring tides", 0.02)], "Code Review Notes", true),
+        ([("Test Results", 0.05), ("Pass: 12, Fail: 2", 0.02), ("Tide suite", 0.02)], "Test Results", true),
+        ([("Reset Your Password", 0.05), ("Email", 0.02), ("Continue", 0.02)], "Reset Your Password", false),
+        ([("How to Rotate Your API Keys", 0.05), ("Open the settings", 0.02), ("Choose rotate", 0.02)], "How to Rotate Your API Keys", false),
+        ([("Keyboard Shortcuts", 0.05), ("Copy key: C", 0.02), ("Paste key: V", 0.02)], "Keyboard Shortcuts", true),
         ([("Q3 Regional Sales", 0.05), ("North 4,210", 0.02), ("South 3,980", 0.02)], "Q3 Regional Sales", true),
         ([("Music of the 1990s", 0.05), ("Twelve songs in order", 0.02), ("Side A", 0.02)], "Music of the 1990s", true),
         // A line with something like a code in it never becomes the name.

@@ -192,7 +192,8 @@ enum QuickToolHUD {
         let frame = NSScreen.pointerVisibleFrame
         var top = frame.maxY - 24
         // The open island is in front, and would hide something to click.
-        if takesClicks, let island = NotchService.shared.openFrame, island.midX > frame.minX, island.midX < frame.maxX {
+        if takesClicks, let island = NotchService.shared.openFrame, island.midX > frame.minX, island.midX < frame.maxX,
+           island.midY > frame.minY, island.midY < frame.maxY + 100 {
             top = max(min(top, island.minY - 12), frame.minY + size.height)
         }
         panel.setFrame(NSRect(x: frame.midX - size.width / 2,
