@@ -398,8 +398,14 @@ struct TodayView: View {
                     .font(.system(size: 11.5))
                     .focused($quickFocused)
                     .onSubmit(saveQuickEvent)
-                    .onChange(of: quickText) { _, _ in
+                    .onChange(of: quickText) { _, text in
                         quickError = nil
+                        // Saving empties the field too.
+                        if !text.isEmpty { quickSaved = false }
+                    }
+                    .task(id: quickSaved) {
+                        guard quickSaved else { return }
+                        try? await Task.sleep(for: .seconds(2))
                         quickSaved = false
                     }
             }
