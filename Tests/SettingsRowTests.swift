@@ -101,7 +101,8 @@ enum SettingsRowTests {
             profile.shortcut = stored
             defaults.set(RadialMenuSupport.encodeProfiles([profile]), forKey: DefaultsKey.radialMenuProfiles)
             let row = Drawn(WheelShortcutsRow())
-            suite.expect(row.texts.contains(shown) && row.texts.contains(stored.isEmpty ? strings.inactive : strings.active),
+            let state = stored.isEmpty ? strings.inactive : strings.active
+            suite.expect(row.texts.isSuperset(of: [shown, state]),
                          "the wheels' row lists the shortcuts saved in their profiles, \(shown): \(row.texts)")
             let router = SettingsRouter.shared
             router.page = .general
@@ -115,6 +116,7 @@ enum SettingsRowTests {
         for key in GlobalShortcutRole.radialMenu.requiredEnableKeys { defaults.set(false, forKey: key) }
         profile.shortcut = shortcut.storageValue
         defaults.set(RadialMenuSupport.encodeProfiles([profile]), forKey: DefaultsKey.radialMenuProfiles)
-        suite.expect(!ShortcutsSettings.Row.wheels.isActive, "the wheels' shortcuts are inactive while the wheels are off")
+        suite.expect(!ShortcutsSettings.Row.wheels.isActive,
+                     "the wheels' shortcuts are inactive while the wheels are off")
     }
 }

@@ -92,7 +92,8 @@ struct ShortcutsSettings: View {
         if GlobalShortcutRole.captureFeatures.contains(feature) { return [] }
         let actions = feature == .windowLayout && group == .windowsDock && feature.isAvailable
             ? WindowLayoutAction.shortcutActions.map(Row.action) : []
-        return actions + roles.filter { $0.feature == feature && $0.group == group }.map { $0 == .radialMenu ? .wheels : .role($0) }
+        return actions + roles.filter { $0.feature == feature && $0.group == group }
+            .map { $0 == .radialMenu ? .wheels : .role($0) }
     }
 
     @ViewBuilder
