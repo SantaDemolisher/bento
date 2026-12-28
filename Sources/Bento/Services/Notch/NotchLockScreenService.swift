@@ -174,7 +174,7 @@ final class NotchLockScreenService {
             NotchMusicService.shared.stop()
             NotchDownloadService.shared.stop()
             NotchCalendarService.shared.stop()
-            AgentUsageService.shared.pause()
+            AgentUsageService.shared.pauseForNotch()
         }
         playbackSubscription = nil
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }

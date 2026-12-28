@@ -1283,7 +1283,7 @@ final class NotchService: ObservableObject {
         if shortcutRegistrationFailed { shortcutRegistrationFailed = false }
         NotchLyricsService.shared.stop()
         NotchFileToolsService.shared.stop()
-        if NotchAgentSupport.monitorsFromMenu() { AgentUsageService.shared.pauseForNotch() }
+        if NotchAgentSupport.monitorsBehindIsland() { AgentUsageService.shared.pauseForNotch() }
         else { AgentUsageService.shared.stop() }
         guard running else { return }
         running = false

@@ -272,6 +272,7 @@ struct MetricsTests {
                 MenuPanelToggleLabelContract.run(suite)
                 KeepAwakeLidSleepTests.run { suite.expect($0, $1) }
                 KeepAwakeTimerHandoffTests.run { suite.expect($0, $1) }
+                KeepAwakeAgentsTests.run(suite) // Bento: agents-awake
             }),
             ("wallpaper", {
                 WallpaperContract.run(suite)

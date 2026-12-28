@@ -180,10 +180,7 @@ struct EnergySettings: View {
 
     private var sessionStatus: String {
         guard awake.isActive else { return l10n.s.keepAwakeNormalRules }
-        if awake.sessionTrigger == .automation {
-            return automationStrings.activeStatus(for: awake.activeAutomationConditions,
-                                                  waitingForPower: awake.waitingForPower)
-        }
+        if awake.sessionTrigger == .automation { return awake.automationStatus }
         return l10n.s.keepAwakeUntilDisabled
     }
 

@@ -579,6 +579,17 @@ enum CommandBarCatalog {
                     icon: .symbol("bolt.badge.clock"),
                     run: { _ in KeepAwakeManager.shared.activate(minutes: minutes) }))
             }
+            // Bento: agents-awake
+            let agentRule = UserDefaults.standard.bool(forKey: DefaultsKey.keepAwakeAgents)
+            let awakeStrings = FeatureStrings.keepAwakeAutomation(language)
+            entries.append(CommandBarEntry(
+                id: "action.keepAwake.agents",
+                title: agentRule ? awakeStrings.agentsCommandOff : awakeStrings.agentsCommand,
+                subtitle: area(.keepAwake),
+                keywords: s.keepAwakeTitle + " claude codex ai lid sleep",
+                icon: .symbol(KeepAwakeAgents.symbol),
+                isActive: agentRule,
+                run: { _ in KeepAwakeManager.shared.setAgentRule(!agentRule) }))
         }
 
         if AppFeature.brightness.isAvailable {

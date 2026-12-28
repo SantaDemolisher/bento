@@ -135,6 +135,7 @@ enum KeepAwakeLidSleepContract {
         UserDefaults.standard.values.removeAll()
         AppFeature.keepAwake.isAvailable = true
         SystemInfo.battery = nil
+        ProcessInfo.processInfo.thermalState = .nominal
         Sudoers.calls = []; Sudoers.results = [true]; Sudoers.disabled = false
         Sudoers.configured = true; Sudoers.installCompletions = []
         Sudoers.sleepStateProbeSuspensions = 0; Sudoers.probeWrites = []
@@ -287,34 +288,34 @@ enum KeepAwakeLidSleepTests {
         source.notify()
         C.DispatchQueue.main.advance()
         expect(service.isActive && service.assertionsHeld && service.assertionReleases == 0
-                && service.powerDisconnectEvaluation == nil,
+                && service.graceEvaluation == nil,
                "a reconnect inside the default debounce leaves the powered session active")
 
         C.UserDefaults.standard.set(15, forKey: C.DefaultsKey.keepAwakePowerDisconnectDelay)
         service.matchingConditions = []
         source.notify()
-        guard let first = service.powerDisconnectEvaluation?.deadline else {
+        guard let first = service.graceEvaluation?.deadline else {
             expect(false, "a reported disconnect sets a deadline in the power callback")
             return
         }
         service.powerSample = (isOnBattery: false, isOnExternalPower: false)
         source.notify()
-        expect(service.powerDisconnectEvaluation?.deadline == first,
+        expect(service.graceEvaluation?.deadline == first,
                "a source description with no power state preserves the original deadline")
         service.matchingConditions = []
         source.notify()
-        expect(service.powerDisconnectEvaluation?.deadline == first,
+        expect(service.graceEvaluation?.deadline == first,
                "a subsequent battery reading does not restart the delay")
 
         // Deliver both edges before another main-queue evaluation can run.
         service.matchingConditions = [.power]
         source.notify()
         expect(service.isActive && service.assertionsHeld && service.assertionReleases == 0
-                && service.powerDisconnectEvaluation == nil,
+                && service.graceEvaluation == nil,
                "the confirmed reconnect clears the first deadline synchronously")
         service.matchingConditions = []
         source.notify()
-        expect(service.powerDisconnectEvaluation.map { $0.deadline > first } == true,
+        expect(service.graceEvaluation.map { $0.deadline > first } == true,
                "a second reported dropout gets a new deadline even before the debounce would fire")
     }
 
@@ -344,7 +345,7 @@ enum KeepAwakeLidSleepTests {
         let stopped = poweredSession(delay: 20)
         evaluate(stopped, matching: [])
         stopped.toggle()
-        expect(!stopped.isActive && !stopped.assertionsHeld && stopped.powerDisconnectEvaluation == nil,
+        expect(!stopped.isActive && !stopped.assertionsHeld && stopped.graceEvaluation == nil,
                "switching off during the delay releases assertions and cancels the deadline")
         evaluate(stopped, matching: [.power])
         expect(stopped.isActive && stopped.sessionTrigger == .automation,
@@ -356,7 +357,7 @@ enum KeepAwakeLidSleepTests {
         stoppedWithApp.toggle()
         evaluate(stoppedWithApp, matching: [.power, .runningApps])
         expect(!stoppedWithApp.isActive && !stoppedWithApp.assertionsHeld
-                && stoppedWithApp.powerDisconnectEvaluation == nil,
+                && stoppedWithApp.graceEvaluation == nil,
                "stopping with an Any app still running suppresses automation through reconnection")
         evaluate(stoppedWithApp, matching: [])
         evaluate(stoppedWithApp, matching: [.runningApps])
@@ -368,7 +369,7 @@ enum KeepAwakeLidSleepTests {
         expect(all.isActive && all.waitingForPower,
                "All waits for power when the other required condition still matches")
         evaluate(all, matching: [])
-        expect(!all.isActive && !all.assertionsHeld && all.powerDisconnectEvaluation == nil,
+        expect(!all.isActive && !all.assertionsHeld && all.graceEvaluation == nil,
                "All ends immediately if the external display condition is lost during the delay")
 
         // Exercise all five-second deadlines in the same pass through the main run loop.
@@ -382,7 +383,7 @@ enum KeepAwakeLidSleepTests {
         evaluate(manual, matching: [])
         manual.activate(minutes: 15)
         let manualEnd = manual.endDate
-        expect(manual.isActive && manual.sessionTrigger == .manual && manual.powerDisconnectEvaluation == nil,
+        expect(manual.isActive && manual.sessionTrigger == .manual && manual.graceEvaluation == nil,
                "a manual replacement clears the automatic session's pending stop")
 
         evaluate(any, matching: [])
@@ -401,26 +402,26 @@ enum KeepAwakeLidSleepTests {
         locked.screenLockStateDidChange(locked: true)
 
         evaluate(delayed, matching: [])
-        let firstDeadline = delayed.powerDisconnectEvaluation?.deadline
+        let firstDeadline = delayed.graceEvaluation?.deadline
         expect(delayed.isActive && delayed.assertionsHeld && delayed.waitingForPower && firstDeadline != nil,
                "disconnecting power retains the automatic session and its assertions")
         delayed.evaluateAutomation()
-        expect(delayed.powerDisconnectEvaluation?.deadline == firstDeadline,
+        expect(delayed.graceEvaluation?.deadline == firstDeadline,
                "repeated evaluations do not extend a disconnect delay")
         evaluate(delayed, matching: [.power])
         expect(delayed.isActive && delayed.assertionsHeld && !delayed.waitingForPower
-                && delayed.powerDisconnectEvaluation == nil,
+                && delayed.graceEvaluation == nil,
                "reconnecting power cancels the pending stop without releasing assertions")
         evaluate(delayed, matching: [])
         let timeout = Date().addingTimeInterval(7)
-        while (delayed.isActive || allWithDisplay.isActive || any.powerDisconnectEvaluation != nil), Date() < timeout {
+        while (delayed.isActive || allWithDisplay.isActive || any.graceEvaluation != nil), Date() < timeout {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
-        expect(!delayed.isActive && !delayed.assertionsHeld && delayed.powerDisconnectEvaluation == nil,
+        expect(!delayed.isActive && !delayed.assertionsHeld && delayed.graceEvaluation == nil,
                "a later disconnect expires on its own and releases assertions")
         delayed.evaluateAutomation()
         expect(!delayed.isActive, "a Mac already on battery cannot start a session through the delay")
-        expect(any.isActive && any.assertionsHeld && any.assertionReleases == 0 && any.powerDisconnectEvaluation == nil,
+        expect(any.isActive && any.assertionsHeld && any.assertionReleases == 0 && any.graceEvaluation == nil,
                "a matching Any app keeps the session and assertions past the power deadline")
         evaluate(any, matching: [])
         expect(!any.isActive && !any.assertionsHeld,
@@ -428,7 +429,7 @@ enum KeepAwakeLidSleepTests {
         expect(!allWithDisplay.isActive && !allWithDisplay.assertionsHeld,
                "reaching the deadline ends an All session with only the display still matching")
         locked.screenLockStateDidChange(locked: false)
-        expect(!locked.isActive && !locked.assertionsHeld && locked.powerDisconnectEvaluation == nil,
+        expect(!locked.isActive && !locked.assertionsHeld && locked.graceEvaluation == nil,
                "unlocking after the deadline on battery leaves the automatic session stopped")
         expect(manual.isActive && manual.assertionsHeld && manualEnd != nil && manual.endDate == manualEnd,
                "the old power deadline leaves the replacement session and its chosen end time intact")
@@ -443,7 +444,7 @@ enum KeepAwakeLidSleepTests {
         C.SystemInfo.battery = (isOnBattery: true, percent: 10)
         lowBattery.evaluateAutomation()
         expect(endReason == .battery && !lowBattery.isActive && !lowBattery.assertionsHeld
-                && lowBattery.powerDisconnectEvaluation == nil,
+                && lowBattery.graceEvaluation == nil,
                "reaching the battery cutoff during the delay ends the session and cancels its deadline")
 
         let lowBatteryWithApp = poweredSession(delay: 20, conditions: [.power, .runningApps])
@@ -451,7 +452,7 @@ enum KeepAwakeLidSleepTests {
         C.SystemInfo.battery = (isOnBattery: true, percent: 5)
         evaluate(lowBatteryWithApp, matching: [.runningApps])
         expect(!lowBatteryWithApp.isActive && !lowBatteryWithApp.assertionsHeld
-                && lowBatteryWithApp.powerDisconnectEvaluation == nil,
+                && lowBatteryWithApp.graceEvaluation == nil,
                "battery protection wins on unplug even if another Any condition still matches")
     }
 }

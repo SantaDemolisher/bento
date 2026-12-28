@@ -162,7 +162,7 @@ final class AgentUsageService: ObservableObject {
     }
 
     func pauseForNotch() {
-        if NotchAgentSupport.monitorsFromMenu() {
+        if NotchAgentSupport.monitorsBehindIsland() {
             pageDidDisappear()
             CodexProfileLimitsService.shared.pageDidDisappear()
         } else {
@@ -987,7 +987,7 @@ final class AgentUsageService: ObservableObject {
 
     /// Looks for a newer price list at most daily, or a few hours after a failure.
     private func syncPrices() {
-        guard running, NotchAgentSupport.updatesPrices(), !pricesInFlight, let saved = pricesSaved else { return }
+        guard running, NotchAgentSupport.showsUsage(), NotchAgentSupport.updatesPrices(), !pricesInFlight, let saved = pricesSaved else { return }
         let now = Date()
         let wait = pricesFailed ? AgentPriceSource.retryInterval : AgentPriceSource.refreshInterval
         guard now.timeIntervalSince(saved) >= AgentPriceSource.refreshInterval,

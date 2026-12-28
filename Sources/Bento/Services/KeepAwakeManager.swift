@@ -15,7 +15,7 @@ final class KeepAwakeManager: ObservableObject {
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "keep-awake")
 
-    enum EndReason { case manual, timer, battery, quit }
+    enum EndReason { case manual, timer, battery, heat, quit }
     enum SessionTrigger { case manual, launch, automation }
 
     @Published private(set) var isActive = false
@@ -25,7 +25,11 @@ final class KeepAwakeManager: ObservableObject {
     @Published private(set) var sessionMinutes: Int?
     @Published private(set) var runningAppBundleIDs: [String] = []
     @Published private(set) var activeAutomationConditions = Set<KeepAwakeAutomationCondition>()
-    @Published private(set) var waitingForPower = false
+    /// Conditions that no longer hold and keep the session only for their grace time.
+    @Published private(set) var waitingFor = Set<KeepAwakeAutomationCondition>()
+    var waitingForPower: Bool { waitingFor.contains(.power) }
+    // Bento: agents-awake. The turns running now, while the agent rule is on.
+    @Published private(set) var workingAgents: [AgentWork] = []
     @Published private(set) var clamshellActive = false {
         didSet { if clamshellActive != oldValue { syncLidDimming() } }
     }
@@ -67,8 +71,10 @@ final class KeepAwakeManager: ObservableObject {
     private var chargeStateObserver: AnyCancellable?
     private var runningAppsObservation: NSKeyValueObservation?
     private var automationEvaluationWorkItem: DispatchWorkItem?
-    private var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()
-    private var powerDisconnectEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?
+    private var agentMonitoring: (agents: [AgentProvider], subscription: AnyCancellable)?
+    private let lidGuard = ClosedLidGuard()
+    private var grace = KeepAwakeGrace()
+    private var graceEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?
     private var lastExternalDisplayConnected: Bool?
     private var screenLocked = false
     private var sessionPausedForScreenLock = false
@@ -124,7 +130,7 @@ final class KeepAwakeManager: ObservableObject {
             DispatchQueue.main.async {
                 guard !self.isTerminating else { return }
                 if sleepRestored, !self.clamshellBusy, !self.clamshellActive {
-                    UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
+                    self.noteSleepRestored()
                 }
                 self.passwordlessClamshell = configured
                 self.syncClamshell()
@@ -224,7 +230,7 @@ final class KeepAwakeManager: ObservableObject {
             automationSuppressedUntilConditionsClear = false
             activeAutomationConditions.removeAll()
         }
-        clearPowerDisconnectGrace()
+        clearGrace()
         cancelLidSleepRetry()
         syncScreenLockMonitoring()
         sessionPausedForScreenLock = screenLocked
@@ -297,7 +303,7 @@ final class KeepAwakeManager: ObservableObject {
         // A stop during launch recovery also cancels start at launch.
         launchActivationPending = false
         let hadSession = isActive
-        clearPowerDisconnectGrace()
+        clearGrace()
         if reason == .quit {
             isTerminating = true
             stopAutomationMonitoring()
@@ -316,7 +322,7 @@ final class KeepAwakeManager: ObservableObject {
         stopBatteryWatch()
         stopMouseJiggleTimer()
         if reason == .quit { restoreSleepBeforeQuit() } else { syncClamshell() }
-        if hadSession, reason == .timer || reason == .battery {
+        if hadSession, reason == .timer || reason == .battery || reason == .heat {
             onSessionEnded?(reason)
         }
     }
@@ -347,6 +353,7 @@ final class KeepAwakeManager: ObservableObject {
         setPowerMonitoringEnabled(available && defaults.bool(forKey: DefaultsKey.keepAwakeConnectedToPower))
         setRunningAppsMonitoringEnabled(available && defaults.bool(forKey: DefaultsKey.keepAwakeRunningApps)
                                         && !runningAppBundleIDs.isEmpty)
+        setMonitoredAgents(KeepAwakeAgents.tracked())
         evaluateAutomation()
     }
 
@@ -397,7 +404,7 @@ final class KeepAwakeManager: ObservableObject {
             syncClamshell()
         } else if let endDate, endDate <= Date() {
             if !continueAutomaticallyAfterTimerIfNeeded() { deactivate(reason: .timer) }
-        } else if sessionTrigger == .automation, !automationConditionsHold(includingPowerDelay: true) {
+        } else if sessionTrigger == .automation, !automationConditionsHold(includingGrace: true) {
             deactivate(reason: .manual)
         } else {
             resumeSession()
@@ -462,6 +469,30 @@ final class KeepAwakeManager: ObservableObject {
         }
     }
 
+    /// Bento: agents-awake. Starts or stops the session tracking the rule
+    /// needs; the services keep running for any other surface that uses them.
+    private func setMonitoredAgents(_ agents: [AgentProvider]) {
+        guard agents != agentMonitoring?.agents ?? [] else { return }
+        agentMonitoring = nil
+        if !workingAgents.isEmpty { workingAgents = [] }
+        // Quitting settles both services elsewhere.
+        guard !isTerminating else { return }
+        AgentUsageService.shared.syncWithPreferences()
+        AgentSessionCenter.shared.syncWithPreferences()
+        guard !agents.isEmpty else { return }
+        agentMonitoring = (agents, AgentSessionCenter.shared.$working.receive(on: DispatchQueue.main)
+            .sink { [weak self] working in
+                guard let self, self.agentMonitoring != nil, self.workingAgents != working else { return }
+                self.workingAgents = working
+                self.evaluateAutomation()
+            })
+    }
+
+    func setAgentRule(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: DefaultsKey.keepAwakeAgents)
+        automationPreferencesDidChange()
+    }
+
     private func scheduleAutomationEvaluation(after delay: TimeInterval) {
         automationEvaluationWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.evaluateAutomation() }
@@ -474,6 +505,7 @@ final class KeepAwakeManager: ObservableObject {
         setScreenMonitoringEnabled(false)
         setPowerMonitoringEnabled(false)
         setRunningAppsMonitoringEnabled(false)
+        setMonitoredAgents([])
         removeScreenLockObservers()
         sessionPausedForScreenLock = false
         activeAutomationConditions.removeAll()
@@ -498,10 +530,10 @@ final class KeepAwakeManager: ObservableObject {
         let effectiveMatches = available && automaticSessionActive
             ? activeAutomationMatches(matches, enabled: enabled) : matches
         if screenLocked, UserDefaults.standard.bool(forKey: DefaultsKey.keepAwakePauseWhenLocked) {
-            waitingForPower = false
+            waitingFor = []
             return
         }
-        if powerDisconnectEvaluation != nil, batteryProtectionPercent() != nil {
+        if graceEvaluation != nil, batteryProtectionPercent() != nil {
             deactivate(reason: .battery)
             return
         }
@@ -512,8 +544,8 @@ final class KeepAwakeManager: ObservableObject {
                                                  sessionActive: isActive,
                                                  automaticSessionActive: automaticSessionActive) {
         case .none:
-            // An automatic session outlives its real match only through the power delay.
-            if automaticSessionActive { waitingForPower = !satisfied }
+            // An automatic session outlives its real match only through a grace time.
+            if automaticSessionActive { waitingFor = satisfied ? [] : effectiveMatches.subtracting(matches) }
         case .activate:
             guard batteryProtectionPercent() == nil else { return }
             activeAutomationConditions = matches
@@ -528,20 +560,20 @@ final class KeepAwakeManager: ObservableObject {
             UserDefaults.standard.integer(forKey: DefaultsKey.keepAwakePowerDisconnectDelay))
     }
 
-    /// The matches an automatic session runs on: Power still counts until the
-    /// disconnect delay after unplugging runs out.
+    /// The matches an automatic session runs on: Power and agents still count
+    /// until their grace time runs out.
     private func activeAutomationMatches(_ matches: Set<KeepAwakeAutomationCondition>,
                                          enabled: Set<KeepAwakeAutomationCondition>)
         -> Set<KeepAwakeAutomationCondition> {
-        let deadline = powerDisconnectGrace.deadline(
-            powerEnabled: enabled.contains(.power),
-            wasOnPower: activeAutomationConditions.contains(.power),
-            onPower: matches.contains(.power),
-            delaySeconds: powerDisconnectDelay)
+        let deadlines = grace.deadlines(
+            enabled: enabled, previous: activeAutomationConditions, matching: matches,
+            seconds: [.power: powerDisconnectDelay, .agents: KeepAwakeAgents.sanitizedGrace(
+                UserDefaults.standard.integer(forKey: DefaultsKey.keepAwakeAgentsGrace)) * 60])
+        let deadline = deadlines.values.min()
         activeAutomationConditions = matches
-        if powerDisconnectEvaluation?.deadline != deadline {
-            powerDisconnectEvaluation?.task.cancel()
-            powerDisconnectEvaluation = deadline.map { deadline in
+        if graceEvaluation?.deadline != deadline {
+            graceEvaluation?.task.cancel()
+            graceEvaluation = deadline.map { deadline in
                 let task = Task { @MainActor [weak self] in
                     try? await Task.sleep(until: deadline, clock: .continuous)
                     guard !Task.isCancelled else { return }
@@ -550,14 +582,14 @@ final class KeepAwakeManager: ObservableObject {
                 return (deadline, task)
             }
         }
-        return deadline == nil ? matches : matches.union([.power])
+        return matches.union(deadlines.keys)
     }
 
-    private func clearPowerDisconnectGrace() {
-        waitingForPower = false
-        powerDisconnectGrace = KeepAwakePowerDisconnectGrace()
-        powerDisconnectEvaluation?.task.cancel()
-        powerDisconnectEvaluation = nil
+    private func clearGrace() {
+        waitingFor = []
+        grace = KeepAwakeGrace()
+        graceEvaluation?.task.cancel()
+        graceEvaluation = nil
     }
 
     private func automationRequiresAllConditions() -> Bool {
@@ -569,15 +601,16 @@ final class KeepAwakeManager: ObservableObject {
             externalDisplayEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.keepAwakeExternalDisplay),
             powerEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.keepAwakeConnectedToPower),
             runningAppsEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.keepAwakeRunningApps),
-            hasSelectedApps: !runningAppBundleIDs.isEmpty)
+            hasSelectedApps: !runningAppBundleIDs.isEmpty,
+            agentsTracked: agentMonitoring != nil)
     }
 
     /// Whether the automation asks for a session, in either match mode.
-    private func automationConditionsHold(includingPowerDelay: Bool = false) -> Bool {
+    private func automationConditionsHold(includingGrace: Bool = false) -> Bool {
         let enabled = currentEnabledAutomationConditions()
         let matches = currentMatchingAutomationConditions(enabled: enabled)
         return KeepAwakeAutomationSupport.conditionsSatisfied(
-            matching: includingPowerDelay ? activeAutomationMatches(matches, enabled: enabled) : matches,
+            matching: includingGrace ? activeAutomationMatches(matches, enabled: enabled) : matches,
             enabled: enabled,
             requireAll: automationRequiresAllConditions())
     }
@@ -599,7 +632,8 @@ final class KeepAwakeManager: ObservableObject {
                 bentoDischargeOnAdapter: Self.bentoDischargeOnAdapter()),
             runningAppsEnabled: enabled.contains(.runningApps),
             selectedAppsRunning: KeepAwakeAutomationSupport.selectedAppsAreRunning(
-                selectedBundleIDs: runningAppBundleIDs, runningBundleIDs: running))
+                selectedBundleIDs: runningAppBundleIDs, runningBundleIDs: running),
+            agentsWorking: enabled.contains(.agents) && !workingAgents.isEmpty)
     }
 
     private static func hasExternalDisplay() -> Bool? {
@@ -715,7 +749,15 @@ final class KeepAwakeManager: ObservableObject {
         clamshellSetupFailed = true
     }
 
+    /// Lid sleep is confirmed on again: nothing is left to recover.
+    private func noteSleepRestored() {
+        UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
+        lidGuard.disarm()
+    }
+
     private func enableClamshell() {
+        // Without something to turn sleep back on after a crash, it stays on.
+        guard lidGuard.arm() else { return markClamshellSetupFailed() }
         clamshellBusy = true
         // Recorded first: a crash before the reply must not leave sleep off unrecorded.
         UserDefaults.standard.set(true, forKey: DefaultsKey.sleepDisabledFlag)
@@ -750,7 +792,7 @@ final class KeepAwakeManager: ObservableObject {
             DispatchQueue.main.async {
                 guard !self.isTerminating else { return }
                 self.clamshellBusy = false
-                if ok { UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag) }
+                if ok { self.noteSleepRestored() }
                 done?()
                 guard ok else { return }
                 if self.wantsClamshell { self.syncClamshell() } else { self.sleepIfLidAlreadyClosed() }
@@ -776,7 +818,7 @@ final class KeepAwakeManager: ObservableObject {
         clamshellActive = false
         if UserDefaults.standard.bool(forKey: DefaultsKey.sleepDisabledFlag) {
             guard Sudoers.pmsetDisableSleep(false) else { return }
-            UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
+            noteSleepRestored()
             sleepIfLidAlreadyClosed(synchronous: true)
         } else if let pendingSleepAttempts {
             sleepIfLidAlreadyClosed(attempts: pendingSleepAttempts, synchronous: true)
@@ -948,7 +990,7 @@ final class KeepAwakeManager: ObservableObject {
         }
     }
 
-    // MARK: - Battery protection
+    // MARK: - Battery and heat protection
 
     private func startBatteryWatch() {
         stopBatteryWatch()
@@ -965,8 +1007,16 @@ final class KeepAwakeManager: ObservableObject {
     }
 
     private func checkBattery() {
-        guard isActive, batteryProtectionPercent() != nil else { return }
-        deactivate(reason: .battery)
+        guard isActive else { return }
+        // Every closed-lid session, however it started. A rule that still holds
+        // must not start it again as soon as the Mac has cooled in a bag.
+        if clamshellActive, BrightnessService.lidClosed() == true,
+           FanControlResumePolicy.defersResume(thermalState: ProcessInfo.processInfo.thermalState) {
+            automationSuppressedUntilConditionsClear = automationConditionsHold()
+            deactivate(reason: .heat)
+        } else if batteryProtectionPercent() != nil {
+            deactivate(reason: .battery)
+        }
     }
 
     /// The battery level while battery protection would end any session at

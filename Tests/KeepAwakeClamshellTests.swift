@@ -4,7 +4,7 @@
 import Foundation
 
 extension KeepAwakeLidSleepContract {
-    enum EndReason { case manual, timer, battery, quit }
+    enum EndReason { case manual, timer, battery, heat, quit }
     enum SessionTrigger { case manual, launch, automation }
     enum AppFeature {
         enum keepAwake { static var isAvailable = true }
@@ -18,6 +18,7 @@ extension KeepAwakeLidSleepContract {
         static let dimmedDisplaySavedBrightness = "dimmedDisplaySavedBrightness"
         static let defaultDuration = "defaultDuration"
         static let batteryLimit = "batteryLimit"
+        static let keepAwakeAgentsGrace = "agentsGrace"
         static let keepAwakeSwitchUsesUntil = "switchUsesUntil"
         static let keepAwakeUntilTime = "untilTime"
         static let keepAwakeSessionEnd = "sessionEnd"
@@ -34,6 +35,16 @@ extension KeepAwakeLidSleepContract {
             func object(forKey key: String) -> Any? { values[key] }
             func removeObject(forKey key: String) { values.removeValue(forKey: key) }
         }
+    }
+    final class ClosedLidGuard {
+        var armed = false
+        var spawns = true
+        func arm() -> Bool { armed = spawns; return spawns }
+        func disarm() { armed = false }
+    }
+    enum ProcessInfo {
+        static var processInfo = Heat()
+        struct Heat { var thermalState = Foundation.ProcessInfo.ThermalState.nominal }
     }
     enum SystemInfo {
         static var battery: (isOnBattery: Bool, percent: Int)?

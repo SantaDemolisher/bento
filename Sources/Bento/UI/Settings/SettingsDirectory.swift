@@ -374,6 +374,8 @@ enum SettingsDirectory {
                                                       FeatureStrings.keepAwakeAutomation(language)
                                                         .powerToggle,
                                                       FeatureStrings.keepAwakeAutomation(language)
+                                                        .agentsCommand,
+                                                      FeatureStrings.keepAwakeAutomation(language)
                                                         .pauseWhenLockedToggle,
                                                       FeatureStrings.keepAwakeDisplaySleep(language)
                                                         .allowDisplaySleep,

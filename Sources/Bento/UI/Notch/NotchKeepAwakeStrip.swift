@@ -67,6 +67,7 @@ struct NotchKeepAwakeStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(Self.status(end: end, language: l10n.language))
         .padding(.horizontal, geometry.compactActivityHorizontalPadding)
         .padding(.top, geometry.compactActivityTopPadding)
         .accessibilityElement(children: .ignore)
@@ -92,11 +93,7 @@ struct NotchKeepAwakeStrip: View {
         let strings = Strings.localized(language)
         if let end { return "\(strings.keepAwakeEndsIn) \(KeepAwakeCard.remainingText(until: end))" }
         let awake = KeepAwakeManager.shared
-        if awake.sessionTrigger == .automation {
-            return FeatureStrings.keepAwakeAutomation(language)
-                .activeStatus(for: awake.activeAutomationConditions,
-                              waitingForPower: awake.waitingForPower)
-        }
+        if awake.sessionTrigger == .automation { return awake.automationStatus }
         return strings.keepAwakeUntilDisabled
     }
 }
