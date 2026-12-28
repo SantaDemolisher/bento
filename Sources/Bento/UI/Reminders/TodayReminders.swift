@@ -92,7 +92,7 @@ struct TodayDueCard: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .contextMenu {
-            if !item.isDone {
+            if item.canMove {
                 Button(text.inAnHour) { service.move(item, to: Date().addingTimeInterval(3600)) { problem = $0 } }
                 Button(text.tomorrowMorning) {
                     service.move(item, to: ReminderSupport.tomorrowMorning(after: Date())) { problem = $0 }
@@ -168,6 +168,11 @@ struct ReminderSettingsRows: View {
             }
         }
         .onAppear { service.prepare() }
+        // Back from System Settings. The calendar row above has the same news to catch up on.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            service.prepare()
+            TodayCalendarService.shared.refreshAccess()
+        }
         .onChange(of: shows) { _, _ in service.prepare() }
         if shows, service.access != .granted {
             HStack {
