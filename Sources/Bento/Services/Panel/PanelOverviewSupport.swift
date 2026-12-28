@@ -220,41 +220,20 @@ enum PanelNavigationSupport {
         return firstSeen.compactMap { buckets[$0] }
     }
 
-    /// Columns per row for a navigation `width`: labels stay legible at
-    /// ≥ 84 pt a chip, so 4 across the 368 pt panel.
-    static func columns(width: Double, minimumChip: Double = 84, spacing: Double = 3) -> Int {
-        max(2, Int((width + spacing) / (minimumChip + spacing)))
+    /// The most tabs a row of `width` holds: an icon over its name stays
+    /// legible from 48 pt, so seven across the 368 pt panel.
+    static func columns(width: Double, minimumTab: Double = 48, spacing: Double = 2) -> Int {
+        max(2, Int((width + spacing) / (minimumTab + spacing)))
     }
 
-    /// The navigation as drawn: the tabs in group order, in as few rows as
-    /// `maxColumns` allows. Rows never differ by more than one tab, and each
-    /// fills the width, so no tab list leaves a ragged edge. Where the longer
-    /// rows go is chosen to end as many rows as possible between two groups.
-    static func rows(_ ordered: [String], maxColumns: Int) -> [[String]] {
+    /// The navigation as drawn: the tabs in group order on one grid, so every
+    /// tab is the same size and lines up with the one above. As few rows as
+    /// `maxColumns` allows, and only as many columns as those rows need, so
+    /// just the last row can end early, and by fewer tabs than there are rows.
+    static func grid(_ ordered: [String], maxColumns: Int) -> (tabs: [String], columns: Int, rows: Int) {
         let tabs = groups(ordered).flatMap { $0 }
-        guard !tabs.isEmpty else { return [] }
         let maxColumns = max(1, maxColumns)
-        let count = (tabs.count + maxColumns - 1) / maxColumns
-        let short = tabs.count / count
-
-        func arrange(from start: Int, rows: Int, longer: Int) -> (kept: Int, lengths: [Int]) {
-            guard rows > 0 else { return (0, []) }
-            var best: (kept: Int, lengths: [Int])?
-            // Longer rows first, so they lead when the groups don't decide.
-            for extra in [1, 0] where extra <= longer && longer - extra <= rows - 1 {
-                let end = start + short + extra
-                let rest = arrange(from: end, rows: rows - 1, longer: longer - extra)
-                let endsGroup = end < tabs.count && group(for: tabs[end - 1]) != group(for: tabs[end])
-                let kept = rest.kept + (endsGroup ? 1 : 0)
-                if kept > best?.kept ?? -1 { best = (kept, [short + extra] + rest.lengths) }
-            }
-            return best ?? (0, [])
-        }
-
-        var start = 0
-        return arrange(from: 0, rows: count, longer: tabs.count % count).lengths.map { length in
-            defer { start += length }
-            return Array(tabs[start..<start + length])
-        }
+        let rows = (tabs.count + maxColumns - 1) / maxColumns
+        return (tabs, rows == 0 ? 1 : (tabs.count + rows - 1) / rows, rows)
     }
 }

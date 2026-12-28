@@ -311,14 +311,14 @@ struct MenuPanelView: View {
         max(0, navigationHeight(width: width) - 38)
     }
 
-    private func navigationRows(width: CGFloat) -> [[PanelSectionID]] {
-        PanelNavigationSupport.rows(visibleSections.map(\.rawValue),
-                                    maxColumns: PanelNavigationSupport.columns(width: Double(width - 8)))
-            .map { $0.compactMap(PanelSectionID.init(rawValue:)) }
+    private func navigationGrid(width: CGFloat) -> (tabs: [PanelSectionID], columns: Int, rows: Int) {
+        let grid = PanelNavigationSupport.grid(visibleSections.map(\.rawValue),
+                                               maxColumns: PanelNavigationSupport.columns(width: Double(width - 8)))
+        return (grid.tabs.compactMap(PanelSectionID.init(rawValue:)), grid.columns, grid.rows)
     }
 
     private func navigationHeight(width: CGFloat) -> CGFloat {
-        let rows = navigationRows(width: width).count
+        let rows = navigationGrid(width: width).rows
         return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2 + 8
     }
 
@@ -436,16 +436,13 @@ struct MenuPanelView: View {
     }
 
     // Bento: refine — labeled navigation: every tab shows its name, in group
-    // order (glance · connections · tools · monitor), up to four to a row, so
-    // nobody has to guess what an icon is. Each row fills the width
-    // (`PanelNavigationSupport.rows`).
+    // order (glance · connections · tools · monitor), so nobody has to guess
+    // what an icon is. One grid keeps every tab the same size
+    // (`PanelNavigationSupport.grid`).
     private func sectionNavigation(width: CGFloat) -> some View {
-        VStack(spacing: 2) {
-            ForEach(navigationRows(width: width), id: \.self) { row in
-                HStack(spacing: 2) {
-                    ForEach(row) { id in navigationTab(id) }
-                }
-            }
+        let grid = navigationGrid(width: width)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: grid.columns), spacing: 2) {
+            ForEach(grid.tabs) { id in navigationTab(id) }
         }
         .padding(4)
         .background(
@@ -464,18 +461,18 @@ struct MenuPanelView: View {
             selectedSection = id
             focusedSection = id
         } label: {
-            HStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Image(systemName: id.symbolName)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isActive || notchSize != nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(id.accent))
-                    .frame(width: 14)
+                    .frame(height: 16)
                 Text(id.navigationTitle)
-                    .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+                    .font(.system(size: 9.5, weight: isActive ? .semibold : .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 1)
+            .frame(maxWidth: .infinity)
             .frame(height: PanelMetrics.tabHeight)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
