@@ -27,6 +27,7 @@ enum LauncherBuiltins {
         LimitForecastCommands.register() // Bento: limit-forecast
         ReminderCommands.register() // Bento: reminders
         DeskCommands.register() // Bento: desks
+        DictationCommands.register() // Bento: dictation
         registry.register(ScreenshotLauncherProvider()) // Bento: screenshot-names
     }
 

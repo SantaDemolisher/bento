@@ -139,6 +139,9 @@ enum SettingsBackupSupport {
     /// out by construction (they are not preference keys), listed here only
     /// when they would otherwise slip in through the registered set.
     static let machineStateKeys: Set<String> = [
+        // Bento: dictation. One Mac's microphone, and names that may be private.
+        DefaultsKey.dictationMicrophone,
+        DefaultsKey.dictationWords,
         DefaultsKey.displaysSwitchedOff,
         DefaultsKey.displaysSwitchedOffFingerprints,
         // Agent profiles are folders on this Mac whose sign-in the cards use,

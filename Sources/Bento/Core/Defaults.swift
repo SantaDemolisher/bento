@@ -1143,6 +1143,12 @@ enum DefaultsKey {
     static let eventAlertsMutedUntil = "eventAlertsMutedUntil"
     // Bento: desks
     static let desksRemember = "desksRemember" // the windows of each display setup; places and titles are in a private file
+    // Bento: dictation
+    static let dictationShortcut = "dictationShortcut"
+    static let dictationLanguage = "dictationLanguage" // empty: the Mac's own
+    static let dictationMicrophone = "dictationMicrophone" // a device ID; empty: the one macOS uses
+    static let dictationRemovesFillers = "dictationRemovesFillers"
+    static let dictationWords = "dictationWords" // one name or term per line
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2228,6 +2234,12 @@ enum Defaults {
         DefaultsKey.eventAlertsCalendars: [String](),
         // Bento: desks
         DefaultsKey.desksRemember: false,
+        // Bento: dictation
+        DefaultsKey.dictationShortcut: GlobalShortcut.dictationDefault.storageValue,
+        DefaultsKey.dictationLanguage: "",
+        DefaultsKey.dictationMicrophone: "",
+        DefaultsKey.dictationRemovesFillers: true,
+        DefaultsKey.dictationWords: "",
     ]
 
     static func register() {
