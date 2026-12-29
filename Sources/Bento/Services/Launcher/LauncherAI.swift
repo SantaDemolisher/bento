@@ -419,17 +419,6 @@ final class LauncherChatSession: ObservableObject {
             })
     }
 
-    #if BENTO_DEVELOPMENT
-    /// Snapshot support: a conversation as it ended, without a model.
-    func setTranscriptForSnapshot(_ transcript: [LauncherAIMessage], model: String,
-                                  failure: LauncherAIError? = nil, alternatives: [LauncherAIProvider] = []) {
-        messages = transcript
-        modelName = model
-        self.failure = failure
-        self.alternatives = alternatives
-    }
-    #endif
-
     /// Ends the answer that is streaming in. What came of it stays to be read,
     /// but is not offered as an answer.
     func stop() {

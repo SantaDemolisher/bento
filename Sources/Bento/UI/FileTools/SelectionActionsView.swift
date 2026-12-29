@@ -92,7 +92,6 @@ final class SelectionResultController {
 struct SelectionResultView: View {
     let action: SelectionAction
     let text: String
-    var snapshot = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -105,7 +104,7 @@ struct SelectionResultView: View {
                 dictionary
             case .translate:
                 if #available(macOS 15.0, *) {
-                    TranslationResultView(text: text, snapshot: snapshot)
+                    TranslationResultView(text: text)
                 } else {
                     Text("Translation requires macOS 15 or later.")
                     Spacer()
@@ -221,7 +220,6 @@ struct RewriteResultView: View {
 @available(macOS 15.0, *)
 private struct TranslationResultView: View {
     let text: String
-    let snapshot: Bool
     @AppStorage(DefaultsKey.selectionTranslationLanguage) private var target = "en"
     @State private var configuration: TranslationSession.Configuration?
     @State private var translation = ""
@@ -265,7 +263,6 @@ private struct TranslationResultView: View {
                 .disabled(busy)
             }
         }
-        .onAppear { if snapshot { translation = "The release checklist is ready for review." } }
         .translationTask(configuration) { session in
             do {
                 let translated = try await session.translate(text)
