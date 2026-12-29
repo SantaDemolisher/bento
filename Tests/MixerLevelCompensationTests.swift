@@ -15,6 +15,7 @@ enum MixerLevelCompensationContract {
 
     static func run(_ suite: TestSuite) {
         listeners(suite)
+        ownedProcesses(suite)
         followedProcesses(suite)
         arrivalWhileStarting(suite)
         level(suite)
@@ -52,6 +53,19 @@ enum MixerLevelCompensationContract {
             server.announce(third)
             suite.expect(heard == [3] && server.listened == [third] && server.removalAttempts.last == first,
                 "dropped listeners are taken out, and a call that still comes finds nobody")
+        }
+    }
+
+    /// The process numbers are past the highest macOS gives out.
+    private static func ownedProcesses(_ suite: TestSuite) {
+        SoundServer.use { server in
+            server.values[processList] = [process, 42, 43, 44, 45] as [AudioObjectID]
+            for (object, pid) in [(process, 200_001), (42, 200_002), (43, 200_001), (44, -1)] as [(AudioObjectID, pid_t)] {
+                server.values[AudioProperty(object, kAudioProcessPropertyPID)] = pid
+            }
+            suite.expect(AudioProperty.processes(of: 200_001) == [process, 43] && AudioProperty.processes(of: 200_002) == [42]
+                && AudioProperty.processes(of: 200_003).isEmpty && AudioProperty.processes(of: -1).isEmpty,
+                "an app's sound comes from its own processes, and one without an owner belongs to nobody")
         }
     }
 

@@ -13,8 +13,18 @@ final class SoundServer {
     private let lock = NSRecursiveLock()
     private var listeners: [(property: AudioProperty, callback: AudioObjectPropertyListenerProc, client: UnsafeMutableRawPointer?)] = []
 
+    private var held: [AudioProperty: Any] = [:]
+
     /// What each property holds. A property without a value does not exist.
-    var values: [AudioProperty: Any] = [:]
+    /// Watches read on queues of their own while a test changes this.
+    var values: [AudioProperty: Any] {
+        get { lock.withLock { held } }
+        _modify {
+            lock.lock()
+            defer { lock.unlock() }
+            yield &held
+        }
+    }
     var readOnly: Set<AudioProperty> = []
     var refusesListening: (AudioProperty) -> Bool = { _ in false }
     var removalStatus: (AudioProperty) -> OSStatus = { _ in noErr }
