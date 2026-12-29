@@ -42,6 +42,15 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     private var thumbnailTask: Task<Void, Never>?
     private var waveformTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
+    private let previewPlanner = PreviewPlanner()
+
+    // Keep long timelines off the main actor and build one plan at a time.
+    private actor PreviewPlanner {
+        func make(_ build: @Sendable () -> RecorderComposer.Plan?) -> RecorderComposer.Plan? {
+            Task.isCancelled ? nil : build()
+        }
+    }
+
     private var compositionTask: Task<Void, Never>?
     private lazy var sourceAsset = AVURLAsset(url: take.videoURL)
     /// How long the finished video is, which is what the transport shows.
@@ -353,11 +362,12 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         previewTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard !Task.isCancelled, let self, let item = self.player.currentItem else { return }
-            guard let plan = RecorderComposer.makePlan(document: document,
-                                                       track: track,
-                                                       sourceSize: sourceSize,
-                                                       frameRate: frameRate,
-                                                       duration: duration) else {
+            let plan = await self.previewPlanner.make {
+                RecorderComposer.makePlan(document: document, track: track, sourceSize: sourceSize,
+                                          frameRate: frameRate, duration: duration)
+            }
+            guard !Task.isCancelled, self.player.currentItem === item else { return }
+            guard let plan else {
                 item.videoComposition = nil
                 return
             }

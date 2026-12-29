@@ -73,7 +73,17 @@ final class TodayCalendarService: ObservableObject {
         load(DateInterval(start: start, end: end))
     }
 
+    func stop() {
+        if let changeObserver { NotificationCenter.default.removeObserver(changeObserver) }
+        changeObserver = nil
+        lastRequest = nil
+        loadGeneration += 1
+        events = []
+        loadedRange = nil
+    }
+
     private func load(_ range: DateInterval) {
+        guard AppFeature.menuBarClock.isAvailable else { return }
         lastRequest = range
         loadGeneration += 1
         let generation = loadGeneration
@@ -492,7 +502,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard locationManager === manager, let location = locations.last else { return }
-        let name = savedLocation?.name ?? "Current Location"
+        // Without an answer from the lookup, the last city's name only fits a place next to it.
+        let near = savedLocation.flatMap {
+            abs($0.latitude - location.coordinate.latitude) < 0.05
+                && abs($0.longitude - location.coordinate.longitude) < 0.05 ? $0.name : nil
+        }
+        let name = near ?? "Current Location"
         let place = WeatherLocation(name: name, latitude: location.coordinate.latitude,
                                     longitude: location.coordinate.longitude, timeZone: nil)
         geocoder?.cancelGeocode()

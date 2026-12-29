@@ -37,6 +37,8 @@ enum ScreenshotTitle {
         #"(?im)^\W*(?!(?:forgot|reset|change|show|hide|update|remember|save)\b)(?:[^\s]+ +){0,2}"# + label + #"[^\w\n]*$|^\W*(?!(?:input|output|total|cached|max)\b)(?:\w+ )?(?:token|secrets?|(?-i:PIN))[^\w\n]*$"#,
         #"(?im)^\W*(?:[^\s]+ +){0,2}"# + label + #" +(?:(?!(?:managers?|reset|policy|settings|options|required|protect\w+|security|changed?|strength|recovery|help|hint|field|incorrect|expired|updated|generator|rules|tips|requirements|features|management|rotation)\b)\S+[^\w\n]*$|(?=\S*\d)(?=\S*[a-z])\S{5})"#,
         #"(?i)\b(?:recovery|backup)[ _-]?codes?\b|\bcv[vc]2?\b|(?m)^[^\w\n$€£¥]*(?:\d{3}[ \-\u2010-\u2015]\d{3}|\d(?: \d){5})[^\w\n$€£¥]*$"#,
+        // A four-digit sign-in code can look exactly like a year.
+        #"(?i)\b(?:(?:use|enter|your|verification|security|log[- ]?in|sign[- ]?in|one[- ]time)\s+(?:(?:this|the)\s+)?code|pin|otp)\s+(?:19|20)\d\d\b"#,
         // Things shaped like a key, wherever they are.
         #"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][-_A-Za-z0-9]{8,}|\b(?:AKIA|AIza|eyJ)[-_A-Za-z0-9]{8,}|\b[0-9a-fA-F]{32,}\b|BEGIN [A-Z ]*PRIVATE KEY"#,
         #"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8}){3,}\b|\b(?=[-_+=A-Za-z0-9]{16})(?:[-_+=A-Za-z0-9]*?(?:[A-Za-z][0-9]|[0-9][A-Za-z])){3}"#,

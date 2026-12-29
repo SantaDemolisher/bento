@@ -31,6 +31,19 @@ actor NotchCalendarReader {
         }
     }
 
+    /// A meeting moved beyond this week's read can outlive its saved end.
+    func movedEnds(_ expired: [String], excluded: Set<String>, now: Date) -> [String: Date] {
+        guard !Task.isCancelled, EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [:] }
+        var ends: [String: Date] = [:]
+        for key in expired {
+            guard let event = store.event(withIdentifier: key), event.eventIdentifier == key,
+                  !event.hasRecurrenceRules, !event.isDetached, event.isShownInBento,
+                  !excluded.contains(event.calendar.calendarIdentifier), let end = event.endDate, end > now else { continue }
+            ends[key] = end
+        }
+        return ends
+    }
+
     func calendars() -> [NotchCalendarChoice] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
         return store.calendars(for: .event).map {
@@ -165,16 +178,18 @@ final class NotchCalendarService: NSObject, ObservableObject {
             let result = await reader.read(interval: interval, excluded: excluded)
             let currentResult = needsCurrentRead
                 ? await reader.read(interval: currentInterval, excluded: excluded) : result
+            let now = Date()
+            let expired = NotchCalendarSupport.chosenCountdowns().compactMap { $0.value <= now ? $0.key : nil }
+            let moved = expired.isEmpty ? [:] : await reader.movedEnds(expired, excluded: excluded, now: now)
             guard !Task.isCancelled, let self, self.generation == requested,
                   NotchCalendarSupport.isEnabled() else { return }
-            let now = Date()
             guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
                 self.events = []; self.countdown = nil; self.loading = false; self.task = nil
                 return
             }
             self.events = NotchCalendarSupport.ordered(result)
             let currentEvents = needsCurrentRead ? NotchCalendarSupport.ordered(currentResult) : self.events
-            self.updateChosenCountdowns(currentEvents, now: now)
+            self.updateChosenCountdowns(currentEvents, moved: moved, now: now)
             self.countdown = NotchCalendarSupport.countdown(currentEvents, now: now, starts: self.countdownEnabled,
                                                             ends: self.timeLeftEnabled, chosen: self.chosenCountdowns,
                                                             leadTime: self.countdownLeadTime)
@@ -198,10 +213,13 @@ final class NotchCalendarService: NSObject, ObservableObject {
 
     /// A chosen event read again keeps its current end, and one that has
     /// ended is forgotten.
-    private func updateChosenCountdowns(_ events: [NotchCalendarEvent], now: Date) {
-        guard !chosenCountdowns.isEmpty,
-              let choices = NotchCalendarSupport.refreshedChoices(NotchCalendarSupport.chosenCountdowns(),
-                                                                  events: events, now: now) else { return }
+    private func updateChosenCountdowns(_ events: [NotchCalendarEvent], moved: [String: Date], now: Date) {
+        guard !chosenCountdowns.isEmpty else { return }
+        let stored = NotchCalendarSupport.chosenCountdowns()
+        var checked = stored
+        for (key, end) in moved where stored[key] != nil { checked[key] = end }
+        let choices = NotchCalendarSupport.refreshedChoices(checked, events: events, now: now) ?? checked
+        guard choices != stored else { return }
         NotchCalendarSupport.storeChosenCountdowns(choices)
         let keys = Set(choices.keys)
         if keys != chosenCountdowns { chosenCountdowns = keys }

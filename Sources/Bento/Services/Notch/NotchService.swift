@@ -1799,11 +1799,7 @@ final class NotchService: ObservableObject {
 
     private func scheduleNoticeDismissal(after duration: TimeInterval) {
         noticeWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.dismissNotice()
-            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden,
-                                          execute: DispatchWorkItem { self?.showWaitingNotice() })
-        }
+        let work = DispatchWorkItem { [weak self] in self?.dismissNotice() }
         noticeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
@@ -2638,6 +2634,10 @@ final class NotchService: ObservableObject {
             noticeExpanded = false
         }
         if let mascotBack { bridgeMascotHome(from: mascotBack) }
+        if !waitingNotices.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden,
+                                          execute: DispatchWorkItem { [weak self] in self?.showWaitingNotice() })
+        }
         // The chooser gave way to the notice; a pointer still resting here gets it back.
         if inside, offersActivityPicker {
             hoverWork?.cancel(); hoverWork = nil
@@ -3765,6 +3765,13 @@ final class NotchService: ObservableObject {
         } else { windowHost?.setFileDropActions(nil) }
         panel?.sharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         updateFullscreenVisibility(displayID: screen.notchDisplayID)
+    }
+
+    /// A display can move while the interactive island is suspended.
+    var lockScreenGeometry: NotchGeometry {
+        let screens = NSScreen.screens
+        guard let index = screenIndex(in: screens) else { return geometry }
+        return baseGeometry(for: screens[index])
     }
 
     /// The island's geometry on a display, before its menus are measured.

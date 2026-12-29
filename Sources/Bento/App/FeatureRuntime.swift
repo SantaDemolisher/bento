@@ -190,6 +190,7 @@ final class FeatureRuntime: ObservableObject {
         // Bento: menubar
         .menuBarManager: { MenuBarManager.shared.syncWithPreferences() },
         .menuBarClock: {
+            if !AppFeature.menuBarClock.isAvailable { TodayCalendarService.shared.stop() }
             ClockStatusController.shared.syncWithPreferences()
             WeatherStatusController.shared.syncWithPreferences()
             EventAlertService.shared.syncWithPreferences() // Bento: event-alerts

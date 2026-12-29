@@ -401,7 +401,7 @@ final class MouseNavigationService: ObservableObject {
         // No keyboardSetUnicodeString: it breaks key-equivalent dispatch.
         let flags: CGEventFlags = stroke.needsShift ? [.maskCommand, .maskShift] : .maskCommand
         down.flags = flags
-        up.flags = flags
+        up.flags = CGEventSource.flagsState(.hidSystemState)
         down.post(tap: .cgSessionEventTap)
         up.post(tap: .cgSessionEventTap)
     }

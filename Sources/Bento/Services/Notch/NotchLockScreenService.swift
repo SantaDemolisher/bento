@@ -68,7 +68,7 @@ final class NotchLockScreenService {
     }
 
     /// Where each part goes on the displays as they are now.
-    private static func frames() -> Frames {
+    private static func frames(geometry: NotchGeometry = NotchService.shared.lockScreenGeometry) -> Frames {
         var frames = Frames()
         // macOS draws the clock and the password field on the main display.
         let main = CGMainDisplayID()
@@ -77,7 +77,6 @@ final class NotchLockScreenService {
             frames.row = NotchLockScreenLayout.rowFrame(in: screen)
         }
         // The island's own reading of its camera, with the fit the person set.
-        let geometry = NotchService.shared.geometry
         if geometry.isNotched, NSScreen.screens.contains(where: { $0.frame == geometry.screen && $0.safeAreaInsets.top > 0 }) {
             let surface = NotchLockScreenLayout.islandSurface(
                 in: geometry.screen, cameraWidth: geometry.bareCutout.width, cameraHeight: geometry.bareCutout.height,
@@ -91,7 +90,8 @@ final class NotchLockScreenService {
     private func show(closingPadlock: Bool) {
         guard space == nil,
               let space = NotchOverlaySpace(absoluteLevel: NotchLockScreenSupport.spaceLevel) else { return }
-        let frames = Self.frames()
+        let geometry = NotchService.shared.lockScreenGeometry
+        let frames = Self.frames(geometry: geometry)
         // Settled before any view reads it, so a padlock about to close is
         // drawn open from its first frame.
         padlockWork?.cancel()
@@ -115,8 +115,8 @@ final class NotchLockScreenService {
         let island = frames.island.flatMap { frame in
             frames.islandSurface.map { surface in
                 Self.makePanel(frame: frame, content: NotchLockScreenIsland(
-                    model: model, size: surface.size, cameraWidth: NotchService.shared.geometry.bareCutout.width,
-                    geometry: NotchService.shared.geometry.lockScreenMusicGeometry,
+                    model: model, size: surface.size, cameraWidth: geometry.bareCutout.width,
+                    geometry: geometry.lockScreenMusicGeometry,
                     window: frame.size, origin: CGPoint(x: surface.minX - frame.minX, y: frame.maxY - surface.maxY)))
             }
         }

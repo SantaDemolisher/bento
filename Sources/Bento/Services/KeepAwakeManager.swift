@@ -779,9 +779,11 @@ final class KeepAwakeManager: ObservableObject {
             DispatchQueue.main.async {
                 guard !self.isTerminating else { return }
                 self.clamshellBusy = false
-                guard self.wantsClamshell, !off else {
-                    self.clamshellActive = self.wantsClamshell
-                    return self.syncClamshell()
+                guard self.wantsClamshell else { return self.syncClamshell() }
+                guard let off else { return self.markClamshellSetupFailed() }
+                if off {
+                    self.clamshellActive = true
+                    return
                 }
                 self.turnLidSleepOff()
             }

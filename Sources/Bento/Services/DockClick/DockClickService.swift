@@ -394,7 +394,8 @@ final class DockClickService {
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
             // Pressing the app's own menu item targets the right app and is
             // keyboard-layout independent, unlike synthesizing ⌥⌘M.
-            switch Self.handleMinimizeMenu(pid: pid) {
+            let outcome = Self.handleMinimizeMenu(pid: pid)
+            switch outcome {
             case .performed:
                 // Later, per-window sets catch windows the menu left up, but only
                 // while this minimize is still the app's latest action.
@@ -407,12 +408,16 @@ final class DockClickService {
                         }
                     }
                 }
-            case .shortcutUnsafe:
-                Self.setMinimized(true, windows: fallbackWindows)
-            case .unavailable:
-                Self.setMinimized(true, windows: fallbackWindows)
+            case .shortcutUnsafe, .unavailable:
                 DispatchQueue.main.async {
-                    Self.postMinimizeAllShortcut()
+                    guard let self, self.lastAction[pid]?.time == actionTime else { return }
+                    let mayPress = outcome == .unavailable
+                        && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+                    // A stuck app must not hold up the main thread.
+                    DispatchQueue.global(qos: .userInteractive).async {
+                        Self.setMinimized(true, windows: fallbackWindows)
+                        if mayPress { Self.postMinimizeAllShortcut(pid: pid) }
+                    }
                 }
             }
         }
@@ -486,7 +491,7 @@ final class DockClickService {
         return (hasConflictingOptionM || truncated) ? .shortcutUnsafe : .unavailable
     }
 
-    private static func postMinimizeAllShortcut() {
+    private static func postMinimizeAllShortcut(pid: pid_t) {
         // Press and release the modifier keys explicitly, or ⌘⌥ latches into
         // the session's flag state.
         let source = CGEventSource(stateID: .hidSystemState)
@@ -503,7 +508,7 @@ final class DockClickService {
                                       virtualKey: CGKeyCode(step.key),
                                       keyDown: step.down) else { continue }
             event.flags = step.flags
-            event.post(tap: .cghidEventTap)
+            event.postToPid(pid)
         }
     }
 

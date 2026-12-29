@@ -81,7 +81,11 @@ final class SavedScreenshot: @unchecked Sendable {
     func discard() {
         lock.withLock { discarded = true }
         Self.files.async {
-            try? FileManager.default.trashItem(at: self.url, resultingItemURL: nil)
+            // Another file may have the name by now. That one isn't Bento's to throw away.
+            let url = self.url
+            guard let saved = self.identity, let now = Identity(url),
+                  (now.device, now.file) == (saved.device, saved.file) else { return }
+            try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
         }
     }
 

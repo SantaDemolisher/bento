@@ -1951,6 +1951,12 @@ enum NotchHoverTests {
             expect((busy.notice == news) == follows, "agent and battery news follows the level, while it is fresh")
         }
 
+        let released = fixture(false)
+        _ = released.show(volume) && released.show(agent)
+        released.dismissNotice()
+        DispatchQueue.main.advance(0.21)
+        expect(released.notice == agent, "news that waited follows a notice that was closed early too")
+
         // A session answered while its alert waits has nothing left to say.
         defer { AgentSessionCenter.shared = .init() }
         for (later, follows) in [(AgentSessionPhase.waitingPermission, true), (.working, false), (nil, false)] {

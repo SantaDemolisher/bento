@@ -576,6 +576,13 @@ enum MenuBarWorkstreamTests {
 
         let slash = parse("Pay rent 12/1")
         suite.expect(slash.map { parts($0.start) } == [12, 1, 0, 0] && slash?.allDay == true, "US slash dates")
+        for text in ["Call 99999999999999999999 minutes before 5pm", "Call 99999999999999999999 hours after 5pm",
+                     "Call 5000 minutes before 5", "Call at 99999999999999999999 minutes past 5"] {
+            _ = parse(text)
+            _ = QuickEventParser.parse(text, now: now, calendar: calendar, reminder: true)
+        }
+        suite.expect(parse("Call 10 minutes before 5pm")?.start == parse("Call 4:50pm")?.start,
+                     "an absurd offset is survived, and an ordinary one still counts")
         let european = QuickEventParser.parse("Pay rent 1/12", now: now, calendar: calendar, monthFirst: false)
         suite.expect(european.map { parts($0.start) } == [12, 1, 0, 0], "day-first slash dates")
 

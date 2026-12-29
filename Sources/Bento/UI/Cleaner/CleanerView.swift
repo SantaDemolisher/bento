@@ -814,7 +814,12 @@ struct CleanerView: View {
             ForEach(group_items) { item in itemRow(item) }
         } label: {
             HStack(spacing: 10) {
-                Toggle("", isOn: groupBinding(group)).labelsHidden().toggleStyle(.checkbox)
+                let selection = groupBinding(group)
+                MixedStateCheckbox(title: "", isOn: selection.wrappedValue,
+                                   isMixed: !selection.wrappedValue && group_items.contains(where: \.include)) {
+                    selection.wrappedValue.toggle()
+                }
+                .accessibilityLabel(title(for: group))
                 Image(systemName: group.icon)
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
@@ -836,6 +841,7 @@ struct CleanerView: View {
     private func itemRow(_ item: JunkCleaner.Item) -> some View {
         HStack(spacing: 10) {
             Toggle("", isOn: includeBinding(item)).labelsHidden().toggleStyle(.checkbox)
+                .accessibilityLabel("\(item.name), \(prettyPath(item.url))")
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                 Text(prettyPath(item.url))

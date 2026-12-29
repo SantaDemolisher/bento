@@ -101,7 +101,11 @@ struct MediaWorkspaceView: View {
     @StateObject private var workspace: MediaWorkspaceSelection
     private var inputURLs: [URL] {
         get { workspace.inputURLs }
-        nonmutating set { workspace.inputURLs = newValue }
+        nonmutating set {
+            workspace.inputURLs = newValue
+            inputThumbnail = nil
+            inputRevision &+= 1
+        }
     }
     private var inputImageSize: CGSize? {
         get { workspace.inputImageSize }
@@ -123,6 +127,8 @@ struct MediaWorkspaceView: View {
     @State private var profileName = ""
     @State private var imageMoreOptionsExpanded = false
     @State private var isImportingVideo = false
+    @State private var inputRevision = 0
+    @State private var inputThumbnail: NSImage?
     /// Read once per chosen file.
     @State private var watermarkLogo: NSImage?
 
@@ -426,7 +432,7 @@ struct MediaWorkspaceView: View {
                 timeRangeRow(start: $gifStart, end: $gifEnd)
                 sizingPicker(selection: $gifSizingRaw)
                 if gifSizing == .resolution {
-                    fpsSliderRow(value: $gifFPS, range: 1...30)
+                    fpsSliderRow(value: $gifFPS.sanitized { min(max($0, 1), 30) }, range: 1...30)
                     HStack(spacing: 10) {
                         stepperInt(l10n.s.mediaWidth, value: $gifWidth, range: 160...1600, step: 80, suffix: "px")
                     }
@@ -754,7 +760,7 @@ struct MediaWorkspaceView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(previewBackgroundColor)
-                if let thumbnail = inputURL.flatMap({ ImageThumbnailer.thumbnail(for: $0, pointSize: compact ? 96 : 128) }) {
+                if let thumbnail = inputThumbnail {
                     previewImage(thumbnail)
                         .frame(width: previewFrameSize.width,
                                height: previewFrameSize.height,
@@ -765,6 +771,12 @@ struct MediaWorkspaceView: View {
                         .font(.system(size: compact ? 26 : 32))
                         .foregroundStyle(.secondary)
                 }
+            }
+            .task(id: inputRevision) {
+                guard let url = inputURL else { return }
+                let image = await ImageThumbnailer.thumbnail(for: url, pointSize: compact ? 96 : 128)
+                guard !Task.isCancelled, inputURL == url else { return }
+                inputThumbnail = image
             }
             .task(id: currentWatermark.usesLogo ? imageWatermarkLogoPath : "") {
                 watermarkLogo = currentWatermark.usesLogo
@@ -916,11 +928,11 @@ struct MediaWorkspaceView: View {
                     Text(imageText.bottomRight).tag(MediaImageWatermarkPosition.bottomRight.rawValue)
                 }
                 .pickerStyle(.menu)
-                stepperDouble(imageText.opacity, value: $imageWatermarkOpacity, range: 0.1...1, step: 0.05, suffix: "%") {
+                stepperDouble(imageText.opacity, value: $imageWatermarkOpacity.sanitized { min(max($0, 0.1), 1) }, range: 0.1...1, step: 0.05, suffix: "%") {
                     "\(Int(($0 * 100).rounded()))"
                 }
                 stepperInt(imageText.margin, value: $imageWatermarkMargin, range: 0...2000, step: 8, suffix: "px")
-                stepperDouble(imageText.scale, value: $imageWatermarkScale, range: 0.05...0.8, step: 0.01, suffix: "%") {
+                stepperDouble(imageText.scale, value: $imageWatermarkScale.sanitized { min(max($0, 0.05), 0.8) }, range: 0.05...0.8, step: 0.01, suffix: "%") {
                     "\(Int(($0 * 100).rounded()))"
                 }
             }

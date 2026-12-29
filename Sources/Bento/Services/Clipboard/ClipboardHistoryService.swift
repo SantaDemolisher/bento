@@ -142,6 +142,10 @@ final class ClipboardHistoryService: ObservableObject {
         copyWithChangeCount(selectedEntries) { completion($0 != nil) }
     }
 
+    func copyForPaste(_ entry: ClipboardHistoryEntry, completion: @escaping (Int?) -> Void) {
+        copyWithChangeCount([entry], completion: completion)
+    }
+
     private func copyWithChangeCount(_ selectedEntries: [ClipboardHistoryEntry],
                                      completion: @escaping (Int?) -> Void) {
         guard !selectedEntries.isEmpty else {
@@ -1354,7 +1358,7 @@ final class ClipboardHistoryService: ObservableObject {
                                   keyDown: false)
         else { return }
         keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
+        keyUp.flags = CGEventSource.flagsState(.hidSystemState)
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
     }

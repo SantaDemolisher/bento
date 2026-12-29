@@ -70,6 +70,7 @@ enum ClaudeAccountProfileTests {
             SettingsBackupSupport.settingsKey: [DefaultsKey.notchAgentsClaudeProfile: "/private/account"]]
         suite.expect(Defaults.registeredDefaults[DefaultsKey.notchAgentsClaudeProfile] as? String == ""
                         && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchAgentsClaudeProfile)
+                        && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.agentSessionsMuted)
                         && SettingsBackupSupport.sanitizedSettings(from: payload)?[DefaultsKey.notchAgentsClaudeProfile] == nil,
                      "the default remains unchanged and account folders never travel in settings backups")
         let tiles = NotchAgentSupport.tiles(cards: [.limits], providers: [.claude, .codex], claudeAccount: "work")

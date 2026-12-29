@@ -22,9 +22,11 @@ enum LauncherActions {
     /// Puts the text where the caret was when the bar opened, through the
     /// same typing path snippets and emoji use.
     static func pasteText(_ text: String) {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let app = front == ProcessInfo.processInfo.processIdentifier ? nil : front
         CommandBarService.shared.hide()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            CommandBarCatalog.typeAtCursor(text)
+            CommandBarCatalog.typeAtCursor(text, into: app)
         }
     }
 

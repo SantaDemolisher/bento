@@ -1617,9 +1617,9 @@ enum CommandBarCatalog {
 
     /// Types text into whatever has the caret, through the routine the
     /// snippets already use, after the keyboard comes clean of modifiers.
-    static func typeAtCursor(_ text: String) {
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier
-                != ProcessInfo.processInfo.processIdentifier else {
+    static func typeAtCursor(_ text: String, into app: pid_t? = nil) {
+        guard let targetPID = app ?? NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              targetPID != ProcessInfo.processInfo.processIdentifier else {
             NSSound.beep()
             return
         }
@@ -1627,7 +1627,7 @@ enum CommandBarCatalog {
             Permissions.shared.requestAccessibility()
             return
         }
-        CommandBarTyping.post(text: text, attempt: 0)
+        CommandBarTyping.post(text: text, targetPID: targetPID, attempt: 0)
     }
 
     // MARK: - The places the person saved

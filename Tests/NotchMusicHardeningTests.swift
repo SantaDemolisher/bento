@@ -1308,6 +1308,9 @@ enum NotchMusicHardeningTests {
         suite.expect(service.launches == launches + 2 && Contract.DispatchQueue.main.jobs.isEmpty,
                "persistent failure stops after two retries even if preferences continue changing")
         suite.expect(!service.awaitingPlayback, "giving up on the adapter ends the wait so the empty state can show")
+        service.retryAfter = 0
+        service.start()
+        suite.expect(service.launches == launches + 3 && service.awaitingPlayback, "a minute after giving up, music gets another try")
         service.stop()
         service.start()
         service.connectionEnded()

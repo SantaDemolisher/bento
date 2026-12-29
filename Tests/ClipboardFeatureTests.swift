@@ -1580,6 +1580,13 @@ enum ClipboardFeatureTests {
                "clipboard history does not treat normal web URLs as secrets")
         suite.expect(ClipboardHistorySensitiveText.looksSensitive("https://example.com/callback?token=abc"),
                "clipboard history still skips URLs containing a credential value")
+        let key = { (kind: String) in "-----BEGIN \(kind)-----\nb3BlbnNzaC1rZXktdjEA\n-----END \(kind)-----" }
+        for text in ["https://demo:abc123Z@invalid.example/path", key("OPENSSH PRIVATE KEY"), key("PRIVATE KEY"), key("RSA PRIVATE KEY")] {
+            suite.expect(ClipboardHistorySensitiveText.looksSensitive(text), "a password in a link and a private key are skipped: \(text.prefix(34))")
+        }
+        for text in ["https://demo@invalid.example/path", key("PUBLIC KEY"), key("CERTIFICATE")] {
+            suite.expect(!ClipboardHistorySensitiveText.looksSensitive(text), "a link with only a name and a public key are kept: \(text.prefix(34))")
+        }
         for text in [
             "echo password",
             "security find-generic-password -h",

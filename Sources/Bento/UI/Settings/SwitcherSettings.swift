@@ -111,7 +111,7 @@ struct SwitcherSettings: View {
             let columns = SwitcherSupport.maxColumnsRange
             sliderRow("square.grid.3x2", s.switcherMaxColumns, s.switcherMaxColumnsCaption,
                       value: Binding(get: { SwitcherSupport.sanitizedMaxColumns(maxColumns) ?? columns.lowerBound - 1 },
-                                     set: { maxColumns = SwitcherSupport.sanitizedMaxColumns($0) ?? 0 }),
+                                     set: { maxColumns = $0 < columns.lowerBound ? 0 : $0 }),
                       in: columns.lowerBound - 1...columns.upperBound, step: 1) {
                 $0 < columns.lowerBound ? s.switcherMaxColumnsAuto : "\($0)"
             }

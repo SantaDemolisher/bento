@@ -170,7 +170,7 @@ struct ScreenshotCaptureSettings: View {
             Text(label).lineLimit(1)
             Spacer(minLength: 12)
             if let example { Text(example).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-            TextField("", text: value).textFieldStyle(.roundedBorder).frame(width: 150)
+            TextField(label, text: value).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 150)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -179,7 +179,8 @@ struct ScreenshotCaptureSettings: View {
         HStack {
             Text(text.fileNumberStartLabel).lineLimit(1)
             NumberField($numberStart, in: 0...999_999, width: 70)
-            Stepper("", value: $numberStart, in: 0...999_999).labelsHidden()
+                .accessibilityLabel(text.fileNumberStartLabel)
+            Stepper(text.fileNumberStartLabel, value: $numberStart, in: 0...999_999).labelsHidden()
             Button(text.fileNumberResetButton) { nextNumber = numberStart }
             Spacer()
             Text(String(format: text.fileNumberNextFormat, nextNumber)).foregroundStyle(.secondary).lineLimit(1)

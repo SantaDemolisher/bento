@@ -210,6 +210,7 @@ struct TodayView: View {
     }
 
     private func shiftMonth(_ delta: Int) {
+        selectedDay = nil
         month = calendar.date(byAdding: .month, value: delta, to: month) ?? month
     }
 
@@ -336,7 +337,10 @@ struct TodayView: View {
     }
 
     private func eventRow(_ event: TodayEvent) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        let open = {
+            if event.id == Self.allDayRow { selectedDay = now } else { calendarService.openInCalendar(event) }
+        }
+        return HStack(alignment: .top, spacing: 8) {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(Color(nsColor: event.color))
                 .frame(width: 3)
@@ -363,6 +367,13 @@ struct TodayView: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
             }
+            .focusable()
+            .onKeyPress(.return) { open(); return .handled }
+            .onKeyPress(.space) { open(); return .handled }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(event.id == Self.allDayRow ? "Show today’s events" : "Open in Calendar")
+            .accessibilityAction { open() }
             Spacer(minLength: 4)
             EventAlertBell(event: event, now: now) // Bento: event-alerts
             if let meeting = event.meeting {
@@ -384,9 +395,7 @@ struct TodayView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            if event.id == Self.allDayRow { selectedDay = now } else { calendarService.openInCalendar(event) }
-        }
+        .onTapGesture(count: 2, perform: open)
         .contextMenu { EventAlertMenuItem(event: event, now: now) } // Bento: event-alerts
     }
 

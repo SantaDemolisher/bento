@@ -190,13 +190,17 @@ final class AudioInputDeviceManager: ObservableObject {
             let mute = MicMuteService.shared
             let deviceID = device.audioObjectID
             mute.adjustInputVolume(uid: uid, token: muteToken) {
+                var accepted = false
                 Self.writeInputVolume(on: deviceID) { address in
                     guard Self.defaultInputDeviceID() == deviceID && Self.inputDeviceUID(for: deviceID) == uid
                             && self.volumeWriteLock.withLock({ self.volumeWriteLifetime == lifetime }) else { return nil }
                     var address = address
                     var value = gain
-                    return AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
+                    let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
+                    if status == noErr { accepted = true }
+                    return status
                 }
+                return accepted
             }
             DispatchQueue.main.async {
                 guard self.volumeWriteLock.withLock({ self.volumeWriteLifetime == lifetime }) else { return }
@@ -350,11 +354,15 @@ final class AudioInputDeviceManager: ObservableObject {
         // the app started steering it.
         let before = request.inputDeviceBeforeOverride ?? currentUID
         let status = setDefaultInputDevice(device.audioObjectID)
+        let effective = status == noErr ? resolution : MixerInputRouteResolution(
+            effectiveUID: currentUID, selectedUnavailable: false, shouldApplyPreferred: false)
+        let volume = devices.first { $0.uid == effective.effectiveUID }
+            .flatMap { volumeReading(on: $0.audioObjectID, uid: $0.uid)?.gain }
         return RefreshSnapshot(savedUID: savedUID,
                                currentUID: currentUID,
                                devices: devices,
-                               resolution: resolution,
-                               inputVolume: volumeReading(on: device.audioObjectID, uid: device.uid)?.gain,
+                               resolution: effective,
+                               inputVolume: volume,
                                volumeGeneration: request.volumeGeneration,
                                applied: AppliedInput(device: device,
                                                      status: status,

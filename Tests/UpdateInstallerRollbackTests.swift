@@ -39,6 +39,10 @@ enum UpdateInstallerRollbackTests {
                 let marker = folder.appendingPathComponent("result")
                 try manager.createDirectory(at: app, withIntermediateDirectories: true)
                 try "old".write(to: app.appendingPathComponent("version"), atomically: true, encoding: .utf8)
+                let saved = ["update-old.stable.app", "update-new"].map { app.appendingPathExtension($0) }
+                for file in saved {
+                    try "keep".write(to: file, atomically: true, encoding: .utf8)
+                }
                 if app != canonical {
                     try manager.createDirectory(at: canonical, withIntermediateDirectories: true)
                     try "other".write(to: canonical.appendingPathComponent("version"), atomically: true, encoding: .utf8)
@@ -54,6 +58,8 @@ enum UpdateInstallerRollbackTests {
                 func read(_ url: URL) throws -> String {
                     try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
                 }
+                let kept = try saved.map { try read($0) }
+                suite.expect(kept == ["keep", "keep"], "the updater preserves unrelated staging and backup names")
                 let verdict = try read(marker)
                 let launches = try read(folder.appendingPathComponent("launches"))
                 let installed = try read(app.appendingPathComponent("version"))

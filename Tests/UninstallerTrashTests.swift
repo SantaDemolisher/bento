@@ -29,6 +29,7 @@ enum UninstallerTrashTests {
 
     static func moveToFixtureTrash(_ item: URL) throws {
         let path = item.resolvingSymlinksInPath().path
+        guard AppleScriptRunner.onConsent == nil else { throw CocoaError(.fileWriteNoPermission) }
         guard path.hasPrefix(fixtureHome.path + "/Library/") || path.hasPrefix(fixtureHome.path + "/Applications/") else {
             throw CocoaError(.fileWriteNoPermission)
         }
@@ -39,6 +40,7 @@ enum UninstallerTrashTests {
 
     enum InstalledApps {
         struct App { let url: URL; let bundleID: String? }
+        typealias InstalledApp = App
         static func installedApplications(includeSystemApplications: Bool, spotlightPaths: [String]) -> [App] {
             let folder = fixtureHome.appendingPathComponent("Applications")
             let apps = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -51,7 +53,13 @@ enum UninstallerTrashTests {
         let bundleIdentifier: String
         let bundleURL: URL?
         init(_ id: String, url: URL? = nil) { bundleIdentifier = id; bundleURL = url }
-        func terminate() { preconditionFailure("a Trash cleanup tried to terminate an app") }
+        let activationPolicy = NSApplication.ActivationPolicy.regular
+        let isTerminated = false
+        static var onQuit: ((NSRunningApplication) -> Void)?
+        func terminate() {
+            guard let onQuit = Self.onQuit else { preconditionFailure("a Trash cleanup tried to terminate an app") }
+            onQuit(self)
+        }
         static func runningApplications(withBundleIdentifier id: String) -> [NSRunningApplication] {
             NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == id }
         }
@@ -76,9 +84,14 @@ enum UninstallerTrashTests {
         }
     }
     enum AppleScriptRunner {
-        static func consentToAutomate(bundleID: String) -> Bool { preconditionFailure("unexpected Finder removal") }
+        static var onConsent: (() -> Bool)?
+        static var sources: [String] = []
+        static func consentToAutomate(bundleID: String) -> Bool {
+            guard let onConsent else { preconditionFailure("unexpected Finder removal") }
+            return onConsent()
+        }
         static func literal(_ value: String) -> String { value }
-        static func run(_ source: String) -> Bool { false }
+        static func run(_ source: String) -> Bool { sources.append(source); return false }
     }
     final class CommandBarService {
         static let shared = CommandBarService()
@@ -91,6 +104,7 @@ enum UninstallerTrashTests {
         static let shared = SettingsRouter()
         var page = Page.uninstaller
     }
+    class BarHost { var cachedApps: [InstalledApps.InstalledApp] = [] }
     class WindowHost {
         var openings = 0
         func openSettingsWindow() { openings += 1 }
@@ -153,6 +167,8 @@ enum UninstallerTrashTests {
             workspace.registered = [:]
             workspace.frontmostApplication = nil
             workspace.runningApplications = []
+            NSRunningApplication.onQuit = nil
+            AppleScriptRunner.onConsent = nil
             fixtureGroups = [:]
             fixtureSpotlightPaths = []
             afterMovingApp = nil
@@ -329,6 +345,79 @@ enum UninstallerTrashTests {
                          "manual confirmation preserves all selected data once another primary copy exists")
             try fm.removeItem(at: copy)
             fixtureSpotlightPaths = []
+            let editor = NSRunningApplication(id, url: original)
+            let helper = NSRunningApplication(helperID, url: original.appendingPathComponent(component))
+            let beta = NSRunningApplication(id, url: copy)
+            let bar = Bar()
+            bar.cachedApps = [.init(url: original, bundleID: id)]
+            workspace.runningApplications = [beta]
+            suite.expect(bar.runningApplication(for: bar.cachedApps[0]) === beta
+                         && bar.runningApplication(for: bar.cachedApps[0], requireExactPath: true) == nil,
+                         "Quit, Restart and Force Quit never reach another build of the app that runs from elsewhere")
+            workspace.runningApplications = [beta, editor]
+            suite.expect(bar.runningApplication(for: bar.cachedApps[0], requireExactPath: true) === editor,
+                         "Quit, Restart and Force Quit find the copy they name")
+            for closes in [false, true] {
+                model.reset()
+                _ = model.select(appURL: original)
+                DispatchQueue.drain()
+                brew.callback?(.success(nil))
+                model.setAllIncluded(true)
+                let rows = model.items
+                var asked: [NSRunningApplication] = []
+                workspace.runningApplications = [beta, helper, editor]
+                NSRunningApplication.onQuit = { app in
+                    asked.append(app)
+                    guard closes, app === editor else { return }
+                    // The save question is answered a few checks later.
+                    DispatchQueue.main.async { DispatchQueue.main.async { workspace.runningApplications = [beta, helper] } }
+                }
+                afterMovingApp = { suite.expect(closes && !workspace.runningApplications.contains { $0 === editor },
+                                                "the app bundle moves only once the app has closed") }
+                QuickToolHUD.messages = []
+                model.removeSelected()
+                suite.expect(asked.count == 2 && !asked.contains { $0 === beta } && model.phase == .removing,
+                             "the app and its helper are asked to quit, and another copy is left alone")
+                DispatchQueue.drain()
+                if closes {
+                    suite.expect(!exists(original) && !exists(prefs) && QuickToolHUD.messages.isEmpty,
+                                 "a helper that stays open can't hold up the removal")
+                    try fm.moveItem(at: discarded, to: original)
+                    try fm.moveItem(at: trash.appendingPathComponent(prefs.lastPathComponent), to: prefs)
+                    try fm.moveItem(at: trash.appendingPathComponent(named.lastPathComponent), to: named)
+                } else {
+                    suite.expect([original, prefs, named].allSatisfy(exists) && model.phase == .results
+                                 && model.items == rows && model.canRemoveSelected && QuickToolHUD.messages.count == 1,
+                                 "an app kept open by an unsaved document keeps its files, and the review stays ready to retry")
+                }
+            }
+            workspace.runningApplications = []
+            NSRunningApplication.onQuit = nil
+            afterMovingApp = nil
+            for (allowed, updated) in [(true, false), (false, false), (true, true)] {
+                model.reset()
+                _ = model.select(appURL: original)
+                DispatchQueue.drain()
+                brew.callback?(.success(nil))
+                model.setAllIncluded(true)
+                let old = home.appendingPathComponent("Old Editor.app", isDirectory: true)
+                AppleScriptRunner.sources = []
+                AppleScriptRunner.onConsent = {
+                    // An updater puts a new version in place while the question is on screen.
+                    if updated, (try? fm.moveItem(at: original, to: old)) != nil { try? writeBundle(at: original, id: id) }
+                    return allowed
+                }
+                model.removeSelected()
+                DispatchQueue.drain()
+                let sent = AppleScriptRunner.sources.joined()
+                suite.expect(sent.contains(original.path) == (allowed && !updated) && (allowed && !updated || sent.isEmpty),
+                             "Finder is sent only files that are still the reviewed ones once it may be asked (allowed: \(allowed), updated: \(updated))")
+                if updated {
+                    try fm.removeItem(at: original)
+                    try fm.moveItem(at: old, to: original)
+                }
+            }
+            AppleScriptRunner.onConsent = nil
             for reinstall in [true, false] {
                 model.reset()
                 _ = model.select(appURL: original)

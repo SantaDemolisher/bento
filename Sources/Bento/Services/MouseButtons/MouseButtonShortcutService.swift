@@ -478,7 +478,7 @@ final class MouseButtonShortcutService: ObservableObject {
                                keyDown: false) else { return }
         let flags = shortcut.syntheticEventFlags
         down.flags = flags
-        up.flags = flags
+        up.flags = CGEventSource.flagsState(.hidSystemState)
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
     }

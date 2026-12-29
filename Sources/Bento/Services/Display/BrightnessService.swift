@@ -2587,7 +2587,7 @@ final class BrightnessService: ObservableObject {
         guard !stale else { return }
         for display in resolved where display.isActive {
             let route = display.method.map { String(describing: $0) } ?? "none"
-            Self.log.log("display \(display.id) [\(Self.displayFingerprint(display.id), privacy: .public)] route \(route, privacy: .public) level \(display.brightness)")
+            Self.log.log("display \(display.id) [\(Self.displayFingerprint(display.id), privacy: .private)] route \(route, privacy: .public) level \(display.brightness)")
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.running, generation == self.rebuildGeneration else { return }
@@ -2766,7 +2766,7 @@ final class BrightnessService: ObservableObject {
                                         blue: Array(blue.prefix(count)),
                                         count: UInt32(count),
                                         fingerprint: fingerprint)
-        Self.log.log("captured gamma baseline for display \(id) [\(fingerprint, privacy: .public)], peak \(red[count - 1])")
+        Self.log.log("captured gamma baseline for display \(id) [\(fingerprint, privacy: .private)], peak \(red[count - 1])")
     }
 
     @discardableResult

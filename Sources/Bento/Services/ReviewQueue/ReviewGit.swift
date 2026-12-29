@@ -74,7 +74,9 @@ struct ReviewGit {
     ]
 
     static func arguments(_ root: String, _ command: [String]) -> [String] {
-        ["--no-optional-locks", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", root] + command
+        // A saved checkout may have lost its .git. Never discover a parent repository instead.
+        ["--no-optional-locks", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+         "-C", root, "--git-dir=.git", "--work-tree=."] + command
     }
 
     /// Submodules are compared by commit only: looking inside one would run
@@ -121,8 +123,11 @@ struct ReviewGit {
         let filters = git(Self.filtersCommand)
         guard filters.status == 0 || filters.status == 1, filters.output.count < 64 * 1024 else { return failed(filters) }
         environment = Self.withoutFilters(filters.output)
-        let read = git(Self.statusCommand, bytes: 4 * 1024 * 1024)
-        guard read.status == 0, let status = ReviewStatus.parse(read.output) else { return failed(read) }
+        // A retained prefix is not a complete list of changes or branches.
+        let statusLimit = 4 * 1024 * 1024
+        let read = git(Self.statusCommand, bytes: statusLimit + 1)
+        guard read.status == 0, read.output.count <= statusLimit,
+              let status = ReviewStatus.parse(read.output) else { return failed(read) }
         result.branch = status.branch ?? (status.commit.isEmpty ? nil : String(status.commit.prefix(7)))
         result.detached = status.branch == nil
         result.head = status.commit
@@ -135,8 +140,9 @@ struct ReviewGit {
         guard !status.commit.isEmpty else { return result }
 
         if status.ahead != 0 {
-            let refs = git(["for-each-ref", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes"], bytes: 1024 * 1024)
-            guard refs.status == 0 else { return failed(refs) }
+            let refsLimit = 1024 * 1024
+            let refs = git(["for-each-ref", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes"], bytes: refsLimit + 1)
+            guard refs.status == 0, refs.output.count <= refsLimit else { return failed(refs) }
             let main = try? String(contentsOfFile: repository + "/HEAD", encoding: .utf8)
             if let base = Self.base(status, refs: String(decoding: refs.output, as: UTF8.self), mainHead: main) {
                 let count = git(["rev-list", "--count", "HEAD", "--not"] + base.exclude + ["--"])

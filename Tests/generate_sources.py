@@ -934,6 +934,8 @@ def main():
                                             "    private func offer(").replace("private func offer(", "static func offer(")
           + "}\nfinal class Delegate: WindowHost {\n"
           + declaration("Sources/Bento/App/AppDelegate.swift", "    func openUninstaller(for ")
+          + "}\nfinal class Bar: BarHost {\n"
+          + declaration(bar, "    private func runningApplication(for ").replace("private func", "func", 1)
           + "}\n}\n")
     homebrew = "Sources/Bento/Services/Homebrew/HomebrewManager.swift"
     write("AppUpdatesOperationLog.swift", "extension HomebrewOperationLogRetentionTests.Updates {\n"
@@ -2459,12 +2461,12 @@ def main():
           + "enum UserDefaults { static let standard = Preferences()\n"
           + "final class Preferences { var includeOtherPlayers = false\n"
           + "func bool(forKey key: String) -> Bool { includeOtherPlayers } } }\n"
-          + "var wantsPlayback = false\nvar includeOtherPlayers = false\nvar awaitingPlayback = false\nvar restartCount = 0\nvar restartWork: DispatchWorkItem?\nvar launches = 0\n"
+          + "var wantsPlayback = false\nvar includeOtherPlayers = false\nvar awaitingPlayback = false\nvar restartCount = 0\nvar restartWork: DispatchWorkItem?\nvar retryAfter: TimeInterval?\nvar launches = 0\n"
           + "var selectedSourcePID: Int32?\nvar chosenSource: NotchPlaybackSource.Selection?\nvar restoringSource = false\n"
           + "var launchedAt: TimeInterval?\nvar uptime: TimeInterval = 0\nvar trackChange = NotchTrackChange()\n"
           + "func launch() { guard wantsPlayback, process == nil else { return }; launches += 1; process = Process(); input = Pipe(); commandWriter.start(); launchedAt = uptime; restoreSource() }\n"
           + "func disconnect() { endPlaybackGap(); generation = UUID(); commandWriter.stop(); process = nil; input = nil; playback = nil }\n"
-          + declaration(music, "    func start()")
+          + declaration(music, "    func start()").replace("ProcessInfo.processInfo.systemUptime", "uptime")
           + declaration(music, "    func stop()")
           + declaration(music, "    private func connectionEnded()").replace("private func", "func", 1)
             .replace("ProcessInfo.processInfo.systemUptime", "uptime")

@@ -1524,6 +1524,8 @@ struct ScreenshotEditorView: View {
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onHover { inside in backdropButtonHovered = inside }
         .onTapGesture { backdropPopoverShown.toggle() }
+        .focusable(interactions: .activate)
+        .onKeyPress(.space) { backdropPopoverShown.toggle(); return .handled }
         .screenshotSafeHelp(strings.backdropLabel)
         .accessibilityLabel(strings.backdropLabel)
         .accessibilityAddTraits(.isButton)
@@ -1556,6 +1558,8 @@ struct ScreenshotEditorView: View {
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onHover { inside in watermarkButtonHovered = inside }
         .onTapGesture { watermarkPopoverShown.toggle() }
+        .focusable(interactions: .activate)
+        .onKeyPress(.space) { watermarkPopoverShown.toggle(); return .handled }
         .screenshotSafeHelp(strings.watermarkLabel)
         .accessibilityLabel(strings.watermarkLabel)
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)

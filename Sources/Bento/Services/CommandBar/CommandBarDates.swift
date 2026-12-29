@@ -212,17 +212,6 @@ enum CommandBarDates {
                                      calendar: Calendar,
                                      locale: Locale) -> Result? {
         // The number and its unit sit together; the other words only give the direction.
-        var amount: Int?
-        var component: Calendar.Component?
-        for index in tokens.indices.dropLast() {
-            guard let value = Int(tokens[index]), value.magnitude <= 10_000,
-                  let unit = units[tokens[index + 1]] else { continue }
-            amount = value
-            component = unit
-            break
-        }
-        guard let amount, let component else { return nil }
-
         let hasToday = tokens.contains(where: todayWords.contains)
         let hasPast = tokens.contains(where: pastWords.contains)
         let hasFuture = tokens.contains(where: futureWords.contains)
@@ -231,9 +220,17 @@ enum CommandBarDates {
         guard hasToday || hasPast || hasFuture else { return nil }
 
         let backwards = hasPast || hasMinus
-        guard let date = calendar.date(byAdding: component,
-                                       value: backwards ? -amount : amount,
-                                       to: now) else { return nil }
+        var date = now
+        var found = false
+        for index in tokens.indices.dropLast() {
+            guard let amount = Int(tokens[index]), let unit = units[tokens[index + 1]] else { continue }
+            guard amount.magnitude <= 10_000,
+                  let next = calendar.date(byAdding: unit, value: backwards ? -amount : amount, to: date)
+            else { return nil }
+            date = next
+            found = true
+        }
+        guard found else { return nil }
         return Result(formatted: longDate(date, calendar: calendar, locale: locale),
                       detail: weekday(date, calendar: calendar, locale: locale))
     }

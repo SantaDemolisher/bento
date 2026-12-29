@@ -11,7 +11,8 @@ final class FocusFollowsMouseService {
     private let queryQueue = DispatchQueue(label: "com.sachinmitra.bento.focus-follows-mouse")
     private var timer: Timer?
     private var mouseMonitor: Any?
-    private var observers: [NSObjectProtocol] = []
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var screenObserver: NSObjectProtocol?
     private var state = FocusFollowsMouseState()
     private var delayMilliseconds = FocusFollowsMouseSupport.defaultDelayMilliseconds
     private var isRunning = false
@@ -44,8 +45,10 @@ final class FocusFollowsMouseService {
         resetMovement()
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         mouseMonitor = nil
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers.removeAll()
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        workspaceObservers.removeAll()
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
         isRunning = false
     }
 
@@ -65,17 +68,17 @@ final class FocusFollowsMouseService {
         self.mouseMonitor = mouseMonitor
 
         let workspaceCenter = NSWorkspace.shared.notificationCenter
-        observers.append(workspaceCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+        workspaceObservers.append(workspaceCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
                                                       object: nil, queue: .main) { [weak self] _ in
             self?.resetMovement()
         })
-        observers.append(workspaceCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+        workspaceObservers.append(workspaceCenter.addObserver(forName: NSWorkspace.didWakeNotification,
                                                       object: nil, queue: .main) { [weak self] _ in
             self?.resetMovement()
         })
-        observers.append(NotificationCenter.default.addObserver(
+        screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil, queue: .main) { [weak self] _ in self?.resetMovement() })
+            object: nil, queue: .main) { [weak self] _ in self?.resetMovement() }
         isRunning = true
     }
 
