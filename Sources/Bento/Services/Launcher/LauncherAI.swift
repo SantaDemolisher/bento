@@ -12,6 +12,10 @@ enum LauncherAITask {
     case digest
     /// The whole text again, corrected or reworded.
     case edit
+    /// The same in the selection toolbar's window, which never left this Mac until 3.7.1.
+    case rewrite
+
+    var returnsWholeText: Bool { self == .edit || self == .rewrite }
 }
 
 /// Bento's AI: Apple's model or a local Ollama one, both on this Mac, or
@@ -21,17 +25,24 @@ enum LauncherAIProvider: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The person's choice. Until 3.7.1 it was for Ask AI only, so the other
-    /// commands start at Automatic whatever it was. Nothing saved means nobody
-    /// chose, but a saved Ollama model does count: Ollama was the default then,
-    /// and people picked a model without touching the provider.
+    /// The person's choice. Until 3.7.1 it covered Ask AI and the launcher's
+    /// commands. The commands now start at Automatic, on this Mac, except where
+    /// Claude was chosen and Apple's model can't take over: there Claude keeps
+    /// them. Nothing saved means nobody chose, but a saved Ollama model does
+    /// count: Ollama was the default then, and people picked a model without
+    /// touching the provider.
     static func saved(for task: LauncherAITask, in defaults: UserDefaults = .standard,
-                      knowsApple: Bool = AppleModel.isKnown) -> Self {
+                      knowsApple: Bool = AppleModel.isKnown,
+                      appleProblem: @autoclosure () -> AppleModel.Problem? = AppleModel.problem) -> Self {
         func text(_ key: String) -> String { defaults.string(forKey: key) ?? "" }
-        let choice = task == .chat
-            ? Self(rawValue: text(DefaultsKey.launcherAIProvider))
-                ?? (text(DefaultsKey.launcherOllamaModel).isEmpty ? .automatic : .ollama)
-            : Self(rawValue: text(DefaultsKey.launcherAIWritingProvider)) ?? .automatic
+        var choice = Self(rawValue: text(DefaultsKey.launcherAIProvider))
+            ?? (text(DefaultsKey.launcherOllamaModel).isEmpty ? .automatic : .ollama)
+        if task != .chat {
+            let writing = Self(rawValue: text(DefaultsKey.launcherAIWritingProvider)) ?? .automatic
+            let keepsClaude = writing == .automatic && choice == .anthropic && task != .rewrite
+                && [.unsupported, .off].contains(appleProblem())
+            if !keepsClaude { choice = writing }
+        }
         return choices(knowsApple: knowsApple).contains(choice) ? choice : .ollama
     }
 
@@ -138,7 +149,7 @@ final class LauncherAIClient {
     }
 
     /// The model the person chose for a provider, or the first one Ollama has.
-    private func resolveModel(for provider: LauncherAIProvider,
+    private func resolveModel(for provider: LauncherAIProvider, task: LauncherAITask,
                               completion: @escaping (Result<String, LauncherAIError>) -> Void) {
         switch provider {
         case .automatic, .apple: completion(.success(""))
@@ -154,7 +165,9 @@ final class LauncherAIClient {
                 case .failure(let error): completion(.failure(error))
                 case .success(let models):
                     if models.contains(saved) { return completion(.success(saved)) }
-                    guard let first = models.first else { return completion(.failure(.noModel)) }
+                    // Rewrite has always preferred this one to the quickest.
+                    guard let first = models.first(where: { task == .rewrite && $0 == "gemma4:12b" }) ?? models.first
+                    else { return completion(.failure(.noModel)) }
                     completion(.success(first))
                 }
             }
@@ -172,7 +185,7 @@ final class LauncherAIClient {
         // found must never send a local prompt to a remote one.
         let problem = AppleModel.problem
         let provider = choice.resolved(appleProblem: problem)
-        resolveModel(for: provider) { [weak self] result in
+        resolveModel(for: provider, task: task) { [weak self] result in
             guard let self, !handle.isCancelled else { return }
             switch result {
             case .failure(let error):
@@ -325,7 +338,12 @@ final class LauncherChatSession: ObservableObject {
     @Published private(set) var modelName: String?
     let system: String
     let task: LauncherAITask
-    private var provider: LauncherAIProvider
+    /// Spaces and line breaks around the selection, which the answer goes back between.
+    let margins: (before: String, after: String)
+    /// The answer that starting over took off the page. An attempt that fails brings it back.
+    private(set) var earlierAnswer: String?
+    /// Another model on this Mac, picked for this conversation.
+    private var picked: LauncherAIProvider?
     /// The text looks like a password or key, so Claude is not offered.
     private let holdsSecret: Bool
     /// For quick commands: the person's text is sent, but the transcript
@@ -334,11 +352,12 @@ final class LauncherChatSession: ObservableObject {
     private var stream: LauncherAIStream?
     private var generation = 0
 
-    init(system: String = "", task: LauncherAITask = .chat, holdsSecret: Bool = false) {
+    init(system: String = "", task: LauncherAITask = .chat, holdsSecret: Bool = false,
+         margins: (before: String, after: String) = ("", "")) {
         self.system = system
         self.task = task
         self.holdsSecret = holdsSecret
-        provider = .saved(for: task)
+        self.margins = margins
     }
 
     deinit { stream?.cancel() }
@@ -358,6 +377,20 @@ final class LauncherChatSession: ObservableObject {
         return lastAnswer?.replacingOccurrences(of: "[ \\t]+(?=\\n|$)", with: "", options: .regularExpression)
     }
 
+    /// Read again each time, so a choice made in Settings meanwhile counts. It
+    /// never takes a secret kept on this Mac to Claude.
+    private var next: LauncherAIProvider {
+        let choice = picked ?? .saved(for: task)
+        return holdsSecret && choice == .anthropic ? .automatic : choice
+    }
+
+    /// Who answers or did. Once done, Claude instead if the next text would go there.
+    var destination: String {
+        let coming = next.resolved().label
+        guard let modelName, streaming || next != .anthropic || modelName.hasPrefix(coming) else { return coming }
+        return modelName
+    }
+
     var errorMessage: String? { failure?.message(FeatureStrings.launcher(L10n.shared.language)) }
 
     func send(_ text: String, displayAs label: String? = nil) {
@@ -370,16 +403,17 @@ final class LauncherChatSession: ObservableObject {
             messages.append(LauncherAIMessage(role: .assistant, text: answer.formatted + " · " + answer.detail))
             return
         }
-        ask(provider)
+        ask(next)
     }
 
     /// Asks for the last answer again. Claude is asked for this one only, so
     /// what follows stays on this Mac if the conversation was there.
     private func retry(with choice: LauncherAIProvider) {
         guard alternatives.contains(choice) else { return }
+        earlierAnswer = finishedAnswer ?? earlierAnswer
         stop()
         if messages.last?.role == .assistant { messages.removeLast() }
-        if choice != .anthropic { provider = choice }
+        if choice != .anthropic { picked = choice }
         ask(choice)
     }
 
@@ -408,6 +442,10 @@ final class LauncherChatSession: ObservableObject {
             onFinish: { [weak self] error in
                 guard let self, self.generation == current else { return }
                 self.streaming = false
+                if error == nil, self.task != .chat {
+                    self.messages[answerIndex].text = LauncherAICommands.withoutWrapping(
+                        self.messages[answerIndex].text, asked: history.last?.text ?? "")
+                }
                 let isEmpty = self.messages[answerIndex].text.isEmpty
                 self.failure = error ?? (isEmpty ? .noAnswer : nil)
                 if case .apple = error { self.modelName = LauncherAIProvider.apple.label }
@@ -434,6 +472,7 @@ final class LauncherChatSession: ObservableObject {
 
     /// A new conversation in the same window.
     func startOver() {
+        earlierAnswer = finishedAnswer ?? earlierAnswer
         stop()
         messages = []
         displayOverride = [:]
@@ -445,8 +484,8 @@ final class LauncherChatSession: ObservableObject {
         let text = FeatureStrings.launcher(L10n.shared.language)
         return [
             CommandBarService.RowAction(id: "paste", title: text.actionPaste,
-                                        symbolName: "doc.on.clipboard") {
-                LauncherActions.pasteText(answer)
+                                        symbolName: "doc.on.clipboard") { [margins] in
+                LauncherActions.pasteText(margins.before + answer + margins.after)
             },
             CommandBarService.RowAction(id: "copy", title: text.actionCopy, symbolName: "doc.on.doc") {
                 LauncherActions.copyText(answer)

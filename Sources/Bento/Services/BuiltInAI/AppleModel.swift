@@ -63,7 +63,7 @@ enum AppleModel {
     /// text as long as the longest one here; running out takes a minute to show.
     static func fits(_ task: LauncherAITask, tokens: Int, messages: [LauncherAIMessage], context: Int) -> Bool {
         let lengths = messages.map(\.text.utf8.count)
-        let answer = task == .edit ? tokens * (lengths.max() ?? 0) / max(lengths.reduce(0, +), 1) : 512
+        let answer = task.returnsWholeText ? tokens * (lengths.max() ?? 0) / max(lengths.reduce(0, +), 1) : 512
         return tokens + answer <= context
     }
 
@@ -104,12 +104,14 @@ enum AppleModel {
     /// One short text from the model, or nil when there is none and the caller
     /// uses what it has. The answer fills a named field, so it comes without
     /// "Here is…", and one that is cut off is no answer.
-    static func shortAnswer(_ field: String, to prompt: String, instructions: String, tokens: Int) async -> String? {
+    static func shortAnswer(_ field: String, described: String, to prompt: String, instructions: String, tokens: Int) async -> String? {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), problem == nil {
             let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations),
                                                instructions: instructions)
-            let root = DynamicGenerationSchema(name: "Answer", properties: [.init(name: field, schema: .init(type: String.self))])
+            let root = DynamicGenerationSchema(name: "Answer", properties: [
+                .init(name: field, description: described, schema: .init(type: String.self)),
+            ])
             guard let schema = try? GenerationSchema(root: root, dependencies: []) else { return nil }
             let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: tokens)
             return try? await session.respond(to: prompt, schema: schema, options: options)

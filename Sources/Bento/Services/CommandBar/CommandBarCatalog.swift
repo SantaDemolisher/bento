@@ -361,7 +361,7 @@ enum CommandBarCatalog {
                 afterBeat { SelectionActionsService.shared.show(text) }
             })
             entries.append(CommandBarEntry(id: "action.selectionRewrite", title: "Rewrite Selected Text",
-                                           subtitle: "Local AI", keywords: "ollama improve fix grammar rewrite",
+                                           subtitle: "AI · " + LauncherAIProvider.saved(for: .rewrite).resolved().label, keywords: "ollama improve fix grammar rewrite",
                                            icon: .symbol("sparkles")) { _ in
                 let text = CommandBarService.shared.selectionWhenRun
                 afterBeat { SelectionActionsService.shared.rewrite(text) }

@@ -33,7 +33,12 @@ enum LauncherSessionTests {
         static func copyText(_ text: String) {}
         static func open(_ url: URL) { opened.append(url) }
     }
-    enum LauncherAICommands { static func openChat(prompt: String) {} }
+    enum LauncherAICommands {
+        static func openChat(prompt: String) {}
+        static func withoutWrapping(_ answer: String, asked prompt: String) -> String {
+            Bento.LauncherAICommands.withoutWrapping(answer, asked: prompt)
+        }
+    }
     final class LauncherAIStream { func cancel() {} }
 
     final class LauncherAIClient {
@@ -272,10 +277,41 @@ enum LauncherSessionTests {
         pick("settings", in: chat)
         suite.expect(LauncherActions.opened == [AppleModel.settingsURL], "with Apple Intelligence off, its settings are one click away")
 
+        // The window of the selection toolbar stays open while Settings is used.
+        let keys = [DefaultsKey.launcherAIProvider, DefaultsKey.launcherAIWritingProvider], defaults = UserDefaults.standard
+        let before = keys.map { defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[$0] }
+        defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
+        LauncherAIProvider.save(.anthropic)
+        let window = LauncherChatSession(task: .rewrite, margins: ("  ", "\n"))
+        suite.expect(window.destination == "Claude, sent to Anthropic", "the window says Claude before anything is sent")
+        LauncherAIProvider.save(.apple)
+        window.startOver()
+        window.send("one", displayAs: "Rewrite")
+        suite.expect(client.requests.last?.choice == .apple && window.destination == "Apple, on this Mac",
+                     "a model changed in Settings meanwhile is the one that is asked, and the one the window names")
+        client.requests.last?.onText("<text>\nOne\n</text>")
+        client.requests.last?.onFinish(nil)
+        suite.expect(window.finishedAnswer == "One", "the tags around the text are not part of the answer")
+        LauncherActions.pasted = []
+        window.actions.first { $0.id == "paste" }?.run()
+        suite.expect(LauncherActions.pasted == ["  One\n"], "the answer goes back between the spaces the selection had")
+        LauncherAIProvider.save(.anthropic)
+        suite.expect(window.destination == "Claude, sent to Anthropic", "nor does it still say Apple when the next text would go to Claude")
+        pick("retry.ollama", in: window)
+        suite.expect(window.earlierAnswer == "One" && window.lastAnswer == "", "another try keeps the answer there was")
+        client.requests.last?.onFinish(.ollamaUnreachable)
+        window.startOver()
+        window.send("one", displayAs: "Rewrite")
+        suite.expect(client.requests.last?.choice == .ollama && window.earlierAnswer == "One",
+                     "a model on this Mac picked in the window stays picked, and a failed try takes nothing away")
+        window.stop()
+
         let secret = LauncherChatSession(task: .edit, holdsSecret: true)
         secret.send("key", displayAs: "Fix")
         client.requests.last?.onFinish(.apple(.refused))
         suite.expect(secret.otherWays.map(\.id) == ["retry.ollama"], "what looks like a password is never offered to Claude")
+        secret.send("again", displayAs: "Fix")
+        suite.expect(client.requests.last?.choice == .automatic, "nor sent there when Claude is chosen meanwhile")
     }
 
     class ScriptFolders {
