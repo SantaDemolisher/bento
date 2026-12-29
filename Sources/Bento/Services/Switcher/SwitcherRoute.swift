@@ -126,13 +126,6 @@ struct SwitcherRoute {
         return true
     }
 
-    /// A released gesture whose window is gone ends, with the presses that waited for its target.
-    mutating func dropQuickCommit() {
-        guard let quickCommit else { return }
-        self.quickCommit = nil
-        if firstStart?.generation == quickCommit { starts = [] }
-    }
-
     /// The press waiting behind the one that just activated.
     mutating func finishQuickCommit(_ generation: UInt64) -> SwitcherPendingSessionStart? {
         guard quickCommit == generation else { return nil }

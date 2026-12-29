@@ -868,8 +868,7 @@ final class AppSwitcher: ObservableObject {
         for _ in 0..<abs(start.additionalNavigation) { advanceSelection(by: start.additionalNavigation.signum()) }
         observeTermination(generation)
         if start.commitWhenReady {
-            guard focusStillCurrent(), source.map({ origin?.lost($0) == true }) != true
-            else { return abandonSession() }
+            guard focusStillCurrent(), source.map({ origin?.lost($0) == true }) != true else { return endSession() }
             return commitSession()
         }
         let delay = Double(preferences.appearanceDelayMilliseconds) / 1_000
@@ -1188,7 +1187,7 @@ final class AppSwitcher: ObservableObject {
         let isFrontAppSession = session.scope == .frontmostApp
         if isFrontAppSession {
             guard origin?.environmentStillCurrent?() != false, let item = selectedItem, origin?.lost(item) != true
-            else { return abandonSession() }
+            else { return endSession() }
         }
         // The current app supplied its own session list; the shared inventory can still be behind.
         let known = inventory?.remembered.items ?? []
@@ -1263,12 +1262,6 @@ final class AppSwitcher: ObservableObject {
                                    windowOwnerPID: $0.windowOwnerPID, wasFullscreen: $0.isFullscreen)
         }
         return ((previousWindowID, activation), request)
-    }
-
-    /// Its windows changed under it. A released press must not stay owned.
-    private func abandonSession() {
-        routing { $0.dropQuickCommit() }
-        endSession()
     }
 
     private func endSession() {
