@@ -373,7 +373,10 @@ final class SwitcherDesktop {
             lock.withLock { timeouts.append((name, seconds)) }
             return refuses("timeout of \(name)") ? .invalidUIElement : .success
         }
-        port.makeObserver = { [unowned self] _, callback in
+        port.makeObserver = { [unowned self] pid, callback in
+            let line = "observer for \(pid)"
+            defer { onChange(line) }
+            guard accepts(line) else { return (.cannotComplete, nil) }
             var observer: AXObserver?
             guard AXObserverCreate(getpid(), callback, &observer) == .success, let observer
             else { return (.failure, nil) }
@@ -381,9 +384,15 @@ final class SwitcherDesktop {
             return (.success, observer)
         }
         port.observe = { [unowned self] observer, element, name, context in
-            guard accepts("observe \(name) of \(describe(element))") else { return .cannotComplete }
+            let line = "observe \(name) of \(describe(element))"
+            defer { onChange(line) }
+            guard accepts(line) else { return .cannotComplete }
             observers.append((observer, element, name, callbacks[ObjectIdentifier(observer)]!, context))
             return .success
+        }
+        port.stopObserving = { [unowned self] observer, element, name in
+            log.append("observed \(name) of \(describe(element))")
+            observers.removeAll { $0.observer == observer && $0.element == element && $0.name == name }
         }
         port.remoteElement = { [unowned self] token in
             guard let remoteElements else { return nil }

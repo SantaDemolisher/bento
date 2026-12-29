@@ -254,12 +254,14 @@ enum WindowActivator {
             }.observer.flatMap { observer in
                 port.observe(observer, window, kAXWindowDeminiaturizedNotification, isBack) == .success ? observer : nil
             }
-            let runLoopSource = observer.map(AXObserverGetRunLoopSource)
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .defaultMode)
+            // Without an observer the window is still restored, only not waited for.
+            if let observer {
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
+            }
             defer {
-                CFRunLoopRemoveSource(CFRunLoopGetCurrent(), runLoopSource, .defaultMode)
                 if let observer {
-                    AXObserverRemoveNotification(observer, window, kAXWindowDeminiaturizedNotification as CFString)
+                    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
+                    port.stopObserving(observer, window, kAXWindowDeminiaturizedNotification)
                 }
             }
             guard isCurrent(), window.axSet(kAXMinimizedAttribute, kCFBooleanFalse), observer != nil

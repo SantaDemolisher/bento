@@ -13,6 +13,7 @@ enum SwitcherWindowCloseTests {
         closeChecks(suite)
         supersededCloseChecks(suite)
         hopChecks(suite)
+        arrivalPulseChecks(suite)
         titleChecks(suite)
         exclusiveFullscreenChecks(suite)
     }
@@ -61,6 +62,18 @@ enum SwitcherWindowCloseTests {
                     if $0 == press { desktop.windows.removeAll { $0.id == 3 } }
                 }
             }, ["unhide 20", press, "hide 20"], nil, true),
+            ("a hidden app the user came to and left meanwhile", { desktop in
+                hide(desktop)
+                desktop[3].isPublished = false
+                desktop.onChange = { [unowned desktop] in
+                    if $0 == "unhide 20" {
+                        desktop[3].isPublished = true
+                        desktop.activate(20)
+                        desktop.activate(10)
+                    }
+                    if $0 == press { desktop.windows.removeAll { $0.id == 3 } }
+                }
+            }, ["unhide 20", press], nil, true),
             ("a hidden app whose window never becomes reachable", { hide($0); $0[3].isPublished = false },
              ["unhide 20", "hide 20"], nil, false),
             ("a shown app with a save dialog is not hidden again", { desktop in
@@ -290,6 +303,46 @@ enum SwitcherWindowCloseTests {
             desktop.clearLog()
             desktop.advance(by: 3)
             suite.expect(desktop.log.isEmpty, "a newer switch stops a trip: \(desktop.log)")
+        }
+    }
+
+    /// The pulses after an arrival leave a window that has the focus alone, or
+    /// they raise it over whatever the user opens next (issue #1733).
+    private static func arrivalPulseChecks(_ suite: TestSuite) {
+        let cases: [(name: String, owner: pid_t, change: Change, isRepeated: Bool)] = [
+            ("its app is in front with the window focused", 20, { _ in }, false),
+            ("another window of the app has the focus", 20, { $0.apps[20]?.focused = 2 }, true),
+            ("the app names no focused window", 20, { $0.apps[20]?.focused = nil }, true),
+            ("the source is in front", 20, { $0.frontmost = 10 }, true),
+            ("nothing is in front", 20, { $0.frontmost = nil }, true),
+            ("the window's Space is hidden again", 20, { $0.displays[0].current = 1 }, true),
+            ("a helper owns the focused window in front", 21, { $0.frontmost = 21 }, false),
+            ("the host is in front of its helper's window", 21, { _ in }, true),
+        ]
+        for test in cases {
+            SwitcherActivationTests.desktop({ desktop in
+                desktop.addApp(21, "Helper")
+                desktop.apps[21]?.focused = 3
+                desktop[3].owner = test.owner
+                desktop[3].spaces = [3]
+                desktop.remoteElements = [0: 3]
+                desktop.onChange = { [unowned desktop] in if $0 == "activate 20" { desktop.displays[0].current = 3 } }
+            }) { desktop in
+                WindowActivator.activate(item(desktop, 3, host: 20), retry: false)
+                var passes = 0
+                while desktop.hasPendingWork {
+                    desktop.advance(by: 0.05)
+                    guard desktop.log.contains("front 3") else { continue }
+                    // The next pulse finds the state the case is about.
+                    passes += 1
+                    desktop.apps[20]?.focused = 3
+                    desktop.frontmost = 20
+                    test.change(desktop)
+                    desktop.clearLog()
+                }
+                suite.expect(passes == (test.isRepeated ? 3 : 1),
+                             "after an arrival, when \(test.name), the window is focused \(passes) times")
+            }
         }
     }
 

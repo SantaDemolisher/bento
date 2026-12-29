@@ -11,6 +11,7 @@ enum SwitcherActivationTests {
     static func run(_ suite: TestSuite) {
         firstPassChecks(suite)
         supersedingChecks(suite)
+        restoreObserverChecks(suite)
         retryChecks(suite)
         sourceChecks(suite)
         minimizeRestoreChecks(suite)
@@ -146,6 +147,11 @@ enum SwitcherActivationTests {
         // Leaving fullscreen can swallow the activation of a whole app.
         for (name, during, repeats) in [("while the source is still in front", { $0.frontmost = 10 }, 3),
                                         ("until the user moves on", { $0.activate(30) }, 0),
+                                        ("until the user returns to the source", {
+                                            $0.activate(20)
+                                            $0.advance(by: 0.2)
+                                            $0.activate(10)
+                                        }, 1),
                                         ("until a newer switch",
                                          { _ in WindowActivator.supersedePendingActivations(for: 10) }, 0)]
             as [(String, Change, Int)] {
@@ -205,6 +211,32 @@ enum SwitcherActivationTests {
                 desktop.advance(by: 1)
                 suite.expect(requests(desktop).isEmpty == ends, "\(name) ends the pending focus: \(ends)")
                 suite.expect(!desktop.isMonitoringInput, "\(name): the last pass stops watching")
+            }
+        }
+    }
+
+    /// Watching for the window to leave the Dock is one more request that the
+    /// app may refuse, or answer after the user moved on.
+    private static func restoreObserverChecks(_ suite: TestSuite) {
+        let watch = "observe AXWindowDeminiaturized of 3", watched = "observed AXWindowDeminiaturized of 3"
+        for (step, refused) in [("observer for 20", false), ("observer for 20", true), (watch, false), (watch, true)] {
+            for (name, moveOn) in [("no interruption", nil),
+                                   ("a newer switch", { _ in WindowActivator.supersedePendingActivations(for: 10) }),
+                                   ("a key press", { $0.send(key()) })] as [(String, Change?)] {
+                desktop({ $0[3].isMinimized = true }) { desktop in
+                    if refused { desktop.refuses = { $0 == step } }
+                    WindowActivator.activate(item(desktop, 3), retry: false)
+                    desktop.clearLog()
+                    desktop.onChange = { [unowned desktop] in if $0 == step { moveOn?(desktop) } }
+                    desktop.settle()
+                    let test = "\(name) while \(step) is \(refused ? "refused" : "answered")"
+                    suite.expect(requests(desktop) == (moveOn == nil ? ["AXMinimized=false of 3"] + focused(3) : []),
+                                 "\(test) \(moveOn == nil ? "still restores" : "never restores") the window: "
+                                     + "\(requests(desktop))")
+                    suite.expect(desktop.log.contains(watched) == (desktop.log.contains(watch) && !refused)
+                                    && desktop.observed.isEmpty,
+                                 "\(test): only a watch that began is ended: \(desktop.log)")
+                }
             }
         }
     }
@@ -355,6 +387,8 @@ enum SwitcherActivationTests {
             ("without Accessibility", { $0.isTrusted = false }, editor, [], false),
             ("a source without a window", { _ in }, .init(pid: 10), [], false),
             ("a source of the same app", { _ in }, .init(pid: 20, windowID: 2), [], false),
+            ("Bento's own editor", { _ in }, .init(pid: WindowActivator.ownPID, windowID: 1, windowOwnerPID: 10), [],
+             false),
             ("a minimized source", { $0[1].isMinimized = true }, editor, [], false),
             ("a source that cannot be found", { $0[1].isPublished = false; $0.apps[10]?.focused = nil }, editor, [],
              false),
@@ -371,6 +405,29 @@ enum SwitcherActivationTests {
                 }
                 suite.expect(desktop.log == test.log && staged == test.staged && desktop.tokens.isEmpty,
                              "\(test.name): \(desktop.log), staged \(staged)")
+            }
+        }
+        // Staging twice would raise the source over a target that still settles.
+        for (name, frontmost, change, stagings) in [
+            ("the target stays in front", 20, { _ in }, 0), ("the source is in front again", 10, { _ in }, 1),
+            ("nothing is in front", nil, { _ in }, 1),
+            ("the first staging was not confirmed", 20, { $0.refuses = { $0 == "AXFocusedWindow=3 of app 20" } }, 1),
+            ("the source was minimized", 20, { $0[1].isMinimized = true }, 1),
+        ] as [(String, pid_t?, Change, Int)] {
+            desktop(change) { desktop in
+                desktop.heldLanes = [.writes]
+                WindowActivator.activate(item(desktop, 3), source: editor)
+                desktop.apps[20]?.focused = 2
+                desktop.heldLanes = []
+                desktop.settle()
+                desktop[1].isMinimized = false
+                desktop.frontmost = frontmost
+                desktop.apps[20]?.focused = 2
+                desktop.clearLog()
+                desktop.advance(by: 1)
+                suite.expect(desktop.log.contains("front 3")
+                                && desktop.reads.filter { $0 == "AXMinimized of 1" }.count == stagings,
+                             "a second pass stages the source again when \(name): \(stagings)")
             }
         }
         desktop { desktop in

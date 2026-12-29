@@ -47,6 +47,9 @@ struct AccessibilityPort {
     var observe: (AXObserver, AXUIElement, String, UnsafeMutableRawPointer?) -> AXError = {
         AXObserverAddNotification($0, $1, $2 as CFString, $3)
     }
+    var stopObserving: (AXObserver, AXUIElement, String) -> Void = {
+        AXObserverRemoveNotification($0, $1, $2 as CFString)
+    }
     /// Builds an element from a private token; nil when macOS lacks the symbol.
     var remoteElement: ((CFData) -> AXUIElement?)? = {
         typealias Function = @convention(c) (CFData) -> Unmanaged<AXUIElement>?
