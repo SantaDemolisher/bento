@@ -12,9 +12,15 @@ struct DictationSettings: View {
     @AppStorage(DefaultsKey.dictationWords) private var words = ""
     @State var languages: [(id: String, name: String)] = []
     @State private var microphones: [(id: String, name: String)] = []
+    /// Settings restored from a newer Mac can turn dictation on where it can't run.
+    var unsupported = AppFeature.dictation.hardwareUnsupportedReason
     private let text = DictationStrings.current
 
     var body: some View {
+        if let unsupported { Section(text.title) { Caption(unsupported, .orange) } } else { controls }
+    }
+
+    private var controls: some View {
         Section(text.title) {
             Caption(text.caption)
             ShortcutPreferenceRow(role: .dictation, label: text.shortcut, alignment: .center) { service.syncWithPreferences() }
@@ -32,9 +38,8 @@ struct DictationSettings: View {
             SettingsToggle(text.removeFillers, DefaultsKey.dictationRemovesFillers, caption: text.removeFillersHint, together: true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text.words)
-                TextEditor(text: $words)
-                    .font(.system(size: 12, design: .monospaced))
-                    .scrollContentBackground(.hidden)
+                // Autocorrect would make another word of "pnpm".
+                PlainTextEditor(text: $words, fontSize: 12)
                     .padding(6)
                     .frame(height: 96)
                     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
