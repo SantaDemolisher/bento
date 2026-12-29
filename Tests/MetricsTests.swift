@@ -163,7 +163,7 @@ struct MetricsTests {
             ("focus", { FocusTests.run(suite) }),
             ("features", {
                 FeatureCatalogTests.run(suite)
-                MenuPanelSectionGateContract.run(suite)
+                PanelRowTests.run(suite)
                 StartupGatingTests.run(suite)
             }),
             ("shortcut-clearing", { ShortcutClearingTests.run(suite) }),

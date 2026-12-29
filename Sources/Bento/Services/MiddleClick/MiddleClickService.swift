@@ -70,6 +70,12 @@ final class MiddleClickService: ObservableObject {
     private var tapSawButton = false
     private var tapPositionUnavailable = false
 
+    /// What keeps a middle click that is on from working as described. While no trackpad can be read,
+    /// turning off three-finger drag would not help yet.
+    func problem(_ s: Strings) -> String? {
+        touchDeviceMissing ? s.middleClickNoTrackpad : systemDragGestureConflict ? s.middleClickDragConflict : nil
+    }
+
     private init() {
         SessionActivity.shared.onChange { [weak self] _ in
             self?.syncWithPreferences()

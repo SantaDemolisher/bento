@@ -413,7 +413,7 @@ def main():
         .replace("private ", "", 1) for prefix in [
             "    private func startMultitouch(", "    private func stopMultitouch(",
             "    private func restartMultitouch(", "    private func installHotplugObserver(",
-            "    private func removeObservers(", "    private func stop("])
+            "    private func removeObservers(", "    private func stop(", "    func problem("])
     for function in ["IONotificationPortCreate", "IONotificationPortSetDispatchQueue",
                      "IOServiceAddMatchingNotification", "IOServiceMatching", "IOIteratorNext",
                      "IOObjectRelease", "IONotificationPortDestroy"]:
@@ -421,12 +421,6 @@ def main():
     write("MiddleClickTrackpad.swift", "import CoreGraphics\nimport Foundation\nimport IOKit\n"
           + "extension MiddleClickTrackpadContract {\nfinal class Service: Fixture {\n"
           + middle_click_lifecycle
-          + "}\n}\n")
-    menu_panel = "Sources/Bento/UI/MenuPanel/MenuPanelView.swift"
-    write("MiddleClickPanelCaption.swift", "import Foundation\n"
-          + "extension MiddleClickTrackpadContract {\nfinal class Panel: PanelFixture {\n"
-          + "".join(declaration(menu_panel, prefix).replace("private ", "", 1) for prefix in [
-                "    private var middleClickCaption:", "    private func missingPermission("])
           + "}\n}\n")
     write("RadialMenuProfileDeletion.swift", "import Foundation\n"
           + "extension RadialMenuProfileDeletionContract {\nfinal class Settings: Fixture {\n"
@@ -2107,7 +2101,7 @@ def main():
     write("MediaWorkspaceLayout.swift", "import AppKit\nimport SwiftUI\nimport UniformTypeIdentifiers\n"
           + declaration(menu_panel, "private struct OverlayScrollView<")
           + declaration(menu_panel, "private final class HeightReportingHostingView<")
-          + declaration(menu_panel, "private struct ScrollTopReset:")
+          + declaration(menu_panel, "struct ScrollTopReset:")
           + "extension MediaWorkspaceLayoutTests {\n"
           + "struct Workspace: View {\nlet compact = true\n@ObservedObject var fixture: Fixture\n"
           + "let onContentHeightChange: ((CGFloat) -> Void)?\n"
@@ -2179,17 +2173,6 @@ def main():
           + declaration(view, "    private func isActive(_ item: QuickLauncherItem)")
           + "func display(_ item: QuickLauncherItem) -> (String, Bool) { (icon(for: item), isActive(item)) }\n}\n}\n"
           + "extension QuickLauncherContract.State {\n" + declaration(mute_source, "    var controlSymbol:") + "}\n")
-    # The panel's tabs and the rows they hold, as shipped. PanelOrderItem is
-    # declared once, in QuickLauncherBodies.swift above.
-    menu_panel = "Sources/Bento/UI/MenuPanel/MenuPanelView.swift"
-    write("MenuPanelSectionGates.swift", "import Foundation\n\nextension MenuPanelSectionGateContract {\n"
-          + declaration("Sources/Bento/UI/MenuPanel/PanelLayout.swift", "enum PanelSectionID:")
-          + "".join(declaration(menu_panel, prefix).replace("private enum", "enum", 1)
-                    for prefix in ["private enum UtilityPanelItem:", "private enum ControlPanelItem:",
-                                   "private enum ControlCategory:"])
-          + declaration("Sources/Bento/Services/QuickTools/QuickTogglesService.swift", "enum QuickToggleAction:")
-          + "}\n")
-
 
     preview = "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift"
     screen_text = "Sources/Bento/Services/QuickTools/ScreenTextService.swift"

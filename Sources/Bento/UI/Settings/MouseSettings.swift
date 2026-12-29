@@ -98,7 +98,7 @@ struct MouseSettings: View {
                             Circle()
                                 .fill(on ? Color.accentColor : .secondary.opacity(0.35))
                                 .frame(width: 8, height: 8)
-                            Text(feature.hubTitle(s, hub: FeatureStrings.hub(L10n.shared.language)))
+                            Text(feature.name)
                                 .font(.callout)
                                 .foregroundStyle(on ? .primary : .secondary)
                                 .lineLimit(1)

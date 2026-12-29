@@ -3502,6 +3502,7 @@ enum MiddleClickTrackpadContract {
         typealias MiddleClickService = Service
         var deviceList: CFArray?
         var touchDeviceMissing = false
+        var systemDragGestureConflict = false
         var isRunning = false
         var tap: EventTap? = EventTap([]) { _, event in Unmanaged.passUnretained(event) }
         var observers: [Any] = []
@@ -3568,33 +3569,15 @@ enum MiddleClickTrackpadContract {
         }
         IO.reset()
 
-        let panel = Panel()
-        panel.middleClick.touchDeviceMissing = true
-        panel.middleClick.systemDragGestureConflict = true
-        suite.expect(panel.middleClickCaption == Strings.enUS.middleClickNoTrackpad,
+        let blocked = Service()
+        blocked.systemDragGestureConflict = true
+        blocked.touchDeviceMissing = true
+        suite.expect(blocked.problem(.enUS) == Strings.enUS.middleClickNoTrackpad,
                      "the quick controls row says the trackpad cannot be read, ahead of the drag conflict")
-        panel.middleClick.touchDeviceMissing = false
-        suite.expect(panel.middleClickCaption == Strings.enUS.middleClickDragConflict,
+        blocked.touchDeviceMissing = false
+        suite.expect(blocked.problem(.enUS) == Strings.enUS.middleClickDragConflict,
                      "the quick controls row falls back to the drag conflict once a trackpad is read")
-        panel.permissions.accessibility = false
-        panel.middleClick.touchDeviceMissing = true
-        suite.expect(panel.middleClickCaption.hasPrefix(Strings.enUS.permissionRequired),
-                     "a missing Accessibility grant still comes first")
-        panel.middleClickEnabled = false
-        suite.expect(panel.middleClickCaption == Strings.enUS.middleClickEnableCaption,
-                     "a disabled middle click does not show a missing-trackpad warning")
-    }
-
-    class PanelFixture {
-        struct Localizer { let s = Strings.enUS }
-        struct PermissionState { var accessibility = true }
-        final class MiddleClickState {
-            var touchDeviceMissing = false
-            var systemDragGestureConflict = false
-        }
-        let l10n = Localizer()
-        var permissions = PermissionState()
-        let middleClick = MiddleClickState()
-        var middleClickEnabled = true
+        blocked.systemDragGestureConflict = false
+        suite.expect(blocked.problem(.enUS) == nil, "and to its description once nothing is in the way")
     }
 }
