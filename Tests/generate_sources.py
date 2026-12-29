@@ -29,6 +29,8 @@ def declaration(path, prefix, scope=None, *, closing="}"):
     if len(starts) != 1:
         raise ValueError(f"Expected one declaration {prefix!r} in {path}")
     start = starts[0]
+    if lines[start - 1].strip() == "@discardableResult":
+        start -= 1
     indent = prefix[:len(prefix) - len(prefix.lstrip())]
     end = next(i for i in range(start + 1, len(lines)) if lines[i].rstrip() == indent + closing)
     body = "".join(lines[start:end + 1])
@@ -289,7 +291,6 @@ def main():
               "    private func closePopoverNow(", "    private func fadeOutPopover(",
               "    private func finishPopoverFadeOut(", "    private func closePopoverWithoutAnimation("])
           .replace(", privacy: .public", "")
-          .replace("func endPanelActivationTracking()", "@discardableResult func endPanelActivationTracking()")
           + "func closePopover(animated: Bool = true, reason: PanelCloseReason) { closePopoverNow(animated: animated, reason: reason, completion: nil) }\n"
           + "var popoverAnchor: PanelAnchor?\nvar lastGoodPanelAnchor: PanelAnchor?\n"
           + "}\n}\nextension MenuPanelRecoveryTests.BentoSurfacePresenter {\n"
@@ -1423,7 +1424,7 @@ def main():
           + declaration(playback_adapter, "    static func choose(")
           + declaration(playback_adapter, "    static func select()")
             .replace("ProcessInfo.processInfo.systemUptime", "uptime")
-          + declaration(playback_adapter, "    static func publish(").replace("    static func", "    @discardableResult\n    static func", 1)
+          + declaration(playback_adapter, "    static func publish(")
           + declaration(playback_adapter, "    static func beginRead(")
           + declaration(playback_adapter, "    static func updatePlayPauseCommand(")
           + declaration(playback_adapter, "    static func validatedTarget(")
@@ -1570,8 +1571,8 @@ def main():
               "    func noteNativeVolumeKey(", "    private func confirmsNativeVolumeKey(",
               "    func noteOwnLevelAdjustment(", "    private func ownsLevelAdjustment(",
               "    func showBrightness(", "    func showKeyboardLight("])
-          + declaration(notch, "    func showVolume(").replace("    func", "    @discardableResult func", 1)
-          + declaration(notch, "    func showCurrentVolume(").replace("    func", "    @discardableResult func", 1)
+          + declaration(notch, "    func showVolume(")
+          + declaration(notch, "    func showCurrentVolume(")
           + "}\n}\n")
     scratchpad_service = "Sources/Bento/Services/QuickTools/ScratchpadService.swift"
     scratchpad_view = "Sources/Bento/UI/Notch/NotchScratchpadView.swift"
@@ -1655,7 +1656,6 @@ def main():
                      + "        }\n    }\n#sourceLocation()\n")
     write("NotchHover.swift", "import AppKit\nextension NotchHoverTests {\nfinal class Service: State {\n"
           + declaration(notch, "    func show(_ incoming:").replace("NotchSupport.routes(incoming.event)", "true")
-            .replace("    func", "    @discardableResult\n    func", 1)
           + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
               "    private var hiddenUntilHover:", "    private var hiddenAtRestInFullscreen:",
               "    private var hoverOpeningEnabled:", "    private var watchesHiddenHover:", "    func hover(",
@@ -1686,7 +1686,6 @@ def main():
           .replace("        let closeCapture = ", "        closures += 1\n        let closeCapture = ")
           + capsule_music
           + declaration(notch, "    func toggleMusicStripSong(")
-              .replace("    func toggleMusicStripSong", "    @discardableResult\n    func toggleMusicStripSong", 1)
           + "}\n}\n")
     music_visibility = "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
         "    private var hiddenUntilHover:", "    var fullscreenCompact:", "    var idleContent:", "    var hasMusicActivity:",
@@ -2479,8 +2478,8 @@ def main():
           + declaration(music, "    private func apply(").replace("private func", "func", 1)
           + declaration(music, "    func seek(")
           + declaration(music, "    func selectSource(")
-          + declaration(music, "    func send(_ command: Command)").replace("    func", "    @discardableResult\n    func", 1)
-          + declaration(music, "    func send(_ command: Command, context:").replace("    func", "    @discardableResult\n    func", 1)
+          + declaration(music, "    func send(_ command: Command)")
+          + declaration(music, "    func send(_ command: Command, context:")
           + "}\n}\n")
     write("NotchQueueSelection.swift", "import Foundation\n\nextension NotchQueueContract {\n"
           + "final class Service {\nvar queueVisible = true\nvar queueRequest: UUID?\n"
@@ -2742,7 +2741,7 @@ def main():
           + declaration(self_uninstall, "    static func uninstallCompletely(")
           + declaration(self_uninstall, "    private static func removeSudoersRuleIfPresent(")
           + declaration(self_uninstall, "    private static func resetTCC(")
-            .replace("private static", "@discardableResult static", 1)
+            .replace("private static", "static", 1)
           + "}\n}\n")
 
     downloads = "Sources/Bento/Services/Notch/NotchDownloadService.swift"
@@ -2945,7 +2944,6 @@ def main():
                         "    private var progressMark:").replace("private var", "var", 1)
           + "".join(declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift", prefix)
                     .replace("private func", "func", 1)
-                    .replace("func read(", "@discardableResult func read(", 1)
                     for prefix in ["    private func start(", "    private func read(", "    private func filesChanged(",
                                    "    private func pollOpenLogs("])
           + "}\n}\n")
