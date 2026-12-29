@@ -189,6 +189,7 @@ final class FeatureRuntime: ObservableObject {
     private static let bindings: [AppFeature: () -> Void] = [
         // Bento: menubar
         .menuBarManager: { MenuBarManager.shared.syncWithPreferences() },
+        .dictation: { MainActor.assumeIsolated { DictationService.shared.syncWithPreferences() } }, // Bento: dictation
         .menuBarClock: {
             if !AppFeature.menuBarClock.isAvailable { TodayCalendarService.shared.stop() }
             ClockStatusController.shared.syncWithPreferences()
@@ -345,6 +346,7 @@ final class FeatureRuntime: ObservableObject {
             else { NotchCalendarService.shared.stop() }
         },
         .notchAgents: {
+            ReviewQueue.shared.start()
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
             else { AgentUsageService.shared.syncWithPreferences() }
         },
@@ -413,6 +415,9 @@ extension AppFeature {
         case .fanControl:
             return FanControlHardware.hasControllableFan
                 ? nil : FeatureStrings.fanControl(L10n.shared.language).noFans
+        case .dictation: // Bento: dictation
+            guard #available(macOS 26.0, *) else { return DictationStrings.current.systemUnsupported }
+            return DictationModel.runsHere ? nil : DictationStrings.current.macUnsupported
         default:
             return nil
         }

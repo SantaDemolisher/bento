@@ -240,6 +240,11 @@ enum SettingsDirectory {
         if state.hardware.keyboardLight {
             items.append(SettingsSearchSupport.keyboardBrightnessShortcutItem(language: language))
         }
+        // Bento: built-in-ai
+        items.append(SettingsSearchItem(
+            id: .setting(.aiModel), destination: FeatureSettingsDestination(.commandBar, sectionAnchor: .aiModel),
+            title: FeatureStrings.launcher(language).settingsAIProvider, icon: "sparkles",
+            keywords: AIModelSettings.searchWords, feature: .commandBar))
         return items
     }
 
@@ -562,7 +567,7 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .fileTools, title: "File Tools", icon: AppFeature.fileTools.symbolName,
                                       keywords: ["convert", "archive", "extract", "compress", "AirDrop", "optimization"]),
                 SettingsDirectoryItem(page: .selectionActions, title: "Selection Actions", icon: AppFeature.selectionActions.symbolName,
-                                      keywords: ["selected text", "translate", "rewrite", "define", "word count"]),
+                                      keywords: ["selected text", "translate", "define", "word count"] + AIModelSettings.searchWords),
                 SettingsDirectoryItem(page: .browserRouting, title: "Browser Routing", icon: AppFeature.browserRouting.symbolName,
                                       keywords: ["links", "browser picker", "site rules", "source app", "default browser"]),
                 SettingsDirectoryItem(page: .media, title: s.mediaName, icon: "photo.on.rectangle.angled",
@@ -626,8 +631,7 @@ enum SettingsDirectory {
                                       keywords: [FeatureStrings.commandBar(language).openButton,
                                                  FeatureStrings.commandBar(language).searchPlaceholder,
                                                  FeatureStrings.commandBar(language).appCenterTitle,
-                                                 FeatureStrings.commandBar(language).appAliasLabel,
-                                                 "Apple Intelligence", "Ollama", "Claude", "Rewrite"]), // Bento: built-in-ai
+                                                 FeatureStrings.commandBar(language).appAliasLabel]),
                 SettingsDirectoryItem(page: .quickTools, title: s.quickToolsTab, icon: "wand.and.rays",
                                        featureKeywords: [
                                         (.quickLauncher, [s.launcherName]),
@@ -649,6 +653,7 @@ enum SettingsDirectory {
                                          [FeatureStrings.wallpaper(language).pageTitle]),
                                         (.scratchpad, [FeatureStrings.scratchpad(language).pageTitle, "Notes", "Show in the menu bar"]),
                                         (.cleaningMode, [s.cleaningMenuItem, s.cleaningKeepScreenVisibleToggle]),
+                                        (.dictation, [DictationStrings.current.title, "speech to text", "voice typing", "microphone"]), // Bento: dictation
                                        ]),
                 SettingsDirectoryItem(page: .screenshot,
                                        title: FeatureStrings.screenshot(language).screenCaptureTitle,

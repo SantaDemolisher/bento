@@ -721,6 +721,7 @@ final class MediaService: ObservableObject {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = options.accurate ? .accurate : .fast
         request.usesLanguageCorrection = options.languageCorrection
+        request.automaticallyDetectsLanguage = options.accurate
         if let supported = try? request.supportedRecognitionLanguages(), !supported.isEmpty {
             let desired = options.recognitionLanguages.filter { supported.contains($0) }
             if !desired.isEmpty { request.recognitionLanguages = desired }

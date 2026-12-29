@@ -39,6 +39,7 @@ struct QuickToolsSettings: View {
             if AppFeature.wallpaper.isAvailable { wallpaper.settingsFormSectionAnchor(.wallpaper) }
             if AppFeature.scratchpad.isAvailable { scratchpadSection.settingsFormSectionAnchor(.scratchpad) }
             if AppFeature.cleaningMode.isAvailable { cleaningMode.settingsFormSectionAnchor(.cleaningMode) }
+            if AppFeature.dictation.isAvailable { DictationSettings().settingsFormSectionAnchor(.dictation) } // Bento: dictation
         }
         .formStyle(.grouped)
     }

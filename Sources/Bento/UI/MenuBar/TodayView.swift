@@ -65,7 +65,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             monthCard
-            if showsReminders { // Bento: reminders
+            if showsReminders, reminderAccess != .denied { // Bento: reminders
                 TodayDueCard(access: reminderAccess, loaded: remindersOverride != nil || reminders.loaded,
                              items: remindersOverride?.items ?? reminders.items, day: selectedDay, now: now)
             }

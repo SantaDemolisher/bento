@@ -148,6 +148,12 @@ enum SettingsFeatureTests {
             query: "storage", items: directory(battery: true), isAvailable: { $0 != .monitorDisk })
             .first { $0.id == .monitor }?.suggestions.contains { $0.title == alerts.disk } != true,
                      "the disk alert is not offered while disk monitoring is off")
+        for query in ["AI model", "ollama", "anthropic", "api key"] {
+            let found = SettingsSearchSupport.groupedMatchingItems(
+                query: query, items: directory(battery: true), isAvailable: { _ in true }).flatMap(\.suggestions)
+            suite.expect(found.contains { $0.item.destination.sectionAnchor == .aiModel },
+                         "searching \"\(query)\" goes straight to the choice of AI model")
+        }
         // The pages a search opens when it offers `label`. Another page can
         // show a row of the same name, such as the island's own shortcut.
         func pages(of label: String, query: String? = nil, battery: Bool = true,

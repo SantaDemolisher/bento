@@ -17,6 +17,7 @@ enum QuickToolHUD {
     fileprivate static let messageWidthLimit: CGFloat = 360
     /// Bumped by every show().
     private static var generation = 0
+    private static var dictationGeneration: Int? // Bento: dictation
 
     /// The confirmation panel, when one is on screen.
     static var currentWindowNumber: Int? {
@@ -168,6 +169,20 @@ enum QuickToolHUD {
         scrollingModel = nil
     }
 
+    // Bento: dictation. Stays until `hideDictation`, or until another confirmation takes its place.
+    static func showDictation(replacing: Bool) {
+        guard replacing || currentWindowNumber == nil else { return }
+        present(AnyView(DictationPill()), dismissAfter: DictationService.longest)
+        dictationGeneration = generation
+    }
+
+    static func hideDictation() {
+        guard dictationGeneration == generation else { return }
+        dictationGeneration = nil
+        dismissWork?.cancel()
+        dismiss()
+    }
+
     private static func present(_ content: AnyView,
                                 dismissAfter: Double,
                                 windowShadow: Bool = true,
@@ -191,8 +206,8 @@ enum QuickToolHUD {
 
         let frame = NSScreen.pointerVisibleFrame
         var top = frame.maxY - 24
-        // The open island is in front, and would hide something to click.
-        if takesClicks, let island = NotchService.shared.openFrame, island.midX > frame.minX, island.midX < frame.maxX,
+        // The open island is in front, and would hide it.
+        if takesClicks || NotchSupport.isEnabled(), let island = NotchService.shared.openFrame, island.midX > frame.minX, island.midX < frame.maxX,
            island.midY > frame.minY, island.midY < frame.maxY + 100 {
             top = max(min(top, island.minY - 12), frame.minY + size.height)
         }

@@ -38,6 +38,8 @@ enum AppFeature: String, CaseIterable {
     case monitorCPU, monitorGPU, monitorMemory, monitorNetwork, monitorDisk, monitorPower, connectedDevices, fanControl
     // Bento: menubar
     case menuBarManager, menuBarClock
+    // Bento: dictation
+    case dictation
 }
 
 /// Hub sections, in display order.
@@ -88,7 +90,7 @@ extension AppFeature {
         // Watch asks when an area is chosen and checks on every reading. The
         // companion uses no permission at all.
         case .screenOCR, .cleaningMode, .screenshot, .commandBar, .screenRecorder, .wallpaper, .notchWatch, .autoClicker,
-             .notchMascot, .focus, .fileTools, .browserRouting, .recall, .agentUsage:
+             .notchMascot, .focus, .fileTools, .browserRouting, .recall, .agentUsage, .dictation:
             return false
         default:
             return true
@@ -130,7 +132,7 @@ extension AppFeature {
              .connectedDevices, .fanControl:
             return .monitor
         // Bento: menubar
-        case .menuBarManager, .menuBarClock:
+        case .menuBarManager, .menuBarClock, .dictation:
             return .tools
         }
     }
@@ -233,6 +235,7 @@ extension AppFeature {
         // Bento: menubar
         case .menuBarManager: return "menubar.rectangle"
         case .menuBarClock: return "calendar.badge.clock"
+        case .dictation: return "waveform.and.mic" // Bento: dictation
         }
     }
 
@@ -322,6 +325,7 @@ extension AppFeature {
         // Bento: menubar
         case .menuBarManager: return [DefaultsKey.menuBarManagerEnabled]
         case .menuBarClock: return []
+        case .dictation: return [] // Bento: dictation
         }
     }
 
@@ -428,6 +432,7 @@ extension AppFeature {
         // items; hiding works without it. Calendar for the Today agenda.
         case .menuBarManager: return [.accessibility]
         case .menuBarClock: return [.calendar, .reminders]
+        case .dictation: return [.microphone, .accessibility] // Bento: dictation
         }
     }
 
@@ -438,7 +443,7 @@ extension AppFeature {
         switch self {
         case .keepAwake, .brightness, .radialMenu, .quickToggles, .cleaner,
              .uninstaller, .homebrew, .appUpdates, .mixer, .cameraPreview,
-             .micMute, .musicBlock, .notchWatch, .autoClicker, .selectionActions:
+             .micMute, .musicBlock, .notchWatch, .autoClicker, .selectionActions, .dictation:
             return []
         default:
             return permissions.filter { $0 == .accessibility || $0 == .screenRecording }
@@ -526,7 +531,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .scrollSpeed, .diskImageInstaller, .audioPriority,
              .wifiPanel, .bluetoothPanel, .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .homeRoutines, .autoClicker, .focus, .fileTools, .selectionActions, .browserRouting, .recall, .agentUsage:
+             .homeRoutines, .autoClicker, .focus, .fileTools, .selectionActions, .browserRouting, .recall, .agentUsage, .dictation:
             return false
         // Bento: menubar — installed, but each switch (hiding, the clock
         // item) starts off; the Today tab costs nothing until opened.

@@ -339,10 +339,17 @@ final class LauncherNavigator: ObservableObject {
         switch top.content {
         case .list(let model): return model.selectedEntry == nil ? nil : model.primaryActionTitle
         case .detail(let model): return model.actions.first?.title
-        case .chat: return text.primarySend
+        case .chat(let session): return pasteOnReturn(session)?.title ?? text.primarySend
         case .form(let model):
             return model.index + 1 < model.fields.count ? "Next" : text.primarySubmit
         }
+    }
+
+    /// An empty Return on a finished answer pastes it, the way the quick AI
+    /// commands do. It never asks another model.
+    private func pasteOnReturn(_ session: LauncherChatSession) -> CommandBarService.RowAction? {
+        guard service.query.allSatisfy(\.isWhitespace) else { return nil }
+        return session.actions.first { $0.id == "paste" }
     }
 
     func openActions() {
@@ -370,9 +377,7 @@ final class LauncherNavigator: ObservableObject {
         case .chat(let session):
             let text = service.query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else {
-                // An empty Return on a finished answer pastes it, the way
-                // the quick AI commands do. It never asks another model.
-                session.actions.first(where: { $0.id == "paste" })?.run()
+                pasteOnReturn(session)?.run()
                 return
             }
             service.query = ""

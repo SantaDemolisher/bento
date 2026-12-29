@@ -15,7 +15,7 @@ struct LauncherSettingsSections: View {
     private var text: LauncherFeatureStrings { FeatureStrings.launcher(l10n.language) }
 
     var body: some View {
-        AIModelSettings() // Bento: built-in-ai
+        AIModelSettings().settingsFormSectionAnchor(.aiModel) // Bento: built-in-ai
 
         Section {
             Picker(text.settingsSearchEngine, selection: $searchEngine) {

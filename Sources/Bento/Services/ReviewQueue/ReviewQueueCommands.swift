@@ -7,7 +7,6 @@ import Foundation
 /// each checkout already known to need a look.
 enum ReviewQueueCommands {
     static func register() {
-        ReviewQueue.shared.start()
         LauncherCommands.register(id: "ready-to-check") { entries() }
     }
 

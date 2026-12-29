@@ -908,22 +908,13 @@ enum MediaSupport {
         originalBytes > 0 && outputBytes > originalBytes
     }
 
-    static func recognitionLanguages(for languageRawValue: String) -> [String] {
-        switch languageRawValue {
-        case "pt-BR": return ["pt-BR", "en-US"]
-        case "tr": return ["tr-TR", "en-US"]
-        case "ru": return ["ru-RU", "en-US"]
-        case "es": return ["es-ES", "en-US"]
-        case "de": return ["de-DE", "en-US"]
-        case "fr": return ["fr-FR", "en-US"]
-        case "it": return ["it-IT", "en-US"]
-        case "ja": return ["ja-JP", "en-US"]
-        case "ko": return ["ko-KR", "en-US"]
-        case "uk": return ["uk-UA", "en-US"]
-        case "zh-Hans": return ["zh-Hans", "en-US"]
-        case "zh-TW", "zh-HK": return ["zh-Hant", "en-US"]
-        default: return ["en-US"]
-        }
+    /// The Mac's own language as text recognition names it, then English. Bento
+    /// speaks only English, but the pictures people have don't.
+    static func recognitionLanguages(for preferred: String? = Locale.preferredLanguages.first) -> [String] {
+        let language = Locale.Language(identifier: preferred ?? "en"), code = language.languageCode?.identifier ?? "en"
+        let own = code == "zh" ? (language.maximalIdentifier.contains("Hant") ? "zh-Hant" : "zh-Hans")
+            : ["pt-BR", "tr-TR", "ru-RU", "es-ES", "de-DE", "fr-FR", "it-IT", "ja-JP", "ko-KR", "uk-UA"].first { $0.hasPrefix(code + "-") }
+        return [own, "en-US"].compactMap { $0 }
     }
 
     private static func shouldForceVisibleOutput(_ outputURL: URL) -> Bool {

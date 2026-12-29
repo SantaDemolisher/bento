@@ -385,7 +385,7 @@ enum FeatureCatalogTests {
 
         // MARK: Features hub catalog
 
-        suite.expect(AppFeature.allCases.count == 92, "feature catalog has 92 features")
+        suite.expect(AppFeature.allCases.count == 93, "feature catalog has 93 features")
         suite.expect(Set(AppFeature.allCases.map(\.rawValue)).count == AppFeature.allCases.count,
                "feature ids are unique")
         suite.expect(AppFeature.allCases.map(\.rawValue) == [
@@ -404,6 +404,7 @@ enum FeatureCatalogTests {
             "connectedDevices", "fanControl",
             // Bento: menubar
             "menuBarManager", "menuBarClock",
+            "dictation", // Bento: dictation
         ], "feature ids are stable (they persist inside availability keys)")
         suite.expect(MouseAccelerationSupport.validatedRegistryID(nil) == nil
                 && MouseAccelerationSupport.validatedRegistryID(0) == nil
@@ -1589,7 +1590,7 @@ enum FeatureCatalogTests {
                "Window Layout does not poll permissions when every snap zone is off")
 
         suite.expect(activeSet(.accessibility)
-                == [.windowLayout, .cleaningMode, .commandBar, .screenRecorder, .autoClicker],
+                == [.windowLayout, .cleaningMode, .commandBar, .screenRecorder, .autoClicker, .dictation],
                "with nothing enabled only on-demand features use accessibility")
         func radialMenuUsesAccessibility(_ profile: RadialMenuProfile, legacyItems: [RadialMenuItem]) -> Bool {
             let stored = [DefaultsKey.radialMenuProfiles: RadialMenuSupport.encodeProfiles([profile]),
@@ -1769,9 +1770,9 @@ enum FeatureCatalogTests {
                "audio capture reads as unused once the mixer is off in the hub")
         suite.expect(activeSet(.audioCapture, on: [DefaultsKey.recorderSystemAudio]) == [.mixer, .screenRecorder],
                "the recorder uses audio capture only while the Mac's sound is a chosen source")
-        suite.expect(activeSet(.microphone).isEmpty
-                && activeSet(.microphone, on: [DefaultsKey.recorderMicrophone]) == [.screenRecorder],
-               "the recorder uses microphone access only when that optional source is on")
+        suite.expect(activeSet(.microphone) == [.dictation]
+                && activeSet(.microphone, on: [DefaultsKey.recorderMicrophone]) == [.screenRecorder, .dictation],
+               "dictation needs the microphone, the recorder only when that optional source is on")
         suite.expect(activeSet(.camera) == [.cameraPreview],
                "the camera preview is the only on-demand camera user")
         suite.expect(activeSet(.camera, available: Set(AppFeature.allCases).subtracting([.cameraPreview])) == [],
@@ -2295,7 +2296,7 @@ enum FeatureCatalogTests {
         suite.expect(Set(AppFeature.allCases.compactMap(\.settingsDestination.sectionAnchor))
                 == Set(SettingsSectionAnchor.allCases).subtracting([
                     .panelConfiguration, .keyboardBrightnessShortcuts, .monitorAlerts, .screenshotScrolling,
-                    .menuBarClock, .menuBarToday, .menuBarWeather,
+                    .menuBarClock, .menuBarToday, .menuBarWeather, .aiModel,
                 ])
                 && SettingsSectionAnchor.panelConfiguration.page == .general
                 && SettingsSectionAnchor.keyboardBrightnessShortcuts.page == .shortcuts

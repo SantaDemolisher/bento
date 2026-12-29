@@ -19,7 +19,7 @@ enum LauncherAICommands {
         let keywords: String
     }
 
-    static let fixInstruction = "Fix the spelling, grammar, punctuation and capitalization of the text. Keep its meaning, tone, language and formatting. Reply with the corrected text only."
+    static let fixInstruction = "Fix the spelling, grammar, punctuation and capitalization of the text. Keep its meaning, tone, language and formatting. Reply with the corrected text only, without the tags."
 
     static func quickCommands(_ text: LauncherFeatureStrings) -> [QuickCommand] {
         [
@@ -36,7 +36,7 @@ enum LauncherAICommands {
                          task: .edit, instruction: "Rewrite the text to read more clearly and naturally, in the same language and tone. Reply with the rewritten text only.",
                          keywords: "ai rewrite improve writing polish"),
             QuickCommand(id: "shorter", title: text.aiShorter, symbol: "arrow.down.right.and.arrow.up.left",
-                         task: .digest, instruction: "Make the text shorter without losing anything important. Reply with the shorter text only.",
+                         task: .edit, instruction: "Make the text shorter without losing anything important. Reply with the shorter text only.",
                          keywords: "ai shorten concise trim"),
             QuickCommand(id: "translate", title: text.aiTranslate, symbol: "character.bubble",
                          task: .edit, instruction: "Translate the text to English. Reply with the translation only.",
@@ -74,13 +74,27 @@ enum LauncherAICommands {
             + text + "\n</text>"
     }
 
+    /// The answer without the tags or the code fence a small model sometimes
+    /// puts around it. What the person's own text had stays.
+    static func withoutWrapping(_ answer: String, asked prompt: String) -> String {
+        var lines = answer.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")
+        guard lines.count > 2 else { return answer }
+        let isTagged = lines.first == "<text>" && lines.last == "</text>"
+        let isFenced = lines[0].hasPrefix("```") && lines.last == "```" && !prompt.contains("```")
+        guard isTagged || isFenced else { return answer }
+        lines.removeFirst()
+        lines.removeLast()
+        return lines.joined(separator: "\n")
+    }
+
     /// Pushes a chat and sends the first message.
     static func openChat(prompt: String, displayAs label: String? = nil, title: String? = nil,
-                         task: LauncherAITask = .chat, holdsSecret: Bool = false) {
+                         task: LauncherAITask = .chat, holdsSecret: Bool = false,
+                         margins: (before: String, after: String) = ("", "")) {
         let service = CommandBarService.shared
         if !service.isVisible { service.show() }
         let text = FeatureStrings.launcher(L10n.shared.language)
-        let session = LauncherChatSession(system: systemPrompt, task: task, holdsSecret: holdsSecret)
+        let session = LauncherChatSession(system: systemPrompt, task: task, holdsSecret: holdsSecret, margins: margins)
         let page = LauncherPage(title: title ?? text.askAITitle, icon: .symbol("sparkles"),
                                 placeholder: text.aiChatPlaceholder, content: .chat(session))
         LauncherNavigator.shared.push(page)
@@ -98,8 +112,10 @@ enum LauncherAICommands {
     static func clipboard(types: [String], text: @autoclosure () -> String?, staysOnMac: Bool) -> Clipboard {
         guard !ClipboardHistorySensitiveText.isConcealed(types),
               !ClipboardHistorySensitiveText.isTransient(types) else { return .hidden }
-        guard let text = text(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .empty }
-        let looksSecret = ClipboardHistorySensitiveText.looksSensitive(text)
+        guard let text = text() else { return .empty }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        let looksSecret = ClipboardHistorySensitiveText.looksSensitive(trimmed)
         return looksSecret && !staysOnMac ? .hidden : .text(text, looksSecret: looksSecret)
     }
 
@@ -108,11 +124,12 @@ enum LauncherAICommands {
         let text = FeatureStrings.launcher(L10n.shared.language)
         let source: String
         let context: String
-        var holdsSecret = false
+        var holdsSecret = false, margins = (before: "", after: "")
         let selected = CommandBarService.shared.selectedTextForCommands
         if !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             source = selected
             context = text.aiContextSelection
+            margins = CommandBarService.shared.selectionMargins
         } else {
             let board = NSPasteboard.general
             let change = board.changeCount
@@ -129,7 +146,7 @@ enum LauncherAICommands {
         }
         openChat(prompt: prompt(command.instruction, text: source),
                  displayAs: command.title + " " + context + ": “" + CommandBarText.preview(source, limit: 80) + "”",
-                 title: command.title, task: command.task, holdsSecret: holdsSecret)
+                 title: command.title, task: command.task, holdsSecret: holdsSecret, margins: margins)
     }
 }
 
