@@ -752,7 +752,7 @@ final class StatusItemController {
         for section in wanted {
             let item = sectionStatusItems[section] ?? installSectionStatusItem(for: section)
             guard let button = item.button else { continue }
-            let title = section.title(L10n.s)
+            let title = section.title
             if button.toolTip != title {
                 button.toolTip = title
                 button.setAccessibilityLabel(title)

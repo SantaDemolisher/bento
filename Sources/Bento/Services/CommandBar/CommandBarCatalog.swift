@@ -740,7 +740,7 @@ enum CommandBarCatalog {
         ]
         for (section, title, keywords) in connectionPanels where PanelLayout.isVisibleInPanel(section) {
             entries.append(CommandBarEntry(id: "panel." + section.rawValue, title: title,
-                subtitle: section.title(L10n.s), keywords: keywords, icon: .symbol(section.symbolName),
+                subtitle: section.title, keywords: keywords, icon: .symbol(section.symbolName),
                 run: { _ in afterBeat { (NSApp.delegate as? AppDelegate)?.openConnectPanel(section) } }))
         }
         if AppFeature.wifiPanel.isAvailable {

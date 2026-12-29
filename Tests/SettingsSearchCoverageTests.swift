@@ -38,8 +38,9 @@ enum SettingsSearchCoverageTests {
         for source in searchSources {
             let words = (try? String(contentsOfFile: source.path, encoding: .utf8)).flatMap {
                 // A feature's description is not searched.
-                resolver.searchWords(in: SwiftSource(path: source.path, text: $0.replacing(/about: \S+/, with: "")),
-                                     declaration: source.declaration, selfType: source.selfType)
+                let text = $0.replacing(#/about: [\w.]+/#, with: "")
+                return resolver.searchWords(in: SwiftSource(path: source.path, text: text),
+                                            declaration: source.declaration, selfType: source.selfType)
             }
             suite.expect(words?.isEmpty == false, "\(source.path) gives Settings search its words")
             indexed.formUnion(words ?? [])

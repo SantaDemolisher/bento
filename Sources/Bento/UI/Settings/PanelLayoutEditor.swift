@@ -75,35 +75,6 @@ struct PanelLayoutEditor: View {
     }
 }
 
-private extension PanelSectionID {
-    func description(_ text: GeneralSettingsStrings) -> String {
-        switch self {
-        case .keepAwake: return text.sectionKeepAwake
-        case .home: return "Lights, routines and auto clicker controls."
-        case .brightness: return text.sectionDisplays
-        case .mixer: return text.sectionMixer
-        case .wifi: return "Wireless signal, nearby networks and connection diagnostics."
-        case .bluetooth: return "Paired devices, battery levels and connection shortcuts."
-        case .system: return text.sectionSystem
-        case .network: return text.sectionNetwork
-        case .disk: return text.sectionDisks
-        case .power: return text.sectionPower
-        case .focus: return "Focus sessions, one thing, and today’s agenda."
-        case .fanControl: return text.sectionFanControl
-        case .utilities: return text.sectionUtilities
-        case .controls: return text.sectionControls
-        case .toggles: return text.sectionToggles
-        case .wallpaper: return FeatureStrings.wallpaper.panelDescription
-        // Bento: menubar
-        case .today: return FeatureStrings.menuBar.todayPanelDescription
-        // Bento: refine
-        case .overview: return "Everything at a glance: next event, weather, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake."
-        // Bento: notes
-        case .weather: return FeatureStrings.menuBar.weatherPanelDescription
-        }
-    }
-}
-
 /// One section of the panel: drag handle, icon, name, what it shows, and the
 /// switch backed by that section's own visibility key so the live panel
 /// updates immediately.
@@ -127,11 +98,11 @@ private struct PanelSectionRow: View {
         _selected = selected
         _hovered = hovered
         self.visibilityChanged = visibilityChanged
-        _shown = AppStorage(wrappedValue: id.shownByDefault, id.visibilityKey)
+        _shown = AppStorage(wrappedValue: true, id.visibilityKey)
     }
 
     var body: some View {
-        let title = id.title(L10n.s)
+        let title = id.title
         let tint = shown ? Color.accentColor : .secondary
         HStack(spacing: 10) {
             HStack(spacing: 10) {
@@ -146,7 +117,7 @@ private struct PanelSectionRow: View {
                     .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.callout.weight(.medium)).foregroundStyle(shown ? .primary : .secondary)
-                    Caption(id.description(FeatureStrings.generalSettings))
+                    Caption(id.about)
                 }
                 Spacer(minLength: 0)
             }
@@ -273,8 +244,8 @@ private struct MenuBarPanelMiniature: View {
                     .foregroundStyle(isActive ? Color.accentColor : .secondary.opacity(0.86))
                     .background(isActive ? Color.accentColor.opacity(colorScheme == .light ? 0.13 : 0.20) : .clear,
                                 in: tab)
-                    .help(id.title(L10n.s))
-                    .accessibilityLabel(id.title(L10n.s))
+                    .help(id.title)
+                    .accessibilityLabel(id.title)
                     .accessibilityAddTraits(isActive ? .isSelected : [])
                 }
             }
@@ -286,7 +257,7 @@ private struct MenuBarPanelMiniature: View {
         plate(radius: 8) {
             VStack(alignment: .leading, spacing: 7) {
                 if let active {
-                    Text(active.title(L10n.s).uppercased())
+                    Text(active.title.uppercased())
                         .font(.system(size: 8, weight: .semibold))
                         .kerning(0.4)
                         .foregroundStyle(.secondary)

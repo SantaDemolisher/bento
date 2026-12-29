@@ -26,7 +26,7 @@ struct MonitorPanelConfig: View {
                     }
                 }
                 if let current, current != .mixer {
-                    MinorHeading(current.title(L10n.s))
+                    MinorHeading(current.title)
                     LazyVGrid(columns: monitorLargeTokenColumns, spacing: 10) {
                         ForEach(PanelConfigItem.shown(in: current)) { PanelItemTile(item: $0, block: current) }
                     }
@@ -36,10 +36,10 @@ struct MonitorPanelConfig: View {
         } else {
             ForEach(blocks) { block in
                 if block == .mixer {
-                    SettingsToggle(block.title(L10n.s), block.visibilityKey)
+                    SettingsToggle(block.title, block.visibilityKey)
                 } else {
                     DisclosureHeaderRow(isExpanded: $expandedBlocks.contains(block)) {
-                        Text(block.title(L10n.s))
+                        Text(block.title)
                         Spacer()
                     }
                     if expandedBlocks.contains(block) { PanelBlockRows(block: block).disclosureIndent() }
@@ -147,7 +147,7 @@ private struct PanelBlockTile: View {
     }
 
     var body: some View {
-        MonitorToken(symbol: block.symbolName, title: block.title(L10n.s), included: $shown,
+        MonitorToken(symbol: block.symbolName, title: block.title, included: $shown,
                      selected: isSelected, large: true, select: select)
     }
 }

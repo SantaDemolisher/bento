@@ -305,7 +305,7 @@ struct WeatherSection: View {
     var collapsible = true
 
     var body: some View {
-        PanelSection(.weather, title: PanelSectionID.weather.title(L10n.s), collapsible: collapsible) {
+        PanelSection(.weather, title: PanelSectionID.weather.title, collapsible: collapsible) {
             WeatherView(width: PanelMetrics.contentWidth, context: .panel)
         }
     }

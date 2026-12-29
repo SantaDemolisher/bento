@@ -35,7 +35,7 @@ struct WiFiSection: View {
         if settingsMode {
             controls
         } else {
-            PanelSection(.wifi, title: PanelSectionID.wifi.title(L10n.s), collapsible: collapsible) { controls }
+            PanelSection(.wifi, title: PanelSectionID.wifi.title, collapsible: collapsible) { controls }
         }
     }
 

@@ -127,8 +127,8 @@ struct PanelOverviewRows: View {
         .onTapGesture { if opens { MenuPanelFocus.shared.focus(row.section) } }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(opens ? .isButton : [])
-        .accessibilityHint(opens ? "Opens \(row.section.title(L10n.s))" : "")
-        .help(opens ? "Open \(row.section.title(L10n.s))" : "")
+        .accessibilityHint(opens ? "Opens \(row.section.title)" : "")
+        .help(opens ? "Open \(row.section.title)" : "")
         // Bento: pin — drag a row onto the menu bar to pin its readout, or
         // its tab's icon when it has none; right-click offers both.
         .menuBarPinSource(model.fixedRows == nil ? primaryPin(row) : nil,
@@ -403,38 +403,6 @@ struct PanelOverviewRows: View {
         started = false
         if watchingWiFi { wifi.end(); watchingWiFi = false }
         if watchingBluetooth { bluetooth.end(); watchingBluetooth = false }
-    }
-}
-
-/// Bento: refine — the panel's size. 392 pt (368 of content) leaves room for
-/// labeled tabs four to a row; every section fills the content width.
-/// Bento: refine — one accent per area, shared by the Overview's icon
-/// chips and the navigation, so each area reads at a glance.
-extension PanelSectionID {
-    var accent: Color {
-        switch self {
-        case .overview: return .teal
-        case .today: return .orange
-        case .focus: return .purple
-        case .keepAwake: return .orange
-        case .power: return .green
-        case .wifi: return .blue
-        case .bluetooth: return .indigo
-        case .mixer: return .pink
-        case .brightness: return .yellow
-        // Bento: final — the agreed palette: system teal, network cyan,
-        // disk slate, home amber, and a colour of their own for the tools.
-        case .system: return .teal
-        case .network: return .cyan
-        case .disk: return PanelPalette.slate
-        case .fanControl: return .mint
-        case .home: return PanelPalette.amber
-        case .utilities: return .brown
-        case .controls: return PanelPalette.coral
-        case .toggles: return PanelPalette.steel
-        case .wallpaper: return PanelPalette.magenta
-        case .weather: return PanelPalette.sky // Bento: notes
-        }
     }
 }
 

@@ -495,8 +495,8 @@ struct MenuPanelView: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isActive ? navigationActiveFill(id) : Color.clear)
         )
-        .help(id.title(L10n.s))
-        .accessibilityLabel(id.title(L10n.s))
+        .help(id.title)
+        .accessibilityLabel(id.title)
         .accessibilityAddTraits(isActive ? .isSelected : [])
         // Bento: pin — a tab with a menu bar readout drags onto the bar.
         .menuBarPinSource(MenuBarPinSupport.primaryPin(forSection: id.rawValue, isOffered: menuBarPins.isOffered),

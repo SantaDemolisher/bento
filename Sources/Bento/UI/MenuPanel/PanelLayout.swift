@@ -19,155 +19,97 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
-    /// Localized display name, reused from the existing section titles.
-    func title(_ s: Strings) -> String {
-        switch self {
-        case .keepAwake: return s.keepAwakeTitle
-        case .home: return "Home & Routines"
-        case .brightness: return FeatureStrings.brightness.pageTitle
-        case .mixer: return FeatureStrings.connectionPanels.sound
-        case .wifi: return FeatureStrings.connectionPanels.wifi
-        case .bluetooth: return FeatureStrings.connectionPanels.bluetooth
-        case .system: return s.systemSection
-        case .network: return s.networkSection
-        case .disk: return s.diskSection
-        case .power: return s.powerSection
-        case .focus: return "Focus"
-        case .fanControl: return FeatureStrings.fanControl.title
-        case .utilities: return s.utilitiesSection
-        case .controls: return s.quickControlsSection
-        case .toggles: return FeatureStrings.quickToggles.pageTitle
-        case .wallpaper: return FeatureStrings.wallpaper.pageTitle
-        // Bento: menubar
-        case .today: return FeatureStrings.menuBar.todayTitle
-        // Bento: refine
-        case .overview: return "Overview"
-        // Bento: notes
-        case .weather: return FeatureStrings.menuBar.weatherTitle
-        }
-    }
+    private static let entries = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.written) })
+    private var entry: PanelSectionEntry { Self.entries[self]! }
 
-    /// Bento: refine — the short name the labeled navigation shows under
-    /// the panel header; the full title stays for headers and Settings.
-    var navigationTitle: String {
-        switch self {
-        case .keepAwake: return "Keep Awake"
-        case .home: return "Home"
-        case .brightness: return "Displays"
-        case .mixer: return "Sound"
-        case .wifi: return "Wi-Fi"
-        case .bluetooth: return "Bluetooth"
-        case .system: return "System"
-        case .network: return "Network"
-        case .disk: return "Disk"
-        case .power: return "Battery"
-        case .focus: return "Focus"
-        case .fanControl: return "Fans"
-        case .utilities: return "Utilities"
-        case .controls: return "Controls"
-        case .toggles: return "Toggles"
-        case .wallpaper: return "Wallpaper"
-        case .today: return "Today"
-        case .overview: return "Overview"
-        case .weather: return "Weather"
-        }
-    }
-
+    var title: String { entry.title }
+    /// The short name the labeled navigation shows under the panel header;
+    /// the full title stays for headers and Settings.
+    var navigationTitle: String { entry.short }
     /// The one name too long for seven tabs across the panel; shrunk to fit,
     /// it was the odd one out.
     var tabTitle: String { self == .keepAwake ? "Awake" : navigationTitle }
-
-    var symbolName: String {
-        switch self {
-        case .keepAwake: return "moon.zzz.fill"
-        case .home: return "house.and.flag"
-        case .brightness: return "display.2"
-        case .mixer: return "speaker.wave.2"
-        case .wifi: return "wifi"
-        case .bluetooth: return "wave.3.right"
-        case .system: return "cpu"
-        case .network: return "network"
-        case .disk: return "internaldrive"
-        case .power: return "bolt.fill"
-        case .focus: return AppFeature.focus.symbolName
-        case .fanControl: return "fanblades.fill"
-        case .utilities: return "wrench.and.screwdriver.fill"
-        case .controls: return "switch.2"
-        case .toggles: return "togglepower"
-        case .wallpaper: return "photo.on.rectangle"
-        // Bento: menubar
-        case .today: return "calendar"
-        // Bento: refine
-        case .overview: return "square.grid.2x2"
-        // Bento: notes
-        case .weather: return "cloud.sun.fill"
-        }
-    }
-
-    /// The UserDefaults key that controls whether this section shows in the panel.
-    var visibilityKey: String {
-        switch self {
-        case .keepAwake: return DefaultsKey.panelShowKeepAwake
-        case .home: return DefaultsKey.panelShowHome
-        case .brightness: return DefaultsKey.panelShowBrightness
-        case .mixer: return DefaultsKey.monitorShowMixer
-        case .wifi: return DefaultsKey.panelShowWiFi
-        case .bluetooth: return DefaultsKey.panelShowBluetooth
-        case .system: return DefaultsKey.monitorShowSystem
-        case .network: return DefaultsKey.monitorShowNetwork
-        case .disk: return DefaultsKey.monitorShowDisk
-        case .power: return DefaultsKey.monitorShowPower
-        case .focus: return DefaultsKey.panelShowFocus
-        case .fanControl: return DefaultsKey.panelShowFanControl
-        case .utilities: return DefaultsKey.panelShowUtilities
-        case .controls: return DefaultsKey.panelShowControls
-        case .toggles: return DefaultsKey.panelShowToggles
-        case .wallpaper: return DefaultsKey.panelShowWallpaper
-        // Bento: menubar
-        case .today: return DefaultsKey.panelShowToday
-        // Bento: refine
-        case .overview: return DefaultsKey.panelShowOverview
-        // Bento: notes
-        case .weather: return DefaultsKey.panelShowWeather
-        }
-    }
-
-    /// Installed sections show by default and remain individually hideable.
-    var shownByDefault: Bool { true }
-
+    var symbolName: String { entry.symbolName }
+    var accent: Color { entry.accent }
+    /// What it shows, for the list in Settings.
+    var about: String { entry.about }
+    /// The UserDefaults key that controls whether this section shows in the
+    /// panel. Installed sections show until they are hidden.
+    var visibilityKey: String { entry.key }
     /// Hub features that keep this section alive; with all off it leaves the panel (its key is kept).
-    var featureGate: [AppFeature] {
-        switch self {
-        case .keepAwake: return [.keepAwake]
-        case .home: return [.homeRoutines, .autoClicker]
-        case .brightness: return [.brightness]
-        case .mixer: return [.mixer, .audioPriority]
-        case .wifi: return [.wifiPanel]
-        case .bluetooth: return [.bluetoothPanel]
-        case .system: return [.monitorCPU, .monitorGPU, .monitorMemory, .connectedDevices]
-        case .network: return [.monitorNetwork]
-        case .disk: return [.monitorDisk]
-        case .power: return [.monitorPower]
-        case .focus: return [.focus]
-        case .fanControl: return [.fanControl]
-        case .utilities: return [.quickLauncher, .cleaner, .homebrew, .appUpdates, .mediaTools,
-                                 .clipboardHistory,
-                                 .windowLayout, .uninstaller, .urlCleaner, .cleaningMode, .screenOCR,
-                                 .colorPicker, .screenshot, .screenRecorder,
-                                 .cameraPreview, .scratchpad, .commandBar, .portManager, .fileTools, .recall, .agentUsage]
-        case .controls: return [.scrollInverter, .smoothScroll, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .switcher,
-                                .finderCutPaste, .autoQuit,
-                                .shelf, .windowMaximizer, .dockPreview, .keyboardDebounce, .dockClick, .spacesOrder,
-                                .middleClick, .textSnippets, .superKey, .radialMenu, .mouseClickDebounce, .notch]
-        case .toggles: return [.quickToggles, .micMute, .quitApps]
-        case .wallpaper: return [.wallpaper]
-        // Bento: menubar
-        case .today: return [.menuBarClock]
-        // Bento: refine — the Overview summarizes the other tabs; it is not
-        // a feature of its own and is always installed.
-        case .overview: return []
-        // Bento: notes — the clock feature's third part, as in Settings.
-        case .weather: return [.menuBarClock]
+    var featureGate: [AppFeature] { entry.features }
+
+    private var written: PanelSectionEntry {
+        let s = L10n.s
+        return switch self {
+        // The Overview summarizes the other tabs; it is not a feature of its own and is always installed.
+        case .overview: PanelSectionEntry(
+            "Overview", "square.grid.2x2", .teal, DefaultsKey.panelShowOverview, [],
+            about: "Everything at a glance: next event, weather, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake.")
+        case .today: PanelSectionEntry(
+            FeatureStrings.menuBar.todayTitle, short: "Today", "calendar", .orange, DefaultsKey.panelShowToday,
+            [.menuBarClock], about: FeatureStrings.menuBar.todayPanelDescription)
+        // The clock feature's third part, as in Settings.
+        case .weather: PanelSectionEntry(
+            FeatureStrings.menuBar.weatherTitle, short: "Weather", "cloud.sun.fill", PanelPalette.sky,
+            DefaultsKey.panelShowWeather, [.menuBarClock], about: FeatureStrings.menuBar.weatherPanelDescription)
+        case .focus: PanelSectionEntry(
+            "Focus", AppFeature.focus.symbolName, .purple, DefaultsKey.panelShowFocus, [.focus],
+            about: "Focus sessions, one thing, and today’s agenda.")
+        case .keepAwake: PanelSectionEntry(
+            s.keepAwakeTitle, short: "Keep Awake", "moon.zzz.fill", .orange, DefaultsKey.panelShowKeepAwake,
+            [.keepAwake], about: "Keeps your Mac awake for as long as you want.")
+        case .mixer: PanelSectionEntry(
+            FeatureStrings.connectionPanels.sound, short: "Sound", "speaker.wave.2", .pink,
+            DefaultsKey.monitorShowMixer, [.mixer, .audioPriority], about: "Volume of each app, one slider each.")
+        case .wifi: PanelSectionEntry(
+            FeatureStrings.connectionPanels.wifi, short: "Wi-Fi", "wifi", .blue, DefaultsKey.panelShowWiFi,
+            [.wifiPanel], about: "Wireless signal, nearby networks and connection diagnostics.")
+        case .bluetooth: PanelSectionEntry(
+            FeatureStrings.connectionPanels.bluetooth, short: "Bluetooth", "wave.3.right", .indigo,
+            DefaultsKey.panelShowBluetooth, [.bluetoothPanel],
+            about: "Paired devices, battery levels and connection shortcuts.")
+        case .power: PanelSectionEntry(
+            s.powerSection, short: "Battery", "bolt.fill", .green, DefaultsKey.monitorShowPower, [.monitorPower],
+            about: "Battery, charging and power use.")
+        case .brightness: PanelSectionEntry(
+            FeatureStrings.brightness.pageTitle, short: "Displays", "display.2", .yellow,
+            DefaultsKey.panelShowBrightness, [.brightness], about: "Brightness of your displays.")
+        case .home: PanelSectionEntry(
+            "Home & Routines", short: "Home", "house.and.flag", PanelPalette.amber, DefaultsKey.panelShowHome,
+            [.homeRoutines, .autoClicker], about: "Lights, routines and auto clicker controls.")
+        case .system: PanelSectionEntry(
+            s.systemSection, short: "System", "cpu", .teal, DefaultsKey.monitorShowSystem,
+            [.monitorCPU, .monitorGPU, .monitorMemory, .connectedDevices],
+            about: "Processor, graphics and memory at a glance.")
+        case .network: PanelSectionEntry(
+            s.networkSection, short: "Network", "network", .cyan, DefaultsKey.monitorShowNetwork, [.monitorNetwork],
+            about: "Internet speed and which apps are using it.")
+        case .disk: PanelSectionEntry(
+            s.diskSection, short: "Disk", "internaldrive", PanelPalette.slate, DefaultsKey.monitorShowDisk,
+            [.monitorDisk], about: "Free space and disk activity.")
+        case .fanControl: PanelSectionEntry(
+            FeatureStrings.fanControl.title, short: "Fans", "fanblades.fill", .mint, DefaultsKey.panelShowFanControl,
+            [.fanControl], about: "Fan speeds and your own fan curve.")
+        case .utilities: PanelSectionEntry(
+            s.utilitiesSection, short: "Utilities", "wrench.and.screwdriver.fill", .brown,
+            DefaultsKey.panelShowUtilities, [.quickLauncher, .cleaner, .homebrew, .appUpdates, .mediaTools,
+            .clipboardHistory, .windowLayout, .uninstaller, .urlCleaner, .cleaningMode, .screenOCR, .colorPicker,
+            .screenshot, .screenRecorder, .cameraPreview, .scratchpad, .commandBar, .portManager, .fileTools, .recall,
+            .agentUsage], about: "Screenshots, cleaner, updates and other tools.")
+        case .controls: PanelSectionEntry(
+            s.quickControlsSection, short: "Controls", "switch.2", PanelPalette.coral, DefaultsKey.panelShowControls,
+            [.scrollInverter, .smoothScroll, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation,
+            .mouseButtonShortcuts, .switcher, .finderCutPaste, .autoQuit, .shelf, .windowMaximizer, .dockPreview,
+            .keyboardDebounce, .dockClick, .spacesOrder, .middleClick, .textSnippets, .superKey, .radialMenu,
+            .mouseClickDebounce, .notch], about: "Switches for mouse, keyboard and window features.")
+        case .toggles: PanelSectionEntry(
+            FeatureStrings.quickToggles.pageTitle, short: "Toggles", "togglepower", PanelPalette.steel,
+            DefaultsKey.panelShowToggles, [.quickToggles, .micMute, .quitApps],
+            about: "One-click actions like dark mode and muting the mic.")
+        case .wallpaper: PanelSectionEntry(
+            FeatureStrings.wallpaper.pageTitle, short: "Wallpaper", "photo.on.rectangle", PanelPalette.magenta,
+            DefaultsKey.panelShowWallpaper, [.wallpaper], about: FeatureStrings.wallpaper.panelDescription)
         }
     }
 
@@ -205,6 +147,21 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
                                     isAvailable: (AppFeature) -> Bool = { _ in true })
         -> FeatureSettingsDestination {
         hosted ?? section.settingsDestination(isAvailable: isAvailable)
+    }
+}
+
+/// What never changes about one panel section.
+private struct PanelSectionEntry {
+    let title, short, symbolName: String
+    let accent: Color
+    let key: String
+    let features: [AppFeature]
+    let about: String
+
+    init(_ title: String, short: String? = nil, _ symbolName: String, _ accent: Color, _ key: String,
+         _ features: [AppFeature], about: String) {
+        (self.title, self.short, self.symbolName, self.accent) = (title, short ?? title, symbolName, accent)
+        (self.key, self.features, self.about) = (key, features, about)
     }
 }
 
@@ -284,7 +241,7 @@ enum PanelLayout {
     }
 
     static func isShown(_ id: PanelSectionID) -> Bool {
-        defaults.object(forKey: id.visibilityKey) as? Bool ?? id.shownByDefault
+        defaults.object(forKey: id.visibilityKey) as? Bool ?? true
     }
 
     /// Whether the section earns a tab right now (brightness must also be on); shared with the

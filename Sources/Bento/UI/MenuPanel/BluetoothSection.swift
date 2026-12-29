@@ -31,7 +31,7 @@ struct BluetoothSection: View {
         if settingsMode {
             controls
         } else {
-            PanelSection(.bluetooth, title: PanelSectionID.bluetooth.title(L10n.s), collapsible: collapsible) { controls }
+            PanelSection(.bluetooth, title: PanelSectionID.bluetooth.title, collapsible: collapsible) { controls }
         }
     }
 

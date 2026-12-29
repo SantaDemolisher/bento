@@ -50,7 +50,7 @@ struct MixerSection: View {
                     mixerControls
                 }
             } else {
-                PanelSection(.mixer, title: PanelSectionID.mixer.title(L10n.s), collapsible: collapsible) {
+                PanelSection(.mixer, title: PanelSectionID.mixer.title, collapsible: collapsible) {
                     soundPanel
                 }
             }
