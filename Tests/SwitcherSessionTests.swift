@@ -423,7 +423,8 @@ enum SwitcherSessionTests {
             w(rig)
             rig.desktop.advance(by: 2)
             w(rig)
-            suite.expect(rig.desktop.log.filter { $0 == press(2) }.count == 2, "a window that stayed can be asked again")
+            suite.expect(rig.desktop.log.filter { $0 == press(2) }.count == 2,
+                         "a window that stayed can be asked again")
         }
         rig([:], obey) { rig in
             show(rig)

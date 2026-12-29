@@ -62,7 +62,8 @@ enum SwitcherAccessibilityTests {
 
             tracker.stop()
             desktop.activate(20)
-            suite.expect(!desktop.isObservingActivations && tracker.windows.isEmpty && isLeftAlone(nil), "with its features off nothing is remembered")
+            suite.expect(!desktop.isObservingActivations && tracker.windows.isEmpty && isLeftAlone(nil),
+                         "with its features off nothing is remembered")
             desktop.apps[20]?.focused = 3
             tracker.start()
             suite.expect(uses(3), "and turning one on starts over")

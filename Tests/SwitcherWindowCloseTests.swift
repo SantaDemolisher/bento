@@ -115,7 +115,8 @@ enum SwitcherWindowCloseTests {
         }
         SwitcherActivationTests.desktop({ $0.addApp(21, "Helper", windows: [4]) }) { desktop in
             WindowActivator.closeWindowIncludingHiddenState(item(desktop, 4, host: 20)) { _ in }
-            suite.expect(desktop.log == ["closing 20", "AXPress button 4"] && desktop.reads.contains("AXWindows of app 21"),
+            suite.expect(desktop.log == ["closing 20", "AXPress button 4"]
+                            && desktop.reads.contains("AXWindows of app 21"),
                          "a hosted window is closed through the process that owns it")
             suite.expect(Set(desktop.timeouts.map(\.element)).isSuperset(of: ["app 21", "4", "button 4"])
                             && desktop.timeouts.allSatisfy { $0.seconds == 0.35 },
