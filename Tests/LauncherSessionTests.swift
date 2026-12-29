@@ -219,6 +219,7 @@ enum LauncherSessionTests {
         chat.send("fix this", displayAs: "Fix")
         let first = client.requests[0]
         first.onText("Half of")
+        suite.expect(navigator.primaryActionTitle == "Send", "and doesn't promise to paste an answer still coming")
         suite.expect(chat.actions.isEmpty, "nothing can be done with an answer that is still coming")
         first.onFinish(.apple(.refused))
         navigator.activate()
@@ -239,6 +240,12 @@ enum LauncherSessionTests {
         first.onFinish(.apple(.failed))
         second.onFinish(nil)
         suite.expect(chat.lastAnswer == "- Fixed  \n- text " && chat.errorMessage == nil, "the first model can't change the second one's answer")
+        let service = CommandBarService.shared, titles = ["", "  ", "and"].map { typed -> String? in
+            service.query = typed
+            return navigator.primaryActionTitle
+        }
+        service.query = ""
+        suite.expect(titles == ["Paste", "Paste", "Send"], "the footer says what Return does: \(titles)")
         navigator.activate()
         suite.expect(LauncherActions.pasted == ["- Fixed\n- text"], "Return pastes the whole answer, without spaces at line ends")
 
