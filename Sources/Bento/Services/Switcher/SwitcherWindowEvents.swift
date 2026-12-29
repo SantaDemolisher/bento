@@ -5,7 +5,7 @@ import AppKit
 
 /// Bridges private WindowServer notifications to switcher events on main.
 final class SwitcherWindowEvents {
-    static let shared = SwitcherWindowEvents()
+    static var shared = SwitcherWindowEvents()
 
     enum Event: Equatable {
         case changed(CGWindowID)
@@ -17,11 +17,11 @@ final class SwitcherWindowEvents {
 
     // Private API signatures and subscription semantics:
     // https://github.com/lwouis/alt-tab-macos/blob/ec4f94a8b98a5b9df152af64f74aa4f9f811dd18/src/macos/api-wrappers/SkyLight.framework.swift#L197-L229
-    private typealias NotificationCallback
+    typealias NotificationCallback
         = @convention(c) (UInt32, UnsafeMutableRawPointer?, Int, UnsafeMutableRawPointer?, UInt32) -> Void
-    private typealias RegisterNotification
+    typealias RegisterNotification
         = @convention(c) (UInt32, NotificationCallback, UInt32, UnsafeMutableRawPointer?) -> CGError
-    private typealias RequestWindowNotifications
+    typealias RequestWindowNotifications
         = @convention(c) (UInt32, UnsafeMutablePointer<CGWindowID>?, Int32) -> CGError
 
     // Event IDs: https://github.com/lwouis/alt-tab-macos/blob/ec4f94a8b98a5b9df152af64f74aa4f9f811dd18/src/windowserver/WsEventRouting.swift#L8-L21
@@ -38,15 +38,20 @@ final class SwitcherWindowEvents {
         case spaceCurrentChanged = 1329
         case activeSpaceChanged = 1401
     }
-    private let registerNotification: RegisterNotification? = DesktopPort.load("SLSRegisterConnectionNotifyProc")
+    private let registerNotification: RegisterNotification?
     private let requestWindowNotifications: RequestWindowNotifications?
-        = DesktopPort.load("SLSRequestNotificationsForWindows")
     private var registered = Set<Notification>()
     private var watched: Set<CGWindowID>?
     /// WindowServer can deliver on a worker queue while the feature stops on main.
     private let lock = NSLock()
     private var handler: ((Event) -> Void)?
     private var session: UUID?
+
+    init(register: RegisterNotification? = DesktopPort.load("SLSRegisterConnectionNotifyProc"),
+         request: RequestWindowNotifications? = DesktopPort.load("SLSRequestNotificationsForWindows")) {
+        registerNotification = register
+        requestWindowNotifications = request
+    }
 
     private static let notificationCallback: NotificationCallback = { event, data, length, _, _ in
         let owner = SwitcherWindowEvents.shared

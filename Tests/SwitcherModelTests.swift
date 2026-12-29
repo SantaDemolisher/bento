@@ -235,6 +235,22 @@ enum SwitcherModelTests {
             suite.expectClose(Row.rowHeight - tile, Row.iconTileVerticalMargin * 2,
                               "at \(size) the selection outline fits its row")
             cards.append(SwitcherGridCard.height / PreviewSizing.switcherScale)
+            // Without the dock and the menu bar, a panel and its search field take at most 85% of the height.
+            for height in stride(from: 650.0, through: 1050, by: 25) {
+                let frame = CGRect(x: 0, y: 0, width: 1440, height: height)
+                let gridInset = SwitcherSearchLayout.topInset(query: "spot", isPinned: false,
+                                                              contentPadding: SwitcherGrid.padding)
+                let grid = SwitcherGrid.compute(count: 60, screenVisibleFrame: frame, maxColumns: 2,
+                                                searchTopInset: gridInset)
+                suite.expect(grid.panelSize.height + gridInset <= height * 0.85 + 0.5,
+                             "at \(size) the search and the grid share a \(height) pt screen")
+                let rowInset = SwitcherSearchLayout.topInset(query: "", isPinned: true, contentPadding: Row.padding)
+                let icons = Row.compute(iconCount: 60, selectedWindowCount: 1, screenVisibleFrame: frame,
+                                        maxColumns: 2, searchTopInset: rowInset)
+                suite.expect(icons.panelSize(simpleMode: false, windowRow: false).height + rowInset
+                                <= height * 0.85 + 0.5,
+                             "at \(size) a pinned search and wrapped icons share a \(height) pt screen")
+            }
             for width in [640.0, 800, 1440] {
                 for hints in [false, true] {
                     let frame = CGRect(x: 0, y: 0, width: width, height: 900)

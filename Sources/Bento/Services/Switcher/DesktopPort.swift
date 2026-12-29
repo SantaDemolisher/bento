@@ -131,12 +131,21 @@ struct DesktopPort {
     }
     /// Whether the app accepted the request; it may still ask to save first.
     var quit: (pid_t) -> Bool = { NSRunningApplication(processIdentifier: $0)?.terminate() ?? false }
+    /// Tells Auto Quit that Bento itself is about to close a window of the app.
+    var willClose: (pid_t) -> Void = { AutoQuitService.shared.recordProgrammaticCloseRequest(pid: $0) }
     /// Calls the handler on main for each app that comes forward, until the
     /// returned closure runs.
-    var observeActivations: (@escaping (pid_t) -> Void) -> () -> Void = { handler in
+    var observeActivations: (@escaping (pid_t) -> Void) -> () -> Void = {
+        DesktopPort.observeApps(NSWorkspace.didActivateApplicationNotification, $0)
+    }
+    /// The same for each app that quits.
+    var observeExits: (@escaping (pid_t) -> Void) -> () -> Void = {
+        DesktopPort.observeApps(NSWorkspace.didTerminateApplicationNotification, $0)
+    }
+
+    private static func observeApps(_ name: Notification.Name, _ handler: @escaping (pid_t) -> Void) -> () -> Void {
         let center = NSWorkspace.shared.notificationCenter
-        let observer = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil,
-                                          queue: .main) { note in
+        let observer = center.addObserver(forName: name, object: nil, queue: .main) { note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             handler(app.processIdentifier)
         }

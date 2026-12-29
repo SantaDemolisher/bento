@@ -9,6 +9,8 @@ import AppKit
 enum SwitcherAccessibilityTests {
     static func run(_ suite: TestSuite) {
         windowEventChecks(suite)
+        subscriptionChecks(suite)
+        tapThreadChecks(suite)
         resolverChecks(suite)
         remoteLookupChecks(suite)
         answerChecks(suite)
@@ -41,8 +43,7 @@ enum SwitcherAccessibilityTests {
             desktop.notify(changed, from: AXUIElementCreateApplication(10))
             suite.expect(uses(2), "a focus change is followed")
 
-            desktop.frontmost = 20
-            tracker.activated(20)
+            desktop.activate(20)
             suite.expect(isLeftAlone(nil), "an app that is still launching has no window in use")
             desktop.apps[20]?.focused = 3
             desktop.apps[20]?.error = .success
@@ -53,8 +54,15 @@ enum SwitcherAccessibilityTests {
             desktop.notify(changed, from: AXUIElementCreateApplication(20))
             suite.expect(uses(4), "the one in front is")
 
+            desktop.activate(10)
+            let wasKnown = tracker.apps.contains(10)
+            desktop.exit(10)
+            desktop.activate(20)
+            suite.expect(wasKnown && !tracker.apps.contains(10), "an app that quit is forgotten")
+
             tracker.stop()
-            suite.expect(tracker.windows.isEmpty && isLeftAlone(nil), "with its features off nothing is remembered")
+            desktop.activate(20)
+            suite.expect(!desktop.isObservingActivations && tracker.windows.isEmpty && isLeftAlone(nil), "with its features off nothing is remembered")
             desktop.apps[20]?.focused = 3
             tracker.start()
             suite.expect(uses(3), "and turning one on starts over")
@@ -79,6 +87,129 @@ enum SwitcherAccessibilityTests {
                         && SwitcherWindowEvents.decode(804, &payload, 3) == .destroyed(0)
                         && SwitcherWindowEvents.decode(804, nil, 8) == .destroyed(0),
                      "a payload too short for a window names none")
+    }
+
+    /// What the stand-ins for the window server's C calls were asked, which cannot capture anything.
+    private enum Server {
+        static var callback: SwitcherWindowEvents.NotificationCallback?
+        static var registered: [UInt32] = []
+        static var requested: [Set<CGWindowID>] = []
+        static var refuses = false
+    }
+
+    private static func subscriptionChecks(_ suite: TestSuite) {
+        let saved = SwitcherWindowEvents.shared
+        defer { SwitcherWindowEvents.shared = saved }
+        let events = SwitcherWindowEvents(register: { _, callback, event, _ in
+            guard !Server.refuses || event != 811 else { return .failure }
+            Server.callback = callback
+            Server.registered.append(event)
+            return .success
+        }, request: { _, ids, count in
+            Server.requested.append(Set(UnsafeBufferPointer(start: ids, count: Int(count))))
+            return Server.refuses ? .failure : .success
+        })
+        SwitcherWindowEvents.shared = events
+        var heard: [SwitcherWindowEvents.Event] = []
+        func start() -> Bool { events.start { heard.append($0) } }
+        func send(_ id: CGWindowID) {
+            var id = id
+            Server.callback?(808, &id, 4, nil, 0)
+        }
+        func deliver() { WindowPreviewTests.spin(for: 0.05) { false } }
+
+        Server.refuses = true
+        suite.expect(!start() && Server.registered.count == 10, "a refused event has to be polled for")
+        Server.refuses = false
+        suite.expect(start() && Server.registered.count == 11 && Server.registered.last == 811,
+                     "and is asked for again without repeating the others")
+
+        Server.requested = []
+        Server.refuses = true
+        let refused = events.watch([4])
+        Server.refuses = false
+        suite.expect(!refused && events.watch([4]) && events.watch([4]) && Server.requested == [[4], [4]],
+                     "a refused window subscription is retried and an accepted one is reused: \(Server.requested)")
+        suite.expect(events.watch([4, 5]) && Server.requested.last == [4, 5], "a new window is subscribed to")
+
+        send(1)
+        deliver()
+        suite.expect(heard == [.focused(1)], "a running switcher hears the event")
+        send(2)
+        events.stop()
+        send(3)
+        deliver()
+        suite.expect(heard == [.focused(1)] && Server.requested.last == [], "a stopped one hears nothing")
+        _ = start()
+        send(4)
+        events.stop()
+        _ = start()
+        deliver()
+        suite.expect(heard == [.focused(1)], "an event queued before a stop never reaches the next session")
+        send(5)
+        deliver()
+        suite.expect(heard == [.focused(1), .focused(5)], "which hears its own")
+        events.stop()
+    }
+
+    /// The tap's thread, over a port that hears nothing from the system.
+    private static func tapThreadChecks(_ suite: TestSuite) {
+        final class Heard {
+            var callback: CGEventTapCallBack?
+            var context: UnsafeMutableRawPointer?
+            var ports: [CFMachPort] = []
+            var routed: [CGEventType] = []
+            var started: [Bool] = []
+        }
+        func tap(_ heard: Heard, accepted: Bool = true) -> SwitcherEventTap {
+            SwitcherEventTap(route: { type, _ in
+                heard.routed.append(type)
+                return nil
+            }, create: { _, callback, context in
+                (heard.callback, heard.context) = (callback, context)
+                guard accepted, let port = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil) else { return nil }
+                heard.ports.append(port)
+                return port
+            }, onStart: { heard.started.append($0) })
+        }
+        let event = CGEvent(source: nil)!
+        let refused = Heard()
+        let refusedTap = tap(refused, accepted: false)
+        suite.expect(WindowPreviewTests.spin { refused.started == [false] } && !refusedTap.isInstalled
+                        && !refusedTap.perform {}, "a tap the system refuses says so and runs nothing")
+        let old = Heard(), new = Heard()
+        let tapOne = tap(old)
+        suite.expect(WindowPreviewTests.spin { old.started == [true] } && tapOne.isInstalled, "a tap says it started")
+        func send(_ type: CGEventType, to heard: Heard) -> Bool {
+            heard.callback!(OpaquePointer(bitPattern: 1)!, type, event, heard.context) == nil
+        }
+        suite.expect(send(.keyDown, to: old) && send(.tapDisabledByTimeout, to: old)
+                        && old.routed == [.keyDown, .tapDisabledByTimeout], "a running tap passes on what it hears")
+        var order: [Int] = []
+        let isBusy = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        tapOne.perform {
+            order.append(Thread.isMainThread ? 0 : 1)
+            isBusy.signal()
+            release.wait()
+        }
+        tapOne.perform { order.append(2) }
+        isBusy.wait()
+        // The old thread is still at work while its replacement starts.
+        tapOne.stop()
+        let tapTwo = tap(new)
+        suite.expect(!tapOne.isInstalled && !tapOne.isLive && !tapOne.enable() && !tapOne.perform { order.append(3) }
+                        && WindowPreviewTests.spin { new.started == [true] } && tapTwo.isInstalled,
+                     "a replacement starts without waiting for the thread of the stopped tap")
+        suite.expect(!send(.tapDisabledByUserInput, to: old) && !send(.tapDisabledByTimeout, to: old)
+                        && old.routed.count == 2,
+                     "a stopped tap keeps its own shutdown from the switcher")
+        release.signal()
+        suite.expect(WindowPreviewTests.spin { !CFMachPortIsValid(old.ports[0]) } && order == [1, 2]
+                        && CFMachPortIsValid(new.ports[0]),
+                     "the old thread finishes its work in order and closes only its own port: \(order)")
+        tapTwo.stop()
+        suite.expect(WindowPreviewTests.spin { !CFMachPortIsValid(new.ports[0]) } && new.ports.count == 1,
+                     "each tap makes one port")
     }
 
     // MARK: - Finding one window's element
@@ -158,6 +289,17 @@ enum SwitcherAccessibilityTests {
             suite.expect(find() == nil && desktop.reads.count == 3
                             && desktop.timeouts.last.map { $0.seconds < 0.021 } == true,
                          "every request of a pointer callback shares one budget")
+        }
+        for reference in [\SwitcherDesktop.App.main, \.focused] {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, "Editor", windows: [88, 77])
+                desktop[77].isPublished = false
+                desktop.apps[10]?.main = 88
+                desktop.apps[10]?[keyPath: reference] = 77
+                suite.expect(AXWindowResolver.publishedElement(for: 77, in: AXUIElementCreateApplication(10),
+                                                               deadline: desktop.clock + 0.1) == desktop.element(77),
+                             "a pointer callback finds a window only the main or focused reference names")
+            }
         }
         for attribute in [kAXWindowsAttribute, kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
             SwitcherDesktop.use { desktop in

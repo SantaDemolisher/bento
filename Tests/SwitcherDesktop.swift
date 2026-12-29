@@ -170,6 +170,7 @@ final class SwitcherDesktop {
 
     private var inputHandlers: [Int: (NSEvent) -> Void] = [:]
     private var activationHandlers: [Int: (pid_t) -> Void] = [:]
+    private var exitHandlers: [Int: (pid_t) -> Void] = [:]
     private var nextHandler = 0
     var isMonitoringInput: Bool { !inputHandlers.isEmpty }
     var isObservingActivations: Bool { !activationHandlers.isEmpty }
@@ -186,6 +187,11 @@ final class SwitcherDesktop {
     func activate(_ pid: pid_t) {
         frontmost = pid
         activationHandlers.values.forEach { $0(pid) }
+    }
+
+    func exit(_ pid: pid_t) {
+        apps[pid] = nil
+        exitHandlers.values.forEach { $0(pid) }
     }
 
     private var observers: [(observer: AXObserver, element: AXUIElement, name: String, callback: AXObserverCallback,
@@ -507,6 +513,12 @@ final class SwitcherDesktop {
             onChange(line)
         }
         port.quit = { [unowned self] in accepts("quit \($0)") }
+        port.willClose = { [unowned self] in log.append("closing \($0)") }
+        port.observeExits = { [unowned self] handler in
+            nextHandler += 1
+            exitHandlers[nextHandler] = handler
+            return { [weak self, nextHandler] in self?.exitHandlers[nextHandler] = nil }
+        }
         port.observeActivations = { [unowned self] handler in
             nextHandler += 1
             activationHandlers[nextHandler] = handler

@@ -53,7 +53,7 @@ final class WindowClose {
         // AX timeouts belong to each object, not its children.
         button.axTimeout(0.35)
         guard button.axBool(kAXEnabledAttribute) != false else { return false }
-        AutoQuitService.shared.recordProgrammaticCloseRequest(pid: item.pid)
+        DesktopPort.current.willClose(item.pid)
         // A save dialog may keep an action callback inside a modal loop until
         // it times out.
         return [.success, .cannotComplete].contains(AccessibilityPort.current.perform(button, kAXPressAction))

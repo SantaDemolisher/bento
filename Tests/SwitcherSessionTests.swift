@@ -16,9 +16,11 @@ enum SwitcherSessionTests {
         visitChecks(suite)
         closeChecks(suite)
         staleCloseChecks(suite)
+        staleCheckChecks(suite)
         quitChecks(suite)
         searchChecks(suite)
         renameChecks(suite)
+        unannouncedTitleChecks(suite)
         endingChecks(suite)
         announcedWindowChecks(suite)
         emptyListChecks(suite)
@@ -345,6 +347,24 @@ enum SwitcherSessionTests {
         }
     }
 
+    /// A title only the window server knows is reread when the list opens, without any announcement.
+    private static func unannouncedTitleChecks(_ suite: TestSuite) {
+        for (name, answer) in [("its app never described", AXError.cannotComplete), ("nobody watched yet", .success)] {
+            rig([:], { $0.apps[30]?.error = answer }) { rig in
+                rig.desktop[5].title = "Budget"
+                rig.desktop.heldLanes = [.inventory]
+                rig.open(.switcherDefault)
+                "budget".forEach { rig.key(kVK_ANSI_X, String($0)) }
+                let before = ids(rig)
+                rig.desktop.heldLanes = []
+                rig.desktop.advance(by: 1)
+                suite.expect(before.isEmpty && ids(rig) == [5] && rig.selected == 5,
+                             "a new title of a window \(name) joins the open search and is selected: \(before), "
+                                 + "\(ids(rig))")
+            }
+        }
+    }
+
     // MARK: - Closing and quitting
 
     private static func press(_ id: CGWindowID) -> String { "AXPress button \(id)" }
@@ -390,7 +410,7 @@ enum SwitcherSessionTests {
             show(rig)
             w(rig)
             w(rig)
-            suite.expect(rig.desktop.log == [press(2)], "a window that is closing is not asked again")
+            suite.expect(rig.desktop.log == ["closing 10", press(2)], "a window that is closing is not asked again")
             rig.release()
             rig.desktop.advance(by: 0.5)
             suite.expect(!rig.listed.isEmpty, "letting go waits for the closing window")
@@ -403,7 +423,7 @@ enum SwitcherSessionTests {
             w(rig)
             rig.desktop.advance(by: 2)
             w(rig)
-            suite.expect(rig.desktop.log == [press(2), press(2)], "a window that stayed can be asked again")
+            suite.expect(rig.desktop.log.filter { $0 == press(2) }.count == 2, "a window that stayed can be asked again")
         }
         rig([:], obey) { rig in
             show(rig)
@@ -432,6 +452,29 @@ enum SwitcherSessionTests {
                 suite.expect(!rig.listed.isEmpty, "an old \(name) does not answer for the new one")
                 rig.desktop.advance(by: 3)
                 suite.expect(rig.fronted.count == 1, "the new \(name) still finishes its own session")
+            }
+        }
+    }
+
+    /// The same for the looks an old close takes at its app, the first and the retry.
+    private static func staleCheckChecks(_ suite: TestSuite) {
+        for (name, wait) in [("first look", 0.1), ("retry", 0.45)] {
+            rig { rig in
+                show(rig)
+                w(rig)
+                rig.desktop.advance(by: wait)
+                rig.escape()
+                rig.open(.switcherDefault)
+                w(rig)
+                rig.release()
+                rig.desktop.windows.removeAll { $0.id == 2 }
+                rig.desktop.clearLog()
+                rig.desktop.advance(by: 0.12)
+                suite.expect(rig.frontAppReads == 0 && ids(rig) == [1, 2, 3, 4, 5] && rig.fronted.isEmpty,
+                             "the \(name) of an old close neither asks the app nor changes the next session: "
+                                 + "\(rig.frontAppReads), \(ids(rig)), \(rig.fronted)")
+                rig.desktop.advance(by: 0.1)
+                suite.expect(rig.fronted == [3], "after the old \(name) the new close finishes: \(rig.fronted)")
             }
         }
     }
@@ -644,6 +687,31 @@ enum SwitcherSessionTests {
                 suite.expect(rig.fronted.isEmpty && !rig.ownsKeyboard,
                              "\(layout): a switch by other means during the wait drops the shortcut")
             }
+            // The app has named the new window as its focus, but main has not heard the answer yet.
+            for (name, change) in [("a newer focus", { $0.observe(1) }), ("a window that closed", { rig in
+                rig.desktop.windows.removeAll { $0.id == 6 }
+                rig.inventory.receive(.destroyed(6))
+            })] as [(String, Step)] {
+                for letsGo in [false, true] {
+                    rig { rig in
+                        announce(rig)
+                        rig.press(shortcut)
+                        if letsGo { rig.release() }
+                        rig.desktop.heldLanes = [.frontApp]
+                        rig.desktop.advance(by: 1)
+                        let reads = rig.desktop.reads.count
+                        rig.desktop.heldLanes = [.main]
+                        rig.desktop.settle()
+                        let wasAsked = rig.desktop.reads.dropFirst(reads).contains("AXFocusedWindow of app 10")
+                        change(rig)
+                        rig.desktop.heldLanes = []
+                        rig.desktop.advance(by: 1)
+                        suite.expect(wasAsked && rig.fronted.isEmpty && rig.listed.isEmpty && !rig.ownsKeyboard,
+                                     "\(layout): \(name) during the wait drops the shortcut, let go \(letsGo): "
+                                         + "\(rig.fronted), \(ids(rig))")
+                    }
+                }
+            }
             rig { rig in
                 let reads = rig.desktop.reads.count
                 rig.press(shortcut)
@@ -745,11 +813,19 @@ enum SwitcherSessionTests {
                 change(window)
                 suite.expect((WindowEnumerator.ownWindowID(for: window) != nil) == isSwitchable,
                              "\(name) \(isSwitchable ? "can" : "cannot") be switched to")
+                let center = NotificationCenter()
+                rig.inventory.observeScreens(in: center)
                 rig.desktop.advance(by: 5)
-                rig.inventory.ownWindowChangedScreen(window)
+                rig.desktop.clearLog()
+                center.post(name: NSWindow.didChangeScreenNotification, object: window)
                 suite.expect(rig.desktop.hasPendingWork == refreshes,
                              "\(name) that changes screens \(refreshes ? "is" : "is not") looked up again")
                 rig.desktop.advance(by: 5)
+                suite.expect(rig.frontAppReads == 0, "\(name) that changes screens asks no other app")
+                center.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+                rig.desktop.advance(by: 5)
+                suite.expect([10, 20, 30].allSatisfy { rig.desktop.reads.contains("AXWindows of app \($0)") },
+                             "a display that comes or goes looks every window up again")
             }
         }
     }
@@ -808,6 +884,16 @@ enum SwitcherSessionTests {
             timeOut(rig)
             rig.desktop.settle()
             suite.expect(!rig.click(.otherMouseUp, .center), "a release after the timeout belongs to the app")
+        }
+        tapped { rig in
+            show(rig)
+            rig.switcher.hoverSelect(index: 3)
+            let claimed = rig.click(.otherMouseDown, .center)
+            timeOut(rig)
+            rig.desktop.settle()
+            show(rig)
+            suite.expect(claimed && !rig.listed.isEmpty && !rig.click(.otherMouseUp, .center),
+                         "a new session does not swallow a release owed to the one lost in the timeout")
         }
         tapped { rig in
             rig.system.taps[0].canEnable = false
@@ -1069,6 +1155,11 @@ enum SwitcherSessionTests {
         let cases: [(name: String, change: Step, wait: TimeInterval, listed: Set<CGWindowID>)] = [
             ("an app that quit", quit, 0, [1, 2, 5]), ("a window that closed", close, 0, [1, 2, 3, 4]),
             ("an app that quit during a scan", { scanned($0); quit($0) }, 0, [1, 2, 5]),
+            ("an app that quit while a scan first listed its window", { rig in
+                rig.openWindow(7, owner: 20, behind: true)
+                scanned(rig)
+                quit(rig)
+            }, 0, [1, 2, 5]),
             ("a window that closed during a scan", { scanned($0); close($0) }, 0, [1, 2, 3, 4]),
             ("an app that opened its first window", { rig in
                 rig.desktop.addApp(40, "Notes", windows: [7])
@@ -1140,6 +1231,44 @@ enum SwitcherSessionTests {
                              "\(name): it is looked up once more: \(ids(rig))")
             }
         }
+        // The front app has no window yet: what is announced while the press's own scan runs is waited for, once.
+        for (name, id, opens) in [("nothing", nil, false), ("a new window", 6, true),
+                                  ("a window that is gone again", 99, false)] as [(String, CGWindowID?, Bool)] {
+            SwitcherRig.use({ desktop in
+                desktop.addApp(10, "Editor")
+                desktop.addApp(20, "Browser", windows: [3])
+                desktop.frontmost = 10
+            }) { rig in
+                rig.desktop.advance(by: 1)
+                var found: [CGWindowID]?
+                func ask() {
+                    guard found == nil else { return }
+                    found = rig.inventory.selection(for: 7, scope: .frontmostApp, frontmostPID: 10, displayScope: nil)?
+                        .list.items.compactMap(\.windowID)
+                }
+                rig.inventory.onReady = { _ in ask() }
+                func scan() {
+                    rig.desktop.heldLanes = [.inventory]
+                    rig.desktop.advance(by: 0.3)
+                    rig.desktop.heldLanes = [.main]
+                    rig.desktop.settle()
+                }
+                ask()
+                suite.expect(found == nil, "\(name): an empty list is not believed at once")
+                scan()
+                if opens { rig.openWindow(6) }
+                if let id { rig.inventory.receive(.changed(id)) }
+                rig.desktop.heldLanes = [.discovery]
+                rig.desktop.settle()
+                suite.expect((found == nil) == (id != nil), "\(name) announced during the scan decides if it waits")
+                scan()
+                rig.inventory.receive(.changed(3))
+                rig.desktop.heldLanes = [.discovery]
+                rig.desktop.settle()
+                suite.expect(found == (opens ? [6] : []),
+                             "\(name): the second scan answers, whatever another app does: \(found ?? [0])")
+            }
+        }
         rig { rig in
             // Watching the titles for the first time asks for them again.
             rig.desktop.advance(by: 1)
@@ -1158,6 +1287,7 @@ enum SwitcherSessionTests {
             suite.expect(inventory.spaceRevision == revision && inventory.readyForSession(currentSpaceOnly: true),
                          "a notification without a new Space changes nothing")
             scanned(rig)
+            rig.openWindow(8, behind: true)
             rig.desktop.displays[0].current = 2
             suite.expect(inventory.readyForSession(currentSpaceOnly: false), "a list of all desktops needs no new scan")
             suite.expect(!inventory.readyForSession(currentSpaceOnly: true) && inventory.spaceRevision == revision + 1,
@@ -1165,19 +1295,19 @@ enum SwitcherSessionTests {
             inventory.checkSpaces(notified: true)
             suite.expect(inventory.spaceRevision == revision + 1,
                          "the notification that follows is not a second change")
-            var published = 0
-            inventory.onReady = { _ in published += 1 }
+            var published: [Set<CGWindowID>] = []
+            inventory.onReady = { _ in published.append(inventory.knownWindowIDs) }
             rig.desktop.heldLanes = []
             rig.desktop.settle()
-            suite.expect(published == 1 && inventory.readyForSession(currentSpaceOnly: true),
-                         "a scan of the old Space is thrown away for one of the new")
+            suite.expect(published == [[1, 2, 3, 4, 5, 8]] && inventory.readyForSession(currentSpaceOnly: true),
+                         "a scan of the old Space is thrown away for one of the new: \(published)")
             rig.desktop.displays = []
             inventory.checkSpaces(notified: true)
             rig.desktop.settle()
             let unknown = inventory.spaceRevision
             inventory.checkSpaces(notified: true)
             suite.expect(inventory.spaceRevision == unknown + 1, "without Space ids every notification counts")
-            rig.desktop.settle()
+            rig.desktop.advance(by: 1)
             inventory.stop()
             inventory.invalidate()
             inventory.checkSpaces(notified: true)

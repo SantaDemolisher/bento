@@ -149,15 +149,15 @@ final class SwitcherWindowInventory {
         }
     }
 
-    private func observeScreens() {
-        observe(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] _ in self?.invalidate() }
+    func observeScreens(in center: NotificationCenter = .default) {
+        observe(center, NSApplication.didChangeScreenParametersNotification) { [weak self] _ in self?.invalidate() }
         // Displays can share a Space, and receive(_:) ignores WindowServer moves for our own windows.
-        observe(.default, NSWindow.didChangeScreenNotification) { [weak self] note in
+        observe(center, NSWindow.didChangeScreenNotification) { [weak self] note in
             if let window = note.object as? NSWindow { self?.ownWindowChangedScreen(window) }
         }
     }
 
-    func ownWindowChangedScreen(_ window: NSWindow) {
+    private func ownWindowChangedScreen(_ window: NSWindow) {
         guard window.level == .normal, WindowEnumerator.ownWindowID(for: window) != nil else { return }
         invalidate(pid: WindowActivator.ownPID)
     }

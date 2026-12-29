@@ -31,15 +31,21 @@ struct SwitcherSystem {
 /// this process answers, so the callback must never queue behind main-thread
 /// work. An instance runs once; starting again takes a new one.
 final class SwitcherEventTap: SwitcherTap {
+    typealias Create = (CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer) -> CFMachPort?
     private let route: (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
+    private let create: Create
     private let lock = NSLock()
     private var port: CFMachPort?
     private var runLoop: CFRunLoop?
     private var isStopped = false
 
     /// `onStart` runs on main, with false when the system refused the tap.
-    init(route: @escaping (CGEventType, CGEvent) -> Unmanaged<CGEvent>?, onStart: @escaping (Bool) -> Void) {
+    init(route: @escaping (CGEventType, CGEvent) -> Unmanaged<CGEvent>?, create: @escaping Create = {
+        CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                          eventsOfInterest: $0, callback: $1, userInfo: $2)
+    }, onStart: @escaping (Bool) -> Void) {
         self.route = route
+        self.create = create
         let thread = Thread { [self] in autoreleasepool { run(onStart: onStart) } }
         thread.name = "Bento Switcher"
         thread.qualityOfService = .userInteractive
@@ -79,18 +85,23 @@ final class SwitcherEventTap: SwitcherTap {
         if let port { CGEvent.tapEnable(tap: port, enable: false) }
     }
 
+    /// Turning a tap off sends it a "disabled" event of its own, which must not
+    /// reach the switcher: it would take the replacement for the one that died.
+    private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
+        if [.tapDisabledByTimeout, .tapDisabledByUserInput].contains(type), lock.withLock({ isStopped }) {
+            return Unmanaged.passUnretained(event)
+        }
+        return route(type, event)
+    }
+
     private func run(onStart: @escaping (Bool) -> Void) {
         let types: [CGEventType] = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown,
                                     .otherMouseUp, .scrollWheel]
         guard !lock.withLock({ isStopped }) else { return }
-        guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-            eventsOfInterest: types.reduce(0) { $0 | 1 << CGEventMask($1.rawValue) },
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                return Unmanaged<SwitcherEventTap>.fromOpaque(userInfo).takeUnretainedValue().route(type, event)
-            }, userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return DispatchQueue.main.async { onStart(false) } }
+        guard let port = create(types.reduce(0) { $0 | 1 << CGEventMask($1.rawValue) }, { _, type, event, userInfo in
+            guard let userInfo else { return Unmanaged.passUnretained(event) }
+            return Unmanaged<SwitcherEventTap>.fromOpaque(userInfo).takeUnretainedValue().receive(type, event)
+        }, Unmanaged.passUnretained(self).toOpaque()) else { return DispatchQueue.main.async { onStart(false) } }
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
         CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
         let mayRun = lock.withLock {

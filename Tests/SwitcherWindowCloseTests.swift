@@ -105,13 +105,17 @@ enum SwitcherWindowCloseTests {
                 suite.expect(steps(desktop) == test.log && now == test.now && answers == [test.later],
                              "closing \(test.name): \(steps(desktop)), \(now.map(String.init) ?? "waiting"), "
                                  + "\(answers)")
+                let announced = zip(desktop.log, desktop.log.dropFirst()).filter { $0 == ("closing 20", press) }.count
+                suite.expect(announced == test.log.filter { $0 == press }.count
+                                && announced == desktop.log.filter { $0 == "closing 20" }.count,
+                             "closing \(test.name): Auto Quit hears of each press right before it")
                 suite.expect(WindowClose.pending == nil && !desktop.isObservingActivations,
                              "closing \(test.name) leaves nothing waiting")
             }
         }
         SwitcherActivationTests.desktop({ $0.addApp(21, "Helper", windows: [4]) }) { desktop in
             WindowActivator.closeWindowIncludingHiddenState(item(desktop, 4, host: 20)) { _ in }
-            suite.expect(desktop.log == ["AXPress button 4"] && desktop.reads.contains("AXWindows of app 21"),
+            suite.expect(desktop.log == ["closing 20", "AXPress button 4"] && desktop.reads.contains("AXWindows of app 21"),
                          "a hosted window is closed through the process that owns it")
             suite.expect(Set(desktop.timeouts.map(\.element)).isSuperset(of: ["app 21", "4", "button 4"])
                             && desktop.timeouts.allSatisfy { $0.seconds == 0.35 },

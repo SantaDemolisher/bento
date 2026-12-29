@@ -17,6 +17,7 @@ final class WindowUseTracker {
     /// False from the moment the feature is switched off.
     private var recording = false
     private var watcher: WindowFocusWatcher?
+    private var stopObserving: [() -> Void] = []
 
     // MARK: - History
 
@@ -133,11 +134,12 @@ final class WindowUseTracker {
     func start() {
         guard watcher == nil else { return }
         startRecording(frontmostPID: DesktopPort.current.frontmostPID())
-        let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(workspaceChanged(_:)),
-                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
-        center.addObserver(self, selector: #selector(workspaceChanged(_:)),
-                           name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        stopObserving = [DesktopPort.current.observeActivations { [weak self] pid in
+            // Our own activation during a handoff is `ActivationHandoff` self-
+            // activating on the way out; ranking it would put Bento ahead of the
+            // app the user left.
+            self?.activated(pid, isHandoff: pid == WindowActivator.ownPID && ActivationHandoff.isHandingOff)
+        }, DesktopPort.current.observeExits { [weak self] in self?.terminated($0) }]
         // Read on main and handed over, so the watcher never has to ask AppKit
         // for the application list from its own thread.
         let running = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
@@ -159,23 +161,14 @@ final class WindowUseTracker {
             appHistory = []
             focusHistory = WindowFocusHistory()
         }
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        stopObserving.forEach { $0() }
+        stopObserving = []
         watcher.stop()
     }
 
     func startRecording(frontmostPID: pid_t?) {
         lock.withLock { recording = true }
         if let frontmostPID { activated(frontmostPID) }
-    }
-
-    @objc private func workspaceChanged(_ note: Notification) {
-        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-        let pid = app.processIdentifier
-        guard note.name == NSWorkspace.didActivateApplicationNotification else { return terminated(pid) }
-        // Our own activation during a handoff is `ActivationHandoff` self-
-        // activating on the way out; ranking it would put Bento ahead of the
-        // app the user left.
-        activated(pid, isHandoff: pid == ProcessInfo.processInfo.processIdentifier && ActivationHandoff.isHandingOff)
     }
 
     /// The application half is exact and free, so it lands right away; the

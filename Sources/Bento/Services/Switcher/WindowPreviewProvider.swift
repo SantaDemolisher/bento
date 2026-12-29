@@ -159,6 +159,8 @@ final class WindowPreviewProvider {
     /// a display, so a window hanging over a screen edge would show as a thin
     /// band.
     private func keep(_ image: CGImage, of target: Target, evenClipped: Bool, in batch: Batch) async -> Bool {
+        // The session can end during a capture; the next check stops the batch.
+        guard !Task.isCancelled else { return true }
         // Stage Manager renders strip-parked windows as a small sheared snapshot
         // floating on transparency, and both capture paths can return that
         // artwork instead of the window content. It is never shown tilted, and

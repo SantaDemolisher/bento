@@ -108,6 +108,23 @@ enum WindowPreviewTests {
         return context.makeImage()!
     }
 
+    /// An image that says when its pixels are first read.
+    private static func image(_ width: Int, _ height: Int, onRead: @escaping () -> Void) -> CGImage {
+        let info = Unmanaged.passRetained(onRead as AnyObject).toOpaque()
+        var callbacks = CGDataProviderSequentialCallbacks(version: 0, getBytes: { info, buffer, count in
+            (Unmanaged<AnyObject>.fromOpaque(info!).takeUnretainedValue() as! () -> Void)()
+            memset(buffer, 255, count)
+            return count
+        }, skipForward: { _, count in count }, rewind: { _ in }, releaseInfo: {
+            Unmanaged<AnyObject>.fromOpaque($0!).release()
+        })
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: CGDataProvider(sequentialInfo: info, callbacks: &callbacks)!, decode: nil,
+                       shouldInterpolate: false, intent: .defaultIntent)!
+    }
+
     static func run(_ suite: TestSuite) {
         SwitcherDesktop.use { captureChecks(suite, Rig($0)) }
         SwitcherDesktop.use { stripChecks(suite, Rig($0)) }
@@ -265,6 +282,8 @@ enum WindowPreviewTests {
         rig.desktop.apps[30]?.bundleID = "com.example.other"
         var task: Task<Void, Never>?
         rig.beforeCapture = { if $0 == 4 { task?.cancel() } }
+        var wasRead = false
+        rig.direct[4] = image(900, 600) { wasRead = true }
         rig.forgetAsked()
         var delivered: [CGWindowID] = [], isDone = false
         task = rig.provider.refreshPreviews(for: [3, 4, 5].map(rig.item), maxPixelSize: 640,
@@ -277,6 +296,7 @@ enum WindowPreviewTests {
         }
         suite.expect(spin { isDone } && rig.asked == ["3", "4"] && delivered == [3] && rig.size(4) == nil,
                      "a cancelled refresh keeps nothing more and stops: \(rig.asked)")
+        suite.expect(!wasRead, "and does not even look at the capture it waited for")
     }
 
     private static func warmingChecks(_ suite: TestSuite, _ rig: Rig) {
