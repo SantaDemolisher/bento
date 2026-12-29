@@ -140,7 +140,8 @@ enum SwitcherAccessibilityTests {
         events.stop()
         send(3)
         deliver()
-        suite.expect(heard == [.focused(1)] && Server.requested.last == [], "a stopped one hears nothing")
+        suite.expect(heard == [.focused(1)] && Server.requested.last == [] && events.session == nil,
+                     "a stopped one hears nothing")
         _ = start()
         send(4)
         events.stop()

@@ -45,7 +45,7 @@ final class SwitcherWindowEvents {
     /// WindowServer can deliver on a worker queue while the feature stops on main.
     private let lock = NSLock()
     private var handler: ((Event) -> Void)?
-    private var session: UUID?
+    private(set) var session: UUID?
 
     init(register: RegisterNotification? = DesktopPort.load("SLSRegisterConnectionNotifyProc"),
          request: RequestWindowNotifications? = DesktopPort.load("SLSRequestNotificationsForWindows")) {
