@@ -206,10 +206,10 @@ enum Sudoers {
     }
 
     /// Whether lid sleep is off now, whoever turned it off.
-    static func sleepIsOff(completion: @escaping (Bool) -> Void) {
+    static func sleepIsOff(completion: @escaping (Bool?) -> Void) {
         sleepStateQueue.async {
             let report = Shell.run("/usr/bin/pmset", ["-g"])
-            completion(report.status == 0 && SudoersSupport.sleepDisabled(inPmsetOutput: report.output))
+            completion(report.status == 0 ? SudoersSupport.sleepDisabled(inPmsetOutput: report.output) : nil)
         }
     }
 

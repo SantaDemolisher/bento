@@ -2134,7 +2134,10 @@ final class CommandBarService: ObservableObject {
         switch mode {
         case .search:
             let trimmed = query.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || siteScope != nil { fileSearch.cancelPending() }
+            if trimmed.isEmpty || siteScope != nil {
+                fileSearch.cancelPending()
+                scriptRunner.cancelPending()
+            }
             if let site = siteScope {
                 // Bento: site-search — one row: search the site, or open it.
                 rows = [LauncherFallbacks.siteScopeEntry(site, term: trimmed)].compactMap { $0 }
@@ -2569,7 +2572,8 @@ final class CommandBarService: ObservableObject {
         // A sum is answered, not searched: the result leads and the rest of
         // the list carries on underneath. Its row carries no id prefix of its
         // own, so the switch has to be read here or it would do nothing.
-        let answer = CommandBarCatalog.answerEntry(for: trimmed, bar: bar, enabled: isEnabled(.calculator))
+        let answer = CommandBarCatalog.answerEntry(for: trimmed, bar: bar,
+                                                   enabled: reminder == nil && isEnabled(.calculator))
         // A web address typed into the bar is opened, not searched: the row
         // leads so Return opens it at once, the way a sum's answer does.
         let openURL = CommandBarCatalog.openURLEntry(for: trimmed, bar: bar)

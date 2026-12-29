@@ -3991,8 +3991,9 @@ private final class AirPlayGainEngine: GainEngine {
                 var mayRelease = aggregate == 0
                 if aggregate != 0 {
                     var address = TapGainEngine.nominalSampleRateAddress()
-                    mayRelease = AudioObjectRemovePropertyListener(
-                        aggregate, &address, Self.sampleRateListener, listenerClient) == noErr
+                    let status = AudioObjectRemovePropertyListener(
+                        aggregate, &address, Self.sampleRateListener, listenerClient)
+                    mayRelease = status == noErr || status == kAudioHardwareBadObjectError
                 }
                 // A late callback is safer than reading a released ring.
                 if mayRelease {

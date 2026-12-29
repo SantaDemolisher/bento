@@ -183,9 +183,9 @@ final class MicMuteService: ObservableObject {
     /// Runs a user's input-volume change on the mute queue, unless a mute was
     /// requested after `token` was taken. A level the user sets themselves
     /// replaces any older one still owed to that device.
-    func adjustInputVolume(uid: String, token: Int, _ write: () -> Void) {
+    func adjustInputVolume(uid: String, token: Int, _ write: () -> Bool) {
         halQueue.sync {
-            guard inputVolumeToken == token else { return }
+            guard inputVolumeToken == token, write() else { return }
             var saved = Self.savedDevices
             if let owed = saved[uid] {
                 let switches = MicMuteSupport.droppingGains(owed)
@@ -198,7 +198,6 @@ final class MicMuteService: ObservableObject {
                     if self.warning != next { self.warning = next }
                 }
             }
-            write()
         }
     }
 

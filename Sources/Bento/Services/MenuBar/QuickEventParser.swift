@@ -483,7 +483,8 @@ enum QuickEventParser {
                     if groups[8] == "midnight", begin.hour < 12 { begin.hour += 12 }
                     begin.says = begin.hour < 12 ? "am" : "pm"
                 }
-                return .means(Clock(hour: begin.hour, minute: begin.minute, says: begin.says, isBare: groups[2].isEmpty, finish: finish))
+                return .means(Clock(hour: begin.hour, minute: begin.minute, says: begin.says, isBare: groups[2].isEmpty,
+                                    leadingZero: groups[1].hasPrefix("0"), finish: finish))
             }),
             (#"\b(?:at\s+)?(?:12\s+)?(noon|midnight)\b"#, { groups, _ in .means(Clock(hour: groups[1] == "noon" ? 12 : 0, minute: 0, says: groups[1])) }),
             (#"\b(?:at\s+)?"# + time(reminder, minutes: "") + timeEnd, clock),

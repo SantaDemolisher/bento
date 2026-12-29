@@ -450,12 +450,17 @@ final class WindowLayoutService: ObservableObject {
             // thread (and every event tap) for the default timeout.
             AXUIElementSetMessagingTimeout(axApp, 0.35)
             for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
-                if let window = windowAttribute(axApp, attribute as String),
-                   let target = target(from: window,
+                guard let window = windowAttribute(axApp, attribute as String) else { continue }
+                if let target = target(from: window,
                                        app: app,
                                        onScreenWindowIDs: onScreenWindowIDs,
                                        capability: action.targetCapability) {
                     return target
+                }
+                // A native full-screen window still owns focus on its display.
+                if pid == frontmost, (attribute as String) == (kAXFocusedWindowAttribute as String),
+                   action.targetCapability != .fullScreen, boolAttribute(window, "AXFullScreen") {
+                    return nil
                 }
             }
             if let windows = windowsAttribute(axApp),

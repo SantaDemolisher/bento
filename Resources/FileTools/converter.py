@@ -387,6 +387,21 @@ def airdrop_scan(folder, since, *, now=None):
         legacy = json.loads(legacy_path.read_text())['files']
     except FileNotFoundError:
         legacy = {}
+    # Read metadata in process rather than launching xattr per file on every poll.
+    getxattr = ctypes.CDLL(None, use_errno=True).getxattr
+    getxattr.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p,
+                         ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    getxattr.restype = ctypes.c_ssize_t
+    buffer = ctypes.create_string_buffer(4096)
+
+    def attribute(path, name):
+        count = getxattr(os.fsencode(path), name.encode(), buffer, len(buffer), 0, 1)  # XATTR_NOFOLLOW
+        if count >= 0:
+            return buffer.raw[:count].strip()
+        if ctypes.get_errno() == errno.ERANGE:
+            return subprocess.run(['/usr/bin/xattr', '-s', '-p', name, path], capture_output=True).stdout.strip()
+        return b''
+
     receipt = 'com.sachinmitra.bento.airdrop-source'
     now = time.time() if now is None else now
     copied = 0
@@ -405,8 +420,7 @@ def airdrop_scan(folder, since, *, now=None):
             signature = air_signature(source)
             if legacy.get(source.name, {}).get('done') and legacy[source.name].get('sig') == signature:
                 continue
-            quarantine = subprocess.run(['/usr/bin/xattr', '-s', '-p', 'com.apple.quarantine', source],
-                                        capture_output=True).stdout.strip().split(b';')
+            quarantine = attribute(source, 'com.apple.quarantine').split(b';')
             if len(quarantine) < 3 or quarantine[2] != b'sharingd':
                 continue
             target = 'jpg' if extension in AIRDROP_PHOTOS else 'mp4'
@@ -415,8 +429,7 @@ def airdrop_scan(folder, since, *, now=None):
             candidates += [item for item in items
                            if item.suffix == '.' + target and item.stem.startswith(source.stem + ' (converted')]
             for candidate in candidates:
-                if subprocess.run(['/usr/bin/xattr', '-s', '-p', receipt, candidate],
-                                  capture_output=True).stdout.strip() == key.encode():
+                if attribute(candidate, receipt) == key.encode():
                     break
             else:
                 with tempfile.TemporaryDirectory(prefix='.bento-airdrop-', dir=folder) as temporary:
@@ -445,8 +458,7 @@ def airdrop_scan(folder, since, *, now=None):
                             copied += 1
                             break
                         except FileExistsError:
-                            if subprocess.run(['/usr/bin/xattr', '-s', '-p', receipt, destination],
-                                              capture_output=True).stdout.strip() == key.encode():
+                            if attribute(destination, receipt) == key.encode():
                                 break
                             index += 1
         except FileNotFoundError:

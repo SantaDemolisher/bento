@@ -39,8 +39,11 @@ struct LauncherSettingsSections: View {
                             .font(.system(size: 12, weight: .medium))
                         Spacer()
                         Button(text.settingsAPIKeyRemove) {
-                            LauncherKeychain.setAnthropicKey(nil)
-                            hasKey = false
+                            if LauncherKeychain.setAnthropicKey(nil) {
+                                hasKey = false
+                            } else {
+                                NSSound.beep()
+                            }
                         }
                         .controlSize(.small)
                     }

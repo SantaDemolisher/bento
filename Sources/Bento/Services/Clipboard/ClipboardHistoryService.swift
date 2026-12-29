@@ -1358,7 +1358,7 @@ final class ClipboardHistoryService: ObservableObject {
                                   keyDown: false)
         else { return }
         keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
+        keyUp.flags = CGEventSource.flagsState(.hidSystemState)
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
     }

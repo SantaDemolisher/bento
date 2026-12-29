@@ -318,6 +318,8 @@ final class AgentUsageService: ObservableObject {
             let horizon = Date().addingTimeInterval(-Self.horizon)
             let roots = AgentLogRoot.all(home: home, claudeProfile: claudeProfile, providers: providers)
             let cursorRoot = roots.first { $0.provider == .cursor }?.url
+            // Queue changes that arrive while the initial history is being read.
+            watch(roots)
             let files = AgentLogReader.discover(roots, since: horizon)
             // Resumes where the last launch stopped, among the logs there now.
             if var saved = AgentUsageArchive.load() {
@@ -355,7 +357,6 @@ final class AgentUsageService: ObservableObject {
                store.records.lazy.filter({ $0.date >= today }).reduce(0.0, { $0 + ($1.cost ?? 0) }) >= budget {
                 budgetDay = today
             }
-            watch(roots)
             startPolling()
             watchNetwork()
             publish()
@@ -667,11 +668,11 @@ final class AgentUsageService: ObservableObject {
                 let roots = AgentLogRoot.all(home: home, claudeProfile: readerClaudeProfile, providers: enabled)
                 if roots.filter(\.exists) != watchedRoots {
                     changed = true
+                    watch(roots)
                     let cursorRoot = roots.first { $0.provider == .cursor }?.url
                     for file in AgentLogReader.discover(roots, since: now.addingTimeInterval(-Self.horizon)) {
                         if read(file.path, provider: file.provider, cursorRoot: cursorRoot) { changed = true }
                     }
-                    watch(roots)
                 }
                 lastRootCheck = now
             }

@@ -42,8 +42,13 @@ enum LauncherAnswers {
             let pair = "\(query.from) → \(target)"
             guard let eurRates = rates.eurRates else {
                 return CommandBarEntry(id: "math.currency.\(target)", title: pair,
-                                       subtitle: text.pageLoading, icon: .symbol("dollarsign.arrow.circlepath"),
-                                       countsUsage: false, run: { _ in })
+                                       subtitle: rates.fetching ? text.pageLoading : text.currencyRetry,
+                                       icon: .symbol("dollarsign.arrow.circlepath"),
+                                       countsUsage: false, keepsBarOpen: true) { _ in
+                    guard !rates.fetching else { return }
+                    rates.refreshIfStale(retry: true)
+                    LauncherRegistry.shared.providerDidChange()
+                }
             }
             guard let value = LauncherAnswerParsing.convert(query.amount, from: query.from, to: target,
                                                             eurRates: eurRates) else { return nil }
@@ -163,7 +168,8 @@ final class LauncherCurrencyRates {
     }
 
     private var cache: Cache?
-    private var fetching = false
+    private(set) var fetching = false
+    private var retryAfter = Date.distantPast
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: DefaultsKey.launcherCurrencyRates) {
@@ -174,7 +180,8 @@ final class LauncherCurrencyRates {
     var eurRates: [String: Double]? { cache?.rates }
     var isFresh: Bool { cache.map { Date().timeIntervalSince($0.fetchedAt) < 36 * 3600 } ?? false }
 
-    func refreshIfStale() {
+    func refreshIfStale(retry: Bool = false) {
+        guard retry || Date() >= retryAfter else { return }
         if let cache, Date().timeIntervalSince(cache.fetchedAt) < 12 * 3600 { return }
         guard !fetching, let url = URL(string: "https://api.frankfurter.app/latest?from=EUR") else { return }
         fetching = true
@@ -185,7 +192,11 @@ final class LauncherCurrencyRates {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.fetching = false
-                guard let rates, (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+                guard let rates, (response as? HTTPURLResponse)?.statusCode == 200 else {
+                    self.retryAfter = Date().addingTimeInterval(60)
+                    if self.cache == nil { LauncherRegistry.shared.providerDidChange() }
+                    return
+                }
                 let cache = Cache(fetchedAt: Date(), rates: rates)
                 self.cache = cache
                 if let data = try? JSONEncoder().encode(cache) {

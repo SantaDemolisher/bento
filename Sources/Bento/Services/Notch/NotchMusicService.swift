@@ -63,6 +63,7 @@ final class NotchMusicService: ObservableObject {
     private var includeOtherPlayers = false
     private var restartCount = 0
     private var restartWork: DispatchWorkItem?
+    private var retryAfter: TimeInterval?
     private var launchedAt: TimeInterval?
     /// The adapter keeps an explicit choice only while it runs, and it stops
     /// on lock, sleep or when the page closes.
@@ -98,10 +99,12 @@ final class NotchMusicService: ObservableObject {
     func start() {
         let includeOtherPlayers = UserDefaults.standard.bool(forKey: DefaultsKey.notchIncludeOtherPlayers)
         if wantsPlayback {
-            guard self.includeOtherPlayers != includeOtherPlayers else { return }
+            let retry = retryAfter.map { ProcessInfo.processInfo.systemUptime >= $0 } ?? false
+            guard self.includeOtherPlayers != includeOtherPlayers || retry else { return }
             stop()
         }
         self.includeOtherPlayers = includeOtherPlayers
+        retryAfter = nil
         wantsPlayback = true
         awaitingPlayback = true
         restartCount = 0
@@ -282,7 +285,12 @@ final class NotchMusicService: ObservableObject {
         if let launchedAt, ProcessInfo.processInfo.systemUptime - launchedAt > 60 { restartCount = 0 }
         launchedAt = nil
         disconnect()
-        guard wantsPlayback, restartCount < 2 else { awaitingPlayback = false; return }
+        guard wantsPlayback, restartCount < 2 else {
+            // Keep crash loops bounded. A later demand can retry after the player recovers.
+            retryAfter = ProcessInfo.processInfo.systemUptime + 60
+            awaitingPlayback = false
+            return
+        }
         restartCount += 1
         let requested = generation
         let work = DispatchWorkItem { [weak self] in

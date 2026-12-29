@@ -224,6 +224,8 @@ enum NotchPresentationRefreshContract {
         var noticeWork: DispatchWorkItem?, departureWork: DispatchWorkItem?
         func mascotNoticeBridgeBackStart(from ending: NotchNotice?) -> CGFloat? { nil }
         func bridgeMascotHome(from offset: CGFloat) {}
+        let waitingNotices: [NotchNotice] = []
+        func showWaitingNotice() {}
         var captureControls: CaptureOptions?
         var captureControlsCollapsed = false, captureSelectionInProgress = false
         var inside = false, trackingMenu = false

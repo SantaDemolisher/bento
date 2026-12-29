@@ -76,7 +76,10 @@ struct AgentHookInstaller {
         guard let hooks = settings["hooks"] else { return settings }
         guard var events = hooks.members else { return nil }
         for (index, event) in events.enumerated() {
-            guard let groups = event.value.elements else { continue }
+            guard let groups = event.value.elements else {
+                if AgentHookKind.installed.contains(event.key) { return nil }
+                continue
+            }
             var kept: [OrderedJSON] = []
             for group in groups {
                 guard let entries = group["hooks"]?.elements else { kept.append(group); continue }
@@ -113,7 +116,9 @@ struct AgentHookInstaller {
         var found = 0
         var current = 0
         for event in AgentHookKind.installed {
-            let entries = (settings["hooks"]?[event]?.elements ?? []).flatMap { $0["hooks"]?.elements ?? [] }
+            let value = settings["hooks"]?[event]
+            guard value == nil || value?.elements != nil else { return .unreadable }
+            let entries = (value?.elements ?? []).flatMap { $0["hooks"]?.elements ?? [] }
             let ours = entries.filter { isOurs($0, marker: marker) }
             if !ours.isEmpty { found += 1 }
             // A longer timeout than needed does no harm: the helper waits

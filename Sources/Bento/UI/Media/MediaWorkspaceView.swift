@@ -101,7 +101,11 @@ struct MediaWorkspaceView: View {
     @StateObject private var workspace: MediaWorkspaceSelection
     private var inputURLs: [URL] {
         get { workspace.inputURLs }
-        nonmutating set { workspace.inputURLs = newValue }
+        nonmutating set {
+            workspace.inputURLs = newValue
+            inputThumbnail = nil
+            inputRevision &+= 1
+        }
     }
     private var inputImageSize: CGSize? {
         get { workspace.inputImageSize }
@@ -123,6 +127,8 @@ struct MediaWorkspaceView: View {
     @State private var profileName = ""
     @State private var imageMoreOptionsExpanded = false
     @State private var isImportingVideo = false
+    @State private var inputRevision = 0
+    @State private var inputThumbnail: NSImage?
     /// Read once per chosen file.
     @State private var watermarkLogo: NSImage?
 
@@ -754,7 +760,7 @@ struct MediaWorkspaceView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(previewBackgroundColor)
-                if let thumbnail = inputURL.flatMap({ ImageThumbnailer.thumbnail(for: $0, pointSize: compact ? 96 : 128) }) {
+                if let thumbnail = inputThumbnail {
                     previewImage(thumbnail)
                         .frame(width: previewFrameSize.width,
                                height: previewFrameSize.height,
@@ -765,6 +771,12 @@ struct MediaWorkspaceView: View {
                         .font(.system(size: compact ? 26 : 32))
                         .foregroundStyle(.secondary)
                 }
+            }
+            .task(id: inputRevision) {
+                guard let url = inputURL else { return }
+                let image = await ImageThumbnailer.thumbnail(for: url, pointSize: compact ? 96 : 128)
+                guard !Task.isCancelled, inputURL == url else { return }
+                inputThumbnail = image
             }
             .task(id: currentWatermark.usesLogo ? imageWatermarkLogoPath : "") {
                 watermarkLogo = currentWatermark.usesLogo

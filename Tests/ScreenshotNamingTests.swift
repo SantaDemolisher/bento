@@ -98,6 +98,7 @@ enum ScreenshotNamingTests {
         ["SENDGRID_KEY: otterlamp"], ["MYSQL_ROOT_PW=otterlamp"], ["apiKey: \"otterlamp\""], ["clientSecret = otterlamp"], ["dbPass: otterlamp"],
         ["Use code 482 913 to sign in"], ["Your sign in code: 482 913"], ["482-913"], ["4821 is your Acme code, do not share it"],
         ["Your Acme verification code is: 4821"], ["Enter this code", "4 8 2 9 1 3"], ["PIN", "4821"], ["CVV 123"], ["Door code: 48213#"],
+        ["Use code 2026 to sign in"], ["Verification code 1998"], ["Enter the code", "2026"],
         ["Your code is 2026"], ["Here is the Steam Guard code you need", "7KX2P"], ["Recovery codes", "a3f1c-9b2d4", "77e0b-1c9da"],
         ["github-recovery-codes.txt", "otter-lamp", "boat-pier"], ["Please enter the code KX7P2MQ4R to authenticate"],
         ["Recovery phrase", "otter lamp boat"], ["Production sk-live-9aK2mPq77XbT41LwZ0"], ["Hook a81Hd02kLpQx9930zzT"],

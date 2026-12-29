@@ -160,7 +160,8 @@ final class MixerEqualizer {
                 for channel in 0..<channels {
                     let index = firstChannel + channel
                     let address = samples.advanced(by: frame * channels + channel)
-                    let input = address.pointee
+                    // Keep one malformed sample out of both recursive filter histories.
+                    let input = address.pointee.isFinite ? address.pointee : 0
                     let next = current == .off ? input : nextCurve.filter(input, state: &nextStates[index])
                     if amount >= 1 {
                         address.pointee = next

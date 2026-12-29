@@ -339,7 +339,9 @@ final class FinderCutPaste: ObservableObject {
     private func pasteImageAsync(targetPID: pid_t, expectedChangeCount: Int) {
         imagePasteInProgress = true
         let finish: (ImagePasteResult) -> Void = { [weak self] result in
-            DispatchQueue.main.async { self?.finishImagePaste(targetPID: targetPID, result: result) }
+            DispatchQueue.main.async {
+                self?.finishImagePaste(targetPID: targetPID, expectedChangeCount: expectedChangeCount, result: result)
+            }
         }
         GeneralPasteboardAccess.shared.async {
             let pasteboard = NSPasteboard.general
@@ -384,10 +386,11 @@ final class FinderCutPaste: ObservableObject {
         case notImage, saved, failed
     }
 
-    private func finishImagePaste(targetPID: pid_t, result: ImagePasteResult) {
+    private func finishImagePaste(targetPID: pid_t, expectedChangeCount: Int, result: ImagePasteResult) {
         imagePasteInProgress = false
         switch result {
         case .notImage:
+            guard NSPasteboard.general.changeCount == expectedChangeCount else { return }
             postNormalPaste(ifStillFrontmost: targetPID)
         case .saved:
             break
@@ -406,9 +409,9 @@ final class FinderCutPaste: ObservableObject {
                                   virtualKey: CGKeyCode(Key.v), keyDown: false)
         else { return }
         keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
         keyDown.post(tap: .cghidEventTap)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+            keyUp.flags = CGEventSource.flagsState(.hidSystemState)
             keyUp.post(tap: .cghidEventTap)
         }
     }
@@ -431,12 +434,14 @@ final class FinderCutPaste: ObservableObject {
     // MARK: - Cut
 
     private func cutAsync() {
+        let changeCount = NSPasteboard.general.changeCount
         operationGeneration += 1
         let generation = operationGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let urls = FinderBridge.selectionURLs()
             DispatchQueue.main.async {
-                guard let self, generation == self.operationGeneration else { return }
+                guard let self, self.cutPasteEnabled, generation == self.operationGeneration,
+                      NSPasteboard.general.changeCount == changeCount else { return }
                 self.applyCut(urls)
             }
         }

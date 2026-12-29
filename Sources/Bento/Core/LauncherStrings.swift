@@ -77,6 +77,7 @@ struct LauncherFeatureStrings {
     // Answers
     let currencyCaption = "Currency · rates from the European Central Bank"
     let currencyStale = "Currency · offline rates"
+    let currencyRetry = "Rates unavailable. Press Return to retry."
     let timeZoneCaptionFormat = "%@ · %@"
     let defineFormat = "Define “%@”"
     let defineCaption = "Dictionary"

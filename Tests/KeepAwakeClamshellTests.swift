@@ -611,6 +611,13 @@ enum KeepAwakeClamshellTests {
         expect(C.Sudoers.isConfigured() && C.Sudoers.probeWrites.last == false && !C.Sudoers.disabled,
                "probes resume only after authorization finishes and then observe the restored state")
 
+        let unknown = C.reset(); C.Sudoers.disabled = true; C.Shell.status = -1
+        unknown.activate(minutes: 0); C.drain()
+        unknown.deactivate(reason: .quit); C.drain()
+        expect(unknown.clamshellSetupFailed && !unknown.lidGuard.armed && C.Sudoers.calls.isEmpty
+               && C.Sudoers.disabled && !prefs.bool(forKey: Key.sleepDisabledFlag),
+               "a failed ownership check leaves the existing sleep setting alone")
+
         let desk = C.reset(); C.Sudoers.disabled = true
         desk.activate(minutes: 0); C.drain()
         expect(desk.clamshellActive && !desk.lidGuard.armed && !prefs.bool(forKey: Key.sleepDisabledFlag),
