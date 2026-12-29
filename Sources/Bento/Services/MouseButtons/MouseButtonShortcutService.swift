@@ -365,8 +365,8 @@ final class MouseButtonShortcutService: ObservableObject {
         switch action {
         case .spaceLeft: shortcut = SpaceWindowBridge.spaceShortcut(.left)
         case .spaceRight: shortcut = SpaceWindowBridge.spaceShortcut(.right)
-        case .missionControl: shortcut = SpaceWindowBridge.overviewShortcut(.missionControl)
-        case .appExpose: shortcut = SpaceWindowBridge.overviewShortcut(.appExpose)
+        case .missionControl: shortcut = SpaceWindowBridge.spaceShortcut(.missionControl)
+        case .appExpose: shortcut = SpaceWindowBridge.spaceShortcut(.appExpose)
         }
         guard let shortcut else { return }
         SpaceWindowBridge.pressSpaceShortcut(shortcut)

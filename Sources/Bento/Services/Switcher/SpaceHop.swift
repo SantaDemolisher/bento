@@ -13,103 +13,65 @@ final class SpaceHop {
     private static let arrivalPollInterval: TimeInterval = 0.05
     private static let arrivalTimeout: TimeInterval = 1.2
 
+    private let target: WindowActivator.Target
+    private let sourcePID: pid_t?
+    private let focusRetry: WindowFocusRetry
+    private var cancelled = false
+    private var writeGuard: SwitcherActivationWriteGuard?
+    private var arrowPressesLeft = SpaceHopSupport.maximumArrowSteps
+    private var pointer: (original: CGPoint, warped: CGPoint)?
+
     /// Hands the activation over to a hop when the selected window sits on a
     /// hidden Space.
-    static func beginIfNeeded(windowID: CGWindowID,
-                              appPID: pid_t,
-                              windowOwnerPID: pid_t,
-                              sourcePID: pid_t?,
-                              app: NSRunningApplication) -> Bool {
-        let topology = SpaceWindowBridge.topology()
-        // The topology decides whether the window can be reached at all, so
-        // the check only runs when there is a topology to check against.
-        let parkedOnHiddenSpace = topology.map {
-            SpaceWindowBridge.isParkedOnHiddenSpace(windowID, visibleSpaces: $0.visibleSpaces)
-        } ?? false
-        guard topology != nil, parkedOnHiddenSpace else { return false }
+    static func beginIfNeeded(_ target: WindowActivator.Target, sourcePID: pid_t?) -> Bool {
+        guard let visible = SpaceWindowBridge.topology()?.visibleSpaces,
+              SpaceWindowBridge.isParkedOnHiddenSpace(target.windowID, visibleSpaces: visible) else { return false }
         cancelPending()
-        // The app's windows before anything moves: a window it opens during the
-        // hop is the user's, and the arrival pulses must leave it in front.
-        let focusState = SwitcherWindowFocusRetryState(
-            targetWindowID: windowID,
-            targetStartedMinimized: false,
-            targetWasObservedRestored: true,
-            knownWindowIDs: WindowActivator.focusSnapshot(ownerPID: windowOwnerPID))
-        let hop = SpaceHop(windowID: windowID, appPID: appPID, windowOwnerPID: windowOwnerPID,
-                           sourcePID: sourcePID, focusState: focusState, app: app)
+        let hop = SpaceHop(target, sourcePID: sourcePID)
         current = hop
         hop.start()
         return true
     }
 
     static func cancelPending() {
-        current?.restoreCursorIfNeeded()
+        current?.restorePointer()
         current?.cancelled = true
         current?.writeGuard?.invalidate()
         current = nil
     }
 
-    private let windowID: CGWindowID
-    private let appPID: pid_t
-    private let windowOwnerPID: pid_t
-    private let sourcePID: pid_t?
-    private let focusState: SwitcherWindowFocusRetryState
-    private let app: NSRunningApplication
-    private var cancelled = false
-    private var writeGuard: SwitcherActivationWriteGuard?
-    private var arrowPressesLeft = SpaceHopSupport.maximumArrowSteps
-    private var originalCursorLocation: CGPoint?
-    private var warpedCursorLocation: CGPoint?
-
-    private init(windowID: CGWindowID, appPID: pid_t, windowOwnerPID: pid_t,
-                 sourcePID: pid_t?, focusState: SwitcherWindowFocusRetryState,
-                 app: NSRunningApplication) {
-        self.windowID = windowID
-        self.appPID = appPID
-        self.windowOwnerPID = windowOwnerPID
+    private init(_ target: WindowActivator.Target, sourcePID: pid_t?) {
+        self.target = target
         self.sourcePID = sourcePID
-        self.focusState = focusState
-        self.app = app
+        // The app's windows before anything moves: a window it opens during the
+        // hop is the user's, and the arrival pulses must leave it in front.
+        focusRetry = WindowFocusRetry(target, sourcePID: sourcePID, startedMinimized: false, wasRestored: true,
+                                      knownWindowIDs: WindowActivator.windowIDs(ownerPID: target.ownerPID),
+                                      isTravelling: true)
     }
 
     private func start() {
-        if app.isHidden { app.unhide() }
+        let desktop = DesktopPort.current
+        // Unhiding an app that is not hidden raises all its windows (issue #1503).
+        if desktop.app(target.appPID)?.isHidden == true { desktop.request(target.appPID, .unhide) }
         // Snapshot before raising: the target may already become visible while
         // Accessibility is processing the request.
         let appIsAlreadyHere = appHasWindowOnVisibleSpace()
-        let directRaiseSucceeded = WindowActivator.raiseWindowOnHiddenSpace(windowID: windowID,
-                                                                             pid: windowOwnerPID)
-        let firstStage = SpaceHopSupport.firstStage(appHasWindowOnVisibleSpace: appIsAlreadyHere,
-                                                    directRaiseSucceeded: directRaiseSucceeded)
-        if firstStage == .moveASpace {
-            SpaceWindowBridge.frontWindow(windowID, ownerPID: windowOwnerPID)
-        }
+        let raised = WindowActivator.raiseWindowOnHiddenSpace(target)
+        // macOS follows an activation to another Space only when the app has no
+        // window where the user is already looking.
+        let activationTravels = raised || !appIsAlreadyHere
+        if !activationTravels { SpaceWindowBridge.frontWindow(target.windowID, ownerPID: target.ownerPID) }
         // frontWindow's synthetic press or activating all windows can divert
         // native travel to a sibling.
-        let options: NSApplication.ActivationOptions =
-            appIsAlreadyHere || directRaiseSucceeded ? [] : [.activateAllWindows]
-        ActivationHandoff.yield(to: app)
-        if !app.activate(from: NSRunningApplication.current, options: options) {
-            app.activate(options: options)
-        }
-        switch firstStage {
-        case .moveASpace:
-            stepWithSpaceShortcut()
-        case .waitForActivationTravel:
-            let visibleBefore = SpaceWindowBridge.topology()?.visibleSpaces ?? []
-            waitForTravel(from: visibleBefore) { outcome in
-                if outcome == .arrived {
-                    self.focusOnArrival()
-                } else {
-                    self.stepWithSpaceShortcut()
-                }
-            }
+        desktop.request(target.appPID, .activate(allWindows: !appIsAlreadyHere && !raised))
+        guard activationTravels else { return stepWithSpaceShortcut() }
+        waitForTravel(from: SpaceWindowBridge.topology()?.visibleSpaces ?? []) { outcome in
+            if outcome == .arrived { self.focusOnArrival() } else { self.stepWithSpaceShortcut() }
         }
     }
 
-    /// How a travel attempt ended.
     private enum TravelOutcome {
-        /// The window's Space is the one showing now.
         case arrived
         /// Another Space came up, so the attempt worked but landed short.
         case landedShort
@@ -118,21 +80,17 @@ final class SpaceHop {
     }
 
     /// Watches the window server after a travel attempt.
-    private func waitForTravel(from visibleBefore: Set<UInt64>,
-                                deadline: DispatchTime? = nil,
-                                then completion: @escaping (TravelOutcome) -> Void) {
-        let deadline = deadline ?? .now() + Self.arrivalTimeout
-        schedule(after: Self.arrivalPollInterval) {
+    private func waitForTravel(from visibleBefore: Set<UInt64>, deadline: TimeInterval? = nil,
+                               then completion: @escaping (TravelOutcome) -> Void) {
+        let deadline = deadline ?? AccessibilityPort.current.uptime() + Self.arrivalTimeout
+        DesktopPort.current.after(Self.arrivalPollInterval) {
             guard !self.cancelled else { return }
-            guard let visibleNow = SpaceWindowBridge.topology()?.visibleSpaces else {
-                completion(.stalled)
-                return
-            }
-            if !SpaceWindowBridge.isParkedOnHiddenSpace(self.windowID, visibleSpaces: visibleNow) {
+            guard let visibleNow = SpaceWindowBridge.topology()?.visibleSpaces else { return completion(.stalled) }
+            if !SpaceWindowBridge.isParkedOnHiddenSpace(self.target.windowID, visibleSpaces: visibleNow) {
                 completion(.arrived)
             } else if visibleNow != visibleBefore {
                 completion(.landedShort)
-            } else if .now() < deadline {
+            } else if AccessibilityPort.current.uptime() < deadline {
                 self.waitForTravel(from: visibleBefore, deadline: deadline, then: completion)
             } else {
                 completion(.stalled)
@@ -142,18 +100,16 @@ final class SpaceHop {
 
     /// The hop is over (arrived, gave up or was replaced); drop the keep-alive.
     private func finish() {
-        restoreCursorIfNeeded()
+        restorePointer()
         if SpaceHop.current === self { SpaceHop.current = nil }
     }
 
-    private func restoreCursorIfNeeded() {
-        guard let original = originalCursorLocation,
-              let warped = warpedCursorLocation else { return }
-        originalCursorLocation = nil
-        warpedCursorLocation = nil
-        if let current = CGEvent(source: nil)?.location,
-           abs(current.x - warped.x) < 2 && abs(current.y - warped.y) < 2 {
-            CGWarpMouseCursorPosition(original)
+    private func restorePointer() {
+        guard let pointer else { return }
+        self.pointer = nil
+        if let current = DesktopPort.current.globalPointer(),
+           abs(current.x - pointer.warped.x) < 2, abs(current.y - pointer.warped.y) < 2 {
+            DesktopPort.current.movePointer(pointer.original)
         }
     }
 
@@ -163,110 +119,69 @@ final class SpaceHop {
     /// row, topology changed under us).
     private func stepWithSpaceShortcut() {
         guard !cancelled else { return }
-        if windowSpaceIsVisible() {
-            focusOnArrival()
-            return
-        }
-        guard arrowPressesLeft > 0 else { finish(); return }
+        guard SpaceWindowBridge.isParkedOnHiddenSpace(target.windowID) else { return focusOnArrival() }
+        guard arrowPressesLeft > 0 else { return finish() }
         arrowPressesLeft -= 1
-        guard let topology = SpaceWindowBridge.topology() else {
-            // When system Spaces shortcuts are disabled, try direct Accessibility activation as fallback
-            focusOnArrival()
-            return
-        }
-        let targetSpaces = SpaceWindowBridge.spaces(of: windowID)
-        guard let targetSpace = targetSpaces.first,
+        guard let topology = SpaceWindowBridge.topology(),
+              let targetSpace = SpaceWindowBridge.spaces(of: target.windowID).first,
               let steps = SpaceHopSupport.arrowSteps(orderedSpacesPerDisplay: topology.orderedSpacesPerDisplay,
-                                                    visibleSpaces: topology.visibleSpaces,
-                                                    target: targetSpace),
-              let shortcut = SpaceWindowBridge.spaceShortcut(steps > 0 ? .right : .left)
-        else {
+                                                     visibleSpaces: topology.visibleSpaces, target: targetSpace),
+              let shortcut = DesktopPort.current.shortcut(steps > 0 ? .right : .left) else {
             // When system Spaces shortcuts are disabled, try direct Accessibility activation as fallback
-            focusOnArrival()
-            return
+            return focusOnArrival()
         }
-        if topology.displays.count > 1,
-           let targetDisplay = topology.displays.first(where: { $0.spaces.contains(targetSpace) }),
-           let displayID = targetDisplay.displayID {
-            let bounds = CGDisplayBounds(displayID)
-            let currentMouse = NSEvent.mouseLocation
-            let screenFrame = NSScreen.screens.first(where: {
-                (($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value) == displayID
-            })?.frame
-            if let screenFrame, !NSMouseInRect(currentMouse, screenFrame, false) {
-                if originalCursorLocation == nil {
-                    originalCursorLocation = CGEvent(source: nil)?.location
-                }
-                let targetPoint = CGPoint(x: bounds.midX, y: bounds.midY)
-                warpedCursorLocation = targetPoint
-                CGWarpMouseCursorPosition(targetPoint)
-            }
-        }
-        let visibleBefore = topology.visibleSpaces
-        SpaceWindowBridge.pressSpaceShortcut(shortcut)
-        waitForTravel(from: visibleBefore) { outcome in
+        movePointer(toDisplayOf: targetSpace, in: topology)
+        DesktopPort.current.press(shortcut)
+        waitForTravel(from: topology.visibleSpaces) { outcome in
             switch outcome {
-            case .arrived:
-                self.focusOnArrival()
-            case .landedShort:
-                self.stepWithSpaceShortcut()
-            case .stalled:
-                // A press that moved nothing means the shortcut went elsewhere
-                // or the row ended; stop instead of drumming on the keyboard.
-                self.finish()
+            case .arrived: self.focusOnArrival()
+            case .landedShort: self.stepWithSpaceShortcut()
+            // A press that moved nothing means the shortcut went elsewhere
+            // or the row ended; stop instead of drumming on the keyboard.
+            case .stalled: self.finish()
             }
         }
     }
 
-    /// Accessibility starts describing the window shortly after its Space becomes visible; a couple of pulses
-    /// cover the settling time.
+    /// The Spaces shortcut acts on the display under the pointer.
+    private func movePointer(toDisplayOf space: UInt64, in topology: SpaceWindowBridge.Topology) {
+        let desktop = DesktopPort.current
+        guard topology.displays.count > 1,
+              let displayID = topology.displays.first(where: { $0.spaces.contains(space) })?.displayID,
+              let display = desktop.displays().first(where: { $0.id == displayID }),
+              !NSMouseInRect(desktop.pointer(), display.frame, false) else { return }
+        let center = CGPoint(x: display.bounds.midX, y: display.bounds.midY)
+        if let original = pointer?.original ?? desktop.globalPointer() { pointer = (original, center) }
+        desktop.movePointer(center)
+    }
+
+    /// Accessibility starts describing the window shortly after its Space
+    /// becomes visible; a couple of pulses cover the settling time.
     private func focusOnArrival() {
         let writeGuard = self.writeGuard ?? SwitcherActivationWriteGuard()
         self.writeGuard = writeGuard
         for (index, delay) in [0.15, 0.45, 0.9].enumerated() {
-            schedule(after: delay) {
-                guard !self.cancelled, writeGuard.isActive, !self.app.isTerminated else { return }
-                guard SpaceHopSupport.arrivalPulseShouldFocus(
-                    isFirstPulse: index == 0,
-                    targetSpaceIsVisible: self.windowSpaceIsVisible(),
-                    targetWindowID: self.windowID,
-                    windowOwnerPID: self.windowOwnerPID,
-                    frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                    focusedWindowID: WindowActivator.focusedWindowID(for: self.windowOwnerPID))
-                else {
-                    return
-                }
-                WindowActivator.focusAfterSpaceHop(windowID: self.windowID,
-                                                   appPID: self.appPID,
-                                                   windowOwnerPID: self.windowOwnerPID,
-                                                   sourcePID: self.sourcePID,
-                                                   state: self.focusState,
-                                                   writeGuard: writeGuard)
+            DesktopPort.current.after(delay) {
+                guard !self.cancelled, writeGuard.isActive, DesktopPort.current.app(self.target.appPID) != nil,
+                      index == 0 || self.needsAnotherFocusPass() else { return }
+                WindowActivator.focusAfterSpaceHop(self.target, retry: self.focusRetry, writeGuard: writeGuard)
             }
         }
-        schedule(after: 1.0) { self.finish() }
+        DesktopPort.current.after(1.0) { self.finish() }
     }
 
-    /// Whether some visible Space now contains the target window.
-    private func windowSpaceIsVisible() -> Bool {
-        !SpaceWindowBridge.isParkedOnHiddenSpace(windowID)
+    /// A later pulse leaves a window that already has the focus alone (issue #1733).
+    private func needsAnotherFocusPass() -> Bool {
+        SpaceWindowBridge.isParkedOnHiddenSpace(target.windowID)
+            || DesktopPort.current.frontmostPID() != target.ownerPID
+            || WindowActivator.focusedWindowID(for: target.ownerPID) != target.windowID
     }
 
     /// An on-screen window (layer 0, visible) means the app is present on a
     /// visible Space, so activating it will not travel anywhere by itself.
     private func appHasWindowOnVisibleSpace() -> Bool {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.contains { info in
-            guard let ownerPID = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
-                  ownerPID == appPID || ownerPID == windowOwnerPID,
-                  let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue, layer == 0
-            else { return false }
-            let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1
-            return alpha > 0
+        DesktopPort.current.windows(.optionOnScreenOnly).contains {
+            ($0.ownerPID == target.appPID || $0.ownerPID == target.ownerPID) && $0.layer == 0 && $0.alpha ?? 1 > 0
         }
-    }
-
-    private func schedule(after delay: TimeInterval, _ work: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 }

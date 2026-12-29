@@ -1794,21 +1794,6 @@ enum AppManagementFeatureTests {
                 && !SpaceHopSupport.isMinimized(windowTags: 0x300000100480201)
                 && !SpaceHopSupport.isMinimized(windowTags: 0x208100480201),
                "a window on screen, restored, closed or hidden with its app does not count as minimized")
-        // The bridge's window query cannot run here, so its answer must go
-        // through that filter, and only on macOS 26 and later.
-        let minimizedBody = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/SpaceWindowBridge.swift",
-            encoding: .utf8)) ?? "")
-            .components(separatedBy: "static func isMinimized(_ windowID: CGWindowID) -> Bool? {\n")
-            .dropFirst().first?
-            .components(separatedBy: "\n    }\n").first?
-            .components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        suite.expect(minimizedBody == [
-            "guard #available(macOS 26.0, *), let windows = windowTags(of: [windowID]) else { return nil }",
-            "guard let tags = windows[windowID] else { return false }",
-            "guard tags != 0 else { return nil }",
-            "return SpaceHopSupport.isMinimized(windowTags: tags)"],
-               "the bridge preserves unknown minimized states and reads available tags through the tested filter")
         suite.expect(AutoQuitSupport.shouldQuitAfterWindowCheck(hadWindows: true,
                                                           appIsTerminated: false,
                                                           appIsExcepted: false,

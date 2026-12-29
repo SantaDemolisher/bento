@@ -6,169 +6,113 @@ import CoreGraphics
 import Foundation
 
 /// Resolves an Accessibility window element to its WindowServer id and vice versa.
-@_silgen_name("_AXUIElementGetWindow")
-private func _AXUIElementGetWindow(_ element: AXUIElement,
-                                   _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
-
 enum AXWindowResolver {
-    private typealias CreateWithRemoteTokenFunction =
-        @convention(c) (CFData) -> Unmanaged<AXUIElement>?
-
-    private static let createWithRemoteToken: CreateWithRemoteTokenFunction? = {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2) /* RTLD_DEFAULT */,
-                                 "_AXUIElementCreateWithRemoteToken") else {
-            return nil
-        }
-        return unsafeBitCast(symbol, to: CreateWithRemoteTokenFunction.self)
-    }()
-
-    static func windowID(for element: AXUIElement) -> CGWindowID? {
-        var id: CGWindowID = 0
-        guard _AXUIElementGetWindow(element, &id) == .success, id != 0 else { return nil }
-        return id
-    }
-
-    private static let remoteElementIDLimit: UInt64 = 3_000
+    static let remoteElementIDLimit: UInt64 = 3_000
     static let remoteLookupBudget: TimeInterval = 0.15
 
-    /// Resolves the Accessibility element representing `windowID` within `axApp`.
+    static func windowID(for element: AXUIElement) -> CGWindowID? {
+        let (error, id) = AccessibilityPort.current.windowID(element)
+        return error == .success && id != 0 ? id : nil
+    }
+
+    /// Resolves the Accessibility element representing `windowID` within
+    /// `axApp`. Passing `pid` also searches the app's unpublished windows.
     static func element(for windowID: CGWindowID, in axApp: AXUIElement, pid: pid_t? = nil) -> AXUIElement? {
-        var appPID: pid_t = 0
-        guard windowID != 0,
-              AXUIElementGetPid(axApp, &appPID) == .success,
-              appPID > 0, appPID != ProcessInfo.processInfo.processIdentifier,
-              pid == nil || pid == appPID else { return nil }
-        var publishedValue: CFTypeRef?
-        if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &publishedValue) == .success,
-           let publishedWindows = publishedValue as? [AXUIElement] {
-            for candidate in publishedWindows {
-                if let window = actionElement(candidate, matching: windowID) {
-                    return window
-                }
-            }
+        guard windowID != 0, let owner = axApp.axPID, isAnotherApp(owner), pid == nil || pid == owner
+        else { return nil }
+        // A child reports its containing window's id too, so the role decides.
+        func isTarget(_ candidate: AXUIElement) -> Bool {
+            candidate.axTimeout(0.35) && self.windowID(for: candidate) == windowID && candidate.axRole == kAXWindowRole
         }
-
+        if let window = axApp.axWindows.first(where: isTarget) { return window }
         for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
-            var attributeValue: CFTypeRef?
-            if AXUIElementCopyAttributeValue(axApp, attribute as CFString, &attributeValue) == .success,
-               let value = attributeValue,
-               CFGetTypeID(value) == AXUIElementGetTypeID() {
-                let candidate = (value as! AXUIElement)
-                if let window = actionElement(candidate, matching: windowID) {
-                    return window
-                }
-            }
+            if let window = axApp.axElement(attribute), isTarget(window) { return window }
         }
-
-        guard let pid else { return nil }
-        return resolveRemoteElement(windowID: windowID, pid: pid)
+        guard let pid, let window = elementsOnHiddenSpace(windowIDs: [windowID], pid: pid)[windowID],
+              window.axTimeout(0.35) else { return nil }
+        return window
     }
 
     /// A pointer callback cannot pay an ordinary timeout for every published
     /// window.
     static func publishedElement(for windowID: CGWindowID, in axApp: AXUIElement,
                                  deadline: TimeInterval) -> AXUIElement? {
-        var pid: pid_t = 0
-        guard windowID != 0, deadline.isFinite,
-              AXUIElementGetPid(axApp, &pid) == .success,
-              pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        guard windowID != 0, deadline.isFinite, let owner = axApp.axPID, isAnotherApp(owner) else { return nil }
         for attribute in [kAXWindowsAttribute, kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
             guard prepareForRequest(axApp, deadline: deadline) else { return nil }
-            var value: CFTypeRef?
-            let result = AXUIElementCopyAttributeValue(axApp, attribute as CFString, &value)
-            if result == .cannotComplete { return nil }
-            guard result == .success, let value else { continue }
-            let candidates: [AXUIElement]
-            if attribute as String == kAXWindowsAttribute as String {
-                candidates = value as? [AXUIElement] ?? []
-            } else if CFGetTypeID(value) == AXUIElementGetTypeID() {
-                candidates = [value as! AXUIElement]
-            } else {
-                continue
-            }
+            let (error, value) = AccessibilityPort.current.read(axApp, attribute)
+            if error == .cannotComplete { return nil }
+            guard error == .success, let value else { continue }
+            let candidates = value as? [AXUIElement]
+                ?? (CFGetTypeID(value) == AXUIElementGetTypeID() ? [value as! AXUIElement] : [])
             for candidate in candidates {
-                guard ProcessInfo.processInfo.systemUptime < deadline else { return nil }
-                guard prepareForRequest(candidate, deadline: deadline) else { continue }
-                var id: CGWindowID = 0
-                let idResult = _AXUIElementGetWindow(candidate, &id)
-                if idResult == .cannotComplete { return nil }
-                guard idResult == .success, id == windowID,
-                      prepareForRequest(candidate, deadline: deadline) else { continue }
-                var role: CFTypeRef?
-                let roleResult = AXUIElementCopyAttributeValue(candidate, kAXRoleAttribute as CFString, &role)
-                if roleResult == .cannotComplete { return nil }
-                guard ProcessInfo.processInfo.systemUptime < deadline else { return nil }
-                if roleResult == .success, role as? String == kAXWindowRole as String {
-                    return candidate
-                }
+                let answer = identify(candidate, among: [windowID], deadline: deadline)
+                guard answer != .noAnswer, AccessibilityPort.current.uptime() < deadline else { return nil }
+                if case .window = answer { return candidate }
             }
         }
         return nil
-    }
-
-    /// A matching child reports its containing window's id too.
-    private static func actionElement(_ candidate: AXUIElement, matching windowID: CGWindowID) -> AXUIElement? {
-        guard AXUIElementSetMessagingTimeout(candidate, 0.35) == .success,
-              self.windowID(for: candidate) == windowID,
-              isWindow(candidate) else { return nil }
-        return candidate
-    }
-
-    /// Adapts the shared scan for activation, position and minimize callers.
-    private static func resolveRemoteElement(windowID: CGWindowID, pid: pid_t) -> AXUIElement? {
-        guard let element = elementsOnHiddenSpace(windowIDs: [windowID], pid: pid)[windowID],
-              AXUIElementSetMessagingTimeout(element, 0.35) == .success else { return nil }
-        return element
     }
 
     /// Finds exact AXWindow roots in one bounded scan per app.
     static func elementsOnHiddenSpace(windowIDs: Set<CGWindowID>, pid: pid_t,
                                       budget: TimeInterval = remoteLookupBudget,
                                       isCancelled: () -> Bool = { false }) -> [CGWindowID: AXUIElement] {
-        let requestedIDs = windowIDs.subtracting([0])
-        guard let createWithRemoteToken, !requestedIDs.isEmpty, budget.isFinite, budget > 0,
-              pid > 0, pid != ProcessInfo.processInfo.processIdentifier, !isCancelled() else { return [:] }
-        let deadline = ProcessInfo.processInfo.systemUptime + budget
+        var wanted = windowIDs.subtracting([0])
+        guard let remoteElement = AccessibilityPort.current.remoteElement, !wanted.isEmpty,
+              budget.isFinite, budget > 0, isAnotherApp(pid) else { return [:] }
+        let deadline = AccessibilityPort.current.uptime() + budget
         var found: [CGWindowID: AXUIElement] = [:]
         var token = Data(count: 20)
         for elementID in 0..<remoteElementIDLimit {
-            guard !isCancelled(), ProcessInfo.processInfo.systemUptime < deadline else { break }
+            guard !isCancelled(), AccessibilityPort.current.uptime() < deadline else { break }
             token.withUnsafeMutableBytes { bytes in
                 bytes.storeBytes(of: pid, toByteOffset: 0, as: pid_t.self)
                 bytes.storeBytes(of: Int32(0), toByteOffset: 4, as: Int32.self)
                 bytes.storeBytes(of: Int32(0x636f_636f), toByteOffset: 8, as: Int32.self)
                 bytes.storeBytes(of: elementID, toByteOffset: 12, as: UInt64.self)
             }
-            guard let element = createWithRemoteToken(token as CFData)?.takeRetainedValue(),
-                  !isCancelled(), prepareForRequest(element, deadline: deadline) else { continue }
-            var windowID: CGWindowID = 0
-            let result = _AXUIElementGetWindow(element, &windowID)
-            if result == .cannotComplete { return [:] }
-            guard result == .success, requestedIDs.contains(windowID), found[windowID] == nil,
-                  !isCancelled(), prepareForRequest(element, deadline: deadline) else { continue }
-            var role: CFTypeRef?
-            let roleResult = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-            if roleResult == .cannotComplete { return [:] }
-            guard roleResult == .success, role as? String == kAXWindowRole as String else { continue }
-            found[windowID] = element
-            if found.count == requestedIDs.count { break }
+            guard let element = remoteElement(token as CFData) else { continue }
+            switch identify(element, among: wanted, deadline: deadline, isCancelled: isCancelled) {
+            case .noAnswer: return [:]
+            case .notWanted: continue
+            case .window(let id):
+                found[id] = element
+                wanted.remove(id)
+                if wanted.isEmpty { return found }
+            }
         }
         return found
     }
 
-    /// A zero timeout restores the global default, so an exhausted budget must
-    /// skip the request. Timeouts apply only to this exact AX object.
-    static func prepareForRequest(_ element: AXUIElement, deadline: TimeInterval) -> Bool {
-        let remaining = deadline - ProcessInfo.processInfo.systemUptime
-        guard remaining > 0 else { return false }
-        let timeout = Float(min(0.05, remaining))
-        guard timeout > 0 else { return false }
-        return AXUIElementSetMessagingTimeout(element, timeout) == .success
+    private enum Identity: Equatable {
+        case window(CGWindowID)
+        case notWanted
+        /// The app is not responding, so every further question would wait too.
+        case noAnswer
     }
 
-    private static func isWindow(_ element: AXUIElement) -> Bool {
-        var role: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success else { return false }
-        return role as? String == kAXWindowRole as String
+    /// Asks a candidate for its window id, and for its role only when the id is wanted.
+    private static func identify(_ candidate: AXUIElement, among wanted: Set<CGWindowID>, deadline: TimeInterval,
+                                 isCancelled: () -> Bool = { false }) -> Identity {
+        guard !isCancelled(), prepareForRequest(candidate, deadline: deadline) else { return .notWanted }
+        let (idError, id) = AccessibilityPort.current.windowID(candidate)
+        if idError == .cannotComplete { return .noAnswer }
+        guard idError == .success, wanted.contains(id), !isCancelled(),
+              prepareForRequest(candidate, deadline: deadline) else { return .notWanted }
+        let (roleError, role) = AccessibilityPort.current.read(candidate, kAXRoleAttribute)
+        if roleError == .cannotComplete { return .noAnswer }
+        return roleError == .success && role as? String == kAXWindowRole ? .window(id) : .notWanted
+    }
+
+    /// A zero timeout restores the global default, so an exhausted budget must
+    /// skip the request.
+    static func prepareForRequest(_ element: AXUIElement, deadline: TimeInterval) -> Bool {
+        let timeout = Float(min(0.05, deadline - AccessibilityPort.current.uptime()))
+        return timeout > 0 && element.axTimeout(timeout)
+    }
+
+    private static func isAnotherApp(_ pid: pid_t) -> Bool {
+        pid > 0 && pid != ProcessInfo.processInfo.processIdentifier
     }
 }

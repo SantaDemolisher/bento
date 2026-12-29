@@ -3,86 +3,42 @@
 
 import SwiftUI
 
+private typealias Row = SwitcherIconRowLayout
+
 private enum SwitcherIconStyle {
     static let surface = Color(nsColor: .controlBackgroundColor)
     static let surfaceRaised = Color(nsColor: .windowBackgroundColor)
     static let tile = Color.primary.opacity(0.045)
     static let tileSelected = Color.accentColor.opacity(0.15)
     static let stroke = Color.primary.opacity(0.12)
-    static let text = Color.primary
-    static let secondaryText = Color.secondary
-    static let thumbnailBackground = Color.primary.opacity(0.055)
 }
 
-/// A panel of the icon row.
-private struct SwitcherIconRowSurface: View {
-    let cornerRadius: CGFloat
-    let fill: Color
-    var stroke: Color = SwitcherIconStyle.stroke
-    var contrast: HUDBackdrop.Contrast = .standard
-
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @AppStorage(DefaultsKey.liquidGlassEnabled) private var liquidGlassEnabled = false
-
-    var body: some View {
-        if HUDBackdrop.drawsLiquidGlass(enabled: liquidGlassEnabled, reduceTransparency: reduceTransparency) {
-            // The backdrop draws its own edge.
-            HUDBackdrop(cornerRadius: cornerRadius, contrast: contrast)
-        } else {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(fill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(stroke, lineWidth: 1)
-                )
-        }
-    }
-}
-
-private struct SwitcherHiddenAppBadge: ViewModifier {
-    let isHidden: Bool
-    let size: CGFloat
-
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .bottomTrailing) {
-            if isHidden {
-                Image(systemName: "eye.slash.fill")
-                    .font(.system(size: size * 0.48, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: size, height: size)
-                    .background(Circle().fill(Color.black.opacity(0.72)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.68), lineWidth: 1))
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-}
-
-private extension View {
-    func switcherHiddenAppBadge(_ isHidden: Bool, size: CGFloat) -> some View {
-        modifier(SwitcherHiddenAppBadge(isHidden: isHidden, size: size))
-    }
+private func rounded(_ radius: CGFloat) -> RoundedRectangle {
+    RoundedRectangle(cornerRadius: radius, style: .continuous)
 }
 
 /// Content of the switcher panel: a grid of large window cards with live
-/// thumbnails, hover/keyboard selection and an optional springy highlight.
+/// thumbnails, or a row of icons with the selected app's windows above it.
 struct SwitcherView: View {
     @EnvironmentObject private var switcher: AppSwitcher
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.minimalWindowPreviews) private var minimalPreviews = false
-    @AppStorage(DefaultsKey.switcherIconRowMode) private var iconRowMode = false
-    @AppStorage(DefaultsKey.switcherSimpleMode) private var simpleMode = false
-    @AppStorage(DefaultsKey.switcherInstantSelection) private var instantSelection = false
-    @AppStorage(DefaultsKey.switcherMergeTabs) private var mergeWindowsByApp = false
-    @AppStorage(DefaultsKey.switcherCurrentSpaceOnly) private var currentSpaceOnly = false
-    @AppStorage(DefaultsKey.switcherShowShortcutHints) private var showsShortcutHints = true
-    @AppStorage(DefaultsKey.switcherShortcut) private var switcherShortcutStorage = GlobalShortcut.switcherDefault.storageValue
-    @AppStorage(DefaultsKey.switcherWindowShortcut) private var switcherWindowShortcutStorage = GlobalShortcut.switcherWindowDefault.storageValue
+    /// The entry whose close button was just pressed: that click must not
+    /// also switch to the window.
+    @State private var closingID: String?
+
+    private var preferences: SwitcherPreferences { SwitcherPreferences.current }
+    private var simpleMode: Bool { preferences.simpleMode }
+    private var minimalPreviews: Bool { preferences.drawsMinimalPreviews }
+    private var instantSelection: Bool { preferences.selectsInstantly }
+    private var usesWindowRow: Bool { preferences.usesWindowRow(in: switcher.sessionScope) }
+    private var layout: SwitcherIconRowLayout { switcher.iconRowLayout }
+
+    private var selectedWindow: SwitcherItem? {
+        switcher.windows.indices.contains(switcher.selectedIndex) ? switcher.windows[switcher.selectedIndex] : nil
+    }
 
     var body: some View {
-        if SwitcherSupport.usesIconRowLayout(iconRowMode: iconRowMode,
-                                             simpleMode: simpleMode),
-           !switcher.windows.isEmpty {
+        if preferences.usesIconRow, !switcher.windows.isEmpty {
             iconRowPanel
         } else {
             standardPanel
@@ -100,14 +56,9 @@ struct SwitcherView: View {
         .padding(SwitcherGrid.padding)
         .padding(.top, switcher.searchTopInset)
         .background(HUDBackdrop(cornerRadius: 24))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            searchChip
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(minimalPreviews ? Color.clear : SwitcherIconStyle.stroke, lineWidth: 1)
-        )
+        .clipShape(rounded(24))
+        .overlay(alignment: .topTrailing) { searchChip }
+        .overlay(rounded(24).strokeBorder(minimalPreviews ? Color.clear : SwitcherIconStyle.stroke, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -127,24 +78,13 @@ struct SwitcherView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(.primary)
-                    .frame(maxWidth: SwitcherGrid.cardWidth - 36)
+                    .frame(maxWidth: SwitcherGridCard.width - 36)
                 Text("0/\(switcher.totalWindowCount)")
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private var iconRowPanel: some View {
-        iconRowSwitcher
-            .padding(.top, switcher.searchTopInset)
-            .frame(width: iconRowPanelSize.width,
-                   height: iconRowPanelSize.height + switcher.searchTopInset,
-                   alignment: .center)
-            .overlay(alignment: .topTrailing) {
-                searchChip
-            }
     }
 
     @ViewBuilder
@@ -166,233 +106,137 @@ struct SwitcherView: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 9)
             .frame(height: SwitcherSearchLayout.chipHeight)
-            .background(
-                SwitcherIconRowSurface(cornerRadius: SwitcherSearchLayout.chipHeight / 2,
-                                       fill: SwitcherIconStyle.surfaceRaised,
-                                       contrast: .high)
-            )
+            .background(SwitcherIconRowSurface(cornerRadius: SwitcherSearchLayout.chipHeight / 2, contrast: .high))
             .padding(SwitcherSearchLayout.edgeInset)
         }
     }
 
     private var cardGrid: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(SwitcherGrid.cardWidth),
-                                                       spacing: SwitcherGrid.spacing),
-                                   count: switcher.grid.columns),
-                    spacing: SwitcherGrid.spacing
-                ) {
-                    ForEach(Array(switcher.windows.enumerated()), id: \.element.id) { index, window in
-                        WindowCard(window: window,
-                                   preview: window.previewWindowID.flatMap { switcher.previews[$0] },
-                                   isSelected: index == switcher.selectedIndex,
-                                   animatesSelection: !instantSelection,
-                                   onCommit: {
-                                       switcher.select(index: index)
-                                       switcher.commitSession()
-                                   },
-                                   onClose: {
-                                       switcher.closeWindow(window)
-                                   })
-                            .id(window.id)
-                            .onHover { hovering in
-                                if hovering {
-                                    switcher.hoverSelect(index: index)
-                                } else {
-                                    switcher.hoverSelectEnded(index: index)
-                                }
-                            }
-                    }
-                }
-            }
-            .scrollDisabled(switcher.grid.rows <= switcher.grid.visibleRows)
-            // Like the wrapped icon rows: a reverse start selects the last card
-            // before the grid exists, so reveal it on appear too.
-            .onAppear {
-                guard switcher.windows.indices.contains(switcher.selectedIndex) else { return }
-                proxy.scrollTo(switcher.windows[switcher.selectedIndex].id, anchor: nil)
-            }
-            .onChange(of: switcher.selectedIndex) { _, newIndex in
-                guard switcher.windows.indices.contains(newIndex) else { return }
-                withAnimation(instantSelection ? nil : .easeOut(duration: 0.15)) {
-                    proxy.scrollTo(switcher.windows[newIndex].id, anchor: nil)
+        RevealingScrollView(axis: .vertical, target: selectedWindow?.id, items: switcher.windows.map(\.id),
+                            isDisabled: switcher.grid.rows <= switcher.grid.visibleRows, animates: !instantSelection) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(SwitcherGridCard.width), spacing: SwitcherGrid.spacing),
+                                     count: switcher.grid.columns),
+                      spacing: SwitcherGrid.spacing) {
+                ForEach(Array(switcher.windows.enumerated()), id: \.element.id) { index, window in
+                    WindowCard(window: window, preview: preview(of: window),
+                               isSelected: index == switcher.selectedIndex, minimal: minimalPreviews,
+                               animatesSelection: !instantSelection,
+                               onCommit: { commit(index) }, onClose: { close(window) })
+                        .id(window.id)
+                        .onHover { hover(index, $0) }
                 }
             }
         }
     }
 
-    private var iconRowSwitcher: some View {
-        VStack(spacing: 0) {
-            if simpleMode {
-                if !usesWindowRow {
-                    selectedAppTitlePanel
-                    Spacer()
-                        .frame(height: SwitcherIconRowLayout.simpleTitleGap)
-                }
-            } else {
+    // MARK: - Icon row
+
+    private var iconRowPanel: some View {
+        let size = layout.panelSize(simpleMode: simpleMode, windowRow: usesWindowRow)
+        return VStack(spacing: 0) {
+            if !simpleMode {
                 selectedAppPreviewPanel
-                Spacer()
-                    .frame(height: SwitcherIconRowLayout.previewGap)
+                    .padding(.bottom, Row.previewGap)
+            } else if !usesWindowRow {
+                selectedAppTitlePanel
+                    .padding(.bottom, Row.simpleTitleGap)
             }
-            iconRowSurface
-            if showsShortcutHints {
-                Spacer()
-                    .frame(height: SwitcherIconRowLayout.hintGap)
+            iconRow
+                .padding(.horizontal, Row.rowHorizontalPadding)
+                .background(SwitcherIconRowSurface(cornerRadius: 22, fill: SwitcherIconStyle.surface))
+                .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 5)
+                .frame(width: layout.appRowSurfaceWidth, height: layout.iconAreaHeight)
+            if preferences.showsShortcutHints {
                 shortcutHintBar
+                    .padding(.top, Row.hintGap)
             }
         }
-        .padding(SwitcherIconRowLayout.padding)
-    }
-
-    private var iconRowPanelSize: CGSize {
-        if usesWindowRow { return switcher.iconRowLayout.simpleWindowPanelSize }
-        return simpleMode ? switcher.iconRowLayout.simplePanelSize : switcher.iconRowLayout.panelSize
-    }
-
-    private var usesWindowRow: Bool {
-        SwitcherSupport.usesWindowRow(simpleMode: simpleMode,
-                                      mergeWindowsByApp: mergeWindowsByApp,
-                                      sessionScope: switcher.sessionScope)
+        .padding(Row.padding)
+        .padding(.top, switcher.searchTopInset)
+        .frame(width: size.width, height: size.height + switcher.searchTopInset)
+        .overlay(alignment: .topTrailing) { searchChip }
     }
 
     private var shortcutHintBar: some View {
-        let shortcut = GlobalShortcut(storageValue: switcherShortcutStorage) ?? .switcherDefault
-        let windowShortcut = GlobalShortcut(storageValue: switcherWindowShortcutStorage) ?? .switcherWindowDefault
-        let hints = SwitcherSupport.shortcutHints(for: shortcut, windowShortcut: windowShortcut)
-        return HStack(spacing: 12) {
+        HStack(spacing: 12) {
             if switcher.sessionScope == .allWindows {
-                shortcutHint(label: FeatureStrings.switcherShortcuts(l10n.language).allWindows,
-                             value: (switcher.sessionShortcut ?? GlobalShortcutRole.switcherAllWindows.savedShortcut).displayString)
+                shortcutHint(FeatureStrings.switcherShortcuts(l10n.language).allWindows,
+                             switcher.sessionShortcut ?? GlobalShortcutRole.switcherAllWindows.savedShortcut)
             } else if usesWindowRow {
-                shortcutHint(label: l10n.s.switcherShortcutHintWindows, value: hints.apps)
+                shortcutHint(l10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcher.savedShortcut)
             } else {
-                shortcutHint(label: l10n.s.switcherShortcutHintApps, value: hints.apps)
+                shortcutHint(l10n.s.switcherShortcutHintApps, GlobalShortcutRole.switcher.savedShortcut)
                 Divider()
                     .frame(height: 16)
                     .overlay(Color.primary.opacity(0.18))
-                shortcutHint(label: l10n.s.switcherShortcutHintWindows, value: hints.windows)
+                shortcutHint(l10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcherWindow.savedShortcut)
             }
         }
         .padding(.horizontal, 12)
-        .frame(width: min(SwitcherIconRowLayout.hintBarWidth, iconRowContentWidth),
-               height: SwitcherIconRowLayout.hintHeight)
-        .background(
-            SwitcherIconRowSurface(cornerRadius: SwitcherIconRowLayout.hintHeight / 2,
-                                   fill: SwitcherIconStyle.surfaceRaised)
-        )
+        .frame(width: min(Row.hintBarWidth, layout.contentWidth(simpleMode: simpleMode, windowRow: usesWindowRow)),
+               height: Row.hintHeight)
+        .background(SwitcherIconRowSurface(cornerRadius: Row.hintHeight / 2))
     }
 
-    private func shortcutHint(label: String, value: String) -> some View {
+    private func shortcutHint(_ label: String, _ shortcut: GlobalShortcut) -> some View {
         HStack(spacing: 6) {
             Text(label)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(SwitcherIconStyle.secondaryText)
-            Text(value)
+                .foregroundStyle(Color.secondary)
+            Text(shortcut.displayString)
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(SwitcherIconStyle.text)
+                .foregroundStyle(Color.primary)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    // MARK: Above the icons
+
+    private var selectedAppWindows: [(offset: Int, element: SwitcherItem)] {
+        Array(switcher.windows.enumerated()).filter { $0.element.pid == selectedWindow?.pid }
+    }
+
+    private var appGroups: [SwitcherAppGroup] {
+        SwitcherSupport.appGroups(items: switcher.windows, currentSpaceOnly: preferences.currentSpaceOnly)
     }
 
     @ViewBuilder
     private var selectedAppPreviewPanel: some View {
         if let selected = selectedWindow {
             let appWindows = selectedAppWindows
-            let placement = selectedPreviewPlacement
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        if let icon = selected.appIcon {
-                            Image(nsImage: icon)
-                                .resizable()
-                                .frame(width: 20, height: 20)
-                                .switcherHiddenAppBadge(selected.isAppHidden, size: 10)
-                        }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(selected.appName)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(SwitcherIconStyle.text)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            if let detail = selected.windowDetail(
-                                noOpenWindow: l10n.s.switcherNoOpenWindow) {
-                                Text(detail)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(SwitcherIconStyle.secondaryText)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                        Text("\(appWindows.count)")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(SwitcherIconStyle.secondaryText)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Capsule(style: .continuous).fill(SwitcherIconStyle.tile))
+            let groups = appGroups
+            let placement = layout.previewPlacement(selectedApp: groups.firstIndex { $0.pid == selected.pid } ?? 0,
+                                                    of: groups.count)
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    SwitcherAppIcon(window: selected, size: 20, badge: 10)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(selected.appName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                        detailLine(selected)
                     }
-
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: SwitcherIconRowLayout.spacing) {
-                                ForEach(appWindows, id: \.element.id) { index, window in
-                                    SwitcherWindowPreviewTile(window: window,
-                                                              preview: window.previewWindowID.flatMap { switcher.previews[$0] },
-                                                              isSelected: index == switcher.selectedIndex,
-                                                              instantSelection: instantSelection,
-                                                              onCommit: {
-                                                                  switcher.select(index: index)
-                                                                  switcher.commitSession()
-                                                              },
-                                                              onClose: {
-                                                                  switcher.closeWindow(window)
-                                                              })
-                                        .id(window.id)
-                                        .onHover { hovering in
-                                            if hovering {
-                                                switcher.hoverSelect(index: index)
-                                            } else {
-                                                switcher.hoverSelectEnded(index: index)
-                                            }
-                                        }
-                                    }
-                                }
-                            .frame(height: SwitcherIconRowLayout.previewCardHeight, alignment: .center)
-                        }
-                        .scrollDisabled(switcher.iconRowLayout.previewFitsWithoutScrolling(cardCount: appWindows.count))
-                        .frame(width: switcher.iconRowLayout.previewContentWidth,
-                               height: SwitcherIconRowLayout.previewCardHeight)
-                        .onAppear { revealSelection(in: proxy, animated: false) }
-                        .onChange(of: switcher.selectedIndex) { _, _ in
-                            revealSelection(in: proxy, animated: true)
-                        }
-                        .onChange(of: appWindows.map(\.element.id)) { _, _ in
-                            revealSelection(in: proxy, animated: true)
-                        }
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
-                            DispatchQueue.main.async {
-                                revealSelection(in: proxy, animated: false)
-                            }
-                        }
-                    }
+                    Spacer(minLength: 0)
+                    windowCount(appWindows.count, size: 11, padding: CGSize(width: 7, height: 3))
                 }
-                .padding(SwitcherIconRowLayout.previewPanelPadding)
-                .frame(width: switcher.iconRowLayout.previewSurfaceWidth,
-                       height: SwitcherIconRowLayout.previewHeight)
-                .background(
-                    SwitcherIconRowSurface(cornerRadius: 18,
-                                           fill: SwitcherIconStyle.surfaceRaised,
-                                           stroke: minimalPreviews ? Color.clear : SwitcherIconStyle.stroke)
-                )
-                .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 5)
-                .offset(x: placement.leading)
+                let fits = layout.previewFitsWithoutScrolling(cardCount: appWindows.count)
+                windowStrip(appWindows, spacing: Row.spacing, isDisabled: fits) { index, window in
+                    SwitcherWindowPreviewTile(window: window, preview: preview(of: window),
+                                              isSelected: index == switcher.selectedIndex, minimal: minimalPreviews,
+                                              instantSelection: instantSelection,
+                                              onCommit: { commit(index) }, onClose: { close(window) })
+                }
+                .frame(width: layout.previewContentWidth, height: Row.previewCardHeight)
             }
-            .frame(width: placement.contentWidth,
-                   height: SwitcherIconRowLayout.previewHeight,
-                   alignment: .topLeading)
+            .padding(Row.previewPanelPadding)
+            .frame(width: layout.previewSurfaceWidth, height: Row.previewHeight)
+            .background(SwitcherIconRowSurface(cornerRadius: 18,
+                                               stroke: minimalPreviews ? Color.clear : SwitcherIconStyle.stroke))
+            .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 5)
+            .offset(x: placement.leading)
+            .frame(width: placement.contentWidth, height: Row.previewHeight, alignment: .topLeading)
         }
     }
 
@@ -402,359 +246,267 @@ struct SwitcherView: View {
             let appWindows = selectedAppWindows
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    if let icon = selected.appIcon {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .frame(width: 18, height: 18)
-                            .switcherHiddenAppBadge(selected.isAppHidden, size: 9)
-                    }
+                    SwitcherAppIcon(window: selected, size: 18, badge: 9)
                     Text(selected.appName)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SwitcherIconStyle.text)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
-                    Text("\(appWindows.count)")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(SwitcherIconStyle.secondaryText)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule(style: .continuous).fill(SwitcherIconStyle.tile))
-                    if let detail = selected.windowDetail(
-                        noOpenWindow: l10n.s.switcherNoOpenWindow) {
-                        Text(detail)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(SwitcherIconStyle.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+                    windowCount(appWindows.count, size: 10, padding: CGSize(width: 6, height: 2))
+                    detailLine(selected)
                     Spacer(minLength: 0)
                 }
-
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: SwitcherIconRowLayout.simpleTitleSpacing) {
-                            ForEach(appWindows, id: \.element.id) { entry in
-                                SwitcherWindowTitleChip(
-                                    window: entry.element,
-                                    isSelected: entry.offset == switcher.selectedIndex,
-                                    onSelect: {
-                                        switcher.select(index: entry.offset)
-                                        switcher.commitSession()
-                                    },
-                                    onHover: { hovering in
-                                        if hovering {
-                                            switcher.hoverSelect(index: entry.offset)
-                                        } else {
-                                            switcher.hoverSelectEnded(index: entry.offset)
-                                        }
-                                    }
-                                )
-                                .id(entry.element.id)
-                            }
-                        }
-                        .padding(.horizontal, SwitcherIconRowLayout.simpleTitleScrollPadding)
-                    }
-                    .onAppear { revealSelection(in: proxy, animated: false) }
-                    .onChange(of: switcher.selectedIndex) { _, _ in
-                        revealSelection(in: proxy, animated: true)
-                    }
-                    .onChange(of: appWindows.map(\.element.id)) { _, _ in
-                        revealSelection(in: proxy, animated: true)
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
-                        DispatchQueue.main.async {
-                            revealSelection(in: proxy, animated: false)
-                        }
+                windowStrip(appWindows, spacing: Row.simpleTitleSpacing,
+                            padding: Row.simpleTitleScrollPadding) { index, window in
+                    SwitcherWindowTitleChip(window: window, isSelected: index == switcher.selectedIndex) {
+                        commit(index)
                     }
                 }
-                .frame(height: 25 * SwitcherIconRowLayout.scale)
+                .frame(height: 25 * Row.scale)
             }
-            .padding(SwitcherIconRowLayout.simpleTitlePanelPadding)
-            .frame(width: iconRowContentWidth,
-                   height: SwitcherIconRowLayout.simpleTitleHeight,
-                   alignment: .leading)
-            .background(
-                SwitcherIconRowSurface(cornerRadius: 15, fill: SwitcherIconStyle.surfaceRaised)
-            )
+            .padding(Row.simpleTitlePanelPadding)
+            .frame(width: layout.contentWidth(simpleMode: true, windowRow: usesWindowRow),
+                   height: Row.simpleTitleHeight, alignment: .leading)
+            .background(SwitcherIconRowSurface(cornerRadius: 15))
             .shadow(color: Color.black.opacity(0.18), radius: 8, x: 0, y: 4)
         }
     }
 
-    private var iconRowSurface: some View {
-        iconRow
-            .padding(.horizontal, SwitcherIconRowLayout.rowHorizontalPadding)
-            .background(
-                SwitcherIconRowSurface(cornerRadius: 22, fill: SwitcherIconStyle.surface)
-            )
-            .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 5)
-            .frame(width: switcher.iconRowLayout.appRowSurfaceWidth,
-                   height: switcher.iconRowLayout.iconAreaHeight)
+    @ViewBuilder
+    private func detailLine(_ window: SwitcherItem) -> some View {
+        if let detail = window.detail {
+            Text(detail)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+
+    private func windowCount(_ count: Int, size: CGFloat, padding: CGSize) -> some View {
+        Text("\(count)")
+            .font(.system(size: size, weight: .semibold, design: .monospaced))
+            .foregroundStyle(Color.secondary)
+            .padding(.horizontal, padding.width)
+            .padding(.vertical, padding.height)
+            .background(Capsule(style: .continuous).fill(SwitcherIconStyle.tile))
+    }
+
+    /// The selected app's windows side by side.
+    private func windowStrip<Tile: View>(_ windows: [(offset: Int, element: SwitcherItem)], spacing: CGFloat,
+                                         padding: CGFloat = 0, isDisabled: Bool = false,
+                                         @ViewBuilder tile: @escaping (Int, SwitcherItem) -> Tile) -> some View {
+        RevealingScrollView(axis: .horizontal, target: selectedWindow?.id, items: windows.map(\.element.id),
+                            anchor: .center, isDisabled: isDisabled, animates: animatesFastScrolling) {
+            HStack(spacing: spacing) {
+                ForEach(windows, id: \.element.id) { index, window in
+                    tile(index, window)
+                        .id(window.id)
+                        .onHover { hover(index, $0) }
+                }
+            }
+            .padding(.horizontal, padding)
+        }
+    }
+
+    // MARK: The icons
+
+    private struct Icon {
+        let id: AnyHashable
+        /// The entry it selects.
+        let index: Int
+        var windowCount = 1
+        var isSelected: Bool
+        var followsDivider = false
+    }
+
+    private var icons: [Icon] {
+        guard !usesWindowRow else {
+            return switcher.windows.enumerated().map {
+                Icon(id: $1.id, index: $0, isSelected: $0 == switcher.selectedIndex)
+            }
+        }
+        let dividerPIDs = SwitcherSupport.windowlessAppDividerPIDs(items: switcher.windows)
+        return appGroups.enumerated().map { position, group in
+            Icon(id: group.pid, index: group.representativeIndex, windowCount: group.windowCount,
+                 isSelected: group.pid == selectedWindow?.pid,
+                 // A wrapped row's first icon has no gap to its left to draw
+                 // in; the divider would land outside the grid.
+                 followsDivider: dividerPIDs.contains(group.pid)
+                     && (!layout.isWrapped || position % layout.columns != 0))
+        }
     }
 
     @ViewBuilder
     private var iconRow: some View {
-        if usesWindowRow {
-            windowIconRow
-        } else {
-            appIconRow
-        }
-    }
-
-    private var appIconRow: some View {
-        let groups = appGroups
-        let dividerPIDs = SwitcherSupport.windowlessAppDividerPIDs(items: switcher.windows)
-        return overflowingIconRow(
-            itemCount: groups.count,
-            tileWidth: SwitcherIconRowLayout.appTileWidth
-        ) {
-            ForEach(Array(groups.enumerated()), id: \.element.id) { position, group in
-                let index = group.representativeIndex
-                let window = switcher.windows[index]
-                SwitcherIconTile(window: window,
-                                 windowCount: group.windowCount,
-                                 showsWindowTitle: false,
-                                 isSelected: group.pid == selectedWindow?.pid,
-                                 animatesSelection: !instantSelection,
-                                 onCommit: {
-                                     switcher.select(index: index)
-                                     switcher.commitSession()
-                                 })
-                    .overlay(alignment: .leading) {
-                        // A wrapped row's first icon has no gap to its left
-                        // to draw in; the divider would land outside the grid.
-                        if dividerPIDs.contains(group.pid),
-                           position % switcher.iconRowLayout.columns != 0 || !switcher.iconRowLayout.isWrapped {
-                            Rectangle()
-                                .fill(Color(nsColor: .separatorColor))
-                                .frame(width: 1, height: SwitcherIconRowLayout.iconSize)
-                                // Occupy the existing gap so scrolling and hit targets stay aligned.
-                                .offset(x: -(SwitcherIconRowLayout.spacing + 1) / 2)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
+        let icons = icons
+        let tileWidth = usesWindowRow ? Row.windowTileWidth : Row.appTileWidth
+        let tiles = ForEach(icons, id: \.id) { icon in
+            SwitcherIconTile(window: switcher.windows[icon.index], windowCount: icon.windowCount,
+                             showsWindowTitle: usesWindowRow, isSelected: icon.isSelected,
+                             animatesSelection: !instantSelection, onCommit: { commit(icon.index) })
+                .overlay(alignment: .leading) {
+                    if icon.followsDivider {
+                        Rectangle()
+                            .fill(Color(nsColor: .separatorColor))
+                            .frame(width: 1, height: Row.iconSize)
+                            // Occupy the existing gap so scrolling and hit targets stay aligned.
+                            .offset(x: -(Row.spacing + 1) / 2)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
-                    .id(group.pid)
-                    .onHover { hovering in
-                        if hovering {
-                            switcher.hoverSelectIconRow(index: index)
-                        } else {
-                            switcher.hoverSelectIconRowEnded(index: index)
-                        }
-                    }
-            }
-        }
-    }
-
-    private var windowIconRow: some View {
-        overflowingIconRow(
-            itemCount: switcher.windows.count,
-            tileWidth: SwitcherIconRowLayout.windowTileWidth
-        ) {
-            ForEach(Array(switcher.windows.enumerated()), id: \.element.id) { index, window in
-                SwitcherIconTile(
-                    window: window,
-                    windowCount: 1,
-                    showsWindowTitle: true,
-                    isSelected: index == switcher.selectedIndex,
-                    animatesSelection: !instantSelection,
-                    onCommit: {
-                        switcher.select(index: index)
-                        switcher.commitSession()
-                    }
-                )
-                .id(window.id)
-                .onHover { hovering in
-                    if hovering {
-                        switcher.hoverSelectIconRow(index: index)
+                }
+                .id(icon.id)
+                .onHover {
+                    if $0 {
+                        switcher.hoverSelectIconRow(index: icon.index)
                     } else {
-                        switcher.hoverSelectIconRowEnded(index: index)
+                        switcher.hoverSelectIconRowEnded(index: icon.index)
                     }
                 }
-            }
         }
-    }
-
-    @ViewBuilder
-    private func overflowingIconRow<Content: View>(itemCount: Int,
-                                                   tileWidth: CGFloat,
-                                                   @ViewBuilder content: () -> Content) -> some View {
-        if switcher.iconRowLayout.isWrapped {
-            wrappedIconRows(tileWidth: tileWidth, content: content)
-        } else {
-            singleIconRow(itemCount: itemCount, tileWidth: tileWidth, content: content)
-        }
-    }
-
-    /// The icons wrapped at the user's column cap.
-    private func wrappedIconRows<Content: View>(tileWidth: CGFloat,
-                                                @ViewBuilder content: () -> Content) -> some View {
-        let layout = switcher.iconRowLayout
-        let tiles = content()
-        return ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(tileWidth),
-                                                       spacing: SwitcherIconRowLayout.spacing),
-                                   count: layout.columns),
-                    spacing: 0
-                ) {
-                    tiles
-                        .frame(height: SwitcherIconRowLayout.rowHeight)
+        if layout.isWrapped {
+            RevealingScrollView(axis: .vertical, target: icons.first(where: \.isSelected)?.id, items: icons.map(\.id),
+                                isDisabled: layout.rows <= layout.visibleRows, animates: animatesFastScrolling) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(tileWidth), spacing: Row.spacing),
+                                         count: layout.columns), spacing: 0) {
+                    tiles.frame(height: Row.rowHeight)
                 }
             }
-            .scrollDisabled(layout.rows <= layout.visibleRows)
-            // The reverse shortcut opens on the last item, which is selected
-            // before this view exists, so no change fires to reveal it.
-            .onAppear { revealSelectedIcon(in: proxy, animated: false) }
-            // Follow the selected icon rather than the index: a search can keep
-            // the index while the item under it, and so its row, changes.
-            .onChange(of: selectedIconScrollID) { _, _ in
-                revealSelectedIcon(in: proxy, animated: true)
-            }
-            .onChange(of: layout.rows) { _, _ in
-                revealSelectedIcon(in: proxy, animated: false)
-            }
-        }
-        .frame(width: layout.appRowContentWidth, height: layout.iconAreaHeight)
-        .contentShape(Rectangle())
-    }
-
-    private var selectedIconScrollID: AnyHashable? {
-        SwitcherSupport.iconRowScrollID(items: switcher.windows,
-                                        selectedIndex: switcher.selectedIndex,
-                                        windowRow: usesWindowRow)
-    }
-
-    /// Same guard as `revealSelection`: before macOS 26 an animated scroll can
-    /// be dropped during fast navigation, so those versions scroll at once.
-    private func revealSelectedIcon(in proxy: ScrollViewProxy, animated: Bool) {
-        guard let id = selectedIconScrollID else { return }
-        guard animated, !instantSelection, #available(macOS 26, *) else {
-            proxy.scrollTo(id, anchor: nil)
-            return
-        }
-        withAnimation(.easeOut(duration: 0.15)) {
-            proxy.scrollTo(id, anchor: nil)
+            .frame(width: layout.appRowContentWidth, height: layout.iconAreaHeight)
+            .contentShape(Rectangle())
+        } else {
+            let hidden = icons.count > layout.visibleIconCount ? switcher.iconRowPager.first : 0
+            HStack(alignment: .center, spacing: Row.spacing) { tiles }
+                .frame(height: Row.rowHeight, alignment: .center)
+                .offset(x: -CGFloat(hidden) * (tileWidth + Row.spacing))
+                .animation(instantSelection ? nil : .easeOut(duration: SwitcherIconPager.animationDuration),
+                           value: hidden)
+                .frame(width: layout.appRowContentWidth, height: Row.rowHeight, alignment: .leading)
+                .clipped()
+                .contentShape(Rectangle())
         }
     }
 
-    private func singleIconRow<Content: View>(itemCount: Int,
-                                              tileWidth: CGFloat,
-                                              @ViewBuilder content: () -> Content) -> some View {
-        let overflow = itemCount > switcher.iconRowLayout.visibleIconCount
-        return HStack(alignment: .center, spacing: SwitcherIconRowLayout.spacing) {
-            content()
-        }
-        .frame(height: SwitcherIconRowLayout.rowHeight, alignment: .center)
-        .offset(x: overflow ? iconRowOverflowOffset(tileWidth: tileWidth) : 0)
-        .animation(instantSelection ? nil : .easeOut(duration: SwitcherSupport.iconRowEdgeHoverAnimationDuration),
-                   value: switcher.iconRowFirstVisibleIndex)
-        .frame(width: switcher.iconRowLayout.appRowContentWidth,
-               height: SwitcherIconRowLayout.rowHeight,
-               alignment: .leading)
-        .clipped()
-        .contentShape(Rectangle())
+    // MARK: - Entries
+
+    /// Before macOS 26 an animated scroll can be dropped during fast
+    /// navigation, so those versions scroll at once.
+    private var animatesFastScrolling: Bool {
+        guard !instantSelection, #available(macOS 26, *) else { return false }
+        return true
     }
 
-    private func iconRowOverflowOffset(tileWidth: CGFloat) -> CGFloat {
-        let first = switcher.iconRowFirstVisibleIndex
-        return -CGFloat(first) * (tileWidth + SwitcherIconRowLayout.spacing)
+    private func preview(of window: SwitcherItem) -> CGImage? {
+        window.previewWindowID.flatMap { switcher.previews[$0] }
     }
 
-    private var selectedWindow: SwitcherItem? {
-        guard switcher.windows.indices.contains(switcher.selectedIndex) else { return nil }
-        return switcher.windows[switcher.selectedIndex]
+    private func commit(_ index: Int) {
+        guard switcher.windows.indices.contains(index), switcher.windows[index].id != closingID else { return }
+        switcher.select(index: index)
+        switcher.commitSession()
     }
 
-    /// A search can resize the strip without moving the selection, and closing a
-    /// window can replace the selected item at the same index.
-    private func revealSelection(in proxy: ScrollViewProxy, animated: Bool) {
-        let index = switcher.selectedIndex
-        guard switcher.windows.indices.contains(index) else { return }
-        let id = switcher.windows[index].id
-        guard animated, !instantSelection, #available(macOS 26, *) else {
-            proxy.scrollTo(id, anchor: .center)
-            return
-        }
-        withAnimation(.easeOut(duration: 0.15)) {
-            proxy.scrollTo(id, anchor: .center)
+    private func close(_ window: SwitcherItem) {
+        closingID = window.id
+        switcher.closeWindow(window)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { closingID = nil }
+    }
+
+    private func hover(_ index: Int, _ isHovering: Bool) {
+        if isHovering {
+            switcher.hoverSelect(index: index)
+        } else {
+            switcher.hoverSelectEnded(index: index)
         }
     }
+}
 
-    private var selectedAppWindows: [(offset: Int, element: SwitcherItem)] {
-        guard let selectedWindow else { return [] }
-        return Array(switcher.windows.enumerated()).filter { $0.element.pid == selectedWindow.pid }
+/// A scroll view that keeps the selected entry on screen.
+struct RevealingScrollView<ID: Hashable, Content: View>: View {
+    let axis: Axis.Set
+    let target: ID?
+    let items: [ID]
+    var anchor: UnitPoint?
+    var isDisabled = false
+    let animates: Bool
+    @ViewBuilder let content: Content
+
+    /// A search can keep the selected index while the entry under it changes,
+    /// and closing a window can move the selected entry without changing it.
+    private struct Contents: Equatable {
+        let target: ID?
+        let items: [ID]
     }
 
-    private var appGroups: [SwitcherAppGroup] {
-        SwitcherSupport.appGroups(items: switcher.windows, currentSpaceOnly: currentSpaceOnly)
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(axis, showsIndicators: false) { content }
+                .scrollDisabled(isDisabled)
+                // The reverse shortcut opens on the last item, which is selected
+                // before this view exists, so no change fires to reveal it.
+                .onAppear { reveal(in: proxy, animated: false) }
+                .onChange(of: Contents(target: target, items: items)) { reveal(in: proxy, animated: animates) }
+                // A search can resize the strip without moving the selection.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
+                    DispatchQueue.main.async { reveal(in: proxy, animated: false) }
+                }
+        }
     }
 
-    private var iconRowContentWidth: CGFloat {
-        switcher.iconRowLayout.contentWidth(simpleMode: simpleMode, windowRow: usesWindowRow)
+    private func reveal(in proxy: ScrollViewProxy, animated: Bool) {
+        guard let target else { return }
+        withAnimation(animated ? .easeOut(duration: 0.15) : nil) { proxy.scrollTo(target, anchor: anchor) }
     }
+}
 
-    private var selectedPreviewPlacement: SwitcherIconRowPreviewPlacement {
-        let groups = appGroups
-        let selectedIndex = selectedWindow
-            .flatMap { selected in groups.firstIndex { $0.pid == selected.pid } }
-            ?? 0
-        return SwitcherSupport.selectedPreviewPlacement(
-            appCount: groups.count,
-            selectedAppIndex: selectedIndex,
-            selectedWindowIndex: selectedAppWindows.firstIndex { $0.offset == switcher.selectedIndex } ?? 0,
-            selectedWindowCount: selectedAppWindows.count,
-            visibleIconCount: switcher.iconRowLayout.visibleIconCount,
-            appRowContentWidth: switcher.iconRowLayout.appRowContentWidth,
-            appRowSurfaceWidth: switcher.iconRowLayout.appRowSurfaceWidth,
-            previewContentWidth: switcher.iconRowLayout.previewContentWidth,
-            previewSurfaceWidth: switcher.iconRowLayout.previewSurfaceWidth,
-            columns: switcher.iconRowLayout.isWrapped ? switcher.iconRowLayout.columns : nil
-        )
+// MARK: - Tiles
+
+private extension SwitcherItem {
+    /// The line under an app's name.
+    var detail: String? { windowDetail(noOpenWindow: L10n.shared.s.switcherNoOpenWindow) }
+}
+
+private extension View {
+    /// The selectable shape every entry sits on.
+    func switcherTile(_ shape: some InsettableShape, for window: SwitcherItem, fill: Color, stroke: Color,
+                      lineWidth: CGFloat, onCommit: @escaping () -> Void) -> some View {
+        let strings = L10n.shared.s
+        return background(shape.fill(fill))
+            .overlay(shape.strokeBorder(stroke, lineWidth: lineWidth))
+            .contentShape(shape)
+            .onTapGesture(perform: onCommit)
+            .accessibilityLabel(window.spokenLabel(noOpenWindow: strings.switcherNoOpenWindow,
+                                                   hiddenApp: strings.panelHiddenItem,
+                                                   otherDesktop: strings.switcherOtherDesktop))
     }
 }
 
 private struct SwitcherWindowTitleChip: View {
     let window: SwitcherItem
     let isSelected: Bool
-    let onSelect: () -> Void
-    let onHover: (Bool) -> Void
-
-    @ObservedObject private var l10n = L10n.shared
+    let onCommit: () -> Void
 
     var body: some View {
         HStack(spacing: 4) {
             if window.isMinimized {
-                Image(systemName: "minus.rectangle")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "minus.rectangle").font(.system(size: 9, weight: .semibold))
             }
             if window.isOnHiddenSpace {
-                Image(systemName: "rectangle.stack")
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "rectangle.stack").font(.system(size: 9, weight: .semibold))
             }
-            Text(window.windowLabel(noOpenWindow: l10n.s.switcherNoOpenWindow))
+            Text(window.windowLabel(noOpenWindow: L10n.shared.s.switcherNoOpenWindow))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
         .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
-        .foregroundStyle(isSelected ? SwitcherIconStyle.text : SwitcherIconStyle.secondaryText)
+        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .frame(maxWidth: SwitcherIconRowLayout.simpleTitleChipMaxWidth)
-        .background(
-            Capsule(style: .continuous)
-                .fill(isSelected ? SwitcherIconStyle.tileSelected : SwitcherIconStyle.tile)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.9) : SwitcherIconStyle.stroke,
-                              lineWidth: isSelected ? 1.15 : 1)
-        )
-        .contentShape(Capsule(style: .continuous))
-        .onTapGesture(perform: onSelect)
-        .onHover(perform: onHover)
-        .accessibilityLabel(window.spokenLabel(noOpenWindow: l10n.s.switcherNoOpenWindow,
-                                               hiddenApp: l10n.s.panelHiddenItem,
-                                               otherDesktop: l10n.s.switcherOtherDesktop))
+        .frame(maxWidth: Row.simpleTitleChipMaxWidth)
+        .switcherTile(Capsule(style: .continuous), for: window,
+                      fill: isSelected ? SwitcherIconStyle.tileSelected : SwitcherIconStyle.tile,
+                      stroke: isSelected ? Color.accentColor.opacity(0.9) : SwitcherIconStyle.stroke,
+                      lineWidth: isSelected ? 1.15 : 1, onCommit: onCommit)
     }
 }
 
@@ -766,42 +518,17 @@ private struct SwitcherIconTile: View {
     let animatesSelection: Bool
     let onCommit: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
-
-    private var title: String {
-        showsWindowTitle ? window.displayTitle : window.appName
-    }
-
-    private var labelWidth: CGFloat {
-        showsWindowTitle ? SwitcherIconRowLayout.windowLabelWidth
-                         : SwitcherIconRowLayout.iconLabelWidth
-    }
-
-    private var spokenLabel: String {
-        if showsWindowTitle {
-            return window.spokenLabel(noOpenWindow: l10n.s.switcherNoOpenWindow,
-                                      hiddenApp: l10n.s.panelHiddenItem,
-                                      otherDesktop: l10n.s.switcherOtherDesktop)
-        }
-        var label = window.appName
-        if window.isAppHidden { label += ", \(l10n.s.panelHiddenItem)" }
-        if windowCount == 1, window.isOnHiddenSpace {
-            label += ", \(l10n.s.switcherOtherDesktop)"
-        }
-        return label
+    /// An icon that stands for an app names no window.
+    private var spokenApp: String {
+        [window.appName, window.isAppHidden ? L10n.shared.s.panelHiddenItem : nil,
+         windowCount == 1 && window.isOnHiddenSpace ? L10n.shared.s.switcherOtherDesktop : nil]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     var body: some View {
-        VStack(spacing: SwitcherIconRowLayout.iconTileSpacing) {
+        let tile = VStack(spacing: Row.iconTileSpacing) {
             ZStack(alignment: .topTrailing) {
-                if let icon = window.appIcon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: isSelected ? SwitcherIconRowLayout.selectedIconSize : SwitcherIconRowLayout.iconSize,
-                               height: isSelected ? SwitcherIconRowLayout.selectedIconSize : SwitcherIconRowLayout.iconSize)
-                        .switcherHiddenAppBadge(window.isAppHidden, size: 18)
-                }
+                SwitcherAppIcon(window: window, size: isSelected ? Row.selectedIconSize : Row.iconSize, badge: 18)
                 if windowCount > 1 {
                     Text("\(windowCount)")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -824,33 +551,25 @@ private struct SwitcherIconTile: View {
                         .offset(x: 1, y: -1)
                 }
             }
-            .frame(width: SwitcherIconRowLayout.selectedIconSize,
-                   height: SwitcherIconRowLayout.selectedIconSize,
-                   alignment: .bottom)
-            Text(title)
+            .frame(width: Row.selectedIconSize, height: Row.selectedIconSize, alignment: .bottom)
+            Text(showsWindowTitle ? window.displayTitle : window.appName)
                 .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? SwitcherIconStyle.text : SwitcherIconStyle.secondaryText)
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                 .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(width: labelWidth,
-                       height: SwitcherIconRowLayout.iconTitleHeight)
+                .frame(width: showsWindowTitle ? Row.windowLabelWidth : Row.iconLabelWidth, height: Row.iconTitleHeight)
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, SwitcherIconRowLayout.iconTileVerticalPadding)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(isSelected ? SwitcherIconStyle.tileSelected : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.92) : Color.clear, lineWidth: 1.5)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onTapGesture(perform: onCommit)
+        .padding(.vertical, Row.iconTileVerticalPadding)
+        .switcherTile(rounded(16), for: window, fill: isSelected ? SwitcherIconStyle.tileSelected : Color.clear,
+                      stroke: isSelected ? Color.accentColor.opacity(0.92) : Color.clear, lineWidth: 1.5,
+                      onCommit: onCommit)
         .scaleEffect(isSelected ? 1 : 0.96)
-        .animation(animatesSelection ? .spring(response: 0.24, dampingFraction: 0.82) : nil,
-                   value: isSelected)
-        .accessibilityLabel(spokenLabel)
+        .animation(animatesSelection ? .spring(response: 0.24, dampingFraction: 0.82) : nil, value: isSelected)
+        if showsWindowTitle {
+            tile
+        } else {
+            tile.accessibilityLabel(spokenApp)
+        }
     }
 }
 
@@ -858,155 +577,50 @@ private struct SwitcherWindowPreviewTile: View {
     let window: SwitcherItem
     let preview: CGImage?
     let isSelected: Bool
+    let minimal: Bool
     let instantSelection: Bool
     let onCommit: () -> Void
     let onClose: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.minimalWindowPreviews) private var minimalPreviews = false
     @State private var isHovering = false
-    @State private var isCloseHovering = false
-    @State private var suppressNextCommit = false
-
-    private var hasStatusBadges: Bool {
-        window.isMinimized || window.isFullscreen || window.isOnHiddenSpace
-    }
-
-    private var showsCloseButton: Bool {
-        !minimalPreviews && isHovering && window.windowID != nil
-    }
 
     var body: some View {
         VStack(spacing: 6) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(minimalPreviews ? Color.clear : SwitcherIconStyle.thumbnailBackground)
-
-                if let preview {
-                    Image(decorative: preview, scale: 2)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .padding(5)
-                } else if window.isAppEntry, let icon = window.appIcon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: SwitcherIconRowLayout.appEntryIconSize,
-                               height: SwitcherIconRowLayout.appEntryIconSize)
-                        .switcherHiddenAppBadge(window.isAppHidden, size: 18)
-                } else if let icon = window.appIcon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 72, height: 72)
-                        .switcherHiddenAppBadge(window.isAppHidden, size: 20)
-                }
-
-                if !minimalPreviews && hasStatusBadges {
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 5) {
-                            statusBadges
-                            Spacer()
-                        }
+            SwitcherThumbnail(window: window, preview: preview,
+                              fill: minimal ? Color.clear : Color.primary.opacity(0.055)) {
+                window.isAppEntry ? SwitcherAppIcon(window: window, size: Row.appEntryIconSize, badge: 18)
+                    : SwitcherAppIcon(window: window, size: 72, badge: 20)
+            }
+            .overlay(alignment: .bottomLeading) {
+                if !minimal {
+                    SwitcherStatusBadges(window: window, size: CGSize(width: 20, height: 18), symbolSize: 9, spacing: 4)
                         .padding(7)
-                    }
-                }
-
-                VStack {
-                    HStack {
-                        closeButton
-                            .padding(5)
-                        Spacer()
-                    }
-                    Spacer()
                 }
             }
-            .frame(width: SwitcherIconRowLayout.previewCardWidth - 16,
-                   height: SwitcherIconRowLayout.previewCardHeight - (minimalPreviews ? 16 : 38))
+            .overlay(alignment: .topLeading) {
+                SwitcherCloseButton(window: window, isShown: !minimal && isHovering, isProminent: false,
+                                    animates: !instantSelection, onClose: onClose)
+                    .padding(5)
+            }
+            .frame(width: Row.previewCardWidth - 16, height: Row.previewCardHeight - (minimal ? 16 : 38))
 
             // The header above already names the app.
-            if !minimalPreviews, let detail = window.windowDetail(noOpenWindow: l10n.s.switcherNoOpenWindow) {
+            if !minimal, let detail = window.detail {
                 Text(detail)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? SwitcherIconStyle.text : SwitcherIconStyle.secondaryText)
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: SwitcherIconRowLayout.previewCardWidth - 20)
+                    .frame(maxWidth: Row.previewCardWidth - 20)
             }
         }
         .padding(8)
-        .frame(width: SwitcherIconRowLayout.previewCardWidth,
-               height: SwitcherIconRowLayout.previewCardHeight)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? SwitcherIconStyle.tileSelected : (minimalPreviews ? Color.clear : SwitcherIconStyle.tile))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.9) : (minimalPreviews ? Color.clear : SwitcherIconStyle.stroke),
-                              lineWidth: isSelected ? 1.25 : 1)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onTapGesture {
-            guard !suppressNextCommit else { return }
-            onCommit()
-        }
+        .frame(width: Row.previewCardWidth, height: Row.previewCardHeight)
+        .switcherTile(rounded(14), for: window,
+                      fill: isSelected ? SwitcherIconStyle.tileSelected : minimal ? .clear : SwitcherIconStyle.tile,
+                      stroke: isSelected ? Color.accentColor.opacity(0.9) : minimal ? .clear : SwitcherIconStyle.stroke,
+                      lineWidth: isSelected ? 1.25 : 1, onCommit: onCommit)
         .onHover { isHovering = $0 }
-        .animation(instantSelection ? nil : .easeOut(duration: 0.12), value: showsCloseButton)
-        .accessibilityLabel(window.spokenLabel(noOpenWindow: l10n.s.switcherNoOpenWindow,
-                                               hiddenApp: l10n.s.panelHiddenItem,
-                                               otherDesktop: l10n.s.switcherOtherDesktop))
-    }
-
-    @ViewBuilder
-    private var closeButton: some View {
-        if showsCloseButton {
-            Button {
-                suppressNextCommit = true
-                onClose()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                    suppressNextCommit = false
-                }
-            } label: {
-                Image(systemName: isCloseHovering ? "xmark.circle.fill" : "xmark.circle")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(isCloseHovering ? SwitcherIconStyle.text : SwitcherIconStyle.secondaryText)
-            .help(l10n.s.dockPreviewCloseWindow)
-            .accessibilityLabel(l10n.s.dockPreviewCloseWindow)
-            .onHover { isCloseHovering = $0 }
-        }
-    }
-
-    private var statusBadges: some View {
-        HStack(spacing: 4) {
-            if window.isMinimized {
-                statusBadge(systemName: "minus.rectangle")
-            }
-            if window.isFullscreen {
-                statusBadge(systemName: "arrow.up.left.and.arrow.down.right")
-            }
-            if window.isOnHiddenSpace {
-                statusBadge(systemName: "rectangle.stack")
-            }
-        }
-    }
-
-    private func statusBadge(systemName: String) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.9))
-            .frame(width: 20, height: 18)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.black.opacity(0.46))
-            )
-            .accessibilityHidden(true)
     }
 }
 
@@ -1014,29 +628,12 @@ private struct WindowCard: View {
     let window: SwitcherItem
     let preview: CGImage?
     let isSelected: Bool
+    let minimal: Bool
     let animatesSelection: Bool
     let onCommit: () -> Void
     let onClose: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.minimalWindowPreviews) private var minimalPreviews = false
     @State private var isHovering = false
-    @State private var isCloseHovering = false
-    @State private var suppressNextCommit = false
-
-    private var showsCloseButton: Bool {
-        !minimalPreviews && isHovering && window.windowID != nil
-    }
-
-    private var hasStatusBadges: Bool {
-        window.isMinimized || window.isFullscreen || window.isOnHiddenSpace
-    }
-
-    /// Without a thumbnail the app icon already fills the card, so the small
-    /// corner badge would only repeat it.
-    private var showsAppBadge: Bool {
-        preview != nil
-    }
 
     private static let appBadgeSize: CGFloat = 32
     /// App artwork is drawn on the system icon grid, which leaves a clear
@@ -1044,74 +641,55 @@ private struct WindowCard: View {
     private static let appBadgeArtworkInset: CGFloat = (appBadgeSize * 0.094).rounded()
 
     var body: some View {
+        let scale = PreviewSizing.switcherScale
         VStack(spacing: SwitcherGridCard.titleSpacing) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(minimalPreviews ? Color.clear : Color.white.opacity(0.06))
-
-                if let preview {
-                    Image(decorative: preview, scale: 2)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .padding(5)
-                } else if window.isAppEntry {
-                    appEntryMark
-                } else if let icon = window.appIcon {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: SwitcherGridCard.fallbackIconSize,
-                               height: SwitcherGridCard.fallbackIconSize)
-                        .switcherHiddenAppBadge(window.isAppHidden, size: 22 * PreviewSizing.switcherScale)
+            SwitcherThumbnail(window: window, preview: preview,
+                              fill: minimal ? Color.clear : Color.white.opacity(0.06)) {
+                if window.isAppEntry {
+                    // An app with no window has nothing to take a thumbnail of.
+                    VStack(spacing: 9) {
+                        SwitcherAppIcon(window: window, size: 84 * scale, badge: 22 * scale)
+                        Text(L10n.shared.s.switcherNoOpenWindow)
+                            .font(.system(size: 11 * scale, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    SwitcherAppIcon(window: window, size: SwitcherGridCard.fallbackIconSize, badge: 22 * scale)
                 }
-
-                // One row along the bottom of the thumbnail: the app on the
-                // left, the window's state on the right, sharing a baseline.
-                if !minimalPreviews && (showsAppBadge || hasStatusBadges) {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        HStack(alignment: .bottom, spacing: 8) {
-                            if showsAppBadge, let icon = window.appIcon {
-                                Image(nsImage: icon)
-                                    .resizable()
-                                    .frame(width: Self.appBadgeSize, height: Self.appBadgeSize)
-                                    .shadow(radius: 3)
-                                    .switcherHiddenAppBadge(window.isAppHidden, size: 12)
-                                    .padding(.leading, -Self.appBadgeArtworkInset)
-                                    .padding(.bottom, -Self.appBadgeArtworkInset)
-                            }
-                            Spacer(minLength: 0)
-                            if hasStatusBadges {
-                                HStack(spacing: 5) {
-                                    statusBadges
-                                }
-                            }
+            }
+            // One row along the bottom of the thumbnail: the app on the left,
+            // the window's state on the right, sharing a baseline.
+            .overlay(alignment: .bottom) {
+                if !minimal {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        // Without a thumbnail the app icon already fills the card,
+                        // so the small corner badge would only repeat it.
+                        if preview != nil {
+                            SwitcherAppIcon(window: window, size: Self.appBadgeSize, badge: 12, shadow: 3)
+                                .padding(.leading, -Self.appBadgeArtworkInset)
+                                .padding(.bottom, -Self.appBadgeArtworkInset)
                         }
-                        .padding(7)
+                        Spacer(minLength: 0)
+                        SwitcherStatusBadges(window: window, size: CGSize(width: 22, height: 20), symbolSize: 10,
+                                             spacing: 5)
                     }
+                    .padding(7)
                 }
-
-                VStack {
-                    HStack {
-                        closeButton
-                            .padding(6)
-                        Spacer()
-                    }
-                    Spacer()
-                }
+            }
+            .overlay(alignment: .topLeading) {
+                SwitcherCloseButton(window: window, isShown: !minimal && isHovering, isProminent: true, animates: true,
+                                    onClose: onClose)
+                    .padding(6)
             }
             .frame(width: SwitcherGridCard.thumbnailWidth,
                    height: SwitcherGridCard.thumbnailHeight
-                       + (minimalPreviews ? SwitcherGridCard.titleSpacing + SwitcherGridCard.titleHeight : 0))
+                       + (minimal ? SwitcherGridCard.titleSpacing + SwitcherGridCard.titleHeight : 0))
 
-            if !minimalPreviews {
+            if !minimal {
                 VStack(spacing: 2) {
-                    ScrollingTitle(text: window.displayTitle,
-                                   weight: isSelected ? .semibold : .regular,
-                                   width: SwitcherGridCard.titleWidth,
-                                   alignment: .center,
-                                   scrolls: isHovering)
+                    ScrollingTitle(text: window.displayTitle, weight: isSelected ? .semibold : .regular,
+                                   width: SwitcherGridCard.titleWidth, alignment: .center, scrolls: isHovering)
                         .foregroundStyle(isSelected ? .primary : .secondary)
                     if let subtitle = window.displaySubtitle {
                         Text(subtitle)
@@ -1127,92 +705,153 @@ private struct WindowCard: View {
         }
         .padding(SwitcherGridCard.padding)
         .frame(width: SwitcherGridCard.width, height: SwitcherGridCard.height)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? Color.white.opacity(0.14) : Color.clear)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onTapGesture {
-            guard !suppressNextCommit else { return }
-            onCommit()
-        }
+        .switcherTile(rounded(14), for: window, fill: isSelected ? Color.white.opacity(0.14) : Color.clear,
+                      stroke: isSelected ? Color.accentColor : Color.clear, lineWidth: 2, onCommit: onCommit)
         .onHover { isHovering = $0 }
         .scaleEffect(isSelected ? 1.0 : 0.97)
-        .animation(animatesSelection ? .spring(response: 0.25, dampingFraction: 0.8) : nil,
-                   value: isSelected)
-        .accessibilityLabel(window.spokenLabel(noOpenWindow: l10n.s.switcherNoOpenWindow,
-                                               hiddenApp: l10n.s.panelHiddenItem,
-                                               otherDesktop: l10n.s.switcherOtherDesktop))
+        .animation(animatesSelection ? .spring(response: 0.25, dampingFraction: 0.8) : nil, value: isSelected)
     }
+}
 
-    /// An app with no window has nothing to take a thumbnail of.
-    private var appEntryMark: some View {
-        VStack(spacing: 9) {
-            if let icon = window.appIcon {
-                Image(nsImage: icon)
+// MARK: - Pieces of a tile
+
+/// A panel of the icon row.
+private struct SwitcherIconRowSurface: View {
+    let cornerRadius: CGFloat
+    var fill = SwitcherIconStyle.surfaceRaised
+    var stroke = SwitcherIconStyle.stroke
+    var contrast = HUDBackdrop.Contrast.standard
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage(DefaultsKey.liquidGlassEnabled) private var liquidGlassEnabled = false
+
+    var body: some View {
+        if HUDBackdrop.drawsLiquidGlass(enabled: liquidGlassEnabled, reduceTransparency: reduceTransparency) {
+            // The backdrop draws its own edge.
+            HUDBackdrop(cornerRadius: cornerRadius, contrast: contrast)
+        } else {
+            rounded(cornerRadius)
+                .fill(fill)
+                .overlay(rounded(cornerRadius).strokeBorder(stroke, lineWidth: 1))
+        }
+    }
+}
+
+/// An app's icon, marked when the app is hidden.
+private struct SwitcherAppIcon: View {
+    let window: SwitcherItem
+    let size: CGFloat
+    let badge: CGFloat
+    var shadow: CGFloat = 0
+
+    var body: some View {
+        if let icon = window.appIcon {
+            Image(nsImage: icon)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+                // A zero radius alone would still darken the icon's edges.
+                .shadow(color: Color.black.opacity(shadow > 0 ? 0.33 : 0), radius: shadow)
+                .overlay(alignment: .bottomTrailing) {
+                    if window.isAppHidden {
+                        Image(systemName: "eye.slash.fill")
+                            .font(.system(size: badge * 0.48, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: badge, height: badge)
+                            .background(Circle().fill(Color.black.opacity(0.72)))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.68), lineWidth: 1))
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+    }
+}
+
+/// A window's picture, or its stand-in until one arrives.
+private struct SwitcherThumbnail<Fallback: View>: View {
+    let window: SwitcherItem
+    let preview: CGImage?
+    let fill: Color
+    @ViewBuilder let fallback: Fallback
+
+    var body: some View {
+        ZStack {
+            rounded(10).fill(fill)
+            if let preview {
+                Image(decorative: preview, scale: 2)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 84 * PreviewSizing.switcherScale, height: 84 * PreviewSizing.switcherScale)
-                    .switcherHiddenAppBadge(window.isAppHidden, size: 22 * PreviewSizing.switcherScale)
+                    .clipShape(rounded(8))
+                    .padding(5)
+            } else {
+                fallback
             }
-            Text(l10n.s.switcherNoOpenWindow)
-                .font(.system(size: 11 * PreviewSizing.switcherScale, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
         }
     }
+}
 
-    @ViewBuilder
-    private var statusBadges: some View {
-        if window.isMinimized {
-            statusBadge(systemName: "minus.rectangle")
-        }
-        if window.isFullscreen {
-            statusBadge(systemName: "arrow.up.left.and.arrow.down.right")
-        }
-        if window.isOnHiddenSpace {
-            statusBadge(systemName: "rectangle.stack")
-        }
+private struct SwitcherStatusBadges: View {
+    let window: SwitcherItem
+    let size: CGSize
+    let symbolSize: CGFloat
+    let spacing: CGFloat
+
+    private var symbols: [String] {
+        [window.isMinimized ? "minus.rectangle" : nil,
+         window.isFullscreen ? "arrow.up.left.and.arrow.down.right" : nil,
+         window.isOnHiddenSpace ? "rectangle.stack" : nil].compactMap { $0 }
     }
 
-    private func statusBadge(systemName: String) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.9))
-            .frame(width: 22, height: 20)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.black.opacity(0.46))
-            )
-            .accessibilityHidden(true)
-    }
-
-    private var closeButton: some View {
-        Button {
-            suppressNextCommit = true
-            onClose()
-            DispatchQueue.main.async {
-                suppressNextCommit = false
+    var body: some View {
+        HStack(spacing: spacing) {
+            ForEach(symbols, id: \.self) { symbol in
+                Image(systemName: symbol)
+                    .font(.system(size: symbolSize, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                    .frame(width: size.width, height: size.height)
+                    .background(rounded(6).fill(Color.black.opacity(0.46)))
             }
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 19, weight: .medium))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(Color.white.opacity(isCloseHovering ? 0.95 : 0.72),
-                                 Color(red: 1.0, green: 0.38, blue: 0.33).opacity(isCloseHovering ? 1 : 0.92))
-                .frame(width: 26, height: 26)
-                .contentShape(Circle())
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Appears on the entry under the pointer.
+private struct SwitcherCloseButton: View {
+    let window: SwitcherItem
+    let isShown: Bool
+    /// Red on the large grid cards, quiet on the small tiles.
+    let isProminent: Bool
+    let animates: Bool
+    let onClose: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        let isShown = isShown && window.windowID != nil
+        Button(action: onClose) {
+            if isProminent {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 19, weight: .medium))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color.white.opacity(isHovering ? 0.95 : 0.72),
+                                     Color(red: 1.0, green: 0.38, blue: 0.33).opacity(isHovering ? 1 : 0.92))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            } else {
+                Image(systemName: isHovering ? "xmark.circle.fill" : "xmark.circle")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isHovering ? Color.primary : Color.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
         }
         .buttonStyle(.plain)
-        .opacity(showsCloseButton ? 1 : 0)
-        .animation(.easeOut(duration: 0.12), value: showsCloseButton)
-        .allowsHitTesting(showsCloseButton)
-        .onHover { isCloseHovering = $0 }
-        .help(l10n.s.dockPreviewCloseWindow)
-        .accessibilityLabel(l10n.s.dockPreviewCloseWindow)
+        .onHover { isHovering = $0 }
+        .opacity(isShown ? 1 : 0)
+        .animation(animates ? .easeOut(duration: 0.12) : nil, value: isShown)
+        .allowsHitTesting(isShown)
+        .help(L10n.shared.s.dockPreviewCloseWindow)
+        .accessibilityLabel(L10n.shared.s.dockPreviewCloseWindow)
     }
 }

@@ -18,8 +18,15 @@ struct ScrollingTitle: View {
     @State private var began: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var shouldScroll: Bool {
-        scrolls && !reduceMotion && overflows
+    /// How wide a window's name is in the font a card draws it in.
+    static func lineWidth(_ text: String, weight: Font.Weight) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: size, weight: weight == .semibold ? .semibold : .regular)
+        return (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    static func moves(_ text: String, weight: Font.Weight, width: CGFloat, isHovered: Bool,
+                      reduceMotion: Bool) -> Bool {
+        isHovered && !reduceMotion && width > 0 && lineWidth(text, weight: weight) > width
     }
 
     private static let size: CGFloat = 13
@@ -29,16 +36,9 @@ struct ScrollingTitle: View {
     private static let startDelay: Double = 0.4
     private static let fade: CGFloat = 6
 
-    private var overflows: Bool {
-        SwitcherSupport.titleOverflows(text,
-                                       width: width,
-                                       fontSize: Self.size,
-                                       weight: weight == .semibold ? .semibold : .regular)
-    }
-
     var body: some View {
         Group {
-            if shouldScroll {
+            if Self.moves(text, weight: weight, width: width, isHovered: scrolls, reduceMotion: reduceMotion) {
                 scrollingLine
             } else {
                 Text(text)
@@ -53,10 +53,7 @@ struct ScrollingTitle: View {
     /// Two copies a gap apart, slid left and wrapped, so the name reads
     /// continuously instead of snapping back at the end.
     private var scrollingLine: some View {
-        let measured = SwitcherSupport.titleWidth(text,
-                                                  fontSize: Self.size,
-                                                  weight: weight == .semibold ? .semibold : .regular)
-        let run = measured + Self.gap
+        let run = Self.lineWidth(text, weight: weight) + Self.gap
         let cycle = Double(run) / Double(Self.speed) + Self.startDelay
         return TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
             let start = began ?? context.date

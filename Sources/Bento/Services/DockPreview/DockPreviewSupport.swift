@@ -443,6 +443,13 @@ enum DockPreviewSupport {
         return min(max(1, itemCount), available)
     }
 
+    /// Whether every card fits the room the panel's scroll view really got.
+    static func showsEveryCard(_ count: Int, in viewport: CGSize, stacksVertically: Bool) -> Bool {
+        let run = CGFloat(count) * (stacksVertically ? cardHeight : cardWidth)
+            + CGFloat(max(0, count - 1)) * cardSpacing + panelPadding * 2
+        return run <= (stacksVertically ? viewport.height : viewport.width) + 0.5
+    }
+
     static func panelSize(itemCount: Int,
                           screenVisibleFrame: CGRect,
                           isPinned: Bool,

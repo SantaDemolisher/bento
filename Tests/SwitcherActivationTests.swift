@@ -1,1063 +1,670 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Vorssaint
+// Copyright (C) 2026 Bento contributors
 
 import AppKit
-import ApplicationServices
+@testable import Bento
 
-/// Production activation and bridge bodies run against transports that never
-/// activate an app or post input. Native window ordering is validated separately.
+/// What bringing a window forward asks of the window server and of the app, in order.
 enum SwitcherActivationTests {
-    /// An activation lane the test drains itself, so the remote Accessibility
-    /// steps stay inspectable instead of running on a real queue.
-    final class DeferredQueue {
-        var pending: [() -> Void] = []
-        func async(execute work: @escaping () -> Void) { pending.append(work) }
-        func drain() {
-            while !pending.isEmpty {
-                let work = pending.removeFirst()
-                work()
-            }
-        }
-        func reset() { pending.removeAll() }
-    }
+    typealias Change = (SwitcherDesktop) -> Void
 
-    /// The production cancellation guard installs monitors here.
-    final class InputEvent {
-        typealias EventTypeMask = NSEvent.EventTypeMask
-        let type: NSEvent.EventType
-        let timestamp: TimeInterval
-        let cgEvent: CGEvent?
-        static var global: [UUID: (EventTypeMask, (InputEvent) -> Void)] = [:]
-        static var local: [UUID: (EventTypeMask, (InputEvent) -> InputEvent?)] = [:]
-
-        init(_ type: NSEvent.EventType, timestamp: TimeInterval = .greatestFiniteMagnitude,
-             sourcePID: pid_t = 0) {
-            self.type = type
-            self.timestamp = timestamp
-            let event = CGEvent(source: nil)
-            event?.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(sourcePID))
-            cgEvent = event
-        }
-        static func addGlobalMonitorForEvents(matching mask: EventTypeMask,
-                                              handler: @escaping (InputEvent) -> Void) -> Any? {
-            let token = UUID()
-            global[token] = (mask, handler)
-            return token
-        }
-        static func addLocalMonitorForEvents(matching mask: EventTypeMask,
-                                             handler: @escaping (InputEvent) -> InputEvent?) -> Any? {
-            let token = UUID()
-            local[token] = (mask, handler)
-            return token
-        }
-        static func removeMonitor(_ monitor: Any) {
-            guard let token = monitor as? UUID else { return }
-            global[token] = nil
-            local[token] = nil
-        }
-        @discardableResult
-        static func emit(_ event: InputEvent, locally: Bool = false) -> InputEvent? {
-            let mask = EventTypeMask(rawValue: 1 << event.type.rawValue)
-            if locally {
-                return local.values.filter { $0.0.contains(mask) }
-                    .reduce(Optional(event)) { current, monitor in current.flatMap(monitor.1) }
-            }
-            global.values.filter { $0.0.contains(mask) }.forEach { $0.1(event) }
-            return event
-        }
-    }
-
-    static var events: [String] = []
-    static var records: [[UInt8]] = []
-    static var frontOptions: [UInt32] = []
-    static var canRaise = true
-    static var generationAfterFocus: UInt64?
-
-    final class App {
-        static let current = App(processIdentifier: 1)!
-        static var executablePaths: [pid_t: String] = [:]
-        static var names: [pid_t: String] = [:]
-        static var bundleIdentifiers: [pid_t: String] = [:]
-        static var hiddenPIDs: Set<pid_t> = []
-        let processIdentifier: pid_t
-        var executableURL: URL? { Self.executablePaths[processIdentifier].map { URL(fileURLWithPath: $0) } }
-        var localizedName: String? { Self.names[processIdentifier] }
-        var bundleIdentifier: String? { Self.bundleIdentifiers[processIdentifier] }
-        var isHidden: Bool { Self.hiddenPIDs.contains(processIdentifier) }
-        var isTerminated = false
-        init?(processIdentifier: pid_t) {
-            guard processIdentifier > 0 else { return nil }
-            self.processIdentifier = processIdentifier
-        }
-        func unhide() { events.append("unhide") }
-        @discardableResult func activate(from: App, options: NSApplication.ActivationOptions) -> Bool {
-            events.append("activate:\(processIdentifier):\(options.contains(.activateAllWindows))")
-            return true
-        }
-        @discardableResult func activate(options: NSApplication.ActivationOptions) -> Bool { false }
-    }
-    enum Handoff {
-        static func yield(to app: App) { events.append("yield:\(app.processIdentifier)") }
-    }
-    enum Activator {
-        typealias NSRunningApplication = App
-        typealias ActivationHandoff = Handoff
-        typealias SpaceWindowBridge = Bridge
-        /// The activation's write lane, drained by the test.
-        static let activationAXQueue = DeferredQueue()
-        /// The activation's main-thread hop, drained by the test.
-        static let activationMainQueue = DeferredQueue()
-        static var focusedID: CGWindowID? = 66
-        static var currentGeneration: UInt64 = 1
-        static var frontmostPID: pid_t? = 20
-        /// Whether the app cannot describe the target window at all.
-        static var targetResolutionFails = false
-        enum Permissions {
-            static let shared = Session()
-            final class Session {
-                var accessibility = true
-            }
-        }
-        static func isCurrentActivation(_ generation: UInt64) -> Bool {
-            currentGeneration == generation
-        }
-        static func focusedWindowID(for pid: pid_t) -> CGWindowID? { focusedID }
-        /// The per-window attribute read the compiled activation ends up
-        /// calling.
-        static func minimizedState(of axWindow: AXUIElement) -> Bool? {
-            SwitcherActivationTargetWindow.minimizedState(of: axWindow)
-        }
-        /// The target window of one activation, resolved once and shared.
-        static func makeTarget(windowID: CGWindowID) -> SwitcherActivationTargetWindow {
-            SwitcherActivationTargetWindow(windowID: windowID) {
-                guard !targetResolutionFails else { return nil }
-                let element = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
-                AXUIElementSetMessagingTimeout(element, Float(0.05))
-                return element
-            }
-        }
-        static func isActivationTargetFrontmost(_ app: App, windowOwnerPID: pid_t) -> Bool {
-            guard let frontmostPID else { return false }
-            if frontmostPID == app.processIdentifier || frontmostPID == windowOwnerPID { return true }
-            guard let bundleIdentifier = app.bundleIdentifier,
-                  let frontmostBundleIdentifier = App.bundleIdentifiers[frontmostPID] else { return false }
-            return frontmostBundleIdentifier == bundleIdentifier
-        }
-        @discardableResult static func prepareWindowForActivation(windowID: CGWindowID,
-                                                                   pid: pid_t,
-                                                                   generation: UInt64? = nil) -> Bool { true }
-        @discardableResult static func focusWindow(windowID: CGWindowID,
-                                                   pid: pid_t,
-                                                   makeAppFrontmost: Bool = true,
-                                                   generation: UInt64? = nil,
-                                                   writeGuard: SwitcherActivationWriteGuard? = nil) -> Bool {
-            events.append("raise:\(windowID):\(pid):\(makeAppFrontmost)")
-            if let nextGeneration = SwitcherActivationTests.generationAfterFocus {
-                currentGeneration = nextGeneration
-                SwitcherActivationTests.generationAfterFocus = nil
-            }
-            return canRaise
-        }
-    }
-    enum Bridge {
-        typealias NSRunningApplication = App
-        typealias WindowActivator = Activator
-        typealias NSWorkspace = Workspace
-        typealias DispatchQueue = Queue
-        static var processForPID: ((pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus)?
-        static var setFrontProcess: ((UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32) -> CGError)?
-        static var postEventRecord: ((UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> CGError)?
-        /// The window server's answer for a window, when it has one.
-        static var windowServerMinimizedState: ((CGWindowID) -> Bool?)?
-        /// The windows the window server was asked about.
-        static var windowServerMinimizedReads: [CGWindowID] = []
-        static func minimizedState(of windowID: CGWindowID) -> Bool? {
-            windowServerMinimizedReads.append(windowID)
-            return windowServerMinimizedState?(windowID)
-        }
-    }
-
-    /// The production hidden-Space raise and source staging methods run with
-    /// inert elements. Only the orchestration is tested; macOS travel is not.
-    enum HiddenSpaceActivator {
-        static let activationAXQueue = DeferredQueue()
-        final class Element: NSObject {
-            let pid: pid_t
-            let windowID: CGWindowID?
-            init(pid: pid_t, windowID: CGWindowID? = nil) {
-                self.pid = pid
-                self.windowID = windowID
-            }
-        }
-        typealias AXUIElement = Element
-        final class AXObserver {}
-        struct SwitcherActivationTargetWindow {
-            let window: Element
-            func element() -> Element? { window }
-        }
-        typealias NSWorkspace = SwitcherActivationTests.Workspace
-        struct PermissionState { var accessibility = true }
-        enum Permissions { static var shared = PermissionState() }
-        enum SpaceWindowBridge {
-            static var hiddenWindows: Set<CGWindowID> = []
-            static func isParkedOnHiddenSpace(_ windowID: CGWindowID) -> Bool {
-                hiddenWindows.contains(windowID)
-            }
-        }
-        static var transportEvents: [String] = []
-        static var missingWindows: Set<CGWindowID> = []
-        static var minimizedWindows: Set<CGWindowID> = []
-        static var raiseResult: AXError = .success
-        static var currentGeneration: UInt64 = 1
-        static var afterRead: (() -> Void)?
-        static var afterWrite: (() -> Void)?
-        static var observerCreationResult: AXError = .success
-        static var observerRegistrationResult: AXError = .success
-        static var afterObserverCreation: (() -> Void)?
-        static var afterObserverRegistration: (() -> Void)?
-        static var observerCompletion: UnsafeMutablePointer<Bool>?
-
-        static func reset() {
-            activationAXQueue.reset()
-            Permissions.shared = PermissionState()
-            SpaceWindowBridge.hiddenWindows = []
-            transportEvents = []
-            missingWindows = []
-            minimizedWindows = []
-            raiseResult = .success
-            currentGeneration = 1
-            afterRead = nil
-            afterWrite = nil
-            observerCreationResult = .success
-            observerRegistrationResult = .success
-            afterObserverCreation = nil
-            afterObserverRegistration = nil
-            observerCompletion = nil
-            // The staging path asks who is in front; no app of this fixture is.
-            Workspace.shared.frontmostApplication = App(processIdentifier: 99)
-        }
-        static func isCurrentActivation(_ generation: UInt64) -> Bool { currentGeneration == generation }
-        static func AXIsProcessTrusted() -> Bool { Permissions.shared.accessibility }
-        /// Visibility is the window server's answer, which this fixture does
-        /// not model: staging treats the target as not visibly focused.
-        static func windowIsVisiblyFocused(windowID: CGWindowID,
-                                          pid: pid_t,
-                                          window: Element) -> Bool { false }
-        static func AXUIElementCreateApplication(_ pid: pid_t) -> Element {
-            transportEvents.append("app:\(pid)")
-            return Element(pid: pid)
-        }
-        @discardableResult
-        static func AXUIElementSetMessagingTimeout(_ element: Element, _ timeout: Float) -> AXError {
-            transportEvents.append("timeout:\(element.pid)")
-            return .success
-        }
-        static func axElement(windowID: CGWindowID, in app: Element, pid: pid_t? = nil) -> Element? {
-            let mode = pid.map { "remote:\($0)" } ?? "published"
-            transportEvents.append("resolve:\(windowID):\(app.pid):\(mode)")
-            guard !missingWindows.contains(windowID) else { return nil }
-            return Element(pid: app.pid, windowID: windowID)
-        }
-        static func AXUIElementCopyAttributeValue(_ element: Element, _ attribute: CFString,
-                                                  _ value: UnsafeMutablePointer<CFTypeRef?>) -> AXError {
-            transportEvents.append("read:\(element.windowID ?? 0):\(attribute)")
-            defer { afterRead?() }
-            guard attribute as String == kAXMinimizedAttribute as String,
-                  let windowID = element.windowID else { return .attributeUnsupported }
-            value.pointee = NSNumber(value: minimizedWindows.contains(windowID))
-            return .success
-        }
-        @discardableResult
-        static func AXUIElementSetAttributeValue(_ element: Element, _ attribute: CFString,
-                                                 _ value: CFTypeRef) -> AXError {
-            transportEvents.append("set:\(element.windowID ?? 0):\(attribute)")
-            if attribute as String == kAXMinimizedAttribute as String {
-                observerCompletion?.pointee = true
-            }
-            afterWrite?()
-            return .success
-        }
-        @discardableResult
-        static func AXUIElementPerformAction(_ element: Element, _ action: CFString) -> AXError {
-            transportEvents.append("action:\(element.windowID ?? 0):\(action)")
-            afterWrite?()
-            return raiseResult
-        }
-        static func AXObserverCreate(_ pid: pid_t,
-                                     _ callback: (AXObserver, Element, CFString, UnsafeMutableRawPointer?) -> Void,
-                                     _ observer: UnsafeMutablePointer<AXObserver?>) -> AXError {
-            transportEvents.append("observer:create")
-            observer.pointee = observerCreationResult == .success ? AXObserver() : nil
-            afterObserverCreation?()
-            return observerCreationResult
-        }
-        static func AXObserverAddNotification(_ observer: AXObserver, _ window: Element,
-                                              _ notification: CFString,
-                                              _ completion: UnsafeMutableRawPointer?) -> AXError {
-            transportEvents.append("observer:register")
-            if observerRegistrationResult == .success {
-                observerCompletion = completion?.assumingMemoryBound(to: Bool.self)
-            }
-            afterObserverRegistration?()
-            return observerRegistrationResult
-        }
-        static func AXObserverGetRunLoopSource(_ observer: AXObserver) -> Int { 1 }
-        static func CFRunLoopAddSource(_ loop: CFRunLoop?, _ source: Int, _ mode: CFRunLoopMode) {
-            transportEvents.append("observer:attach")
-        }
-        static func CFRunLoopRemoveSource(_ loop: CFRunLoop?, _ source: Int, _ mode: CFRunLoopMode) {
-            transportEvents.append("observer:detach")
-        }
-        static func AXObserverRemoveNotification(_ observer: AXObserver, _ window: Element,
-                                                 _ notification: CFString) {
-            transportEvents.append("observer:remove")
-            observerCompletion = nil
-        }
-    }
-    final class Workspace {
-        static let shared = Workspace()
-        var frontmostApplication = App(processIdentifier: 20)
-    }
-    final class Queue {
-        static let main = Queue()
-        var pending: [() -> Void] = []
-        func asyncAfter(deadline: DispatchTime, execute work: @escaping () -> Void) {
-            pending.append(work)
-        }
-        func finish() {
-            let work = pending
-            pending = []
-            work.forEach { $0() }
-        }
-    }
-    static func reset(raise: Bool = true, front: CGError = .success, down: CGError = .success, up: CGError = .success) {
-        events = []; records = []; frontOptions = []; canRaise = raise
-        generationAfterFocus = nil
-        Activator.currentGeneration = 1
-        Activator.frontmostPID = 20
-        Activator.targetResolutionFails = false
-        Activator.Permissions.shared.accessibility = true
-        Activator.activationAXQueue.reset()
-        Activator.activationMainQueue.reset()
-        Bridge.windowServerMinimizedState = nil
-        Bridge.windowServerMinimizedReads = []
-        Queue.main.pending = []; Activator.focusedID = 66
-        Workspace.shared.frontmostApplication = App(processIdentifier: 20)
-        App.executablePaths = [:]; App.names = [:]; App.bundleIdentifiers = [:]; App.hiddenPIDs = []
-        Bridge.processForPID = { pid, _ in events.append("owner:\(pid)"); return noErr }
-        Bridge.setFrontProcess = { _, id, options in
-            events.append("front:\(id)"); frontOptions.append(options); return front
-        }
-        Bridge.postEventRecord = { _, bytes in
-            events.append("event:\(bytes[8])")
-            records.append(Array(UnsafeBufferPointer(start: bytes, count: 0x100)))
-            return bytes[8] == 1 ? down : up
-        }
-    }
     static func run(_ suite: TestSuite) {
-        let app = App(processIdentifier: 20)!
-        let windowPlan = SwitcherSupport.activationPlan(targetsSpecificWindow: true)
-        func select(owner: pid_t = 20) { Activator.activateApp(app, plan: windowPlan, windowID: 77, windowOwnerPID: owner) }
-        reset(); select()
-        suite.expect(events == ["owner:20", "front:77", "event:1", "raise:77:20:false"],
-                     "a delivered window selection raises the exact window without activating every sibling")
-        suite.expect(frontOptions == [0x200], "intentional window activation keeps its user-generated front request")
-        // The press that makes the window key must name the window and aim far
-        // past its bottom-right: a point near the frame's corner hits the resize
-        // border, and some apps turn a NaN point into their top-left corner.
-        let windowIDBytes = withUnsafeBytes(of: CGWindowID(77).littleEndian, Array.init)
-        let farPointBytes = withUnsafeBytes(of: CGPoint(x: 300_000, y: 300_000), Array.init)
-        suite.expect(records.count == 1 && records.allSatisfy { record in
-            record[0x04] == 0xf8 && record[0x3a] == 0x10
-                && Array(record[0x3c..<0x40]) == windowIDBytes
-                && Array(record[0x20..<0x30]) == farPointBytes
-        }, "the key-making press names the window and points far past its bottom-right")
-        suite.expect(records.map { $0[0x08] } == [1], "the key-making event is a lone press with no release")
-        reset(raise: false); select()
-        suite.expect(events.contains("activate:20:false"), "a window lost by Accessibility retains cooperative recovery")
-        reset(front: .failure); select()
-        suite.expect(!events.contains("event:1") && events.contains("activate:20:false"), "a refused front request uses the previous activation path")
-        for down in [CGError.success, .failure] {
-            reset(down: down); select()
-            suite.expect(events.contains("activate:20:false") == (down != .success),
-                         "a refused press triggers recovery")
-            suite.expect(!events.contains("event:2"), "no release is ever posted")
-        }
-        reset(); Bridge.postEventRecord = nil; select()
-        suite.expect(!events.contains("front:77") && events.contains("activate:20:false"), "missing event transport cannot claim success")
-        reset(); Bridge.setFrontProcess = nil; select()
-        suite.expect(events.contains("activate:20:false"), "missing front transport recovers")
-        reset(); Bridge.processForPID = { _, _ in -1 }; select()
-        suite.expect(events.contains("activate:20:false"), "missing process identity recovers")
-        reset(); select(owner: 30)
-        suite.expect(events.prefix(3) == ["yield:20", "activate:20:false", "owner:30"],
-                     "host menus are activated before fronting an accessory owner's window")
-        suite.expect(events.last == "raise:77:30:false", "helper window focusing does not replace host activation")
-        // Unhiding an app that is not hidden raises every one of its windows.
-        reset(); _ = Activator.activateSource(pid: 20, windowID: nil, windowOwnerPID: nil)
-        suite.expect(events == ["yield:20", "activate:20:false"],
-                     "returning to a visible source without a saved window raises none of its other windows")
-        reset(); App.hiddenPIDs = [20]
-        _ = Activator.activateSource(pid: 20, windowID: 77, windowOwnerPID: 20)
-        suite.expect(events.first == "unhide" && events.contains("front:77"), "a hidden source is shown again before its window returns")
-        reset(); _ = Activator.activateSource(pid: 20, windowID: 77, windowOwnerPID: 20)
-        suite.expect(!events.contains("activate:20:true") && events.contains("front:77"), "returning to an identified source still selects its window")
-        reset(); Activator.activateApp(app, plan: SwitcherSupport.activationPlan(targetsSpecificWindow: false))
-        suite.expect(events == ["yield:20", "activate:20:true"], "explicit app selection still brings all its windows forward")
-        reset(); let restored = Activator.activateSource(pid: -1, windowID: nil, windowOwnerPID: nil)
-        suite.expect(!restored && events.isEmpty, "an exited source cannot receive restoration")
-
-        for path in ["/usr/local/bin/wine64-preloader",
-                     "/Applications/Game.app/Contents/MacOS/wine64-preloader",
-                     "/Users/u/Library/Bottles/winetemp-8f3a21/Game"] {
-            reset(); App.executablePaths[20] = path
-            select()
-            suite.expect(events == ["owner:20", "front:77", "raise:77:20:false"] && records.isEmpty,
-                         "Wine receives exact-window activation without a mouse press: \(path)")
-            select()
-            suite.expect(records.isEmpty, "a repeated focus pass never injects a game mouse button")
-        }
-        reset(); App.names[20] = "wine-preloader"
-        Bridge.postEventRecord = nil
-        select()
-        suite.expect(events.contains("front:77") && !events.contains("activate:20:false") && records.isEmpty,
-                     "Wine can be focused without an event transport when only its process name is known")
-        reset(raise: false); App.executablePaths[30] = "/usr/local/bin/wine64-preloader"
-        select(owner: 30)
-        suite.expect(events.contains("activate:20:false") && records.isEmpty,
-                     "a Wine window owner retains cooperative recovery without clicking, even under a native host")
-        reset(front: .failure); App.names[20] = "wine-preloader"
-        select()
-        suite.expect(events.contains("activate:20:false") && records.isEmpty,
-                     "a failed Wine front request falls back to app activation without a mouse event")
-        runGenerationContracts(suite)
-        runInputCancellationContracts(suite)
-        runCancelledWriteContracts(suite)
-        runRestoreCancellationContracts(suite)
-        runActivationBaselineContracts(suite)
-        runHiddenSpaceContracts(suite)
-        runFocusWithoutRaise(suite)
+        firstPassChecks(suite)
+        supersedingChecks(suite)
+        restoreObserverChecks(suite)
+        retryChecks(suite)
+        sourceChecks(suite)
+        minimizeRestoreChecks(suite)
+        minimizePromotionChecks(suite)
+        minimizedStateChecks(suite)
+        hopChecks(suite)
+        focusWithoutRaiseChecks(suite)
     }
 
-    /// The guarded path a real switch takes: remote Accessibility focus and the
-    /// cooperative fallback run on the activation's own lanes, and every step
-    /// rechecks the generation that asked for it.
-    private static func runGenerationContracts(_ suite: TestSuite) {
-        let app = App(processIdentifier: 20)!
-        let windowPlan = SwitcherSupport.activationPlan(targetsSpecificWindow: true)
-        func select(owner: pid_t = 20, generation: UInt64 = 1) {
-            Activator.activateApp(app,
-                                  plan: windowPlan,
-                                  windowID: 77,
-                                  windowOwnerPID: owner,
-                                  generation: generation)
+    /// Editor (10) shows window 1 in front of Browser (20) with windows 2 and 3.
+    static func desktop(_ change: Change = { _ in }, _ body: (SwitcherDesktop) -> Void) {
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1])
+            desktop.addApp(20, "Browser", windows: [2, 3])
+            desktop.frontmost = 10
+            desktop.apps[10]?.focused = 1
+            desktop.apps[20]?.focused = 2
+            change(desktop)
+            body(desktop)
         }
-        func selectWithoutGeneration(owner: pid_t = 20) {
-            Activator.activateApp(app, plan: windowPlan, windowID: 77, windowOwnerPID: owner)
-        }
-        func drainAll() {
-            Activator.activationAXQueue.drain()
-            Activator.activationMainQueue.drain()
-        }
-
-        reset(); select()
-        suite.expect(events == ["owner:20", "front:77", "event:1"]
-                        && Activator.activationAXQueue.pending.count == 1,
-                     "exact-window routing returns before remote Accessibility focus")
-        Activator.activationAXQueue.drain()
-        suite.expect(events == ["owner:20", "front:77", "event:1", "raise:77:20:false"],
-                     "the activation lane raises the exact window once it runs")
-
-        reset(); selectWithoutGeneration()
-        suite.expect(events == ["owner:20", "front:77", "event:1", "raise:77:20:false"]
-                        && Activator.activationAXQueue.pending.isEmpty,
-                     "an unguarded legacy exact-window call preserves synchronous focus")
-        reset(raise: false); selectWithoutGeneration()
-        suite.expect(events.filter { $0 == "raise:77:20:false" }.count == 2
-                        && events.contains("activate:20:false")
-                        && Activator.activationAXQueue.pending.isEmpty,
-                     "an unguarded legacy focus failure preserves synchronous cooperative recovery")
-
-        reset(raise: false); select()
-        suite.expect(!events.contains("activate:20:false")
-                        && Activator.activationAXQueue.pending.count == 1,
-                     "a selected window defers Accessibility focus before considering recovery")
-        Activator.activationAXQueue.drain()
-        suite.expect(events.contains("raise:77:20:false")
-                        && Activator.activationMainQueue.pending.count == 1,
-                     "failed exact-window focus queues cooperative recovery")
-        Activator.activationMainQueue.drain()
-        suite.expect(events.contains("activate:20:false"),
-                     "a window lost by Accessibility retains cooperative recovery")
-
-        reset(raise: false); select()
-        generationAfterFocus = 2
-        Activator.activationAXQueue.drain()
-        suite.expect(Activator.activationMainQueue.pending.isEmpty
-                        && !events.contains("activate:20:false"),
-                     "a newer switch during remote focus cancels stale cooperative recovery")
-        reset(raise: false); select()
-        Activator.activationAXQueue.drain()
-        Activator.currentGeneration = 2
-        Activator.activationMainQueue.drain()
-        suite.expect(!events.contains("activate:20:false"),
-                     "a newer switch before main-thread recovery prevents stale activation")
-        reset(raise: false); select()
-        Activator.activationAXQueue.drain()
-        Activator.frontmostPID = 99
-        Activator.activationMainQueue.drain()
-        suite.expect(!events.contains("activate:20:false"),
-                     "a manual foreground change suppresses delayed cooperative activation")
-        reset(raise: false); App.bundleIdentifiers[20] = "com.example.host"
-        App.bundleIdentifiers[21] = "com.example.host"
-        select()
-        Activator.activationAXQueue.drain()
-        Activator.frontmostPID = 21
-        Activator.activationMainQueue.drain()
-        suite.expect(events.contains("activate:20:false"),
-                     "a same-bundle frontmost process remains a valid activation target")
-        reset(raise: false); select(owner: 30)
-        Activator.activationAXQueue.drain()
-        Activator.frontmostPID = 30
-        Activator.activationMainQueue.drain()
-        suite.expect(events.contains("activate:20:false"),
-                     "an accessory owner remains a valid frontmost target for host recovery")
-        reset(); select()
-        Activator.currentGeneration = 2
-        Activator.activationAXQueue.drain()
-        suite.expect(!events.contains("raise:77:20:false"),
-                     "deferred Accessibility focus checks the activation generation before starting")
-        drainAll()
-        reset()
     }
 
-    private static func runInputCancellationContracts(_ suite: TestSuite) {
-        let app = App(processIdentifier: 20)!
-        let plan = SwitcherSupport.activationPlan(targetsSpecificWindow: true)
-        func select(_ writeGuard: SwitcherActivationWriteGuard) {
-            Activator.activateApp(app, plan: plan, windowID: 77, windowOwnerPID: 20,
-                                  generation: 1, writeGuard: writeGuard)
-        }
+    private static let editor = WindowActivator.Source(pid: 10, windowID: 1)
 
-        for locally in [false, true] {
-            for type: NSEvent.EventType in [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown] {
-                reset()
-                let writeGuard = SwitcherActivationWriteGuard()
-                select(writeGuard)
-                let beforeInput = events
-                let event = InputEvent(type)
-                let forwarded = InputEvent.emit(event, locally: locally)
-                Activator.activationAXQueue.drain()
-                Activator.activationMainQueue.drain()
-                suite.expect(!writeGuard.isActive && Activator.currentGeneration == 1
-                                && events == beforeInput && forwarded === event,
-                             "new user input cancels queued focus without swallowing the event or requiring a new switch")
+    private static func item(_ desktop: SwitcherDesktop, _ id: CGWindowID, host: pid_t? = nil) -> SwitcherItem {
+        let window = desktop[id]
+        return .window(id: id, title: window.title, appName: "App", pid: host ?? window.owner,
+                       windowOwnerPID: window.owner,
+                       isOnScreen: window.isOnScreen, isMinimized: window.isMinimized,
+                       isFullscreen: window.isFullscreen,
+                       frame: window.frame)
+    }
+
+    /// What was asked for, without the observers.
+    private static func requests(_ desktop: SwitcherDesktop) -> [String] {
+        desktop.log.filter { !$0.hasPrefix("observe") }
+    }
+
+    private static func prepared(_ id: CGWindowID, _ pid: pid_t = 20) -> [String] {
+        ["AXMainWindow=\(id) of app \(pid)", "AXFocusedWindow=\(id) of app \(pid)", "AXMain=true of \(id)",
+         "AXFocused=true of \(id)", "AXRaise \(id)"]
+    }
+
+    private static func focused(_ id: CGWindowID, _ pid: pid_t = 20) -> [String] {
+        ["AXMainWindow=\(id) of app \(pid)", "AXFocusedWindow=\(id) of app \(pid)", "AXRaise \(id)",
+         "AXMain=true of \(id)", "AXFocused=true of \(id)"]
+    }
+
+    // MARK: - The first pass
+
+    private static func firstPassChecks(_ suite: TestSuite) {
+        let front = ["front 3", "press 3"]
+        let fallback = ["activate 20"]
+        let cases: [(name: String, change: Change, log: [String])] = [
+            ("a window comes forward alone", { _ in }, prepared(3) + front + focused(3)),
+            ("a refused front request", { $0.refuses = { $0 == "front 3" } },
+             prepared(3) + ["front 3"] + fallback + focused(3)),
+            ("a refused press", { $0.refuses = { $0 == "press 3" } }, prepared(3) + front + fallback + focused(3)),
+            ("no way to send events", { _ in DesktopPort.current.post = nil }, prepared(3) + fallback + focused(3)),
+            ("no front request", { _ in DesktopPort.current.setFront = nil }, prepared(3) + fallback + focused(3)),
+            ("a process without an identity", { _ in DesktopPort.current.process = { _ in nil } },
+             prepared(3) + fallback + focused(3)),
+            ("a window Accessibility lost", { $0[3].isPublished = false }, front + fallback),
+            ("a refused raise", { $0.refuses = { $0 == "AXRaise 3" } }, prepared(3) + front + focused(3) + fallback),
+            ("a hidden app is shown first", { $0.apps[20]?.isHidden = true },
+             ["unhide 20"] + prepared(3) + front + focused(3)),
+            ("Wine captures the mouse, so it gets no press",
+             { $0.apps[20]?.executablePath = "/opt/wine/bin/wine64-preloader" },
+             prepared(3) + ["front 3"] + focused(3)),
+            ("Wine known by its process name alone", {
+                $0.apps[20]?.name = "wine64-preloader"
+                DesktopPort.current.post = nil
+            },
+             prepared(3) + ["front 3"] + focused(3)),
+            ("a refused Wine request", {
+                $0.apps[20]?.executablePath = "/opt/wine/bin/wine64-preloader"
+                $0.refuses = { $0 == "front 3" }
+            }, prepared(3) + ["front 3"] + fallback + focused(3)),
+            ("without Accessibility", { $0.isTrusted = false }, front + fallback),
+            ("an app that is gone", { $0.apps[20] = nil }, []),
+        ]
+        for test in cases {
+            desktop { desktop in
+                let target = item(desktop, 3)
+                test.change(desktop)
+                WindowActivator.activate(target, retry: false)
+                let before = requests(desktop)
+                desktop.settle()
+                suite.expect(requests(desktop) == test.log, "\(test.name): \(requests(desktop))")
+                suite.expect(before.filter { $0 == "AXRaise 3" }.count <= 1,
+                             "\(test.name): the pass that can wait on the app runs off main")
             }
         }
-
-        for event in [InputEvent(.keyDown, timestamp: 0),
-                      InputEvent(.keyDown, sourcePID: ProcessInfo.processInfo.processIdentifier),
-                      InputEvent(.flagsChanged), InputEvent(.mouseMoved)] {
-            reset()
-            let writeGuard = SwitcherActivationWriteGuard()
-            select(writeGuard)
-            InputEvent.emit(event)
-            Activator.activationAXQueue.drain()
-            suite.expect(writeGuard.isActive && events.contains("raise:77:20:false"),
-                         "the selecting event, our synthetic travel and modifier releases preserve deferred focus")
+        desktop { desktop in
+            WindowActivator.activate(item(desktop, 3), retry: false)
+            let press = desktop.posted.first ?? []
+            suite.expect(desktop.posted.count == 1 && press.count == 0x100 && press[0x04] == 0xf8 && press[0x08] == 1
+                            && press[0x3a] == 0x10,
+                         "the event that makes the window key is a lone press")
+            let point = press.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0x20, as: CGPoint.self) }
+            suite.expect(point.x > 100_000 && point.y > 100_000, "the press lands far outside any window")
         }
-
-        reset(raise: false)
-        let writeGuard = SwitcherActivationWriteGuard()
-        select(writeGuard)
-        Activator.activationAXQueue.drain()
-        InputEvent.emit(InputEvent(.keyDown))
-        Activator.activationMainQueue.drain()
-        suite.expect(!events.contains("activate:20:false"),
-                     "typing before queued cooperative recovery keeps the user's new selection")
-        reset()
-
-        let monitorCount = InputEvent.global.count + InputEvent.local.count
-        var temporary: SwitcherActivationWriteGuard? = SwitcherActivationWriteGuard()
-        suite.expect(temporary?.isActive == true
-                        && InputEvent.global.count + InputEvent.local.count == monitorCount + 2,
-                     "one pending activation owns its two input monitors")
-        temporary = nil
-        suite.expect(InputEvent.global.count + InputEvent.local.count == monitorCount,
-                     "finishing the last activation pass removes both monitors")
-    }
-
-    private static func runCancelledWriteContracts(_ suite: TestSuite) {
-        typealias AX = HiddenSpaceActivator
-        let plan = SwitcherSupport.activationPlan(targetsSpecificWindow: true)
-        func writes() -> [String] {
-            AX.transportEvents.filter { $0.hasPrefix("set:") || $0.hasPrefix("action:") }
+        // A helper renders the browser's window: its host's menus come first.
+        desktop { desktop in
+            desktop.addApp(21, "Helper", windows: [4])
+            WindowActivator.activate(item(desktop, 4, host: 20), retry: false)
+            desktop.settle()
+            suite.expect(requests(desktop) == prepared(4, 21) + ["activate 20", "front 4", "press 4"] + focused(4, 21),
+                         "a hosted window activates its host before its own process: \(requests(desktop))")
         }
-        func perform(_ operation: Int, _ writeGuard: SwitcherActivationWriteGuard) {
-            switch operation {
-            case 0:
-                _ = AX.prepareWindowForActivation(windowID: 77, pid: 20, generation: 1,
-                                                  writeGuard: writeGuard)
-            case 1:
-                _ = AX.focusWindow(windowID: 77, pid: 20, generation: 1, writeGuard: writeGuard)
-            default:
-                _ = AX.stageSourceBehindTargetIfNeeded(targetWindowID: 77, targetPID: 20,
-                                                       targetWindowOwnerPID: 20, sourcePID: 10,
-                                                       sourceWindowID: 55, sourceWindowOwnerPID: 10,
-                                                       activationPlan: plan, generation: 1,
-                                                       writeGuard: writeGuard)
+        desktop { desktop in
+            desktop.addApp(21, "Helper", windows: [4, 5])
+            WindowActivator.activate(item(desktop, 4, host: 20), source: editor)
+            desktop.settle()
+            desktop.frontmost = 21
+            desktop.apps[21]?.focused = 5
+            desktop.clearLog()
+            desktop.advance(by: 1)
+            suite.expect(requests(desktop).contains("front 4"),
+                         "a helper in front with another of its windows still gets a second pass")
+        }
+        // Recovery belongs to the app only while it is still in front.
+        for (name, frontmost, recovers) in [("another app", 10, false), ("another process of the app", 22, true),
+                                            ("nothing", nil, false)] as [(String, pid_t?, Bool)] {
+            desktop { desktop in
+                desktop.addApp(22, "Browser")
+                desktop.refuses = { $0 == "AXRaise 3" }
+                desktop.heldLanes = [.main]
+                WindowActivator.activate(item(desktop, 3), retry: false)
+                desktop.settle()
+                desktop.frontmost = frontmost
+                desktop.heldLanes = []
+                desktop.settle()
+                suite.expect(desktop.log.contains("activate 20") == recovers,
+                             "a failed raise activates the app with \(name) in front: \(recovers)")
             }
         }
-
-        for operation in 0..<3 {
-            AX.reset()
-            let active = SwitcherActivationWriteGuard()
-            perform(operation, active)
-            suite.expect(!writes().isEmpty,
-                         "uninterrupted preparation, focus and staging retain their window writes")
-
-            AX.reset()
-            let cancelled = SwitcherActivationWriteGuard()
-            AX.afterRead = { InputEvent.emit(InputEvent(.leftMouseDown)) }
-            perform(operation, cancelled)
-            suite.expect(!cancelled.isActive && writes().isEmpty,
-                         "a click during an AX read cancels every subsequent preparation, focus or staging write")
-
-            AX.reset()
-            let interrupted = SwitcherActivationWriteGuard()
-            AX.afterWrite = { InputEvent.emit(InputEvent(.keyDown)) }
-            perform(operation, interrupted)
-            suite.expect(!interrupted.isActive && writes().count == 1,
-                         "new input during an AX write stops the remaining writes in the pass")
+        desktop { desktop in
+            WindowActivator.activate(.appOnly(appName: "Browser", pid: 20))
+            desktop.advance(by: 1)
+            suite.expect(requests(desktop) == ["activate 20 with all windows", "reopen 20"],
+                         "an app chosen without a window brings all of its windows once")
         }
-
-        AX.reset()
-        let stagingGuard = SwitcherActivationWriteGuard()
-        AX.scheduleSourceStaging(targetWindowID: 77, targetPID: 20, targetWindowOwnerPID: 20,
-                                 sourcePID: 10, sourceWindowID: 55, sourceWindowOwnerPID: 10,
-                                 activationPlan: plan, generation: 1, writeGuard: stagingGuard,
-                                 stagingState: SwitcherSourceStagingState(generation: 1),
-                                 observedFrontmostPID: nil)
-        suite.expect(AX.activationAXQueue.pending.count == 1, "source staging waits on the write queue")
-        InputEvent.emit(InputEvent(.leftMouseDown))
-        AX.activationAXQueue.drain()
-        suite.expect(AX.transportEvents.isEmpty, "a newer selection cancels staging before even resolving its windows")
-        AX.reset()
+        // Leaving fullscreen can swallow the activation of a whole app.
+        for (name, during, repeats) in [("while the source is still in front", { $0.frontmost = 10 }, 3),
+                                        ("until the user moves on", { $0.activate(30) }, 0),
+                                        ("until the user returns to the source", {
+                                            $0.activate(20)
+                                            $0.advance(by: 0.2)
+                                            $0.activate(10)
+                                        }, 1),
+                                        ("until a newer switch",
+                                         { _ in WindowActivator.supersedePendingActivations(for: 10) }, 0)]
+            as [(String, Change, Int)] {
+            desktop({ $0.addApp(30, "Notes") }) { desktop in
+                desktop.refuses = { $0.hasPrefix("activate 20") }
+                WindowActivator.activate(.appOnly(appName: "Browser", pid: 20),
+                                         source: .init(pid: 10, windowID: 1, wasFullscreen: true))
+                desktop.clearLog()
+                during(desktop)
+                desktop.advance(by: 1)
+                suite.expect(desktop.log == Array(repeating: "activate 20 with all windows", count: repeats)
+                                && !desktop.isObservingActivations,
+                             "an app activation out of fullscreen repeats \(name): \(desktop.log)")
+            }
+        }
     }
 
-    private static func runRestoreCancellationContracts(_ suite: TestSuite) {
-        typealias AX = HiddenSpaceActivator
-        let window = AX.Element(pid: 20, windowID: 77)
-        func restore(_ writeGuard: SwitcherActivationWriteGuard) -> Bool {
-            AX.restoreWindowBeforeFocus(window, pid: 20, generation: 1, writeGuard: writeGuard)
-        }
-        func restored() -> Bool { AX.transportEvents.contains("set:77:AXMinimized") }
+    // MARK: - Moving on
 
-        for registration in [AXError.success, .notificationUnsupported] {
-            for cancellation in 0..<2 {
-                AX.reset()
-                let writeGuard = SwitcherActivationWriteGuard()
-                AX.observerRegistrationResult = registration
-                AX.afterObserverRegistration = {
-                    if cancellation == 0 { AX.currentGeneration = 2 }
-                    else { InputEvent.emit(InputEvent(.keyDown)) }
+    private static func key(from pid: pid_t = 999, after delay: TimeInterval = 1,
+                            type: CGEventType = .keyDown) -> NSEvent {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
+        event.type = type
+        event.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(pid))
+        event.timestamp = CGEventTimestamp((ProcessInfo.processInfo.systemUptime + delay) * 1_000_000_000)
+        return NSEvent(cgEvent: event)!
+    }
+
+    private static func supersedingChecks(_ suite: TestSuite) {
+        // Whatever the pass is doing, the write in progress is the last one.
+        let steps = ["AXMinimized of 3", "AXMainWindow=3 of app 20", "AXFocusedWindow=3 of app 20", "AXRaise 3",
+                     "AXMain=true of 3"]
+        for step in steps {
+            for (name, moveOn) in [("a newer switch", { _ in WindowActivator.supersedePendingActivations(for: 10) }),
+                                   ("a key press", { $0.send(key()) })] as [(String, Change)] {
+                desktop { desktop in
+                    WindowActivator.activate(item(desktop, 3), retry: false)
+                    desktop.clearLog()
+                    let stop: (String) -> Void = { [unowned desktop] in if $0 == step { moveOn(desktop) } }
+                    desktop.onRead = stop
+                    desktop.onChange = stop
+                    desktop.settle()
+                    let done = steps.firstIndex(of: step)!
+                    suite.expect(requests(desktop) == Array(focused(3).prefix(done)),
+                                 "\(name) during \(step) ends the pass there: \(requests(desktop))")
                 }
-                suite.expect(!restore(writeGuard) && !restored(),
-                             "successful and failed observer registration cannot restore a superseded selection")
-                suite.expect(AX.transportEvents.contains("observer:remove") == (registration == .success)
-                                && AX.observerCompletion == nil,
-                             "cancelled restore removes only successfully registered observers")
             }
-            AX.reset()
-            AX.minimizedWindows = [77]
-            var externalCurrent = true
-            AX.observerRegistrationResult = registration
-            AX.afterObserverRegistration = { externalCurrent = false }
-            let focused = AX.focusWindow(windowID: 77, pid: 20, generation: 1,
-                                         isCurrent: { externalCurrent })
-            suite.expect(!focused && !restored(),
-                         "external focus cancellation during observer registration prevents restoring the old window")
-            suite.expect(AX.transportEvents.contains("observer:remove") == (registration == .success)
-                            && AX.observerCompletion == nil,
-                         "external focus cancellation cleans up a registered observer without a stale restore")
-            AX.reset()
-            let active = SwitcherActivationWriteGuard()
-            AX.observerRegistrationResult = registration
-            let completed = restore(active)
-            suite.expect(restored() && completed == (registration == .success),
-                         "current activation restores through both observer success and the unsupported fallback")
         }
-
-        for creation in [AXError.success, .cannotComplete] {
-            AX.reset()
-            let cancelled = SwitcherActivationWriteGuard()
-            AX.observerCreationResult = creation
-            AX.afterObserverCreation = { AX.currentGeneration = 2 }
-            suite.expect(!restore(cancelled) && !restored(),
-                         "observer creation cannot revive a cancelled activation")
+        for (name, event, ends) in [("typing", key(), true), ("the event that chose the window", key(after: -1), false),
+                                    ("Bento's own travel keys", key(from: getpid()), false)]
+            as [(String, NSEvent, Bool)] {
+            desktop { desktop in
+                WindowActivator.activate(item(desktop, 3))
+                desktop.clearLog()
+                suite.expect(desktop.isMonitoringInput, "a pending activation watches for input")
+                desktop.send(event)
+                desktop.advance(by: 1)
+                suite.expect(requests(desktop).isEmpty == ends, "\(name) ends the pending focus: \(ends)")
+                suite.expect(!desktop.isMonitoringInput, "\(name): the last pass stops watching")
+            }
         }
-        AX.reset()
     }
 
-    /// The fresh minimized state of an activation target, and the activation
-    /// baseline a walk can hand over instead of asking the app again.
-    private static func runActivationBaselineContracts(_ suite: TestSuite) {
-        func window(_ id: CGWindowID, owner: pid_t, layer: Int) -> [String: Any] {
-            [kCGWindowNumber as String: NSNumber(value: id),
-             kCGWindowOwnerPID as String: NSNumber(value: owner),
-             kCGWindowLayer as String: NSNumber(value: layer)]
+    /// Watching for the window to leave the Dock is one more request that the
+    /// app may refuse, or answer after the user moved on.
+    private static func restoreObserverChecks(_ suite: TestSuite) {
+        let watch = "observe AXWindowDeminiaturized of 3", watched = "observed AXWindowDeminiaturized of 3"
+        for (step, refused) in [("observer for 20", false), ("observer for 20", true), (watch, false), (watch, true)] {
+            for (name, moveOn) in [("no interruption", nil),
+                                   ("a newer switch", { _ in WindowActivator.supersedePendingActivations(for: 10) }),
+                                   ("a key press", { $0.send(key()) })] as [(String, Change?)] {
+                desktop({ $0[3].isMinimized = true }) { desktop in
+                    if refused { desktop.refuses = { $0 == step } }
+                    WindowActivator.activate(item(desktop, 3), retry: false)
+                    desktop.clearLog()
+                    desktop.onChange = { [unowned desktop] in if $0 == step { moveOn?(desktop) } }
+                    desktop.settle()
+                    let test = "\(name) while \(step) is \(refused ? "refused" : "answered")"
+                    suite.expect(requests(desktop) == (moveOn == nil ? ["AXMinimized=false of 3"] + focused(3) : []),
+                                 "\(test) \(moveOn == nil ? "still restores" : "never restores") the window: "
+                                     + "\(requests(desktop))")
+                    suite.expect(desktop.log.contains(watched) == (desktop.log.contains(watch) && !refused)
+                                    && desktop.observed.isEmpty,
+                                 "\(test): only a watch that began is ended: \(desktop.log)")
+                }
+            }
         }
-        let windowInfo = [window(77, owner: 20, layer: 0),
-                          window(101, owner: 20, layer: 3),
-                          window(201, owner: 30, layer: 0)]
-        let snapshot = SwitcherWindowServerSnapshot(windowInfo: windowInfo,
-                                                     capturesActivationBaseline: true)
-        let validated = snapshot.activationWindowIDs(ownerPID: 20, targetWindowID: 77,
-                                                      currentWindowIDs: [77, 101, 201])
-        suite.expect(validated == [77, 101],
-                     "a validated owner baseline retains existing auxiliary windows outside the normal layer")
-        suite.expect(snapshot.normalLevelWindowIDs == [77, 201]
-                        && snapshot.normalLevelOwnerPIDs == [20, 30],
-                     "collecting a complete owner baseline does not change normal-window enumeration metadata")
-        suite.expect(snapshot.activationWindowIDs(ownerPID: 20, targetWindowID: 77,
-                                                  currentWindowIDs: [77, 201]) == [77],
-                     "validation removes closed owner windows from the activation baseline")
-        suite.expect(snapshot.activationWindowIDs(ownerPID: 20, targetWindowID: 77,
-                                                  currentWindowIDs: [77, 101, 201, 333]) == nil,
-                     "any new global window forces a fresh owner snapshot instead of hiding a new dialog")
-        suite.expect(snapshot.activationWindowIDs(ownerPID: 20, targetWindowID: 77,
-                                                  currentWindowIDs: [101, 201]) == nil,
-                     "a missing target cannot validate a stale activation baseline")
-        suite.expect(snapshot.activationWindowIDs(ownerPID: 30, targetWindowID: 77,
-                                                  currentWindowIDs: [77, 101, 201]) == nil,
-                     "an app identity cannot substitute for the selected window's actual owner")
-        let uncaptured = SwitcherWindowServerSnapshot(windowInfo: windowInfo,
-                                                       capturesActivationBaseline: false)
-        suite.expect(uncaptured.activationWindowIDs(ownerPID: 20, targetWindowID: 77,
-                                                    currentWindowIDs: [77, 101, 201]) == nil,
-                     "a walk without a complete owner map requires a fresh activation snapshot")
-        let incomplete = SwitcherWindowServerSnapshot(
-            windowInfo: windowInfo + [[kCGWindowNumber as String: NSNumber(value: 333)]],
-            capturesActivationBaseline: true)
-        suite.expect(incomplete.activationWindowIDs(ownerPID: 20, targetWindowID: 77,
-                                                     currentWindowIDs: [77, 101, 201, 333]) == nil,
-                     "missing ownership metadata cannot turn a partial owner map into a validated baseline")
-        let retryState = SwitcherWindowFocusRetryState(targetWindowID: 77,
-                                                        targetStartedMinimized: false,
-                                                        targetWasObservedRestored: true,
-                                                        knownWindowIDs: validated ?? [])
-        suite.expect(SwitcherSupport.shouldContinueFocusRetry(
-            targetPID: 20, sourcePID: 30, frontmostPID: 20,
-            targetIsMinimized: false, targetStartedMinimized: false,
-            knownWindowIDs: retryState.knownWindowIDs,
-            targetAppWindowIDs: [77, 101], targetAppFocusedWindowID: 101, ownPID: 99),
-            "a pre-existing auxiliary window is not mistaken for a new window during retry")
-        suite.expect(!SwitcherSupport.shouldContinueFocusRetry(
-            targetPID: 20, sourcePID: 30, frontmostPID: 20,
-            targetIsMinimized: false, targetStartedMinimized: false,
-            knownWindowIDs: retryState.knownWindowIDs,
-            targetAppWindowIDs: [77, 101, 333], targetAppFocusedWindowID: 333, ownPID: 99),
-            "a new dialog after validation ends retry instead of reclaiming its focus")
-
-        // A pass that stood down does not come back for the old target, not
-        // even when the late answer of its own observation finds the target
-        // app in front again.
-        let stoodDownState = SwitcherWindowFocusRetryState(targetWindowID: 77,
-                                                           targetStartedMinimized: false,
-                                                           targetWasObservedRestored: true,
-                                                           knownWindowIDs: [77, 101])
-        suite.expect(!stoodDownState.shouldContinue(targetPID: 10,
-                                                    sourcePID: 20,
-                                                    frontmostPID: 30,
-                                                    targetMinimizedState: false,
-                                                    targetAppWindowIDs: [77, 101],
-                                                    targetAppFocusedWindowID: 77,
-                                                    ownPID: 99),
-                     "a pass that saw another app in front stands the retry down")
-        suite.expect(!stoodDownState.isActive,
-                     "the retry state records that it stood down")
-        suite.expect(!stoodDownState.shouldContinue(targetPID: 10,
-                                                    sourcePID: 20,
-                                                    frontmostPID: 10,
-                                                    targetMinimizedState: false,
-                                                    targetAppWindowIDs: [77, 101],
-                                                    targetAppFocusedWindowID: 77,
-                                                    ownPID: 99),
-                     "a late answer cannot bring the old target back after the retry stood down")
-
-        // The fresh state of an activation target.
-        reset()
-        Bridge.windowServerMinimizedState = { _ in true }
-        let minimizedTarget = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),
-                                                                 pid: 20)
-        suite.expect(minimizedTarget.state == true
-                        && minimizedTarget.source == .windowServer,
-                     "a window the window server holds minimized is read from the window server")
-        reset()
-        Bridge.windowServerMinimizedState = { _ in false }
-        let restoredTarget = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),
-                                                                 pid: 20)
-        suite.expect(restoredTarget.state == false
-                        && restoredTarget.source == .windowServer,
-                     "a window the window server holds restored is read from the window server")
-        reset()
-        Bridge.windowServerMinimizedState = { _ in nil }
-        let fallbackTarget = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),
-                                                                 pid: 20)
-        suite.expect(fallbackTarget.source == .accessibility
-                        && fallbackTarget.state == nil,
-                     "a window the window server cannot answer falls back to the app's Accessibility")
-        // A window the app cannot describe stays unknown; the step that asked
-        // falls back to its own lookup.
-        reset()
-        Bridge.windowServerMinimizedState = { _ in nil }
-        Activator.targetResolutionFails = true
-        let unknownTarget = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),
-                                                                pid: 20)
-        suite.expect(unknownTarget.state == nil
-                        && unknownTarget.source == .accessibility,
-                     "a state the app cannot resolve stays unknown")
-        // Without Accessibility permission the app is not asked at all.
-        reset()
-        Bridge.windowServerMinimizedState = { _ in nil }
-        Activator.Permissions.shared.accessibility = false
-        let untrusted = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),
-                                                           pid: 20)
-        suite.expect(untrusted.state == nil
-                        && untrusted.source == .accessibility,
-                     "without Accessibility permission the state stays unknown")
-        // The state belongs to the target window: the source window's own
-        // state is never read on the way to the target.
-        reset()
-        Bridge.windowServerMinimizedState = { windowID in windowID == 88 ? true : false }
-        let targetOnly = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),
-                                                            pid: 20)
-        suite.expect(targetOnly.state == false
-                        && Bridge.windowServerMinimizedReads == [77],
-                     "the fresh state is read for the target window, never for the source window")
-        reset()
     }
 
-    private static func runHiddenSpaceContracts(_ suite: TestSuite) {
-        typealias AX = HiddenSpaceActivator
-        func raise(pid: pid_t = 20) -> Bool {
-            AX.raiseWindowOnHiddenSpace(windowID: 77, pid: pid)
-        }
-        AX.reset(); AX.Permissions.shared.accessibility = false
-        suite.expect(!raise() && AX.transportEvents.isEmpty,
-                     "a hidden-Space raise does not query Accessibility without permission")
-        for pid in [pid_t(-1), 0, ProcessInfo.processInfo.processIdentifier] {
-            AX.reset()
-            suite.expect(!raise(pid: pid) && AX.transportEvents.isEmpty,
-                         "a hidden-Space raise rejects invalid or own process \(pid) before any AX call")
-        }
-        AX.reset(); AX.missingWindows = [77]
-        let unresolved = raise()
-        suite.expect(!unresolved && AX.transportEvents == ["app:20", "timeout:20", "resolve:77:20:remote:20"],
-                     "an unresolved hidden-Space target cannot mutate or raise another window")
-        for result in [AXError.success, .cannotComplete] {
-            AX.reset(); AX.raiseResult = result
-            let raised = raise()
-            suite.expect(raised == (result == .success),
-                         "hidden-Space raise reports the AX action result rather than resolution alone")
-            suite.expect(AX.transportEvents.last == "action:77:AXRaise"
-                            && AX.transportEvents.filter { $0.hasPrefix("action:") }.count == 1,
-                         "the hidden-Space action raises only the selected window")
-            suite.expect(AX.transportEvents.contains("resolve:77:20:remote:20"),
-                         "hidden-Space lookup opts into remote resolution for the actual window owner")
-        }
+    // MARK: - Repeats
 
-        let windowPlan = SwitcherSupport.activationPlan(targetsSpecificWindow: true)
-        func stage(plan: SwitcherActivationPlan? = nil) -> Bool {
-            AX.stageSourceBehindTargetIfNeeded(targetWindowID: 77, targetPID: 20, targetWindowOwnerPID: 40,
-                                              sourcePID: 10, sourceWindowID: 55, sourceWindowOwnerPID: 30,
-                                              activationPlan: plan ?? windowPlan,
-                                              generation: 1) == .staged
+    /// A window that leaves the Dock takes a while, and another app may show in between.
+    private static func minimizedRetryChecks(_ suite: TestSuite) {
+        func retry(from source: pid_t?, minimized: Bool = true, known: Set<CGWindowID> = []) -> WindowFocusRetry {
+            WindowFocusRetry(.init(windowID: 3, appPID: 20, ownerPID: 20), sourcePID: source,
+                             startedMinimized: minimized, wasRestored: false, knownWindowIDs: known)
         }
-        let hiddenCases: [Set<CGWindowID>] = [[55], [77], [55, 77]]
-        for hidden in hiddenCases {
-            AX.reset(); AX.SpaceWindowBridge.hiddenWindows = hidden
-            suite.expect(!stage() && AX.transportEvents.isEmpty,
-                         "source staging does not query or raise a window when either Space is hidden: \(hidden)")
+        for (name, source, front, states, continues) in [
+            ("still in the Dock", 10, 20, [true, true], true),
+            ("still in the Dock behind an unknown app", nil, 30, [true], true),
+            ("still in the Dock when the user went elsewhere", 10, 30, [true], false),
+            ("back, behind an unknown app", nil, 30, [false], false),
+            ("back", 10, 20, [true, false, false], true),
+            ("back and minimized again", 10, 20, [true, false, true], false),
+            ("without an answer and still in the Dock", 10, 20, [nil, true], true),
+        ] as [(String, pid_t?, pid_t, [Bool?], Bool)] {
+            let retry = retry(from: source)
+            let answers = states.map { retry.shouldContinue(.init(isMinimized: $0), frontmost: front) }
+            suite.expect(answers.dropLast().allSatisfy { $0 } && answers.last == continues,
+                         "a restored window that is \(name) is \(continues ? "still" : "no longer") asked for: "
+                             + "\(answers)")
         }
-        AX.reset(); AX.Permissions.shared.accessibility = false
-        suite.expect(!stage() && AX.transportEvents.isEmpty,
-                     "source staging retains the Accessibility permission guard")
-        AX.reset()
-        suite.expect(!stage(plan: SwitcherSupport.activationPlan(targetsSpecificWindow: false))
-                        && AX.transportEvents.isEmpty,
-                     "app-only activation never stages a particular source window")
-        AX.reset()
-        let staged = stage()
-        suite.expect(staged && AX.transportEvents.filter { $0.hasPrefix("action:") }
-                        == ["action:55:AXRaise", "action:77:AXRaise"],
-                     "visible source staging preserves the source-then-target raise order")
-        suite.expect(AX.transportEvents.filter { $0.hasPrefix("resolve:") }
-                        == ["resolve:55:30:published", "resolve:77:40:published"],
-                     "source staging queries window owners and does not repeat remote scans")
-        AX.reset(); AX.minimizedWindows = [55]
-        suite.expect(!stage() && !AX.transportEvents.contains { $0.hasPrefix("action:") || $0.hasPrefix("set:") },
-                     "source staging leaves a minimized source untouched")
-        for missing in [CGWindowID(55), 77] {
-            AX.reset(); AX.missingWindows = [missing]
-            suite.expect(!stage() && !AX.transportEvents.contains { $0.hasPrefix("action:") || $0.hasPrefix("set:") },
-                         "source staging does not raise a substitute when window \(missing) cannot be resolved")
+        suite.expect(!retry(from: 10, minimized: false).shouldContinue(.init(isMinimized: true), frontmost: 20),
+                     "a window that was never in the Dock and is there now is left there")
+        for (known, seen, front, asks) in [([], [3, 9], 20, false), ([5], [3, 5], 20, false), ([5], [3, 9], 20, true),
+                                           ([5], [3, 9], 10, false)]
+            as [(Set<CGWindowID>, Set<CGWindowID>, pid_t, Bool)] {
+            let retry = retry(from: 10, known: known)
+            suite.expect(retry.needsFocusedWindow(.init(windowIDs: seen), frontmost: front) == asks,
+                         "only a window new to the app in front makes its focus worth asking for: \(known), \(seen)")
         }
-        AX.reset()
     }
 
-    static func runFocusWithoutRaise(_ suite: TestSuite) {
-        var current = true
-        var results: [Bool] = []
-        func focus(replacing oldWindow: CGWindowID? = nil) {
-            Bridge.focusWithoutRaise(77, ownerPID: 20, replacing: oldWindow,
-                                     while: { current }, completion: { results.append($0) })
-        }
-        func resetFocus() {
-            reset(); current = true; results = []
-        }
-        func focusRecords() -> [(CGWindowID, UInt8)] {
-            records.map { record in
-                let id = record[0x3c..<0x40].enumerated().reduce(UInt32(0)) {
-                    $0 | UInt32($1.element) << (8 * $1.offset)
+    private static func retryChecks(_ suite: TestSuite) {
+        /// Raising is what a second pass does; the app may need it when it missed the first.
+        let cases: [(name: String, change: Change, isRepeated: Bool)] = [
+            ("the app reports another of its windows", { $0.apps[20]?.focused = 2 }, true),
+            ("the app names no focused window", { $0.apps[20]?.focused = nil }, true),
+            ("the window has the keyboard", { _ in }, false),
+            ("the source is still in front", { $0.frontmost = 10 }, true),
+            ("nothing is in front", { $0.frontmost = nil }, true),
+            ("another app is in front", { $0.frontmost = 30 }, false),
+            ("the user minimized it", { $0.frontmost = 10; $0[3].isMinimized = true }, false),
+            ("a dialog opened and took the keyboard", {
+                $0.windows.insert(.init(id: 9, owner: 20, title: "Save"), at: 0)
+                $0.apps[20]?.focused = 9
+            }, false),
+            ("a panel that was there before has the keyboard", { $0.apps[20]?.focused = 5 }, true),
+            ("the app quit", { $0.apps[20] = nil }, false),
+        ]
+        for remembers in [false, true] {
+            for test in cases {
+                desktop { desktop in
+                    desktop.addApp(30, "Notes")
+                    desktop.windows.append(.init(id: 5, owner: 20, layer: 3, subrole: kAXFloatingWindowSubrole))
+                    let snapshot = remembers
+                        ? SwitcherWindowServerSnapshot(DesktopPort.current.windows(.optionAll)) : nil
+                    WindowActivator.activate(item(desktop, 3), source: editor, windowServerSnapshot: snapshot)
+                    desktop.settle()
+                    test.change(desktop)
+                    desktop.clearLog()
+                    desktop.advance(by: 0.11)
+                    let early = requests(desktop)
+                    desktop.advance(by: 1)
+                    suite.expect(early.isEmpty && requests(desktop).contains("front 3") == test.isRepeated,
+                                 "a second pass when \(test.name), snapshot \(remembers): \(test.isRepeated)")
                 }
-                return (id, record[0x8a])
             }
         }
-        func hasFocusRecords(_ expected: [(CGWindowID, UInt8)]) -> Bool {
-            let actual = focusRecords()
-            return actual.count == expected.count && zip(actual, expected).allSatisfy {
-                $0.0.0 == $0.1.0 && $0.0.1 == $0.1.1
-            } && records.allSatisfy { $0[0x04] == 0xf8 && $0[0x08] == 0x0d }
+        minimizedRetryChecks(suite)
+        // The user leaves while the app is slow to name its focused window.
+        desktop { desktop in
+            desktop.addApp(30, "Notes")
+            WindowActivator.activate(item(desktop, 3), source: editor)
+            desktop.settle()
+            desktop.windows.insert(.init(id: 9, owner: 20), at: 0)
+            desktop.apps[20]?.focused = 2
+            desktop.clearLog()
+            desktop.onRead = { [unowned desktop] in if $0 == "AXFocusedWindow of app 20" { desktop.frontmost = 30 } }
+            desktop.advance(by: 1)
+            let stoodDown = requests(desktop)
+            desktop.frontmost = 10
+            desktop.advance(by: 1)
+            suite.expect(stoodDown.isEmpty && requests(desktop).isEmpty,
+                         "a late answer cannot bring back a window the user left")
         }
-
-        resetFocus(); Workspace.shared.frontmostApplication = App(processIdentifier: 30)
-        focus()
-        suite.expect(results == [true] && frontOptions == [0x400] && hasFocusRecords([(77, 1)]),
-                     "hover activates another app without ordering windows or posting a mouse press")
-        suite.expect(Queue.main.pending.isEmpty,
-                     "cross-app focus has no same-app handoff to delay")
-        suite.expect(!events.contains("event:1") && !events.contains { $0.hasPrefix("raise:") },
-                     "a successful no-raise activation does not fall back to a raise or a click")
-
-        resetFocus(); focus(replacing: 66)
-        suite.expect(results.isEmpty && frontOptions.isEmpty && hasFocusRecords([(66, 2)])
-                        && Queue.main.pending.count == 1,
-                     "same-app hover releases the old window before scheduling the new focus")
-        Queue.main.finish()
-        suite.expect(results == [true] && frontOptions == [0x400]
-                        && hasFocusRecords([(66, 2), (77, 1)]),
-                     "same-app hover gives the target keyboard focus without ordering windows or clicking")
-        suite.expect(!events.contains("event:1") && !events.contains { $0.hasPrefix("raise:") },
-                     "a successful same-app no-raise handoff does not fall back to a raise or a click")
-
-        for oldWindow: CGWindowID? in [nil, 66] {
-            resetFocus(); current = false; focus(replacing: oldWindow)
-            suite.expect(results == [false] && events.isEmpty && Queue.main.pending.isEmpty,
-                         "an obsolete hover cannot activate or release any window")
-            for missing in 1..<3 {
-                resetFocus()
-                if missing == 1 { Bridge.processForPID = nil }
-                if missing == 2 { Bridge.postEventRecord = nil }
-                focus(replacing: oldWindow)
-                suite.expect(results == [false] && events.isEmpty && Queue.main.pending.isEmpty,
-                             "unavailable focus transport leaves the old window alone without a raising fallback")
+        // Fullscreen animates, so its passes run at three times and never stop at the first success.
+        desktop { desktop in
+            var source = editor
+            source.wasFullscreen = true
+            WindowActivator.activate(item(desktop, 3), source: source)
+            desktop.settle()
+            var times: [Int] = []
+            let start = desktop.clock
+            desktop.onChange = { [unowned desktop] in
+                if $0 == "front 3" { times.append(Int(((desktop.clock - start) * 100).rounded())) }
             }
-            resetFocus(); Bridge.processForPID = { _, _ in -1 }; focus(replacing: oldWindow)
-            suite.expect(results == [false] && frontOptions.isEmpty && records.isEmpty,
-                         "an unknown process cannot receive hover focus")
+            desktop.advance(by: 2)
+            suite.expect(times == [18, 38, 68], "a switch out of fullscreen repeats while macOS animates: \(times)")
         }
-
-        for reported: CGWindowID? in [nil, 66, 88] {
-            for frontPID: pid_t in [20, 30] {
-                resetFocus(); focus(replacing: 66); current = false
-                Activator.focusedID = reported
-                Workspace.shared.frontmostApplication = App(processIdentifier: frontPID)
-                Queue.main.finish()
-                let restores = reported == 66 && frontPID == 20
-                suite.expect(results == [false] && frontOptions.isEmpty
-                                && hasFocusRecords(restores ? [(66, 2), (66, 1)] : [(66, 2)]),
-                             "cancelled hover restores only the verified old focus without activating an app")
-            }
+        // A window in the Dock is restored by the focus pass, once its app is in front.
+        desktop { desktop in
+            desktop[3].isMinimized = true
+            WindowActivator.activate(item(desktop, 3), retry: false)
+            desktop.settle()
+            suite.expect(requests(desktop) == ["front 3", "press 3", "AXMinimized=false of 3"] + focused(3),
+                         "a minimized window comes forward and then leaves the Dock: \(requests(desktop))")
         }
+        desktop { desktop in
+            desktop[3].isMinimized = true
+            desktop.onChange = { [unowned desktop] in if $0 == "front 3" { desktop.apps[20]?.focused = 3 } }
+            WindowActivator.activate(item(desktop, 3), retry: false)
+            desktop.settle()
+            suite.expect(requests(desktop).last == "AXMinimized=false of 3",
+                         "a window that returns with the keyboard is left alone")
+        }
+        desktop { desktop in
+            desktop[3].isMinimized = true
+            desktop.announcesRestores = false
+            AccessibilityPort.current.uptime = { [unowned desktop] in desktop.clock += 0.05; return desktop.clock }
+            WindowActivator.activate(item(desktop, 3), retry: false)
+            desktop.settle()
+            suite.expect(requests(desktop).suffix(6) == ["AXMinimized=false of 3"] + focused(3),
+                         "an app that never says its window is back is focused anyway: \(requests(desktop))")
+        }
+    }
 
-        resetFocus(); Bridge.postEventRecord = { _, _ in .failure }; focus(replacing: 66)
-        suite.expect(results == [false] && frontOptions.isEmpty && Queue.main.pending.isEmpty,
-                     "a failed focus release stops the handoff before activating its target")
-        for oldWindow: CGWindowID? in [nil, 66] {
-            resetFocus()
-            Bridge.setFrontProcess = { _, _, options in frontOptions.append(options); return .failure }
-            focus(replacing: oldWindow); Queue.main.finish()
-            suite.expect(results == [true] && frontOptions == [0x400]
-                            && hasFocusRecords(oldWindow == nil ? [(77, 1)] : [(66, 2), (77, 1)])
-                            && !events.contains("event:1"),
-                         "a refused no-raise activation falls back to the focus handoff and reports success")
+    // MARK: - The window switched from
 
-            for activationResult: CGError? in [.success, .failure, nil] {
-                resetFocus()
-                if let activationResult {
-                    Bridge.setFrontProcess = { _, _, options in
-                        frontOptions.append(options)
-                        return activationResult
-                    }
-                } else {
-                    Bridge.setFrontProcess = nil
+    private static func sourceChecks(_ suite: TestSuite) {
+        let cases: [(name: String, change: Change, source: WindowActivator.Source, log: [String], staged: Bool)] = [
+            ("the source goes behind the target", { _ in }, editor, ["AXRaise 1", "AXRaise 3"] + prepared(3).dropLast(),
+             true),
+            ("a target already in front is not covered", { $0.frontmost = 20 }, editor,
+             ["AXRaise 3"] + prepared(3).dropLast(), true),
+            ("a target with the keyboard needs nothing", {
+                $0.frontmost = 20
+                $0.apps[20]?.focused = 3
+                $0.windows.sort { a, _ in a.id == 3 }
+            }, editor, [], true),
+            ("a source on another desktop", { $0[1].spaces = [2] }, editor, [], false),
+            ("a target on another desktop", { $0[3].spaces = [2] }, editor, [], false),
+            ("without Accessibility", { $0.isTrusted = false }, editor, [], false),
+            ("a source without a window", { _ in }, .init(pid: 10), [], false),
+            ("a source of the same app", { _ in }, .init(pid: 20, windowID: 2), [], false),
+            ("Bento's own editor", { _ in }, .init(pid: WindowActivator.ownPID, windowID: 1, windowOwnerPID: 10), [],
+             false),
+            ("a minimized source", { $0[1].isMinimized = true }, editor, [], false),
+            ("a source that cannot be found", { $0[1].isPublished = false; $0.apps[10]?.focused = nil }, editor, [],
+             false),
+            ("a target that cannot be found", { $0[3].isPublished = false }, editor, [], false),
+            ("a source that refuses", { $0.refuses = { $0 == "AXRaise 1" } }, editor,
+             ["AXRaise 1", "AXRaise 3"] + prepared(3).dropLast(), false),
+        ]
+        for test in cases {
+            desktop(test.change) { desktop in
+                desktop.remoteElements = [0: 1, 1: 3]
+                let target = WindowActivator.Target(windowID: 3, appPID: 20, ownerPID: 20)
+                let staged = WindowActivator.stageSource(test.source, behind: target) {
+                    true
                 }
-                Bridge.postEventRecord = { _, bytes in
-                    records.append(Array(UnsafeBufferPointer(start: bytes, count: 0x100)))
-                    // A mouse press would succeed, but disabled raising must
-                    // never use it to recover from this refused focus record.
-                    return bytes[0x08] == 0x0d && bytes[0x3c] == 77 ? .failure : .success
+                suite.expect(desktop.log == test.log && staged == test.staged && desktop.tokens.isEmpty,
+                             "\(test.name): \(desktop.log), staged \(staged)")
+            }
+        }
+        // Staging twice would raise the source over a target that still settles.
+        for (name, frontmost, change, stagings) in [
+            ("the target stays in front", 20, { _ in }, 0), ("the source is in front again", 10, { _ in }, 1),
+            ("nothing is in front", nil, { _ in }, 1),
+            ("the first staging was not confirmed", 20, { $0.refuses = { $0 == "AXFocusedWindow=3 of app 20" } }, 1),
+            ("the source was minimized", 20, { $0[1].isMinimized = true }, 1),
+        ] as [(String, pid_t?, Change, Int)] {
+            desktop(change) { desktop in
+                desktop.heldLanes = [.writes]
+                WindowActivator.activate(item(desktop, 3), source: editor)
+                desktop.apps[20]?.focused = 2
+                desktop.heldLanes = []
+                desktop.settle()
+                desktop[1].isMinimized = false
+                desktop.frontmost = frontmost
+                desktop.apps[20]?.focused = 2
+                desktop.clearLog()
+                desktop.advance(by: 1)
+                suite.expect(desktop.log.contains("front 3")
+                                && desktop.reads.filter { $0 == "AXMinimized of 1" }.count == stagings,
+                             "a second pass stages the source again when \(name): \(stagings)")
+            }
+        }
+        desktop { desktop in
+            WindowActivator.activate(item(desktop, 3), retry: false, source: editor)
+            suite.expect(!desktop.log.contains("AXRaise 1"), "staging waits for its own lane")
+            WindowActivator.supersedePendingActivations(for: 10)
+            desktop.clearLog()
+            desktop.settle()
+            suite.expect(desktop.log.isEmpty && desktop.reads.isEmpty,
+                         "a newer switch cancels staging before it asks anything")
+        }
+    }
+
+    /// Minimizing the window a switch brought forward returns to the window it came from.
+    private static func minimizeRestoreChecks(_ suite: TestSuite) {
+        let returned = prepared(1, 10) + ["front 1", "press 1"]
+        let cases: [(name: String, source: WindowActivator.Source, during: Change, log: [String])] = [
+            ("the source window returns alone", editor, { _ in }, returned),
+            ("a source without a window raises no other", .init(pid: 10), { _ in }, ["activate 10"]),
+            ("a hidden source is shown first", editor, { $0.apps[10]?.isHidden = true }, ["unhide 10"] + returned),
+            ("a source that quit", editor, { $0.apps[10] = nil }, []),
+            ("a newer switch", editor, { _ in WindowActivator.supersedePendingActivations(for: 20) }, []),
+            ("the source is already in front", editor, { $0.frontmost = 10 }, []),
+            ("the user went to another app", editor, { $0.activate(30) }, []),
+        ]
+        for test in cases {
+            desktop({ $0.addApp(30, "Notes") }) { desktop in
+                WindowActivator.activate(item(desktop, 3), retry: false, source: test.source)
+                desktop.settle()
+                desktop.clearLog()
+                test.during(desktop)
+                desktop[3].isMinimized = true
+                desktop.notify(kAXWindowMiniaturizedNotification, from: desktop.element(3))
+                desktop.settle()
+                suite.expect(Array(requests(desktop).prefix(max(1, test.log.count))) == test.log,
+                             "minimizing the target, \(test.name): \(requests(desktop))")
+                desktop.advance(by: 2)
+                suite.expect(!desktop.isObservingActivations, "\(test.name): nothing is watched afterwards")
+            }
+        }
+        desktop { desktop in
+            desktop.refuses = { $0.hasPrefix("observe AXWindowMiniaturized") }
+            WindowActivator.activate(item(desktop, 3), retry: false, source: editor)
+            suite.expect(!desktop.isObservingActivations && desktop.observed.isEmpty,
+                         "an app that refuses the observer is left alone")
+        }
+    }
+
+    /// The Dock animation lasts a while, and the system promotes a window of its own choice during it.
+    private static func minimizePromotionChecks(_ suite: TestSuite) {
+        let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification, done
+            = kAXWindowMiniaturizedNotification
+        func minimized(_ desktop: SwitcherDesktop) { desktop[3].isMinimized = true }
+        /// The system shows window 2, the target's sibling, instead.
+        func promoted(_ desktop: SwitcherDesktop) { desktop.apps[20]?.focused = 2 }
+        let cases: [(name: String, steps: [(notification: String, change: Change)], asks: Int, isWatching: Bool)] = [
+            ("the button is pressed", [(minimize, minimized)], 1, true),
+            ("the button is pressed and the window stays", [(minimize, { _ in })], 0, true),
+            ("another window takes the focus first", [(minimize, promoted)], 1, true),
+            ("the focus moves without a minimize", [(focus, promoted)], 0, true),
+            ("the focus moves after the press", [(minimize, { _ in }), (focus, promoted)], 1, false),
+            ("the user is elsewhere when the focus moves",
+             [(minimize, { _ in }), (focus, { minimized($0); $0.frontmost = 30 })], 0, true),
+            ("the system shows another app meanwhile",
+             [(minimize, { _ in }), ("", { minimized($0); $0.activate(30) })], 1, true),
+            ("the focus moves once it is minimized", [(done, minimized), (focus, promoted)], 2, false),
+            ("it is minimized twice", [(done, minimized), (done, { _ in })], 1, true),
+            ("another app comes forward", [("", { $0.activate(30) })], 0, false),
+            ("another process of the target's app comes forward", [("", { $0.activate(21) })], 0, true),
+            ("Bento comes forward", [("", { $0.activate(WindowActivator.ownPID) })], 0, true),
+        ]
+        for test in cases {
+            desktop({
+                $0.addApp(30, "Notes")
+                $0.addApp(21, "Browser")
+            }) { desktop in
+                WindowActivator.activate(item(desktop, 3), retry: false, source: editor)
+                desktop.settle()
+                desktop.apps[20]?.focused = 3
+                desktop.clearLog()
+                // The source never comes forward by itself here, so each request shows.
+                desktop.refuses = { $0.hasPrefix("front") || $0.hasPrefix("activate") }
+                for (notification, change) in test.steps {
+                    change(desktop)
+                    guard !notification.isEmpty else { continue }
+                    let source = [minimize: desktop.button(3), done: desktop.element(3)][notification]
+                        ?? AXUIElementCreateApplication(20)
+                    desktop.notify(notification, from: source)
+                    desktop.settle()
                 }
-                focus(replacing: oldWindow); Queue.main.finish()
-                suite.expect(results == [false] && frontOptions == (activationResult == nil ? [] : [0x400])
-                                && hasFocusRecords(oldWindow == nil ? [(77, 1)] : [(66, 2), (77, 1), (66, 1)]),
-                             "an undelivered focus gain restores old focus without a raising request or mouse press")
+                let asked = requests(desktop).filter { $0 == "front 1" }.count
+                suite.expect(asked == test.asks && desktop.isObservingActivations == test.isWatching,
+                             "minimizing after a switch, \(test.name): asked \(asked) times, "
+                                 + "\(desktop.isObservingActivations ? "still" : "no longer") watching")
+                desktop.advance(by: 2)
+                if [minimize, done].contains(test.steps[0].notification) {
+                    suite.expect(!desktop.isObservingActivations, "\(test.name): the watch ends with the animation")
+                }
             }
+        }
+    }
 
-            resetFocus()
-            var lookups = 0
-            Bridge.processForPID = { _, _ in
-                lookups += 1
-                return lookups == (oldWindow == nil ? 2 : 3) ? -1 : noErr
+    // MARK: - Minimized or not
+
+    private static func minimizedStateChecks(_ suite: TestSuite) {
+        // The list can be stale; the window server's tags decide, then the app.
+        let cases: [(name: String, change: Change, isMinimized: Bool)] = [
+            ("the window server says so", { $0[3].isMinimized = true }, true),
+            ("the window server says it is restored", { $0[3].axTitle = "" }, false),
+            ("the app says so without tags", {
+                $0[3].isMinimized = true
+                DesktopPort.current.details = { _ in nil }
+            }, true),
+            ("nobody says, so the list does", {
+                $0.isTrusted = false
+                DesktopPort.current.details = { _ in nil }
+            }, true),
+        ]
+        for test in cases {
+            desktop { desktop in
+                var listed = item(desktop, 3)
+                listed.isMinimized = test.name.hasPrefix("nobody")
+                test.change(desktop)
+                WindowActivator.activate(listed, retry: false)
+                suite.expect(desktop.log.contains("AXRaise 3") != test.isMinimized || !desktop.isTrusted,
+                             "a minimized window is not prepared early: \(test.name)")
             }
-            focus(replacing: oldWindow); Queue.main.finish()
-            suite.expect(results == [false] && frontOptions == [0x400]
-                            && hasFocusRecords(oldWindow == nil ? [] : [(66, 2), (66, 1)]),
-                         "losing the process after activation reports failure without a raising fallback")
         }
+        desktop { desktop in
+            suite.expect(WindowActivator.windowMinimizedState(windowID: 3, pid: 20) == false,
+                         "a window answers for itself")
+            desktop[3].errors[kAXMinimizedAttribute] = .cannotComplete
+            suite.expect(WindowActivator.windowMinimizedState(windowID: 3, pid: 20) == nil
+                            && WindowActivator.windowMinimizedState(windowID: 8, pid: 20) == nil,
+                         "a state the app cannot give stays unknown")
+            desktop.isTrusted = false
+            desktop.clearLog()
+            suite.expect(WindowActivator.windowMinimizedState(windowID: 2, pid: 20) == nil && desktop.reads.isEmpty,
+                         "without Accessibility it stays unknown and nothing is asked")
+        }
+        // Minimizing: the attribute first, then the button of an app that ignores it.
+        for (name, change, minimized, log, accepted) in [
+            ("minimize", { _ in }, true, ["AXMinimized=true of 3"], true),
+            ("already minimized", { $0[3].isMinimized = true }, true, [], true),
+            ("restore", { $0[3].isMinimized = true }, false, ["AXMinimized=false of 3"], true),
+            ("a refused restore", { $0[3].isMinimized = true; $0.refuses = { $0.hasPrefix("AX") } }, false,
+             ["AXMinimized=false of 3"], false),
+            ("a refused minimize", { $0.refuses = { $0.hasPrefix("AXMin") } }, true,
+             ["AXMinimized=true of 3", "AXPress button 3"], true),
+            ("a refused minimize without a working button",
+             { $0.refuses = { $0.hasPrefix("AX") }; $0[3].minimizeButton = false }, true,
+             ["AXMinimized=true of 3"], false),
+        ] as [(String, Change, Bool, [String], Bool)] {
+            desktop(change) { desktop in
+                let result = WindowActivator.setWindowMinimized(minimized, windowID: 3, pid: 20)
+                suite.expect(desktop.log == log && result == accepted, "\(name): \(desktop.log), \(result)")
+            }
+        }
+    }
 
-        for oldWindow: CGWindowID? in [nil, 66] {
-            resetFocus()
-            Bridge.setFrontProcess = nil
-            focus(replacing: oldWindow); Queue.main.finish()
-            suite.expect(results == [true] && frontOptions.isEmpty
-                            && hasFocusRecords(oldWindow == nil ? [(77, 1)] : [(66, 2), (77, 1)]),
-                         "a missing no-raise activation still moves focus through the previous handoff")
-        }
+    // MARK: - Another desktop
 
-        resetFocus(); focus(replacing: 66)
-        current = false
-        Bridge.setFrontProcess = { _, _, options in frontOptions.append(options); return .failure }
-        Queue.main.finish()
-        suite.expect(results == [false] && frontOptions.isEmpty
-                        && hasFocusRecords([(66, 2), (66, 1)]),
-                     "a hover that ends first restores the old window and does not fall back")
+    private static func hopChecks(_ suite: TestSuite) {
+        for (name, change, pid, log, succeeded) in [
+            ("a parked window travels alone", { $0[3].isPublished = false; $0.remoteElements = [4: 3] }, 20,
+             prepared(3), true),
+            ("a refused raise is reported", { $0.refuses = { $0 == "AXRaise 3" } }, 20, prepared(3), false),
+            ("a window that cannot be found", { $0[3].isPublished = false; $0.remoteElements = [:] }, 20, [], false),
+            ("without Accessibility", { $0.isTrusted = false }, 20, [], false),
+            ("Bento itself", { _ in }, getpid(), [], false), ("no process", { _ in }, 0, [], false),
+        ] as [(String, Change, pid_t, [String], Bool)] {
+            desktop(change) { desktop in
+                let result = WindowActivator.raiseWindowOnHiddenSpace(.init(windowID: 3, appPID: pid, ownerPID: pid))
+                suite.expect(desktop.log == log && result == succeeded, "\(name): \(desktop.log), \(result)")
+            }
+        }
+    }
 
-        resetFocus(); focus(replacing: 66)
-        Bridge.setFrontProcess = { _, _, options in
-            frontOptions.append(options)
-            Activator.focusedID = 88
-            return .failure
+    // MARK: - Focus without raising
+
+    /// Focus follows the mouse: the keyboard moves, the stacking order stays.
+    private static func focusWithoutRaiseChecks(_ suite: TestSuite) {
+        let same: CGWindowID? = 2
+        let cases: [(name: String, focused: CGWindowID?, change: Change, early: [String], late: [String], result: Bool)]
+            = [
+            ("another app", nil, { _ in }, ["make 3 key", "focus 3"], [], true),
+            ("the same app", same, { _ in }, ["unfocus 2"], ["make 3 key", "focus 3"], true),
+            ("no way to send events", same, { _ in DesktopPort.current.post = nil }, [], [], false),
+            ("a process without an identity", nil, { _ in DesktopPort.current.process = { _ in nil } }, [], [], false),
+            ("a refused release", same, { $0.refuses = { $0 == "unfocus 2" } }, ["unfocus 2"], [], false),
+            ("a refused activation", nil, { $0.refuses = { $0 == "make 3 key" } }, ["make 3 key", "focus 3"], [], true),
+            ("no activation request", nil, { _ in DesktopPort.current.setFront = nil }, ["focus 3"], [], true),
+            ("a refused focus", same, { $0.refuses = { $0 == "focus 3" } }, ["unfocus 2"],
+             ["make 3 key", "focus 3", "focus 2"], false),
+            ("a refused focus after the app moved on", same,
+             { $0.refuses = { $0 == "focus 3" }; $0.apps[20]?.focused = 5 },
+             ["unfocus 2"], ["make 3 key", "focus 3"], false),
+        ]
+        for test in cases {
+            desktop({ desktop in
+                desktop.windows.append(.init(id: 5, owner: 20))
+                desktop.frontmost = 20
+                test.change(desktop)
+            }) { desktop in
+                var result: Bool?
+                SpaceWindowBridge.focusWithoutRaise(3, ownerPID: 20, replacing: test.focused, while: { true }) {
+                    result = $0
+                }
+                let early = desktop.log
+                desktop.advance(by: 0.1)
+                suite.expect(early == test.early && desktop.log == test.early + test.late && result == test.result,
+                             "focus without raising, \(test.name): \(desktop.log), "
+                                 + "\(result.map(String.init) ?? "no answer")")
+            }
         }
-        Bridge.postEventRecord = { _, bytes in
-            records.append(Array(UnsafeBufferPointer(start: bytes, count: 0x100)))
-            return bytes[0x08] == 0x0d && bytes[0x3c] == 77 ? .failure : .success
+        for startsCurrent in [false, true] {
+            desktop({ $0.frontmost = 20 }) { desktop in
+                var isCurrent = startsCurrent
+                var result: Bool?
+                SpaceWindowBridge.focusWithoutRaise(3, ownerPID: 20, replacing: 2, while: { isCurrent }) { result = $0 }
+                isCurrent = false
+                desktop.advance(by: 0.1)
+                suite.expect(desktop.log == (startsCurrent ? ["unfocus 2", "focus 2"] : []) && result == false,
+                             "a hover that ended "
+                                 + "\(startsCurrent ? "meanwhile gives the keyboard back" : "before does nothing")")
+            }
         }
-        Queue.main.finish()
-        suite.expect(results == [false] && frontOptions == [0x400]
-                        && hasFocusRecords([(66, 2), (77, 1)]),
-                     "a failed focus gain neither raises the target nor restores old focus over a newer window")
-        resetFocus()
     }
 }

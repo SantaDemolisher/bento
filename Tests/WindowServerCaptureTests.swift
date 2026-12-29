@@ -2,51 +2,23 @@
 // Copyright (C) 2026 Vorssaint
 
 import CoreGraphics
-import CoreImage
 import Foundation
-import ScreenCaptureKit
 
-/// The production refresh loop and capture queue run against a controllable
-/// native call, permission check and clock. No real windows are captured.
+/// The production capture and its queue run against a controllable native
+/// call, permission check and clock. No real windows are captured.
 enum WindowServerCaptureContract {
-    final class Provider {
-        static let shared = Provider()
-        static let defaultMaxPixelSize: CGFloat = 640
-        static let rectifyContext = CIContext()
-        var cache: [CGWindowID: CGImage] = [:]
-        var lastTouched: [CGWindowID: TimeInterval] = [:]
-        var warming = false
-
-        func startWarming() { warming = true }
-        func stopWarming() { warming = false }
-
-        struct Permissions {
-            static let shared = Permissions()
-            let screenRecording = true
+    enum Provider {
+        static var connection: UInt32 = 1
+        static var native: WindowPreviewProvider.NativeCapture? = { connection, id, count, options in
+            Fake.capture(connection: connection, id: id.pointee, count: count, options: options)
         }
-
-        static func screenIsInView() -> Bool { true }
-        static func captureIsPaused(excludedAppsKey: String) -> Bool { false }
-        func pruneCache(keeping active: Set<CGWindowID>) {}
-
-        // There are no real shareable windows in the fixture, including when
-        // a simulated native capture fails and the refresh tries its fallback.
-        struct SCShareableContent {
-            let windows: [SCWindow] = []
-            static func excludingDesktopWindows(_ exclude: Bool, onScreenWindowsOnly: Bool) async throws -> Self {
-                Self()
-            }
-        }
-
-        typealias CGSConnectionID = UInt32
-        typealias CGSCaptureFunction =
-            @convention(c) (CGSConnectionID, UnsafeMutablePointer<UInt32>, UInt32, UInt32) -> Unmanaged<CFArray>?
-        static var windowServerConnection: CGSConnectionID = 1
-        static let windowServerCaptureOptions: UInt32 = (1 << 8) | (1 << 11)
         /// Replaced on every reset, so pauses never carry from one case to the next.
         static var windowServerCaptures = Fake.makeQueue()
-        static var windowServerCapture: CGSCaptureFunction? = { connection, id, count, options in
-            Fake.capture(connection: connection, id: id.pointee, count: count, options: options)
+
+        static func captureViaWindowServer(_ id: CGWindowID, waitingForOtherCaptures: Bool = true) async -> CGImage? {
+            await WindowPreviewProvider.captureViaWindowServer(id, waitingForOtherCaptures: waitingForOtherCaptures,
+                                                               connection: connection, native: native,
+                                                               queue: windowServerCaptures)
         }
     }
 
@@ -113,7 +85,7 @@ enum WindowServerCaptureContract {
                 maximumInFlight = max(maximumInFlight, inFlight)
                 calls.append(id)
                 argumentsValid = argumentsValid && connection == 1 && count == 1
-                    && options == Provider.windowServerCaptureOptions
+                    && options == WindowPreviewProvider.nativeCaptureOptions
                 usedMainThread = usedMainThread || Thread.isMainThread
                 return (heldIDs.contains(id), mode)
             }
@@ -147,9 +119,6 @@ enum WindowServerCaptureContract {
                 clockReads = 0
             }
             Provider.windowServerCaptures = makeQueue()
-            Provider.shared.cache.removeAll()
-            Provider.shared.lastTouched.removeAll()
-            Provider.shared.warming = false
         }
     }
 
@@ -170,6 +139,7 @@ enum WindowServerCaptureContract {
     }
 
     static func run(_ suite: TestSuite) {
+        runPanelUpdates(suite)
         let finished = DispatchSemaphore(value: 0)
 
         // Every rejection must release the queue, and a successful capture
@@ -187,17 +157,17 @@ enum WindowServerCaptureContract {
         }
 
         Fake.reset()
-        Provider.windowServerConnection = 0
+        Provider.connection = 0
         launch(22, finished: finished)
         suite.expect(wait(finished) && Fake.lock.withLock { Fake.calls.isEmpty },
                      "a missing connection does not enter native capture")
-        Provider.windowServerConnection = 1
-        let capture = Provider.windowServerCapture
-        Provider.windowServerCapture = nil
+        Provider.connection = 1
+        let capture = Provider.native
+        Provider.native = nil
         launch(23, finished: finished)
         suite.expect(wait(finished) && Fake.lock.withLock { Fake.calls.isEmpty },
                      "an unavailable capture function does not enter the queue")
-        Provider.windowServerCapture = capture
+        Provider.native = capture
 
         Fake.reset(holding: [1, 3])
         launch(1, finished: finished)
@@ -272,6 +242,87 @@ enum WindowServerCaptureContract {
         runStallGuards(suite, finished: finished)
         runScreenCaptureKitTurns(suite, finished: finished)
         runProductionWiring(suite)
+    }
+
+    /// A panel's thumbnails: published in batches, and never after the panel closed.
+    private static func runPanelUpdates(_ suite: TestSuite) {
+        let items = (1...4).map { id in
+            SwitcherItem.window(id: CGWindowID(id), title: "", appName: "App", pid: 10, isOnScreen: false,
+                                isMinimized: true, frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        SwitcherDesktop.use { desktop in
+            var arrive: (CGWindowID, CGImage) -> Void = { _, _ in }
+            var tasks: [Task<Void, Never>] = []
+            let updates = SwitcherPreviewUpdates { _, onUpdate in
+                arrive = onUpdate
+                tasks.append(Task {})
+                return tasks.last
+            }
+            var listed: Set<CGWindowID> = [1, 2, 3], published: [Set<CGWindowID>] = []
+            func start() {
+                updates.start(for: items, isListed: { listed.contains($0) },
+                              deliver: { published.append(Set($0.keys)) })
+            }
+            start()
+            for id in 1...4 { arrive(CGWindowID(id), Fake.image) }
+            suite.expect(published.isEmpty, "thumbnails wait for each other")
+            listed.remove(3)
+            desktop.advance(by: 0.05)
+            suite.expect(published == [[1, 2]], "one batch publishes them, without the windows that left the panel")
+            arrive(1, Fake.image)
+            updates.cancel()
+            desktop.advance(by: 1)
+            suite.expect(published.count == 1 && tasks[0].isCancelled,
+                         "a closed panel publishes and captures nothing more")
+            start()
+            start()
+            suite.expect(tasks[1].isCancelled && !tasks[2].isCancelled, "a new request replaces the last")
+            arrive(2, Fake.image)
+            desktop.advance(by: 1)
+            suite.expect(published == [[1, 2], [2]], "a reopened panel starts without the old thumbnails")
+        }
+
+        func spin(until condition: () -> Bool) -> Bool {
+            let deadline = Date().addingTimeInterval(5)
+            while !condition() {
+                guard Date() < deadline else { return false }
+                RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            }
+            return true
+        }
+        func finish(_ tasks: Task<Void, Never>?...) -> Bool {
+            let done = Fake.Flag()
+            Task.detached {
+                for case let task? in tasks { await task.value }
+                done.set()
+            }
+            return spin { done.isSet }
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "App", windows: [1, 2, 3, 4])
+            Fake.reset(holding: [1])
+            let provider = WindowPreviewProvider(port: PreviewCapturePort(
+                mayCapture: { true },
+                capture: { await Provider.captureViaWindowServer($0, waitingForOtherCaptures: $1) },
+                shareableWindows: { [] }))
+            var delivered: [CGWindowID] = []
+            func refresh(_ items: [SwitcherItem]) -> Task<Void, Never>? {
+                provider.refreshPreviews(for: items, maxPixelSize: 640, excludedAppsKey: "") { id, _ in
+                    delivered.append(id)
+                }
+            }
+            let closed = refresh(Array(items.prefix(2)))
+            suite.expect(spin { Fake.entered.wait(timeout: .now()) == .success },
+                         "the first capture reaches the window server")
+            closed?.cancel()
+            let open = refresh([items[2], items[3], items[2]])
+            Fake.release.signal()
+            suite.expect(finish(closed, open)
+                            && Fake.lock.withLock { Fake.calls == [1, 3, 4] && Fake.maximumInFlight == 1 },
+                         "one capture runs at a time, once per window, and none for a panel that closed: \(Fake.calls)")
+            suite.expect(delivered == [3, 4] && (1...4).filter { provider.cachedPreview(for: $0) != nil } == [3, 4],
+                         "only the open panel's thumbnails are delivered and kept")
+        }
     }
 
     /// The app's own queue asks tccd first, and the switcher captures only

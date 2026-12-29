@@ -9,11 +9,11 @@ enum WindowFocusHistoryTests {
         let entries = [Entry(windowID: 20, pid: 2), Entry(windowID: 10, pid: 1),
                        Entry(windowID: 30, pid: 3), Entry(windowID: 11, pid: 1)]
         // C was recorded long ago.
-        let reconciled = WindowUseOrder.reconciled([30], existing: [10, 11, 20, 30],
+        let reconciled: [UInt32] = WindowUseOrder.reconciled([30], existing: [10, 11, 20, 30],
                                                   frontToBack: [20, 10, 30, 11])
         let baseline = WindowUseOrder.order(entries, windowHistory: reconciled,
                                              appHistory: [2, 1, 3], frontToBack: [20, 10, 30, 11])
-        expect(baseline.map { entries[$0].windowID } == [30, 20, 10, 11],
+        expect(baseline.compactMap { entries[$0].windowID } == [30, 20, 10, 11],
                "control reproduces stale window ordering before activation evidence")
         var history = WindowFocusHistory()
         let a = history.activate(1)!
