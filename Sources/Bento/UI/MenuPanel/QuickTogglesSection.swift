@@ -52,14 +52,7 @@ struct PanelQuickTogglesView: View {
             Label(FeatureStrings.quickToggles(l10n.language).pageTitle, systemImage: "togglepower")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            Button(action: onClose) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .help(l10n.s.uninstallerCancel)
+            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
         }
     }
 }

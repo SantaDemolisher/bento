@@ -9,296 +9,139 @@ struct ChargePolicyTests {
     let suite: TestSuite
 
     static func run(_ suite: TestSuite) {
+        // Each row states only the outputs it constrains. Keep every comparison independent.
+        func check(_ why: String, _ input: PolicyInput,
+                   inhibitCharging: Bool? = nil, discharge: Bool? = nil, ceiling: Int? = nil,
+                   state: ChargeEngineState? = nil, sailingActive: Bool? = nil, heatPaused: Bool? = nil,
+                   heatProtectionBegan: Bool? = nil, heatProtectionEnded: Bool? = nil,
+                   topUpFinished: Bool? = nil, dischargeFinished: Bool? = nil, line: UInt = #line) {
+            let d = ChargePolicy.decide(input)
+            if let inhibitCharging { suite.assertEqual(d.inhibitCharging, inhibitCharging, why, line: line) }
+            if let discharge { suite.assertEqual(d.discharge, discharge, why, line: line) }
+            if let ceiling { suite.assertEqual(d.ceiling, ceiling, why, line: line) }
+            if let state { suite.assertEqual(d.state, state, why, line: line) }
+            if let sailingActive { suite.assertEqual(d.sailingActive, sailingActive, why, line: line) }
+            if let heatPaused { suite.assertEqual(d.heatPaused, heatPaused, why, line: line) }
+            if let heatProtectionBegan {
+                suite.assertEqual(d.heatProtectionBegan, heatProtectionBegan, why, line: line)
+            }
+            if let heatProtectionEnded {
+                suite.assertEqual(d.heatProtectionEnded, heatProtectionEnded, why, line: line)
+            }
+            if let topUpFinished { suite.assertEqual(d.topUpFinished, topUpFinished, why, line: line) }
+            if let dischargeFinished { suite.assertEqual(d.dischargeFinished, dischargeFinished, why, line: line) }
+        }
+
         let tests = Self(suite: suite)
-        tests.testChargesBelowLimit()
-        tests.testHoldsAtLimit()
-        tests.testStopsAboveLimitWithoutDischarge()
-        tests.testLimitOfHundredBehavesLikeStockMac()
-        tests.testFullBatteryAtHundredLimitReportsPause()
-        tests.testAutomaticDischargeDrainsToLimit()
-        tests.testAutomaticDischargeRequiresAdapter()
-        tests.testAutomaticDischargeRequiresHardwareSupport()
-        tests.testDischargeStopsExactlyAtLimit()
-        tests.testSailingArmsOnReachingLimit()
-        tests.testSailingKeepsChargingOffInsideTheBand()
-        tests.testSailingResumesChargingAtFloorOfBand()
-        tests.testSailingNeverHoldsBelowHardFloor()
-        tests.testSailingBandClampsToHardFloor()
-        tests.testSailingInactiveChargesNormallyBelowLimit()
-        tests.testHeatProtectionPausesAtThreshold()
-        tests.testHeatProtectionHoldsWithinHysteresisBand()
-        tests.testHeatProtectionReleasesBelowHysteresis()
-        tests.testHeatProtectionDisabledClearsStalePause()
-        tests.testHeatProtectionOutranksTopUp()
-        tests.testHeatProtectionOutranksAutomaticDischarge()
-        tests.testPausePinsAtCapturedPercent()
-        tests.testPauseAllowsChargingIfBatteryDropsBelowPin()
-        tests.testPauseOutranksTopUp()
-        tests.testTopUpChargesPastLimit()
-        tests.testTopUpCompletesAtTarget()
-        tests.testTopUpHonorsCustomTarget()
-        tests.testManualDischargeRunsToTarget()
-        tests.testManualDischargeCompletesAtTarget()
-        tests.testManualDischargeAbortsWhenUnplugged()
+        check("below the limit it charges", .init(percent: 50, limit: 80),
+              inhibitCharging: false, discharge: false, ceiling: 80, state: .charging)
+        check("at the limit it holds", .init(percent: 80, limit: 80),
+              inhibitCharging: true, discharge: false, state: .pause)
+        check("above the limit it waits, and must not drain unless automatic discharge is on",
+              .init(percent: 95, limit: 80),
+              inhibitCharging: true, discharge: false, state: .pause)
+        check("a limit of 100 behaves like a stock Mac", .init(percent: 90, limit: 100),
+              inhibitCharging: false, ceiling: 100, state: .charging)
+        check("a full battery at a limit of 100 reports a pause", .init(percent: 100, limit: 100),
+              state: .pause)
+        check("automatic discharge drains to the limit", .init(percent: 95, limit: 80, automaticDischarge: true),
+              inhibitCharging: true, discharge: true, state: .discharging)
+        check("it cannot force a discharge on battery power",
+              .init(percent: 95, externalConnected: false, limit: 80, automaticDischarge: true),
+              discharge: false, state: .pause)
+        check("automatic discharge needs hardware support",
+              .init(percent: 95, limit: 80, automaticDischarge: true, canDischarge: false),
+              discharge: false)
+        check("at the limit there is nothing left to drain", .init(percent: 80, limit: 80, automaticDischarge: true),
+              discharge: false, state: .pause)
+        check("sailing starts on reaching the limit",
+              .init(percent: 80, limit: 80, sailingEnabled: true, sailingLevel: 5),
+              inhibitCharging: true, sailingActive: true)
+        check("sailing keeps charging off inside the band",
+              .init(percent: 77, limit: 80, sailingEnabled: true, sailingLevel: 5, sailingActive: true),
+              inhibitCharging: true, state: .sailing, sailingActive: true)
+        check("at limit minus sailing level charging resumes",
+              .init(percent: 75, limit: 80, sailingEnabled: true, sailingLevel: 5, sailingActive: true),
+              inhibitCharging: false, state: .charging, sailingActive: false)
+        check("a huge band would resume at 5%, but below 20% charging always resumes",
+              .init(percent: 19, limit: 80, sailingEnabled: true, sailingLevel: 75, sailingActive: true),
+              inhibitCharging: false, state: .charging)
+        check("25% is still above the 20% floor",
+              .init(percent: 25, limit: 80, sailingEnabled: true, sailingLevel: 75, sailingActive: true),
+              inhibitCharging: true, state: .sailing)
+        check("without sailing it charges normally below the limit",
+              .init(percent: 77, limit: 80, sailingEnabled: true, sailingLevel: 5, sailingActive: false),
+              inhibitCharging: false, state: .charging)
+        check("heat protection pauses at the threshold",
+              .init(percent: 50, temperature: 35.0, limit: 80, heatProtectionEnabled: true, maxTemperature: 35),
+              inhibitCharging: true, state: .heatProtect, heatPaused: true, heatProtectionBegan: true)
+        check("cooled to 34 °C, but the release point is 33 °C",
+              .init(percent: 50, temperature: 34.0, limit: 80, heatProtectionEnabled: true, maxTemperature: 35,
+                    heatPaused: true),
+              inhibitCharging: true, state: .heatProtect)
+        check("heat protection releases below 33 °C",
+              .init(percent: 50, temperature: 32.9, limit: 80, heatProtectionEnabled: true, maxTemperature: 35,
+                    heatPaused: true),
+              inhibitCharging: false, state: .charging, heatPaused: false, heatProtectionEnded: true)
+        check("turning heat protection off clears a stale pause",
+              .init(percent: 50, temperature: 45, limit: 80, heatProtectionEnabled: false, heatPaused: true),
+              state: .charging, heatPaused: false)
+        check("heat protection outranks a top-up",
+              .init(percent: 50, temperature: 40, limit: 80, heatProtectionEnabled: true, maxTemperature: 35,
+                    topUpActive: true),
+              inhibitCharging: true, state: .heatProtect)
+        check("do not add discharge heat to a hot battery",
+              .init(percent: 95, temperature: 40, limit: 80, automaticDischarge: true,
+                    heatProtectionEnabled: true, maxTemperature: 35),
+              discharge: false, state: .heatProtect)
+        check("a manual pause pins at the captured percent", .init(percent: 62, limit: 80, pausedAtPercent: 62),
+              inhibitCharging: true, ceiling: 62, state: .pause)
+        check("a manual pause tops back up to the pinned level", .init(percent: 58, limit: 80, pausedAtPercent: 62),
+              inhibitCharging: false, state: .pause)
+        check("a manual pause outranks a top-up",
+              .init(percent: 62, limit: 80, topUpActive: true, pausedAtPercent: 62),
+              inhibitCharging: true, state: .pause)
+        check("a top-up charges past the limit", .init(percent: 85, limit: 80, topUpTarget: 100, topUpActive: true),
+              inhibitCharging: false, ceiling: 100, state: .topUp)
+        check("a finished top-up falls back to the user's limit",
+              .init(percent: 100, limit: 80, topUpTarget: 100, topUpActive: true),
+              inhibitCharging: true, ceiling: 80, topUpFinished: true)
+        check("a top-up honours its own target", .init(percent: 90, limit: 80, topUpTarget: 90, topUpActive: true),
+              topUpFinished: true)
+        check("a manual discharge runs to its target", .init(percent: 70, limit: 80, manualDischargeTarget: 50),
+              inhibitCharging: true, discharge: true, ceiling: 50, state: .discharging)
+        check("a manual discharge completes at its target", .init(percent: 50, limit: 80, manualDischargeTarget: 50),
+              discharge: false, dischargeFinished: true)
+        check("unplugging ends the forced discharge",
+              .init(percent: 70, externalConnected: false, limit: 80, manualDischargeTarget: 50),
+              discharge: false, dischargeFinished: true)
         tests.testPrecedenceOrderIsHeatPauseTopUpDischarge()
         tests.testNeverChargesAndDischargesSimultaneously()
         tests.testNeverInhibitsChargingWhenDeeplyDischarged()
         tests.testCeilingAlwaysWithinValidRange()
         tests.testDischargeNeverRequestedWithoutAdapter()
         tests.testSailingCycleConvergesAndOscillatesWithinBand()
-        tests.testUnknownTemperatureNeverTripsHeatProtection()
-        tests.testUnknownTemperatureHoldsAnExistingHeatPause()
-        tests.testDisablingHeatProtectionClearsPauseEvenWithUnknownTemperature()
+        check("an unreadable sensor must not be treated as 0 °C",
+              .init(percent: 50, temperature: nil, limit: 80, heatProtectionEnabled: true, maxTemperature: 35),
+              state: .charging, heatPaused: false, heatProtectionBegan: false)
+        check("a sensor that drops out mid-pause cannot claim the battery cooled, so it stays paused",
+              .init(percent: 50, temperature: nil, limit: 80, heatProtectionEnabled: true, maxTemperature: 35,
+                    heatPaused: true),
+              inhibitCharging: true, state: .heatProtect, heatPaused: true, heatProtectionEnded: false)
+        check("turning heat protection off clears the pause even with no reading",
+              .init(percent: 50, temperature: nil, limit: 80, heatProtectionEnabled: false, heatPaused: true),
+              state: .charging, heatPaused: false)
         tests.testDischargeContinuesWhileAdapterRemainsAttached()
-        tests.testDischargeStopsOnceTargetReached()
-        tests.testDischargeAbortsWhenAdapterTrulyRemoved()
+        check("a discharge stops once its target is reached",
+              .init(percent: 90, limit: 80, manualDischargeTarget: 90),
+              discharge: false, dischargeFinished: true)
+        check("a discharge ends when the adapter is truly removed",
+              .init(percent: 97, externalConnected: false, limit: 80, manualDischargeTarget: 90),
+              discharge: false, dischargeFinished: true)
         tests.testLimitIsJudgedOnTheTrueStateOfCharge()
-        tests.testDipBelowLimitResumesCharging()
-    }
-
-
-    // MARK: - Basic limit behavior
-
-    func testChargesBelowLimit() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 50, limit: 80))
-        suite.assertFalse(d.inhibitCharging)
-        suite.assertFalse(d.discharge)
-        suite.assertEqual(d.state, .charging)
-        suite.assertEqual(d.ceiling, 80)
-    }
-
-    func testHoldsAtLimit() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 80, limit: 80))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertFalse(d.discharge)
-        suite.assertEqual(d.state, .pause)
-    }
-
-    func testStopsAboveLimitWithoutDischarge() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 95, limit: 80))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertFalse(d.discharge, "must not drain unless automatic discharge is on")
-        suite.assertEqual(d.state, .pause)
-    }
-
-    func testLimitOfHundredBehavesLikeStockMac() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 90, limit: 100))
-        suite.assertFalse(d.inhibitCharging)
-        suite.assertEqual(d.ceiling, 100)
-        suite.assertEqual(d.state, .charging)
-    }
-
-    func testFullBatteryAtHundredLimitReportsPause() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 100, limit: 100))
-        suite.assertEqual(d.state, .pause)
-    }
-
-    // MARK: - Automatic discharge
-
-    func testAutomaticDischargeDrainsToLimit() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 95, limit: 80, automaticDischarge: true))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertTrue(d.discharge)
-        suite.assertEqual(d.state, .discharging)
-    }
-
-    func testAutomaticDischargeRequiresAdapter() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 95, externalConnected: false, limit: 80, automaticDischarge: true))
-        suite.assertFalse(d.discharge, "cannot force-discharge on battery power")
-        suite.assertEqual(d.state, .pause)
-    }
-
-    func testAutomaticDischargeRequiresHardwareSupport() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 95, limit: 80, automaticDischarge: true, canDischarge: false))
-        suite.assertFalse(d.discharge)
-    }
-
-    func testDischargeStopsExactlyAtLimit() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 80, limit: 80, automaticDischarge: true))
-        suite.assertFalse(d.discharge, "at the limit there is nothing left to drain")
-        suite.assertEqual(d.state, .pause)
-    }
-
-    // MARK: - Sailing
-
-    func testSailingArmsOnReachingLimit() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 80, limit: 80, sailingEnabled: true, sailingLevel: 5))
-        suite.assertTrue(d.sailingActive)
-        suite.assertTrue(d.inhibitCharging)
-    }
-
-    func testSailingKeepsChargingOffInsideTheBand() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 77, limit: 80, sailingEnabled: true, sailingLevel: 5,
-            sailingActive: true))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.state, .sailing)
-        suite.assertTrue(d.sailingActive)
-    }
-
-    func testSailingResumesChargingAtFloorOfBand() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 75, limit: 80, sailingEnabled: true, sailingLevel: 5,
-            sailingActive: true))
-        suite.assertFalse(d.inhibitCharging, "at limit-sailingLevel charging resumes")
-        suite.assertEqual(d.state, .charging)
-        suite.assertFalse(d.sailingActive)
-    }
-
-    func testSailingNeverHoldsBelowHardFloor() {
-        // Huge band would imply resuming at 5%, but the floor is 20%.
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 19, limit: 80, sailingEnabled: true, sailingLevel: 75,
-            sailingActive: true))
-        suite.assertFalse(d.inhibitCharging, "below 20% charging always resumes")
-        suite.assertEqual(d.state, .charging)
-    }
-
-    func testSailingBandClampsToHardFloor() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 25, limit: 80, sailingEnabled: true, sailingLevel: 75,
-            sailingActive: true))
-        suite.assertTrue(d.inhibitCharging, "25% is still above the 20% floor")
-        suite.assertEqual(d.state, .sailing)
-    }
-
-    func testSailingInactiveChargesNormallyBelowLimit() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 77, limit: 80, sailingEnabled: true, sailingLevel: 5,
-            sailingActive: false))
-        suite.assertFalse(d.inhibitCharging)
-        suite.assertEqual(d.state, .charging)
-    }
-
-    // MARK: - Heat protection
-
-    func testHeatProtectionPausesAtThreshold() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: 35.0, limit: 80,
-            heatProtectionEnabled: true, maxTemperature: 35))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.state, .heatProtect)
-        suite.assertTrue(d.heatPaused)
-        suite.assertTrue(d.heatProtectionBegan)
-    }
-
-    func testHeatProtectionHoldsWithinHysteresisBand() {
-        // Cooled to 34 °C but the release point is 33 °C.
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: 34.0, limit: 80,
-            heatProtectionEnabled: true, maxTemperature: 35, heatPaused: true))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.state, .heatProtect)
-    }
-
-    func testHeatProtectionReleasesBelowHysteresis() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: 32.9, limit: 80,
-            heatProtectionEnabled: true, maxTemperature: 35, heatPaused: true))
-        suite.assertFalse(d.inhibitCharging)
-        suite.assertFalse(d.heatPaused)
-        suite.assertTrue(d.heatProtectionEnded)
-        suite.assertEqual(d.state, .charging)
-    }
-
-    func testHeatProtectionDisabledClearsStalePause() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: 45, limit: 80,
-            heatProtectionEnabled: false, heatPaused: true))
-        suite.assertFalse(d.heatPaused)
-        suite.assertEqual(d.state, .charging)
-    }
-
-    func testHeatProtectionOutranksTopUp() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: 40, limit: 80,
-            heatProtectionEnabled: true, maxTemperature: 35, topUpActive: true))
-        suite.assertEqual(d.state, .heatProtect)
-        suite.assertTrue(d.inhibitCharging)
-    }
-
-    func testHeatProtectionOutranksAutomaticDischarge() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 95, temperature: 40, limit: 80, automaticDischarge: true,
-            heatProtectionEnabled: true, maxTemperature: 35))
-        suite.assertEqual(d.state, .heatProtect)
-        suite.assertFalse(d.discharge, "do not add discharge heat to a hot battery")
-    }
-
-    // MARK: - Manual pause
-
-    func testPausePinsAtCapturedPercent() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 62, limit: 80, pausedAtPercent: 62))
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.ceiling, 62)
-        suite.assertEqual(d.state, .pause)
-    }
-
-    func testPauseAllowsChargingIfBatteryDropsBelowPin() {
-        let d = ChargePolicy.decide(PolicyInput(percent: 58, limit: 80, pausedAtPercent: 62))
-        suite.assertFalse(d.inhibitCharging, "top back up to the pinned level")
-        suite.assertEqual(d.state, .pause)
-    }
-
-    func testPauseOutranksTopUp() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 62, limit: 80, topUpActive: true, pausedAtPercent: 62))
-        suite.assertEqual(d.state, .pause)
-        suite.assertTrue(d.inhibitCharging)
-    }
-
-    // MARK: - Top up
-
-    func testTopUpChargesPastLimit() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 85, limit: 80, topUpTarget: 100, topUpActive: true))
-        suite.assertFalse(d.inhibitCharging)
-        suite.assertEqual(d.ceiling, 100)
-        suite.assertEqual(d.state, .topUp)
-    }
-
-    func testTopUpCompletesAtTarget() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 100, limit: 80, topUpTarget: 100, topUpActive: true))
-        suite.assertTrue(d.topUpFinished)
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.ceiling, 80, "must fall back to the user's limit")
-    }
-
-    func testTopUpHonorsCustomTarget() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 90, limit: 80, topUpTarget: 90, topUpActive: true))
-        suite.assertTrue(d.topUpFinished)
-    }
-
-    // MARK: - Manual discharge
-
-    func testManualDischargeRunsToTarget() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 70, limit: 80, manualDischargeTarget: 50))
-        suite.assertTrue(d.discharge)
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.ceiling, 50)
-        suite.assertEqual(d.state, .discharging)
-    }
-
-    func testManualDischargeCompletesAtTarget() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, limit: 80, manualDischargeTarget: 50))
-        suite.assertTrue(d.dischargeFinished)
-        suite.assertFalse(d.discharge)
-    }
-
-    func testManualDischargeAbortsWhenUnplugged() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 70, externalConnected: false, limit: 80, manualDischargeTarget: 50))
-        suite.assertFalse(d.discharge)
-        suite.assertTrue(d.dischargeFinished, "unplugging ends the forced discharge")
+        check("one point below the limit it tops up rather than sit there, since sailing is off",
+              .init(percent: 89, limit: 90),
+              inhibitCharging: false, ceiling: 90, state: .charging)
     }
 
     // MARK: - Precedence chain
@@ -407,37 +250,6 @@ struct ChargePolicyTests {
         suite.assertGreaterThan(chargingSteps, 0, "the cycle should recharge, not stall")
     }
 
-    // MARK: - Unknown temperature (no readable sensor)
-
-    func testUnknownTemperatureNeverTripsHeatProtection() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: nil, limit: 80,
-            heatProtectionEnabled: true, maxTemperature: 35))
-        suite.assertFalse(d.heatPaused, "an unreadable sensor must not be treated as 0 °C")
-        suite.assertFalse(d.heatProtectionBegan)
-        suite.assertEqual(d.state, .charging)
-    }
-
-    func testUnknownTemperatureHoldsAnExistingHeatPause() {
-        // Sensor drops out mid-pause: stay paused rather than silently
-        // resuming charging on a battery last known to be too hot.
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: nil, limit: 80,
-            heatProtectionEnabled: true, maxTemperature: 35, heatPaused: true))
-        suite.assertTrue(d.heatPaused)
-        suite.assertTrue(d.inhibitCharging)
-        suite.assertEqual(d.state, .heatProtect)
-        suite.assertFalse(d.heatProtectionEnded, "cannot claim it cooled without a reading")
-    }
-
-    func testDisablingHeatProtectionClearsPauseEvenWithUnknownTemperature() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 50, temperature: nil, limit: 80,
-            heatProtectionEnabled: false, heatPaused: true))
-        suite.assertFalse(d.heatPaused)
-        suite.assertEqual(d.state, .charging)
-    }
-
     // MARK: - Regression: self-cancelling discharge
 
     func testDischargeContinuesWhileAdapterRemainsAttached() {
@@ -454,20 +266,6 @@ struct ChargePolicyTests {
         suite.assertEqual(second.state, .discharging)
     }
 
-    func testDischargeStopsOnceTargetReached() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 90, limit: 80, manualDischargeTarget: 90))
-        suite.assertFalse(d.discharge)
-        suite.assertTrue(d.dischargeFinished)
-    }
-
-    func testDischargeAbortsWhenAdapterTrulyRemoved() {
-        let d = ChargePolicy.decide(PolicyInput(
-            percent: 97, externalConnected: false, limit: 80, manualDischargeTarget: 90))
-        suite.assertFalse(d.discharge)
-        suite.assertTrue(d.dischargeFinished)
-    }
-
     // MARK: - Regression: which gauge drives the decision
 
     func testLimitIsJudgedOnTheTrueStateOfCharge() {
@@ -482,14 +280,5 @@ struct ChargePolicyTests {
         let above = ChargePolicy.decide(PolicyInput(
             percent: 91, limit: 90, automaticDischarge: true))
         suite.assertTrue(above.discharge, "one point above the limit still drains")
-    }
-
-    func testDipBelowLimitResumesCharging() {
-        // Natural use drops the pack a point below the limit; it should top up
-        // rather than sit there, since sailing is off.
-        let d = ChargePolicy.decide(PolicyInput(percent: 89, limit: 90))
-        suite.assertFalse(d.inhibitCharging)
-        suite.assertEqual(d.state, .charging)
-        suite.assertEqual(d.ceiling, 90)
     }
 }

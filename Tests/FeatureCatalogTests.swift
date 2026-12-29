@@ -677,9 +677,9 @@ enum FeatureCatalogTests {
                "an uninstalled feature is never offered")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.featureHubKeptFeatures),
                "features someone chose to keep travel in backups, so a restored Mac never offers them again")
-        let hubUndoSource = (try? String(contentsOfFile: "Sources/Bento/UI/Settings/FeatureHubSettings.swift",
-                                         encoding: .utf8)) ?? ""
-        suite.expect(hubUndoSource.contains("setAvailable(batch, true, enablingFirstInstalls: false)"),
+        let featureHubSource = (try? String(contentsOfFile: "Sources/Bento/UI/Settings/FeatureHubSettings.swift",
+                                            encoding: .utf8)) ?? ""
+        suite.expect(featureHubSource.contains("setAvailable(batch, true, enablingFirstInstalls: false)"),
                "undoing the offer reinstalls without switching on what was never on")
         suite.expect(FeatureGroup.allCases.map { AppFeature.features(in: $0).count }.reduce(0, +)
                 == AppFeature.allCases.count,
@@ -754,14 +754,8 @@ enum FeatureCatalogTests {
         suite.expect(FeaturePreset.allCases.allSatisfy { !$0.features.contains(.fanControl) },
                "no first-run preset installs a feature whose hardware the Mac may lack")
 
-        let featureHubSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/FeatureHubSettings.swift",
-            encoding: .utf8)) ?? ""
-        let onboardingFeatureSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Onboarding/OnboardingView.swift",
-            encoding: .utf8)) ?? ""
         suite.expect(featureHubSource.contains("installBlockedReason")
-                && onboardingFeatureSource.contains("installBlockedReason"),
+                && onboardingViewSource.contains("installBlockedReason"),
                "both feature pickers refuse an unsupported install from the same rule")
         suite.expect(featureHubSource.contains("installableCount"),
                "the hub counts against what this Mac can install, so install-all can finish")
@@ -786,7 +780,7 @@ enum FeatureCatalogTests {
         // The first-run feature picker had the same loop: its lazy stack sat in
         // the step's plain stack under the onboarding scroll view and froze the
         // app while scrolling the catalog. Same kind of source check.
-        let purposeStepSource = onboardingFeatureSource
+        let purposeStepSource = onboardingViewSource
             .components(separatedBy: "private struct PurposeStep: View {").dropFirst().first ?? ""
         let compactPurposeBody = compactMember("var body: some View {", in: purposeStepSource)
         suite.expect(compactPurposeBody.contains("ForEach(FeatureGroup.allCases")
@@ -2186,31 +2180,20 @@ enum FeatureCatalogTests {
         for (key, value) in zip(brightnessEnergyKeys, previousBrightnessEnergy) {
             UserDefaults.standard.set(value, forKey: key)
         }
-        let previousWindowGestureEnergy = UserDefaults.standard.object(
-            forKey: DefaultsKey.windowGestureEnabled
-        )
-        let previousWindowDirectionalEnergy = UserDefaults.standard.object(
-            forKey: DefaultsKey.windowDirectionalEnabled
-        )
-        let previousWindowDirectionalShortcut = UserDefaults.standard.object(
-            forKey: DefaultsKey.windowDirectionalShortcut
-        )
+        func restoreWindowSetting(_ key: String, _ value: Any?) {
+            if let value { UserDefaults.standard.set(value, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let windowKeys = [DefaultsKey.windowGestureEnabled, DefaultsKey.windowDirectionalEnabled,
+                          DefaultsKey.windowDirectionalShortcut]
+        let savedWindow = windowKeys.map { UserDefaults.standard.object(forKey: $0) }
         UserDefaults.standard.set(false, forKey: DefaultsKey.windowDirectionalEnabled)
         UserDefaults.standard.set(true, forKey: DefaultsKey.windowGestureEnabled)
         suite.expect(AppFeature.windowLayout.energyProfile == .pointer,
                "window dragging reports trackpad and mouse pointer input")
-        if let previousWindowGestureEnergy {
-            UserDefaults.standard.set(previousWindowGestureEnergy,
-                                      forKey: DefaultsKey.windowGestureEnabled)
-        } else {
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.windowGestureEnabled)
-        }
-        let previousWindowEdgeSnapEnergy = UserDefaults.standard.object(
-            forKey: DefaultsKey.windowEdgeSnapEnabled
-        )
-        let previousWindowEdgeSnapZones = UserDefaults.standard.object(
-            forKey: DefaultsKey.windowEdgeSnapDisabledZones
-        )
+        restoreWindowSetting(windowKeys[0], savedWindow[0])
+        let edgeKeys = [DefaultsKey.windowEdgeSnapEnabled, DefaultsKey.windowEdgeSnapDisabledZones]
+        let savedEdge = edgeKeys.map { UserDefaults.standard.object(forKey: $0) }
         UserDefaults.standard.set(false, forKey: DefaultsKey.windowGestureEnabled)
         UserDefaults.standard.set(true, forKey: DefaultsKey.windowEdgeSnapEnabled)
         UserDefaults.standard.set("", forKey: DefaultsKey.windowEdgeSnapDisabledZones)
@@ -2235,36 +2218,8 @@ enum FeatureCatalogTests {
                                   forKey: DefaultsKey.windowDirectionalShortcut)
         suite.expect(AppFeature.windowLayout.energyProfile == .idle,
                "a key-based pointer layout trigger keeps no event tap at rest")
-        if let previousWindowEdgeSnapZones {
-            UserDefaults.standard.set(previousWindowEdgeSnapZones,
-                                      forKey: DefaultsKey.windowEdgeSnapDisabledZones)
-        } else {
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.windowEdgeSnapDisabledZones)
-        }
-        if let previousWindowEdgeSnapEnergy {
-            UserDefaults.standard.set(previousWindowEdgeSnapEnergy,
-                                      forKey: DefaultsKey.windowEdgeSnapEnabled)
-        } else {
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.windowEdgeSnapEnabled)
-        }
-        if let previousWindowGestureEnergy {
-            UserDefaults.standard.set(previousWindowGestureEnergy,
-                                      forKey: DefaultsKey.windowGestureEnabled)
-        } else {
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.windowGestureEnabled)
-        }
-        if let previousWindowDirectionalShortcut {
-            UserDefaults.standard.set(previousWindowDirectionalShortcut,
-                                      forKey: DefaultsKey.windowDirectionalShortcut)
-        } else {
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.windowDirectionalShortcut)
-        }
-        if let previousWindowDirectionalEnergy {
-            UserDefaults.standard.set(previousWindowDirectionalEnergy,
-                                      forKey: DefaultsKey.windowDirectionalEnabled)
-        } else {
-            UserDefaults.standard.removeObject(forKey: DefaultsKey.windowDirectionalEnabled)
-        }
+        for i in edgeKeys.indices.reversed() { restoreWindowSetting(edgeKeys[i], savedEdge[i]) }
+        for i in [0, 2, 1] { restoreWindowSetting(windowKeys[i], savedWindow[i]) }
         let radialMenuEnergyKeys = [DefaultsKey.radialMenuProfiles, DefaultsKey.radialMenuMouseButton]
         let previousRadialMenuEnergy = radialMenuEnergyKeys.map { UserDefaults.standard.object(forKey: $0) }
         func radialMenuEnergy(_ profiles: [RadialMenuProfile]?,

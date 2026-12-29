@@ -67,14 +67,7 @@ struct PanelClipboardView: View {
             Label(text.title, systemImage: "doc.on.clipboard")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            Button(action: onClose) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .help(l10n.s.uninstallerCancel)
+            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
         }
     }
 

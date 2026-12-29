@@ -120,17 +120,13 @@ enum RecorderFastGIFWriterTests {
         do {
             try alpha.finish()
             suite.expect(false, "transparent pixels must request the existing encoder")
-        } catch RecorderFastGIFWriter.Failure.unavailable {
-            suite.expect(true, "transparent pixels request the existing encoder")
-        }
+        } catch RecorderFastGIFWriter.Failure.unavailable {}
         let cancelled = try RecorderGIFWriter(url: folder.appendingPathComponent("cancelled.gif"), fps: 12)
         if let fast = RecorderFastGIFWriter(writer: cancelled, size: rect.size, isCancelled: { true }) {
             do {
                 try fast.append(background, sourceBytes: 0)
                 suite.expect(false, "cancelled GPU encoding must stop")
-            } catch RecorderFastGIFWriter.Failure.cancelled {
-                suite.expect(true, "cancelled GPU encoding stops before submitting work")
-            }
+            } catch RecorderFastGIFWriter.Failure.cancelled {}
         }
         let flag = CancelFlag()
         let batchSink = try RecorderGIFWriter(url: folder.appendingPathComponent("cancelled-batch.gif"), fps: 12)
@@ -141,9 +137,7 @@ enum RecorderFastGIFWriterTests {
             do {
                 try batch.finish()
                 suite.expect(false, "a submitted compression batch must honor cancellation")
-            } catch RecorderFastGIFWriter.Failure.cancelled {
-                suite.expect(true, "a submitted compression batch honors cancellation before finalizing")
-            }
+            } catch RecorderFastGIFWriter.Failure.cancelled {}
         }
         try sparseColor(suite, folder: folder)
         try retainedBytes(suite, folder: folder)
