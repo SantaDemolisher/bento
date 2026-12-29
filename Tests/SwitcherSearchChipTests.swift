@@ -113,6 +113,18 @@ enum SwitcherSearchChipTests {
                         rig.key(kVK_Delete)
                         rig.key(kVK_ANSI_S, "s")
                         check("a pinned search")
+                        for _ in 0..<64 { rig.key(kVK_ANSI_E, "e", flags: []) }
+                        // The empty panel is one flat colour, so the field shows as a change along its middle.
+                        // Its rounded corners reach into the outermost columns.
+                        let bitmap = draw(rig).bitmap
+                        let field = (4..<bitmap.pixelsWide - 4).filter {
+                            bitmap.colorAt(x: $0, y: (chip.lowerBound + chip.upperBound) / 2)
+                                != bitmap.colorAt(x: $0, y: chip.upperBound + 4)
+                        }
+                        suite.expect(rig.listed.isEmpty && field.first.map { $0 >= chip.lowerBound - 1 } == true
+                                        && field.last! <= bitmap.pixelsWide - chip.lowerBound,
+                                     "\(mode) at \(size): a long search that finds nothing stays inside the panel: "
+                                         + "\(field.first ?? -1) to \(field.last ?? -1) of \(bitmap.pixelsWide)")
                     }
                 }
             }
