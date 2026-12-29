@@ -59,6 +59,7 @@ struct MenuBarSettings: View {
                 clockSection.settingsFormSectionAnchor(.menuBarClock)
                 todaySection.settingsFormSectionAnchor(.menuBarToday)
                 weatherSection.settingsFormSectionAnchor(.menuBarWeather)
+                EventAlertSettings() // Bento: event-alerts
             }
         }
         .formStyle(.grouped)

@@ -17,6 +17,12 @@ struct QuickEventDraft: Equatable {
 enum QuickEventParser {
     static let defaultDuration: TimeInterval = 60 * 60
 
+    /// Whether people there say "3:15" for the afternoon. The region decides,
+    /// not the clock: with a 24-hour clock in the US it is still what they say.
+    static func saysTwelveHours(_ locale: String) -> Bool {
+        [.oneToTwelve, .zeroToEleven].contains(Locale(identifier: locale).hourCycle)
+    }
+
     // MARK: Words
 
     /// "pm", "p.m." or "p". A reminder's "a" or "p" must touch its number, or "1 a day" is a time.

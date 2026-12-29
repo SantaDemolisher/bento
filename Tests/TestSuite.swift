@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import CoreGraphics
 import Foundation
 
 /// Shared assertions for both the full run and selected suites. Recording a
@@ -105,4 +106,10 @@ enum TestHarnessTests {
         suite.expect(revisedText.failures.isEmpty,
                      "valid editorial changes and safe argument reordering remain allowed")
     }
+}
+
+extension CGEventSource {
+    /// Knows nothing of the real keyboard: a Shift held while the tests run
+    /// would turn an ordinary wheel tick sideways.
+    static var untouched: CGEventSource? { CGEventSource(stateID: .privateState) }
 }

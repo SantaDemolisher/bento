@@ -319,7 +319,7 @@ enum SwitcherShortcutTests {
         func event(_ vertical: Int32, horizontal: Int32 = 0, continuous: Bool = false, phase: CGScrollPhase? = nil,
                    momentum: Int64 = 0,
                    count: Int64 = 0, at seconds: Double = 1) -> CGEvent {
-            let event = CGEvent(scrollWheelEvent2Source: nil, units: continuous ? .pixel : .line, wheelCount: 2,
+            let event = CGEvent(scrollWheelEvent2Source: .untouched, units: continuous ? .pixel : .line, wheelCount: 2,
                                 wheel1: vertical,
                                 wheel2: horizontal, wheel3: 0)!
             for (field, value) in [(CGEventField.scrollWheelEventIsContinuous, continuous ? 1 : 0),

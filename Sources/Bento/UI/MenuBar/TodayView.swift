@@ -364,6 +364,7 @@ struct TodayView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
+            EventAlertBell(event: event, now: now) // Bento: event-alerts
             if let meeting = event.meeting {
                 Button {
                     NSWorkspace.shared.open(meeting.url)
@@ -386,6 +387,7 @@ struct TodayView: View {
         .onTapGesture(count: 2) {
             if event.id == Self.allDayRow { selectedDay = now } else { calendarService.openInCalendar(event) }
         }
+        .contextMenu { EventAlertMenuItem(event: event, now: now) } // Bento: event-alerts
     }
 
     // Bento: reminders
@@ -432,7 +434,7 @@ struct TodayView: View {
 
     // Bento: reminders. "5:30" is only the morning where clocks run to 24.
     static var twelveHour: Bool {
-        DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") ?? true
+        QuickEventParser.saysTwelveHours(Locale.current.identifier)
     }
 
     static var monthFirst: Bool {

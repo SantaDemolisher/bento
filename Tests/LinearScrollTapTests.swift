@@ -316,7 +316,7 @@ enum LinearScrollTapTests {
         // Scroll Direction turned the side wheel at the HID stage before
         // Mouse button shortcuts saw it, so saved shortcuts hold the turned
         // direction. A push AppKit calls left reads right while it is on.
-        let push = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+        let push = CGEvent(scrollWheelEvent2Source: .untouched, units: .line, wheelCount: 2,
                            wheel1: 0, wheel2: 0, wheel3: 0)!
         push.setIntegerValueField(.scrollWheelEventIsContinuous, value: 0)
         push.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 1)
@@ -452,7 +452,7 @@ enum LinearScrollTapTests {
 
     private static func wheel(continuous: Bool = false, line: Int64, fixed: Double, point: Int64,
                               flags: CGEventFlags = []) -> CGEvent {
-        let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+        let event = CGEvent(scrollWheelEvent2Source: .untouched, units: .line, wheelCount: 2,
                             wheel1: 0, wheel2: 0, wheel3: 0)!
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: continuous ? 1 : 0)
         event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: line)

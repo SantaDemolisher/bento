@@ -106,7 +106,7 @@ enum ScreenshotNamingTests {
         ["Seu código Uber é 4821"], ["Ваш код: 4821"], ["確認コード: 4821"], ["您的验证码是 4821"], ["Parola", "denizfeneri"], ["암호", "sudal"],
         ["Şifre: denizfeneri"], ["Hasło: latarnia"], ["Hasto: latarnia"], ["Heslo", "majak"], ["La contraseña es otterlamp"],
         ["Netflix login", "user maya, pw otterlamp"], ["Key otterlamp88"], ["Authorization: Bearer otterlampboat"], ["password's otterlamp"],
-        ["Safe combination 12-34-56"], ["Ihr Bestätigungscode lautet 4821"], ["Password for guest network", "otterlamp"],
+        ["Safe combination 12-34-56"], ["Combination 18-32-7"], ["Ihr Bestätigungscode lautet 4821"], ["Password for guest network", "otterlamp"],
         ["Guest password -> otterlamp"], ["Password - otterlamp"], ["Enter code 48 29 13"], ["SSID Harbour", "Network Security Key", "otterlamp"],
         ["Username maya Password otterlamp"], ["Card PIN is 4821"], ["验证码：4821"], ["G-482913 is your Acme verification code."],
     ]
