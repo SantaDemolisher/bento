@@ -34,7 +34,38 @@ def declaration(path, prefix, scope=None, *, closing="}"):
     indent = prefix[:len(prefix) - len(prefix.lstrip())]
     end = next(i for i in range(start + 1, len(lines)) if lines[i].rstrip() == indent + closing)
     body = "".join(lines[start:end + 1])
+    if path.startswith("Sources/Bento/Services/Notch/Notch"):
+        body = notch_body(body)
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
+
+
+def notch_body(body):
+    """Temporary: puts the system calls behind NotchPort and NotchNeighbour back
+    for the suites that still copy the island's code around doubles of their own."""
+    folder = ROOT / "Sources/Bento/Services/Notch"
+    port = (folder / "NotchPort.swift").read_text()
+    owner = r"(?:self\??\.)?(?:NotchPort\.current|port)\."
+    for name, call in re.findall(r"^    var (\w+) = \{ (.+) \}$", port, re.M):
+        body = re.sub(owner + name + r"\(\)", lambda _: call, body)
+    for name, call in re.findall(r"^    var (\w+): .* = ([A-Z]\w+\.\w+)$", port, re.M):
+        if not name.endswith("Monitor") or name == "removeMonitor":
+            body = re.sub(owner + name + r"\b", lambda _: call, body)
+    body = re.sub(owner + r"(global|local)Monitor\((.+?), \{", lambda m: "NSEvent.add" + m[1].capitalize()
+                  + "MonitorForEvents(matching: " + m[2] + ", handler: {", body)
+    body = re.sub(owner + r"after\((.+), (\w+)\)$",
+                  r"DispatchQueue.main.asyncAfter(deadline: .now() + \1, execute: \2)", body, flags=re.M)
+    body = re.sub(owner + r"after\((.+), DispatchWorkItem \{",
+                  r"DispatchQueue.main.asyncAfter(deadline: .now() + \1, execute: DispatchWorkItem {", body)
+    body = re.sub(owner + r"soon\((\w+)\)", r"DispatchQueue.main.async(execute: \1)", body)
+    body = re.sub(owner + r"start\(timer\)", "RunLoop.main.add(timer, forMode: .common)", body)
+    for who, order, value, call in re.findall(r"^        case (?:let )?\(\.(\w+), \.(\w+)(?:\((\w+)\))?\): (.+)$",
+                                              (folder / "NotchNeighbours.swift").read_text(), re.M):
+        if value:
+            body = re.sub(rf"tell\(\.{who}, \.{order}\(([\w.]+)\)\)",
+                          lambda m: re.sub(rf"\b{value}\)", m[1] + ")", call), body)
+        else:
+            body = body.replace(f"tell(.{who}, .{order})", call)
+    return body
 
 
 WRITTEN = set()
@@ -1615,12 +1646,6 @@ def main():
           + declaration(update, "    private func launchAdminInstaller(").replace("private ", "", 1)
           + "}\n}\n")
     canvas = "Sources/Bento/Services/Notch/NotchWindowHost.swift"
-    write("NotchMissionControlPolling.swift", "import Foundation\n"
-          + "extension NotchMissionControlPollingTests {\nfinal class Host: State {\n"
-          + "".join(declaration(canvas, prefix).replace("    private ", "    ", 1) for prefix in [
-              "    private func syncMissionControlMonitoring()", "    private var missionControlCheckInterval:",
-              "    private func updateMissionControlTimer()", "    private func refreshMissionControlState("])
-          + "}\n}\n")
     # Exercise the capsule's production music branch with the hover fixture.
     # Other activity services are unrelated to this sizing contract.
     capsule_music = declaration(notch, "    private func capsuleStripSize(").replace("    private ", "    ", 1)
@@ -1730,11 +1755,6 @@ def main():
                     for prefix in ["    private func finishIfDue(", "    func start(", "    func startFocus(",
                                    "    private func askToNotify("])
           + "}\n}\n")
-    write("NotchClickElsewhere.swift", "import AppKit\nextension NotchClickElsewhereTests {\nfinal class Service: State {\n"
-          + declaration(notch, "    private func clickedElsewhere(").replace("    private ", "    ", 1)
-          + "}\nfinal class WorkingSurface: SurfaceState {\n"
-          + declaration(notch, "    private var keepsSurfaceOnClick:").replace("    private ", "    ", 1)
-          + "}\n}\n")
     write("NotchScreenRefresh.swift", "import Foundation\n\nextension NotchScreenRefreshContract {\nfinal class Service: State {\n"
           + declaration(notch, "    private func schedulePreferenceSync()").replace("private func", "func", 1)
           + declaration(notch, "    private func screenParametersDidChange()").replace("private func", "func", 1)
@@ -1779,14 +1799,6 @@ def main():
               .replace("    func noteMascotStirred()", "    override func noteMascotStirred()")
               .replace("NotchMascotSupport.hidesWhenIdle()", "hidesWhenIdle")
               .replace("CACurrentMediaTime()", "mediaTime()")
-          + "}\n}\n")
-    write("NotchKeyMonitor.swift", "import Foundation\nextension NotchKeyMonitorTests {\nfinal class Service: State {\n"
-          + declaration(notch, "    private func installEventMonitors()").replace("private func", "func", 1)
-          + declaration(notch, "    private func clickedElsewhere()").replace("private func", "func", 1)
-          + "}\n}\n")
-    write("NotchCommandBarHeight.swift", "import Foundation\nextension NotchCommandBarHeightTests {\nfinal class Service: State {\n"
-          + declaration(notch, "    fileprivate func commandBarDidClose()").replace("fileprivate func", "func", 1)
-          + declaration(notch, "    func updateCommandBarHeight(")
           + "}\n}\n")
     write("NotchPresentationRefresh.swift", "import AppKit\nimport Foundation\nimport Combine\nimport SwiftUI\n"
           + "extension NotchPresentationRefreshContract {\nfinal class Service: State {\n"
@@ -1969,7 +1981,7 @@ def main():
           + declaration(notch, "    private func withdrawFromMissingScreen(").replace("private func", "func", 1)
               .replace("AppFeature.mixer.isAvailable", "AppFeature.mixer.isAvailable(in: ReviewDefaults.current)")
           # The press handler the initializer installs, run on demand.
-          + declaration(notch, "    private init() {").replace("    private init()", "    func installHotkey()", 1)
+          + declaration(notch, "    init() {").replace("    init()", "    func installHotkey()", 1)
           + declaration(notch, "    func toggleFromShortcut()") + toggle[0]
           + declaration(notch, "    private func syncShortcut()").replace("private func", "func", 1)
               .replace("NotchSupport.holdsShortcut()", "NotchSupport.holdsShortcut(in: ReviewDefaults.current)")

@@ -19,6 +19,7 @@ enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
 
 /// The window reserves the transition's bounds once.
 final class NotchWindowHost: NSObject, CAAnimationDelegate {
+    private var port: NotchPort { .current }
     let panel: NotchPanel
     private let canvas: NotchCanvas
     private let quickAccessContainer: NotchQuickAccessContainer?
@@ -28,7 +29,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var currentGeometry: NotchGeometry
     private var appliedFrame = CGRect.zero
     private var animationGeneration = 0
-    private var isAnimating = false
+    private(set) var isAnimating = false
     private var hidesWhenSettled = false
     private var targetUsesGlass = false
     private var mouseEventsBeforeHide: Bool?
@@ -43,7 +44,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var overviewWasVisible = false
     private var restoringFromMissionControl = false
     var missionControlDidRestore: (() -> Void)?
-    private let overlaySpace = NotchOverlaySpace()
+    private let overlaySpace: NotchOverlaySpace?
     private var concealedForFrameChange = false
     private var restoresKeyAfterFrameChange = false
     /// Ordered out so its frame can move to another display without the window
@@ -59,12 +60,14 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
          quickAccess: ((NotchQuickAccessMotion, NotchBackdropPresentation) -> AnyView)? = nil) {
         targetSize = size
         currentGeometry = geometry
-        panel = NotchPanel(contentRect: geometry.frame(for: size),
-                           styleMask: [.borderless, .nonactivatingPanel],
-                           backing: .buffered, defer: false)
-        let mainCanvas = NotchCanvas(content: content, background: background, size: size)
+        let port = NotchPort.current
+        panel = port.makePanel(geometry.frame(for: size))
+        overlaySpace = port.makeOverlaySpace()
+        let mainCanvas = NotchCanvas(content: port.content(content), background: { port.content(background($0)) }, size: size)
         canvas = mainCanvas
-        quickAccessContainer = quickAccess.map { NotchQuickAccessContainer(canvas: mainCanvas, content: $0) }
+        quickAccessContainer = quickAccess.map { drawn in
+            NotchQuickAccessContainer(canvas: mainCanvas, content: { port.content(drawn($0, $1)) })
+        }
         super.init()
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -221,7 +224,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 
     func hide(animated: Bool, transitionContent: NotchContentTransition = .dismiss) {
         guard isPresented else { return }
-        let animate = animated && !relocationHidden && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let animate = animated && !relocationHidden && !port.reduceMotion()
         guard !hidesWhenSettled || !animate else { return }
         // Use the ordinary hide lifecycle even while out for a move.
         if relocationHidden {
@@ -262,7 +265,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             probe.attach(level: panel.level, screen: geometry.screen)
         }
         let canAnimate = animated && !relocationHidden && (isPresented || revealing)
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            && !port.reduceMotion()
         let previousGutter = quickAccessConfiguration == nil ? 0 : NotchQuickAccessLayout.gutter
         let previousBottom = quickAccessBottomInset(for: targetSize, geometry: currentGeometry)
         let previousFrame = currentGeometry.frame(for: CGSize(width: targetSize.width + previousGutter * 2, height: targetSize.height + previousBottom))
@@ -329,7 +332,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         // A resize under way whose target moves on the way it was going
         // carries on at its speed.
         let carried = isAnimating && !revealing && !steady && !withdrawing
-            ? canvas.carriedMotion(to: size, at: CACurrentMediaTime()) : nil
+            ? canvas.carriedMotion(to: size, at: port.mediaTime()) : nil
         let start = carried?.start ?? drawn
         let motion = carried?.frames() ?? NotchMotion.frames(from: start, to: size, steady: steady)
         // Room for the swing past a larger target, and for everything already reserved.
@@ -385,14 +388,14 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             animation.beginTime = carried.begin
             animation.fillMode = .backwards
         } else if withdrawing {
-            animation.beginTime = CACurrentMediaTime() + NotchQuickAccessLayout.withdrawalDuration
+            animation.beginTime = port.mediaTime() + NotchQuickAccessLayout.withdrawalDuration
             animation.fillMode = .backwards
         }
         animation.delegate = self
         animation.setValue(generation, forKey: "notchGeneration")
         isAnimating = true
         canvas.animate(animation, from: paths.first, motion: carried ?? NotchMotionTimeline(
-            from: start, to: size, begin: animation.beginTime > 0 ? animation.beginTime : CACurrentMediaTime(),
+            from: start, to: size, begin: animation.beginTime > 0 ? animation.beginTime : port.mediaTime(),
             steady: steady))
         CATransaction.commit()
         // The window already has its new frame; its layers go out at once,
@@ -453,7 +456,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     /// Frames snap to the display's pixels here, not later inside AppKit, so
     /// the island's place within any reserved area can be snapped the same way.
     private func pixelAligned(_ rect: CGRect) -> CGRect {
-        let scale = NSScreen.screens.first { $0.frame == currentGeometry.screen }?.backingScaleFactor
+        let scale = port.screens().first { $0.frame == currentGeometry.screen }?.backingScaleFactor
             ?? panel.backingScaleFactor
         func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
         let minX = snap(rect.minX), minY = snap(rect.minY)
@@ -489,9 +492,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         // Reading the probe resizes a window of its own and flushes the layer
         // tree mid-change; on the desktop, now and then, the island left the
         // screen for that frame as it opened or settled.
-        guard concealedForMissionControl || NotchFrameProbe.overviewIsVisible(on: currentGeometry.screen) else { return false }
+        guard concealedForMissionControl || port.overviewIsVisible(currentGeometry.screen) else { return false }
         // Flushing the probe can report a newer content size synchronously.
-        guard frameProbe.serverAnimatesFrames(level: panel.level, screen: currentGeometry.screen),
+        guard port.serverAnimates(frameProbe, panel.level, currentGeometry.screen),
               generation == animationGeneration, panel.isVisible else { return false }
         concealedForFrameChange = true
         restoresKeyAfterFrameChange = panel.isKeyWindow
@@ -566,7 +569,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private func runSettledActions() {
         let actions = settledActions
         settledActions.removeAll()
-        for action in actions { DispatchQueue.main.async(execute: action) }
+        for action in actions { port.soon(DispatchWorkItem(block: action)) }
     }
 
     /// The stationary island must stay on Show Desktop for file drops, but it
@@ -594,17 +597,17 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
             }
             timer.tolerance = interval / 2
             missionControlTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
+            port.start(timer)
         }
     }
 
     private func refreshMissionControlState(now immediate: Bool = false) {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = port.uptime()
         guard immediate || now - lastMissionControlCheck >= missionControlCheckInterval else { return }
         lastMissionControlCheck = now
         // Most of the time no overview is up.
         defer { updateMissionControlTimer() }
-        let overview = NotchFrameProbe.overviewIsVisible(on: currentGeometry.screen)
+        let overview = port.overviewIsVisible(currentGeometry.screen)
         let appeared = overview && !overviewWasVisible
         overviewWasVisible = overview
         // The window list costs a fraction of a millisecond; a probe reading
@@ -619,7 +622,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private func sampleMissionControl() {
         let probe = frameProbe ?? NotchFrameProbe(collectionBehavior: panel.collectionBehavior)
         frameProbe = probe
-        if probe.serverAnimatesFrames(level: panel.level, screen: currentGeometry.screen) {
+        if port.serverAnimates(probe, panel.level, currentGeometry.screen) {
             desktopReadings = 0
             guard !concealedForMissionControl else { panel.ignoresMouseEvents = true; return }
             concealedForMissionControl = true
@@ -656,7 +659,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 
     private func fadeMissionControl(to alpha: CGFloat, completion: (() -> Void)? = nil) {
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.14
+            context.duration = port.reduceMotion() ? 0 : 0.14
             panel.animator().alphaValue = alpha
         }, completionHandler: completion)
     }
@@ -716,7 +719,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 /// window grew or shrank around a transition.
 enum NotchStage {
     static func size(including size: CGSize) -> CGSize {
-        let largest = NSScreen.screens.reduce(CGSize.zero) {
+        let largest = NotchPort.current.screens().reduce(CGSize.zero) {
             CGSize(width: max($0.width, $1.frame.width), height: max($0.height, $1.frame.height))
         }
         return CGSize(width: max(size.width, largest.width), height: max(size.height, largest.height))
@@ -729,13 +732,12 @@ enum NotchStage {
 }
 
 /// Nothing announces the window server's animated mode.
-private final class NotchFrameProbe {
+final class NotchFrameProbe {
     private let window: NotchPanel
     private var grown = false
 
     init(collectionBehavior: NSWindow.CollectionBehavior) {
-        window = NotchPanel(contentRect: CGRect(x: 0, y: 0, width: 2, height: 2),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window = NotchPort.current.makePanel(CGRect(x: 0, y: 0, width: 2, height: 2))
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
@@ -808,7 +810,7 @@ private final class NotchFrameProbe {
     func close() { window.orderOut(nil) }
 }
 
-final class NotchPanel: NSPanel, NotchWaveHold {
+class NotchPanel: NSPanel, NotchWaveHold {
     static let overlayCollectionBehavior: NSWindow.CollectionBehavior = [
         .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle
     ]
@@ -1262,7 +1264,7 @@ private final class NotchCanvas: NSView {
         silhouette.path = silhouettePath(for: contentSize)
         silhouetteSize = contentSize
         edge.path = silhouette.path
-        silhouette.add(animation, forKey: Self.motionKey)
+        NotchPort.current.play(animation, silhouette, Self.motionKey)
         if let from { setBackdropContour(inCanvas(from)) }
         // Only the material follows the display link; content layout and the
         // native window remain fixed for the duration of the animation.
