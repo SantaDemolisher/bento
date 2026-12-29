@@ -12,6 +12,10 @@ final class SoundInputMeter: NSObject, ObservableObject, AVCaptureAudioDataOutpu
     @Published private(set) var state: State = .idle
     @Published private(set) var level: Double = 0
 
+    // Bento: dictation. The sound itself, on the meter's own queue, in this format. Set before `start`.
+    var onSample: ((CMSampleBuffer) -> Void)?
+    var sampleSettings: [String: Any]?
+
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.audioinput.meter", qos: .userInitiated)
     private var generation = UUID()
     private var capture: (session: AVCaptureSession, generation: UUID)?
@@ -57,6 +61,7 @@ final class SoundInputMeter: NSObject, ObservableObject, AVCaptureAudioDataOutpu
             }
             session.addInput(input)
             session.addOutput(output)
+            if let sampleSettings { output.audioSettings = sampleSettings } // Bento: dictation
             output.setSampleBufferDelegate(self, queue: queue)
             capture = (session, generation)
             observeInvalidation(session: session, device: device, generation: generation)
@@ -103,6 +108,7 @@ final class SoundInputMeter: NSObject, ObservableObject, AVCaptureAudioDataOutpu
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let capture, capture.session.outputs.contains(where: { $0 === output }) else { return }
+        onSample?(sampleBuffer) // Bento: dictation
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastSample >= 1.0 / 16 else { return }
         lastSample = now
