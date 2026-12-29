@@ -444,7 +444,7 @@ final class NotchService: ObservableObject {
     private var measuredCommandBarHeight: CGFloat?
     private var musicTitleWork: DispatchWorkItem?
     private static let musicTitleDuration: TimeInterval = 4
-    private var mirrors: [CGDirectDisplayID: NotchMirror] = [:]
+    private(set) var mirrors: [CGDirectDisplayID: NotchMirror] = [:]
     /// Displays in full screen, a Space or an app's own, read as it changes.
     private var fullscreenDisplays: Set<CGDirectDisplayID> = []
     /// The part of `fullscreenDisplays` that shows a full-screen Space.
@@ -3302,7 +3302,7 @@ final class NotchService: ObservableObject {
     // MARK: Every display
 
     /// The closed island as another display draws it, in a window of its own.
-    private struct NotchMirror {
+    struct NotchMirror {
         let host: NotchWindowHost
         let model: NotchMirrorModel
     }

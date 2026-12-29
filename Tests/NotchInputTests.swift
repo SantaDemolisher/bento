@@ -96,6 +96,14 @@ enum NotchInputTests {
         mac.movePointer(to: CGPoint(x: NotchDesktop.monitor.frame.midX, y: NotchDesktop.monitor.frame.maxY - 14))
         mac.click()
         suite.expect(dismissals == 3, "where a copy is hidden, a click is elsewhere")
+        // Still easing away, as Core Animation would draw it.
+        let leaving = service.mirrors[NotchDesktop.monitor.id]!
+        leaving.host.present(size: CGSize(width: 300, height: 40), geometry: leaving.model.geometry, animated: false)
+        copy?.orderFrontRegardless()
+        suite.expect(!leaving.model.shown && leaving.host.contains(mac.pointer),
+                     "precondition: the leaving copy is under the pointer")
+        mac.click()
+        suite.expect(dismissals == 4, "a copy on its way out does not block it")
     }
 
     private static func shortcutChecks(_ suite: TestSuite, _ mac: NotchDesktop) {

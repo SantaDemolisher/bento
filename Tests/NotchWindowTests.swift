@@ -94,6 +94,10 @@ enum NotchWindowTests {
                      "an app slow to answer keeps its last room for a moment")
         mac.advance(0.2)
         suite.expect(mac.service.geometry.compactSideRoom == nil, "then the wings give way to menus nobody can measure")
+        mac.service.open()
+        mac.heldMenus.last?(50)
+        suite.expect(!mac.heldMenus.isEmpty && mac.service.geometry.compactSideRoom != 50,
+                     "an answer nobody waits for any more is dropped")
     }
 
     private static func displayChecks(_ suite: TestSuite, _ mac: NotchDesktop) {
@@ -162,6 +166,9 @@ enum NotchWindowTests {
         host.hide(animated: true)
         suite.expect(mac.panel.isVisible && mac.panel.ignoresMouseEvents,
                      "a leaving island lets clicks through at once")
+        let leaving = mac.motion
+        host.hide(animated: true)
+        suite.expect(leaving != nil && mac.motion === leaving, "asked to leave again, it carries on")
         host.setMouseEventsIgnored(false)
         suite.expect(mac.panel.ignoresMouseEvents, "whatever is asked of it on the way out")
         mac.finishMotion()
@@ -189,8 +196,10 @@ enum NotchWindowTests {
         let host = mac.host, geometry = mac.service.geometry, size = host.targetSize
         let wide = CGSize(width: size.width + 200, height: size.height + 60)
         mac.windowLog = []
+        let probes = mac.probeReads
         host.present(size: wide, geometry: geometry, animated: false)
-        suite.expect(mac.windowLog == ["frame"], "on the desktop a frame changes in place: \(mac.windowLog)")
+        suite.expect(mac.windowLog == ["frame"] && mac.probeReads == probes,
+                     "on the desktop a frame changes in place, unprobed: \(mac.windowLog)")
         mac.windowLog = []
         mac.panel.acceptsKeyFocus = true
         mac.panel.makeKey()
@@ -240,9 +249,9 @@ enum NotchWindowTests {
         suite.expect(mac.panel.ignoresMouseEvents, "and takes no clicks")
         (mac.overview, mac.animatesFrames) = (false, false)
         let before = mac.probeReads
-        while mac.probeReads < before + 2 { mac.advance(0.02) }
+        for _ in 0..<50 where mac.probeReads < before + 2 { mac.advance(0.02) }
         suite.expect(mac.host.isConcealedForMissionControl, "two readings of the desktop are not enough")
-        while mac.probeReads < before + 3 { mac.advance(0.02) }
+        for _ in 0..<50 where mac.probeReads < before + 3 { mac.advance(0.02) }
         suite.expect(!mac.host.isConcealedForMissionControl && mac.panel.alphaValue == 1
                          && !mac.panel.ignoresMouseEvents,
                      "the third brings the island back")

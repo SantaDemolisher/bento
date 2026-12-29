@@ -99,6 +99,7 @@ final class NotchDesktop {
     /// The room other apps' menus leave, answered at once unless `holdsMenus`.
     var menuRoom: CGFloat? = 300
     var holdsMenus = false
+    private(set) var heldMenus: [(CGFloat?) -> Void] = []
     let workspace = NotificationCenter(), distributed = NotificationCenter()
     /// What the island told its neighbours, as "music.stop".
     var told: [String] = []
@@ -182,7 +183,8 @@ final class NotchDesktop {
         port.menuBarOwner = { [unowned self] in menuOwner }
         port.measureMenus = { [unowned self] pid, _, _, _, answer in
             measured.append(pid)
-            if !holdsMenus { enqueue(clock, DispatchWorkItem { answer(self.menuRoom) }) }
+            if holdsMenus { return heldMenus.append(answer) }
+            enqueue(clock, DispatchWorkItem { answer(self.menuRoom) })
         }
         port.isOverStatusItem = { [unowned self] _ in overStatusItem }
         port.assistiveKeyboardOwns = { [unowned self] _ in overAssistiveKeyboard }
