@@ -50,7 +50,7 @@ struct DictationStrings {
 
     let model = "Speech Model"
     let modelReady = "On this Mac"
-    let modelDownloadHint = "Apple’s model downloads once. After that dictation works offline."
+    let modelDownloadHint = "It downloads once, from Apple. After that dictation works offline."
     let language = "Language"
     let systemLanguage = "Same as macOS"
     let microphone = "Microphone"

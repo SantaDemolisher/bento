@@ -3,6 +3,7 @@
 
 import AppKit
 import AVFoundation
+import os
 
 /// Stand-ins only: nothing here opens a microphone, asks for a permission, pastes or touches the clipboard.
 enum DictationTests {
@@ -16,6 +17,15 @@ enum DictationTests {
             refusals(suite)
         }
         settings(suite)
+        noSound(suite)
+    }
+
+    /// The real recognizer, let go before the microphone delivered anything. It needs no speech model.
+    private static func noSound(_ suite: TestSuite) {
+        guard #available(macOS 26.0, *) else { return }
+        let ear = DictationRecognizer(language: "en_US"), done = DispatchSemaphore(value: 0), heard = OSAllocatedUnfairLock(initialState: "none")
+        Task.detached { let said = try? await ear.finish(); heard.withLock { $0 = said ?? "failed" }; done.signal() }
+        suite.expect(done.wait(timeout: .now() + 10) == .success && heard.withLock { $0 }.isEmpty, "no sound is an answer, not a wait")
     }
 
     // MARK: Text. Every expected result was written before the code.

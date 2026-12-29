@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 import AVFoundation
+import os
 import Speech
 
 enum DictationModelState: Equatable {
@@ -60,6 +61,7 @@ enum DictationModel {
 final class DictationRecognizer: DictationHearing, @unchecked Sendable {
     private enum Failure: Error { case language }
     private let feed: AsyncStream<AnalyzerInput>.Continuation
+    private let heard = OSAllocatedUnfairLock(initialState: false)
     private let work: Task<(SpeechAnalyzer, Task<String, Error>), Error>
 
     /// Sound heard while the model wakes up waits in the stream, so no word is lost to it.
@@ -86,11 +88,14 @@ final class DictationRecognizer: DictationHearing, @unchecked Sendable {
         buffer.frameLength = buffer.frameCapacity
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(sample.numSamples),
                                                            into: buffer.mutableAudioBufferList) == noErr else { return }
+        heard.withLock { $0 = true }
         feed.yield(AnalyzerInput(buffer: buffer))
     }
 
     func finish() async throws -> String {
         feed.finish()
+        // Without any sound the analyzer never answers.
+        guard heard.withLock({ $0 }) else { cancel(); return "" }
         let (analyzer, text) = try await work.value
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         return try await text.value

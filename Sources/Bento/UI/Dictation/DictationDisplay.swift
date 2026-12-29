@@ -9,14 +9,22 @@ final class DictationDisplay: ObservableObject {
     static let shared = DictationDisplay()
     @Published private(set) var level = 0.0
     @Published private(set) var hint = ""
+    @Published private(set) var symbol = "mic.fill"
+    private var isLive = false
 
     init(level: Double = 0, hint: String = "") { self.level = level; self.hint = hint }
 
     func show(_ message: DictationMessage) {
         let text = DictationStrings.current
+        let wasLive = isLive
         switch message {
-        case .listening(let level, let hint): live(level, hint)
-        case .writing: live(0, text.writing)
+        case .listening, .writing: isLive = true
+        default: isLive = false
+        }
+        switch message {
+        case .listening(let level, let hint): live(level, hint, "mic.fill", first: !wasLive)
+        // The microphone is off by now, so its mark goes too.
+        case .writing: live(0, text.writing, "character.cursor.ibeam", first: !wasLive)
         case .inserted: brief("checkmark", text.inserted)
         case .nothing: brief("waveform.slash", text.nothing)
         case .hidden: NotchService.shared.retractMicrophoneNotice(); QuickToolHUD.hideDictation()
@@ -35,13 +43,14 @@ final class DictationDisplay: ObservableObject {
         }
     }
 
-    private func live(_ level: Double, _ hint: String) {
+    private func live(_ level: Double, _ hint: String, _ symbol: String, first: Bool) {
         self.level = level
         self.hint = hint
-        if NotchService.shared.show(NotchNotice(event: .microphone, title: DictationStrings.current.title, detail: hint, symbol: "mic.fill", level: level)) {
+        self.symbol = symbol
+        if NotchService.shared.show(NotchNotice(event: .microphone, title: DictationStrings.current.title, detail: hint, symbol: symbol, level: level)) {
             QuickToolHUD.hideDictation()
         } else {
-            QuickToolHUD.showDictation()
+            QuickToolHUD.showDictation(replacing: first)
         }
     }
 
@@ -69,7 +78,7 @@ struct DictationPill: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "mic.fill")
+            Image(systemName: display.symbol)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
             Capsule().fill(.quaternary)
@@ -81,8 +90,6 @@ struct DictationPill: View {
             Text(display.hint)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-                // The panel is measured once, so its longest words set the width.
-                .frame(minWidth: 96, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

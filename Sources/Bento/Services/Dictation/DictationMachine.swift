@@ -152,11 +152,13 @@ extension DictationFocus {
 /// Start, finish and copy from the launcher.
 enum DictationCommands {
     static func register() {
-        LauncherCommands.register(id: "dictation") { MainActor.assumeIsolated { entries(for: .shared) } }
+        LauncherCommands.register(id: "dictation") {
+            guard AppFeature.dictation.isAvailable, AppFeature.dictation.isHardwareSupported else { return [] }
+            return MainActor.assumeIsolated { entries(for: .shared) }
+        }
     }
 
     @MainActor static func entries(for service: DictationService) -> [CommandBarEntry] {
-        guard AppFeature.dictation.isAvailable, AppFeature.dictation.isHardwareSupported else { return [] }
         let text = DictationStrings.current, listening = service.state == .listening
         var rows = [CommandBarEntry(id: "action.dictation.start", title: listening ? text.finish : text.start, subtitle: text.commandHint,
                                     keywords: "dictate voice speech speak talk microphone type transcribe", icon: .symbol(AppFeature.dictation.symbolName)) { _ in

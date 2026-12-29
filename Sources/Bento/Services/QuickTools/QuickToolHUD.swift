@@ -170,14 +170,15 @@ enum QuickToolHUD {
     }
 
     // Bento: dictation. Stays until `hideDictation`, or until another confirmation takes its place.
-    static func showDictation() {
-        guard currentWindowNumber == nil else { return }
+    static func showDictation(replacing: Bool) {
+        guard replacing || currentWindowNumber == nil else { return }
         present(AnyView(DictationPill()), dismissAfter: DictationService.longest)
         dictationGeneration = generation
     }
 
     static func hideDictation() {
         guard dictationGeneration == generation else { return }
+        dictationGeneration = nil
         dismissWork?.cancel()
         dismiss()
     }

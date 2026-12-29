@@ -17,7 +17,7 @@ struct DictationSettings: View {
     var body: some View {
         Section(text.title) {
             Caption(text.caption)
-            ShortcutPreferenceRow(role: .dictation, label: text.shortcut) { service.syncWithPreferences() }
+            ShortcutPreferenceRow(role: .dictation, label: text.shortcut, alignment: .center) { service.syncWithPreferences() }
             if service.shortcutTaken { ShortcutUnavailable() }
             Picker(text.language, selection: $language) {
                 Text(text.systemLanguage).tag("")
@@ -29,7 +29,7 @@ struct DictationSettings: View {
                 ForEach(microphones, id: \.id) { Text($0.name).tag($0.id) }
                 if !microphone.isEmpty, !microphones.contains(where: { $0.id == microphone }) { Text(text.missingMicrophone).tag(microphone) }
             }
-            SettingsToggle(text.removeFillers, DefaultsKey.dictationRemovesFillers, caption: text.removeFillersHint)
+            SettingsToggle(text.removeFillers, DefaultsKey.dictationRemovesFillers, caption: text.removeFillersHint, together: true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text.words)
                 TextEditor(text: $words)

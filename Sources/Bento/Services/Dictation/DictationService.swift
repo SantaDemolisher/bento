@@ -21,7 +21,7 @@ struct DictationFocus { var window: CGWindowID?, isText: Bool? }
 final class DictationService: ObservableObject {
     static let shared = DictationService(machine: .live)
     /// A locked dictation someone forgot still ends.
-    static let longest: TimeInterval = 600
+    nonisolated static let longest: TimeInterval = 600
 
     enum State { case idle, listening, writing }
     @Published private(set) var state = State.idle
