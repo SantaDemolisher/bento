@@ -674,8 +674,6 @@ enum FeatureCatalogTests {
         suite.expect(!AppFeature.neverSwitchedOn(isAvailable: { $0 != .windowMaximizer }, boolFor: { _ in false },
                                                  isSaved: { _ in false }).contains(.windowMaximizer),
                "an uninstalled feature is never offered")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.featureHubKeptFeatures),
-               "features someone chose to keep travel in backups, so a restored Mac never offers them again")
         let featureHubSource = (try? String(contentsOfFile: "Sources/Bento/UI/Settings/FeatureHubSettings.swift",
                                             encoding: .utf8)) ?? ""
         suite.expect(featureHubSource.contains("setAvailable(batch, true, enablingFirstInstalls: false)"),
@@ -846,8 +844,6 @@ enum FeatureCatalogTests {
         suite.expect(!readControllerPower,
                "a launch owing no restore never reads the Bluetooth controller")
 
-        suite.expect((Defaults.registeredDefaults[DefaultsKey.panelShowFanControl] as? Bool) == true,
-               "installing fan control reveals its panel section by default")
 
         let installerInfo: [String: Any] = [
             "images": [[
@@ -1634,10 +1630,6 @@ enum FeatureCatalogTests {
                 && !activeSet(.accessibility, on: [DefaultsKey.brightnessControlEnabled],
                               strings: [DefaultsKey.brightnessKeyStep: "eighth"]).contains(.brightness),
                "brightness uses accessibility for a finer key step and not for the standard one")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.brightnessKeyStep] as? String
-                == BrightnessSupport.KeyStep.standard.rawValue
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.brightnessKeyStep),
-               "the brightness key step starts at the system's step and travels with a settings backup")
         suite.expect(activeSet(.accessibility).contains(.screenRecorder),
                "the recorder uses accessibility for anonymous typing timing while active")
         suite.expect(activeSet(.accessibility, on: [DefaultsKey.preciseVolumeRollerEnabled]).contains(.mixer),
@@ -2482,8 +2474,6 @@ enum FeatureCatalogTests {
         suite.expect(BrightnessSupport.ddcChipAddress(epicProviderClass: nil) == 0x37
                 && BrightnessSupport.ddcChipAddress(epicProviderClass: "AppleDCPDPTXProxy") == 0x37,
                "every other DDC service keeps the standard address")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.brightnessDDCHDMIConverterRechecked),
-               "the HDMI converter recheck marker stays on the Mac that ran it")
 
         var ddcReply: [UInt8] = [0x6E, 0x88, 0x02, 0x00, 0x10, 0x00, 0x00, 0x64, 0x00, 0x32]
         ddcReply.append(ddcReply.reduce(UInt8(0x50)) { $0 ^ $1 })
@@ -2649,24 +2639,6 @@ enum FeatureCatalogTests {
                 && BrightnessSupport.shouldProbe(
                     pathKey: nil, rememberedPaths: [ddcPath!]),
                "only the same physical display path skips future DDC probes")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(
-            DefaultsKey.brightnessDDCWriteOnlyPaths),
-               "per-monitor DDC capability never travels in a settings backup")
-        suite.expect(SettingsBackupSupport.machineStateKeys.contains(
-            DefaultsKey.brightnessDDCReadChecksumRechecked)
-                && !SettingsBackupSupport.exportKeys().contains(
-                    DefaultsKey.brightnessDDCReadChecksumRechecked),
-               "the DDC checksum recheck marker stays on the Mac that ran it")
-        suite.expect(SettingsBackupSupport.machineStateKeys.contains(
-            DefaultsKey.brightnessForcedSoftwarePaths)
-                && !SettingsBackupSupport.exportKeys().contains(
-                    DefaultsKey.brightnessForcedSoftwarePaths),
-               "a hand-picked software dimming route never travels in a settings backup")
-        suite.expect(SettingsBackupSupport.machineStateKeys.contains(
-            DefaultsKey.brightnessExtendedDimmingPaths)
-                && !SettingsBackupSupport.exportKeys().contains(
-                    DefaultsKey.brightnessExtendedDimmingPaths),
-               "the per-monitor extended dimming choice stays on this Mac")
         for surface in ["Sources/Bento/UI/Settings/EnergySettings.swift",
                         "Sources/Bento/UI/MenuPanel/BrightnessSection.swift"] {
             let source = (try? String(contentsOfFile: surface, encoding: .utf8)) ?? ""

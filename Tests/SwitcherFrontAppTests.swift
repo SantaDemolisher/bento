@@ -484,7 +484,7 @@ enum SwitcherFrontAppTests {
 
     /// The open panel lists window 3, which a helper owns and only Accessibility knows.
     private static func openPanelChecks(_ suite: TestSuite) {
-        typealias Key = DefaultsKey
+        let Key = DefaultsKey
         let hereOnly: (SwitcherDesktop) -> Void = { $0.defaults.set(true, forKey: Key.switcherCurrentSpaceOnly) }
         let cases: [(name: String, arrange: (SwitcherDesktop) -> Void, selects: CGWindowID, during: Step,
                      fronted: [CGWindowID])] = [

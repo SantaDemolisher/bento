@@ -46,8 +46,6 @@ enum MixerFeatureTests {
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: 1e300) == 100_000, "a huge finite volume cannot overflow")
         suite.expectClose(MixerRoutingSupport.volume(forGain: 0.25), 0.5,
                     "a saved gain moves to the slider position that plays it")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.appVolumesArePositions),
-               "the saved volumes' format travels with them in a backup")
         let curveSuite = "vorss.tests.mixer.volumecurve"
         if let curveDefaults = UserDefaults(suiteName: curveSuite) {
             curveDefaults.removePersistentDomain(forName: curveSuite)
@@ -145,10 +143,6 @@ enum MixerFeatureTests {
         suite.expect(!MixerRoutingSupport.shouldMuteOutputLoweredForDisconnect(lowerToPercent: 0,
                                                                           currentlyMuted: nil),
                "an output without a mute switch is only lowered")
-        suite.expect((Defaults.registeredDefaults[DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed] as? Bool) == false
-               && SettingsBackupSupport.exportKeys().contains(DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed)
-               && SettingsBackupSupport.exportKeys().contains(DefaultsKey.mixerHeadphonesDisconnectVolumePercent),
-               "silence becomes a saved choice only after the one-time migration, and both travel in a backup")
         suite.expect(!SettingsBackupSupport.valueLooksRight(DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed, "true"),
                "an imported silence marker must be a boolean")
         suite.expect(Defaults.sanitizedAppOutputDeviceUID(" BuiltInSpeakerDevice ") == "BuiltInSpeakerDevice",
@@ -1083,9 +1077,6 @@ enum MixerFeatureTests {
             let duplicate = MixerAppArrangement(rawValue: #"{"order":["app.b","app.b","","app.a"],"pinned":["app.b","app.b",""]}"#)
             suite.expect(duplicate.order == ["app.b", "app.a"] && duplicate.pinned == ["app.b"],
                    "restored arrangement removes duplicate and empty identities")
-            suite.expect(Defaults.registeredDefaults[DefaultsKey.mixerAppArrangement] as? String == ""
-                   && SettingsBackupSupport.exportKeys().contains(DefaultsKey.mixerAppArrangement),
-                   "mixer arrangement is opt-in and included in settings backups")
             let payload = SettingsBackupSupport.payload(appVersion: "test") { key in
                 key == DefaultsKey.mixerAppArrangement ? saved.rawValue : nil
             }

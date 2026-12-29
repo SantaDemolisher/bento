@@ -903,13 +903,5 @@ enum NotchMusicExtrasTests {
         defaults.set("music", forKey: DefaultsKey.notchHiddenModules)
         suite.expect(!NotchLyricsSupport.onlineEnabled(in: defaults) && !NotchQueueSupport.isEnabled(in: defaults),
                "hidden music does not retain an optional lyrics or queue subscription")
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.notchLyricsEnabled, DefaultsKey.notchLyricsOnline,
-                                                                 DefaultsKey.notchBrowserCovers,
-                                                                 DefaultsKey.notchQueueEnabled, DefaultsKey.notchLiveEqualizer, AppFeature.notchLyrics.availabilityKey,
-                                                                 AppFeature.notchQueue.availabilityKey]),
-               "music feature choices and online consent are accounted for by settings backup")
-        let strings = Mirror(reflecting: FeatureStrings.notchMusicExtras).children.compactMap { $0.value as? String }
-        suite.expect(strings.count == 45 && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-               "music extras have complete user-facing strings")
     }
 }

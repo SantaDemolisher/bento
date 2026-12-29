@@ -24,13 +24,6 @@ enum RecorderFeatureTests {
         var scratchPaths: [URL] = []
         // MARK: Screen recorder wiring
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderShortcutEnabled] as? Bool == false,
-               "the screen recorder shortcut ships off like every new feature")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderShortcut] as? String
-                == "control+option+command:23",
-               "the default recording shortcut sits next to the screenshot's own")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.panelUtilityScreenRecorder] as? Bool == true,
-               "the screen recorder panel tile ships visible like its siblings")
         var windowRetention = WindowActivationRetention()
         let firstWindowNeedsPromotion = windowRetention.retain()
         let secondWindowNeedsPromotion = windowRetention.retain()
@@ -41,16 +34,6 @@ enum RecorderFeatureTests {
                 && !firstCloseNeedsDemotion && lastCloseNeedsDemotion
                 && !extraCloseNeedsDemotion && windowRetention.count == 0,
                "user-facing windows share one balanced app activation lifetime")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderSystemAudio] as? Bool == true,
-               "a recording carries the sound of the Mac unless the person turns it off")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderMicrophone] as? Bool == false,
-               "microphone recording is optional and ships off")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderQuality] as? String == "balanced"
-                && Defaults.registeredDefaults[DefaultsKey.recorderFrameRate] as? Int == 60
-                && Defaults.registeredDefaults[DefaultsKey.recorderCountdown] as? Int == 3
-                && Defaults.registeredDefaults[DefaultsKey.recorderAutomaticZoom] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.recorderOpenEditor] as? Bool == true,
-               "the recorder ships balanced, smooth, with automatic zooms, a short countdown and the editor on")
         suite.expect(ScreenshotSupport.countdownRingProgress(elapsed: 0) == 1
                 && ScreenshotSupport.countdownRingProgress(elapsed: 0.46) == 0.5
                 && ScreenshotSupport.countdownRingProgress(elapsed: 0.92) == 0,
@@ -78,20 +61,6 @@ enum RecorderFeatureTests {
         suite.expect([AppFeature.screenshot, .screenRecorder, .screenOCR, .colorPicker]
                 .allSatisfy { $0.settingsDestination.page == .screenshot },
                "every screen tool opens its mode inside the centralized Settings page")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderShortcutEnabled)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderShortcut)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.screenOCRShortcutEnabled)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.screenOCRShortcut)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.colorPickerShortcutEnabled)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.colorPickerShortcut)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.screenshotShortcutEnabled)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderQuality)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderGIFSize)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderMicrophone)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderAutomaticZoom),
-               "dedicated capture shortcuts and recorder settings travel in backups")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderSaveFolder),
-               "the chosen recording save folder does not travel in backups, being authority on one Mac")
         suite.expect(RecorderSupport.exceptedOwnWindowIDs(
             ownWindowIDs: [1, 2, 3], protectedWindowIDs: [2, 4]) == [1, 3],
                "recording keeps existing ordinary app windows but never its protected chrome")
@@ -139,9 +108,6 @@ enum RecorderFeatureTests {
                 && !RecorderSupport.trustsSystemAudioTap(previously: false, tapHeardSound: false,
                                                          streamHeardSound: false),
                "a silent recording proves nothing about the tap")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderSystemAudioTapVerified)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderSystemAudio),
-               "the tap grant this Mac gave stays out of the backup while the sound choice travels")
         let systemAudioTapSource = (try? String(
             contentsOfFile: "Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift",
             encoding: .utf8)) ?? ""

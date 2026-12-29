@@ -230,11 +230,6 @@ enum HomeWorkstreamTests {
         suite.expect((try? HueOperation.color(id: roomID, xy: .init(x: 0.9, y: 0.9)).request(pairing: pairing)) == nil,
                      "Hue color rejects malformed chromaticity")
 
-        let keys = SettingsBackupSupport.exportKeys()
-        suite.expect(keys.contains(DefaultsKey.homeRoutines) && keys.contains(DefaultsKey.autoClickerHotkey)
-                     && keys.contains(DefaultsKey.displayPresets), "portable home, input and display preferences back up")
-        suite.expect(!keys.contains(DefaultsKey.homeHueHost) && !keys.contains(DefaultsKey.homeHueFingerprint),
-                     "Hue pairing metadata stays on its Mac with the Keychain item")
     }
 
     private static func body(of request: URLRequest?) -> [String: Any] {

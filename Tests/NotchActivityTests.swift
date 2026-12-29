@@ -45,8 +45,6 @@ enum NotchActivityTests {
         defaults.set(true, forKey: AppFeature.keepAwake.availabilityKey)
         defaults.set(false, forKey: DefaultsKey.notchEnabled)
         suite.expect(!NotchKeepAwakeSupport.showsActivity(in: defaults), "the island's master switch gates it too")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchKeepAwakeActivity),
-                     "the switch travels in settings backup")
 
         suite.expect(NotchSupport.compactActivity(timer: false, downloads: false, music: true, keepAwake: true) == .music
                      && NotchSupport.compactActivity(timer: false, downloads: false, calendar: true,
@@ -172,12 +170,6 @@ enum NotchActivityTests {
             suite.expect(NotchTimerSupport.isSoundEnabled(in: defaults) == enabled,
                    "the sound preference survives reload")
         }
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchTimerSoundEnabled] as? Bool == true
-               && SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchTimerSoundEnabled),
-               "the sound preference is registered and included in settings backup")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchCoversMenus] as? Bool == true
-               && SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchCoversMenus),
-               "compact activity stays visible by default and the preference travels with settings backups")
         suite.expect(NotchSupport.coversMenus(in: defaults), "missing menu-cover preferences use the visible default")
         defaults.set(false, forKey: DefaultsKey.notchCoversMenus)
         suite.expect(!NotchSupport.coversMenus(in: defaults), "an explicit choice to leave menus uncovered is preserved")
@@ -286,9 +278,6 @@ enum NotchActivityTests {
         suite.expect(NotchTimerSupport.timerMinutes(60) == 60 && NotchTimerSupport.timerMinutes(Int.max) == 180
                && NotchTimerSupport.timerMinutes(Int.min) == 1,
                "a remembered duration restored from a backup stays between a minute and three hours")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchTimerMinutes] as? Int == 15
-               && SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchTimerMinutes),
-               "the timer's duration is registered and travels with settings backups")
         suite.expect(NotchTimerSupport.clockText(0.01) == "00:01" && NotchTimerSupport.clockText(-1) == "00:00"
                && NotchTimerSupport.clockText(.nan) == "00:00", "display rounds up and safely handles invalid remaining time")
         let clockCases: [(TimeInterval, String)] = [
@@ -1033,9 +1022,6 @@ enum NotchActivityTests {
         defaults.set(true, forKey: DefaultsKey.notchEnabled)
         suite.expect(NotchTimerSupport.isEnabled(in: defaults) && NotchCameraSupport.isEnabled(in: defaults)
                && NotchAccessorySupport.isEnabled(in: defaults), "installed timer, camera and accessory activity start enabled")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchHideTimerCountdown] as? Bool == false
-               && SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchHideTimerCountdown),
-               "timer countdown visibility keeps its existing default and travels in settings backups")
         var session = NotchTimerSession()
         suite.expect(!NotchTimerSupport.showsActivity(session, in: defaults),
                "only an active session contributes a visible timer activity")

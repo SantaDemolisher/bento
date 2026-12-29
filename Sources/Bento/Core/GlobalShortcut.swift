@@ -659,96 +659,108 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
 
     private var binding: (feature: AppFeature, key: String, shortcut: GlobalShortcut,
                           enableKeys: [String]) {
-        typealias Key = DefaultsKey
         switch self {
         case .keepAwake:
-            return (.keepAwake, Key.keepAwakeShortcut, .keepAwakeDefault, [Key.hotkeyEnabled])
+            return (.keepAwake, DefaultsKey.keepAwakeShortcut, .keepAwakeDefault, [DefaultsKey.hotkeyEnabled])
         case .shelf:
-            return (.shelf, Key.shelfShortcut, .shelfDefault, [Key.shelfEnabled, Key.shelfShortcutEnabled])
+            return (.shelf, DefaultsKey.shelfShortcut, .shelfDefault,
+                    [DefaultsKey.shelfEnabled, DefaultsKey.shelfShortcutEnabled])
         case .switcher:
-            return (.switcher, Key.switcherShortcut, .switcherDefault, [Key.switcherEnabled])
+            return (.switcher, DefaultsKey.switcherShortcut, .switcherDefault, [DefaultsKey.switcherEnabled])
         case .switcherWindow:
-            return (.switcher, Key.switcherWindowShortcut, .switcherWindowDefault, [Key.switcherEnabled])
+            return (.switcher, DefaultsKey.switcherWindowShortcut, .switcherWindowDefault,
+                    [DefaultsKey.switcherEnabled])
         case .switcherAllWindows:
-            return (.switcher, Key.switcherAllWindowsShortcut, .switcherAllWindowsDefault,
-                    [Key.switcherEnabled, Key.switcherAllWindowsShortcutEnabled])
+            return (.switcher, DefaultsKey.switcherAllWindowsShortcut, .switcherAllWindowsDefault,
+                    [DefaultsKey.switcherEnabled, DefaultsKey.switcherAllWindowsShortcutEnabled])
         case .clipboard:
-            return (.clipboardHistory, Key.clipboardHistoryShortcut, .clipboardDefault,
-                    [Key.clipboardHistoryEnabled, Key.clipboardHistoryShortcutEnabled])
+            return (.clipboardHistory, DefaultsKey.clipboardHistoryShortcut, .clipboardDefault,
+                    [DefaultsKey.clipboardHistoryEnabled, DefaultsKey.clipboardHistoryShortcutEnabled])
         case .soundOutputSwitcher:
-            return (.soundOutputSwitcher, Key.soundOutputSwitcherShortcut, .soundOutputSwitcherDefault,
-                    [Key.soundOutputSwitcherEnabled])
+            return (.soundOutputSwitcher, DefaultsKey.soundOutputSwitcherShortcut, .soundOutputSwitcherDefault,
+                    [DefaultsKey.soundOutputSwitcherEnabled])
         case .pastePlain:
-            return (.pastePlain, Key.pastePlainShortcut, .pastePlainDefault, [Key.pastePlainEnabled])
+            return (.pastePlain, DefaultsKey.pastePlainShortcut, .pastePlainDefault, [DefaultsKey.pastePlainEnabled])
         case .finderRename:
-            return (.finderRename, Key.finderRenameShortcut, .finderRenameDefault, [Key.finderRenameEnabled])
+            return (.finderRename, DefaultsKey.finderRenameShortcut, .finderRenameDefault,
+                    [DefaultsKey.finderRenameEnabled])
         case .colorPicker:
-            return (.colorPicker, Key.colorPickerShortcut, .colorPickerDefault, [Key.colorPickerShortcutEnabled])
+            return (.colorPicker, DefaultsKey.colorPickerShortcut, .colorPickerDefault,
+                    [DefaultsKey.colorPickerShortcutEnabled])
         case .screenOCR:
-            return (.screenOCR, Key.screenOCRShortcut, .screenOCRDefault, [Key.screenOCRShortcutEnabled])
+            return (.screenOCR, DefaultsKey.screenOCRShortcut, .screenOCRDefault,
+                    [DefaultsKey.screenOCRShortcutEnabled])
         case .micMute:
-            return (.micMute, Key.micMuteShortcut, .micMuteDefault, [Key.micMuteShortcutEnabled])
+            return (.micMute, DefaultsKey.micMuteShortcut, .micMuteDefault, [DefaultsKey.micMuteShortcutEnabled])
         case .quitAll:
-            return (.quitApps, Key.quitAppsShortcut, .quitAllDefault, [Key.quitAppsShortcutEnabled])
+            return (.quitApps, DefaultsKey.quitAppsShortcut, .quitAllDefault, [DefaultsKey.quitAppsShortcutEnabled])
         case .quitAllExceptFront:
-            return (.quitApps, Key.quitAppsExceptFrontShortcut, .quitAllExceptFrontDefault,
-                    [Key.quitAppsExceptFrontShortcutEnabled])
+            return (.quitApps, DefaultsKey.quitAppsExceptFrontShortcut, .quitAllExceptFrontDefault,
+                    [DefaultsKey.quitAppsExceptFrontShortcutEnabled])
         case .quickLauncher:
-            return (.quickLauncher, Key.quickLauncherShortcut, .quickLauncherDefault,
-                    [Key.quickLauncherShortcutEnabled])
+            return (.quickLauncher, DefaultsKey.quickLauncherShortcut, .quickLauncherDefault,
+                    [DefaultsKey.quickLauncherShortcutEnabled])
         case .screenshot:
-            return (.screenshot, Key.screenshotShortcut, .screenshotDefault, [Key.screenshotShortcutEnabled])
+            return (.screenshot, DefaultsKey.screenshotShortcut, .screenshotDefault,
+                    [DefaultsKey.screenshotShortcutEnabled])
         case .screenshotScrolling:
-            return (.screenshot, Key.screenshotScrollingShortcut, .screenshotScrollingDefault,
-                    [Key.screenshotScrollingShortcutEnabled])
+            return (.screenshot, DefaultsKey.screenshotScrollingShortcut, .screenshotScrollingDefault,
+                    [DefaultsKey.screenshotScrollingShortcutEnabled])
         case .screenshotFullScreen:
-            return (.screenshot, Key.screenshotFullScreenShortcut, .screenshotFullScreenDefault,
-                    [Key.screenshotFullScreenShortcutEnabled])
+            return (.screenshot, DefaultsKey.screenshotFullScreenShortcut, .screenshotFullScreenDefault,
+                    [DefaultsKey.screenshotFullScreenShortcutEnabled])
         case .screenshotLastCapture:
-            return (.screenshot, Key.screenshotLastCaptureShortcut, .screenshotLastCaptureDefault,
-                    [Key.screenshotLastCaptureShortcutEnabled])
+            return (.screenshot, DefaultsKey.screenshotLastCaptureShortcut, .screenshotLastCaptureDefault,
+                    [DefaultsKey.screenshotLastCaptureShortcutEnabled])
         case .recentCaptures:
-            return (.screenshot, Key.recentCapturesShortcut, .recentCapturesDefault,
-                    [Key.recentCapturesShortcutEnabled])
+            return (.screenshot, DefaultsKey.recentCapturesShortcut, .recentCapturesDefault,
+                    [DefaultsKey.recentCapturesShortcutEnabled])
         case .screenshotClipboard:
-            return (.screenshot, Key.screenshotClipboardShortcut, .screenshotClipboardDefault,
-                    [Key.screenshotClipboardShortcutEnabled])
+            return (.screenshot, DefaultsKey.screenshotClipboardShortcut, .screenshotClipboardDefault,
+                    [DefaultsKey.screenshotClipboardShortcutEnabled])
         case .cameraPreview:
-            return (.cameraPreview, Key.cameraPreviewShortcut, .cameraPreviewDefault,
-                    [Key.cameraPreviewShortcutEnabled])
+            return (.cameraPreview, DefaultsKey.cameraPreviewShortcut, .cameraPreviewDefault,
+                    [DefaultsKey.cameraPreviewShortcutEnabled])
         case .radialMenu:
-            return (.radialMenu, Key.radialMenuShortcut, .radialMenuDefault, [Key.radialMenuEnabled])
+            return (.radialMenu, DefaultsKey.radialMenuShortcut, .radialMenuDefault, [DefaultsKey.radialMenuEnabled])
         case .autoClicker:
-            return (.autoClicker, Key.autoClickerHotkey, .autoClickerDefault, [Key.autoClickerShortcutEnabled])
+            return (.autoClicker, DefaultsKey.autoClickerHotkey, .autoClickerDefault,
+                    [DefaultsKey.autoClickerShortcutEnabled])
         case .scratchpad:
-            return (.scratchpad, Key.scratchpadShortcut, .scratchpadDefault, [Key.scratchpadShortcutEnabled])
+            return (.scratchpad, DefaultsKey.scratchpadShortcut, .scratchpadDefault,
+                    [DefaultsKey.scratchpadShortcutEnabled])
         case .snippetLibrary:
-            return (.textSnippets, Key.snippetLibraryShortcut, .snippetLibraryDefault, [Key.snippetLibraryEnabled])
+            return (.textSnippets, DefaultsKey.snippetLibraryShortcut, .snippetLibraryDefault,
+                    [DefaultsKey.snippetLibraryEnabled])
         case .commandBar:
-            return (.commandBar, Key.commandBarShortcut, .commandBarDefault, [Key.commandBarShortcutEnabled])
+            return (.commandBar, DefaultsKey.commandBarShortcut, .commandBarDefault,
+                    [DefaultsKey.commandBarShortcutEnabled])
         case .screenRecorder:
-            return (.screenRecorder, Key.recorderShortcut, .screenRecorderDefault, [Key.recorderShortcutEnabled])
+            return (.screenRecorder, DefaultsKey.recorderShortcut, .screenRecorderDefault,
+                    [DefaultsKey.recorderShortcutEnabled])
         case .displayBrightnessDecrease:
-            return (.brightness, Key.displayBrightnessDecreaseShortcut, .displayBrightnessDecreaseDefault,
-                    [Key.brightnessControlEnabled, Key.displayBrightnessShortcutsEnabled])
+            return (.brightness, DefaultsKey.displayBrightnessDecreaseShortcut, .displayBrightnessDecreaseDefault,
+                    [DefaultsKey.brightnessControlEnabled, DefaultsKey.displayBrightnessShortcutsEnabled])
         case .displayBrightnessIncrease:
-            return (.brightness, Key.displayBrightnessIncreaseShortcut, .displayBrightnessIncreaseDefault,
-                    [Key.brightnessControlEnabled, Key.displayBrightnessShortcutsEnabled])
+            return (.brightness, DefaultsKey.displayBrightnessIncreaseShortcut, .displayBrightnessIncreaseDefault,
+                    [DefaultsKey.brightnessControlEnabled, DefaultsKey.displayBrightnessShortcutsEnabled])
         case .keyboardBrightnessDecrease:
-            return (.brightness, Key.keyboardBrightnessDecreaseShortcut, .keyboardBrightnessDecreaseDefault,
-                    [Key.keyboardBrightnessShortcutsEnabled])
+            return (.brightness, DefaultsKey.keyboardBrightnessDecreaseShortcut, .keyboardBrightnessDecreaseDefault,
+                    [DefaultsKey.keyboardBrightnessShortcutsEnabled])
         case .keyboardBrightnessIncrease:
-            return (.brightness, Key.keyboardBrightnessIncreaseShortcut, .keyboardBrightnessIncreaseDefault,
-                    [Key.keyboardBrightnessShortcutsEnabled])
+            return (.brightness, DefaultsKey.keyboardBrightnessIncreaseShortcut, .keyboardBrightnessIncreaseDefault,
+                    [DefaultsKey.keyboardBrightnessShortcutsEnabled])
         case .pointerNextDisplay:
-            return (.windowLayout, Key.pointerDisplayShortcut, .pointerNextDisplayDefault, [Key.pointerDisplayEnabled])
+            return (.windowLayout, DefaultsKey.pointerDisplayShortcut, .pointerNextDisplayDefault,
+                    [DefaultsKey.pointerDisplayEnabled])
         case .notch:
-            return (.notch, Key.notchShortcut, .notchDefault, [Key.notchEnabled, Key.notchShortcutEnabled])
+            return (.notch, DefaultsKey.notchShortcut, .notchDefault,
+                    [DefaultsKey.notchEnabled, DefaultsKey.notchShortcutEnabled])
         // Bento: menubar
         case .menuBarReveal:
-            return (.menuBarManager, Key.menuBarRevealShortcut, .menuBarRevealDefault,
-                    [Key.menuBarManagerEnabled, Key.menuBarRevealShortcutEnabled])
-        case .dictation: return (.dictation, Key.dictationShortcut, .dictationDefault,
+            return (.menuBarManager, DefaultsKey.menuBarRevealShortcut, .menuBarRevealDefault,
+                    [DefaultsKey.menuBarManagerEnabled, DefaultsKey.menuBarRevealShortcutEnabled])
+        case .dictation: return (.dictation, DefaultsKey.dictationShortcut, .dictationDefault,
                                   [AppFeature.dictation.availabilityKey]) // Bento: dictation. On with the feature.
         }
     }

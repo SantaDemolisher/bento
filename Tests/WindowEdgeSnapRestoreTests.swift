@@ -6,8 +6,6 @@ import Foundation
 
 enum WindowEdgeSnapRestoreTests {
     static func run(_ suite: TestSuite) {
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.windowEdgeSnapRestoreOnDrag] as? Bool == false,
-                     "restoring the size on a drag away stays off until it is turned on")
 
         let maximized = CGRect(x: 0, y: 25, width: 1440, height: 875)
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)

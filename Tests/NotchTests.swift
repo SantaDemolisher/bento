@@ -1713,11 +1713,6 @@ enum NotchTests {
     }
 
     private static func shortcutContracts(_ suite: TestSuite) {
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchShortcutEnabled] as? Bool == false,
-               "the island shortcut ships off, so no key is taken until the user asks")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchShortcut] as? String
-                == "control+option+command:34",
-               "the default island shortcut is control option command I")
         suite.expect(!GlobalShortcutRole.allCases.contains { $0 != .notch && $0.defaultShortcut == .notchDefault },
                "the default island shortcut is not another feature's default")
         func active(_ keys: Set<String>) -> Bool {
@@ -1730,10 +1725,6 @@ enum NotchTests {
         suite.expect(!GlobalShortcutRole.activeRoles(isOn: { _ in true },
                                                      isAvailable: { $0 != .notch }).contains(.notch),
                "an island removed in the hub does not reserve its shortcut")
-        let backupKeys = SettingsBackupSupport.exportKeys()
-        suite.expect(backupKeys.contains(DefaultsKey.notchShortcut)
-                && backupKeys.contains(DefaultsKey.notchShortcutEnabled),
-               "the island shortcut travels with the settings backup")
         let domain = "com.sachinmitra.bento.tests.notch-shortcut-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -1846,9 +1837,6 @@ enum NotchTests {
         sizeDefaults.removePersistentDomain(forName: sizeDomain)
         defer { sizeDefaults.removePersistentDomain(forName: sizeDomain) }
         // Existing users keep the entries they had until they choose compact ones.
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchClipboardCardSize] as? String
-                        == NotchClipboardCardSize.comfortable.rawValue,
-                     "clipboard entries are registered comfortable, the size they had before compact ones")
         suite.expect(NotchClipboardCardSize.current(in: sizeDefaults) == .comfortable
                      && NotchClipboardCardSize(stored: nil) == .comfortable,
                      "clipboard entries start comfortable with nothing stored")
@@ -1904,15 +1892,6 @@ enum NotchTests {
         }
         for (key, value) in AppFeature.availabilityDefaults { defaults.set(value, forKey: key) }
         let firstDefaults = Defaults.registeredDefaults
-        suite.expect(firstDefaults[DefaultsKey.notchSize] as? String == NotchSize.spacious.rawValue
-                     && firstDefaults[DefaultsKey.notchOpenOnHover] as? Bool == false
-                     && firstDefaults[DefaultsKey.notchAppPanel] as? Bool == false,
-                     "a first island setup starts spacious, opens by click and uses a separate app panel")
-        suite.expect(firstDefaults[DefaultsKey.notchGesturesEnabled] as? Bool == true
-                     && firstDefaults[DefaultsKey.notchHapticFeedback] as? Bool == true
-                     && firstDefaults[DefaultsKey.notchReturnHome] as? Bool == false
-                     && firstDefaults[DefaultsKey.notchCoversMenus] as? Bool == true,
-                     "gestures, haptics, last page and coverage over menus start selected")
         let enabledByDefault = [DefaultsKey.notchNotificationsEnabled, DefaultsKey.notchCameraEnabled,
                                 DefaultsKey.notchDownloadsEnabled,
                                 DefaultsKey.notchLyricsEnabled, DefaultsKey.notchQueueEnabled,
@@ -1921,12 +1900,6 @@ enum NotchTests {
                                 DefaultsKey.notchCapture, DefaultsKey.notchTrackChange]
         suite.expect(enabledByDefault.allSatisfy { firstDefaults[$0] as? Bool == true },
                      "installed island sections and activity indicators start enabled")
-        suite.expect(firstDefaults[DefaultsKey.notchLiveEqualizer] as? Bool == false,
-                     "the live equalizer starts off because it asks for system audio recording")
-        suite.expect(firstDefaults[DefaultsKey.notchAgentsEnabled] as? Bool == false,
-                     "new island setups leave local agent history reading off until chosen")
-        suite.expect(firstDefaults[DefaultsKey.notchIncludeOtherPlayers] as? Bool == true,
-                     "new island setups follow every player unless limited to music apps")
 
         suite.expect(!NotchSupport.isEnabled(in: defaults), "notch is opt-in")
         suite.expect(NotchSupport.controls(in: defaults) == [.volume, .brightness, .music, .mixer, .keepAwake, .timer, .calendar],
@@ -3584,15 +3557,6 @@ enum NotchTests {
         defaults.set(true, forKey: AppFeature.notchCalendar.availabilityKey)
         defaults.set(false, forKey: DefaultsKey.notchEnabled)
         suite.expect(!NotchCalendarSupport.isEnabled(in: defaults), "the master switch also stops calendar reads")
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.notchCalendarEnabled,
-                                                                 DefaultsKey.notchCalendarCountdown,
-                                                                 DefaultsKey.notchCalendarCountdownLead,
-                                                                 DefaultsKey.notchCalendarTimeLeft,
-                                                                 DefaultsKey.notchCalendarWeekNumbers,
-                                                                 AppFeature.notchCalendar.availabilityKey]),
-               "calendar preferences travel in backup")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchCalendarExcluded),
-                     "hidden calendars travel in backup")
         suite.expect(NotchCalendarSupport.excludedCalendars(in: defaults).isEmpty,
                      "every calendar starts shown")
         let calendars = ["work", "home", "birthdays"]
@@ -3838,8 +3802,6 @@ enum NotchTests {
         NotchCalendarSupport.setCountdown(true, for: unkeyed, in: defaults)
         suite.expect(NotchCalendarSupport.chosenCountdowns(in: defaults) == ["chosen": chosen.end],
                      "a chosen event is kept by its key with its end, and an event without a key cannot be chosen")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchCalendarChosenCountdowns),
-                     "events chosen on this Mac stay out of settings backups")
         let moved = event("chosen", 1200 + hour, 2400 + hour)
         suite.expect(NotchCalendarSupport.refreshedChoices(["chosen": chosen.end], events: [moved], now: now)
                         == ["chosen": moved.end],

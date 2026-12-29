@@ -85,9 +85,6 @@ enum NotchCapsuleTests {
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchSilhouette] as? String == NotchSilhouette.capsule.rawValue
-                     && SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchSilhouette),
-                     "the capsule is the registered shape without a notch and travels with a backup")
         suite.expect(NotchSilhouette.current(in: defaults) == .capsule, "a display without a notch floats a capsule by default")
         defaults.set(NotchSilhouette.notch.rawValue, forKey: DefaultsKey.notchSilhouette)
         suite.expect(NotchSilhouette.current(in: defaults) == .notch, "the simulated notch stays available")

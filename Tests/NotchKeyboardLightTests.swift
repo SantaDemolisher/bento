@@ -36,7 +36,5 @@ enum NotchKeyboardLightTests {
         defaults.set(true, forKey: AppFeature.brightness.availabilityKey)
         defaults.set(false, forKey: DefaultsKey.notchEnabled)
         suite.expect(!NotchSupport.routes(.keyboardLight, in: defaults), "the notch master switch suppresses keyboard light notices")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchKeyboardLight),
-               "keyboard light notice preference travels in backup")
     }
 }

@@ -2,13 +2,14 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
+import CryptoKit
 import Carbon.HIToolbox
 @testable import Bento
 
 /// What a clean install starts with, what travels in a settings backup, and
 /// the one-time migrations of older settings.
 enum RegisteredDefaultsTests {
-    private typealias Key = DefaultsKey
+    private static let Key = DefaultsKey
     private static let registered = Defaults.registeredDefaults
 
     static func run(_ suite: TestSuite) {
@@ -20,96 +21,17 @@ enum RegisteredDefaultsTests {
     }
 
     private static func valueChecks(_ suite: TestSuite) {
-        // Anything that changes how the Mac behaves waits to be switched on.
-        let off = [
-            Key.switcherIconRowMode, Key.switcherSimpleMode, Key.switcherInstantSelection,
-            Key.switcherIgnoreHoverSelection, Key.switcherCurrentSpaceOnly, Key.switcherTakeOverSystemShortcuts,
-            Key.switcherSearchPinEnabled, Key.switcherCurrentDisplayOnly, Key.minimalWindowPreviews,
-            Key.dockPreviewEnabled, Key.dockPreviewCurrentSpaceOnly, Key.dockPreviewQuitAppOnClose,
-            Key.dockPreviewOrderByCreation, Key.dockClickHide, Key.mixerLowerVolumeOnHeadphonesDisconnect,
-            Key.mixerHideInactiveApps, Key.soundOutputSwitcherEnabled, Key.shelfEdgeDragEnabled,
-            Key.shelfCloseAfterDrop, Key.shelfClearOnClose, Key.shelfShortcutAddsFinderSelection,
-            Key.mouseNavigationEnabled, Key.mouseAccelerationDisabled, Key.spacesOrderEnabled,
-            Key.linearScrollEnabled, Key.scrollSpeedEnabled, Key.mouseClickDebounceEnabled, Key.finderRenameEnabled,
-            Key.urlCleanerEnabled, Key.windowMaximizeEnabled, Key.keyboardDebounceEnabled,
-            Key.cleaningModeKeepScreenVisible, Key.colorPickerBareHex, Key.screenOCRRemoveLineBreaks,
-            Key.micMuteFollowCallApps, Key.monitorAlertBatteryTemperature, Key.menuBarHideIconWithMetrics,
-            Key.notchHidesMenuBarIcon, Key.brightnessControlEnabled, Key.brightnessKeysEnabled,
-            Key.brightnessOSDEnabled, Key.keyboardBrightnessShortcutsEnabled, Key.screenshotOpenEditorDirectly,
-            Key.menuBarCPUTemperature, Key.menuBarGPUTemperature, Key.menuBarBatteryTemperature,
-            Key.menuBarBatteryTime, Key.menuBarDiskUsage, Key.menuBarDiskActivity, Key.menuBarPeripheralBattery,
-            Key.menuBarFanSpeed, Key.menuBarWiFi, Key.menuBarSeparateMetrics, Key.menuBarNetworkUploadFirst,
-            Key.monitorPwrPeripherals, Key.windowLayoutShortcutsEnabled, Key.windowEdgeSnapEnabled,
-            Key.windowGestureEnabled, Key.mouseSpacesGestureEnabled, Key.mouseSpacesGestureFollowsDrag,
-            Key.windowGestureRaiseWindow,
-        ]
-        let on = [
-            Key.switcherEnabled, Key.switcherShowShortcutHints, Key.switcherShowWindowlessFinder,
-            Key.switcherTreatHiddenAppsLikeMinimized, Key.switcherShowFullscreenWindows, Key.autoCheckUpdates,
-            Key.mixerShowFinder, Key.shelfShortcutEnabled, Key.shelfShakeToOpen, Key.shelfRemoveAfterDrop,
-            Key.panelControlMouseAcceleration, Key.panelControlSpacesOrder, Key.panelControlLinearScroll,
-            Key.panelControlMouseClickDebounce, Key.clipboardHistoryShortcutEnabled, Key.finderCutPasteShowHUD,
-            Key.panelUtilityCleaning, Key.panelUtilityURLCleaner, Key.panelUtilityUninstaller,
-            Key.panelUtilityHomebrew, Key.panelUtilityMedia, Key.panelControlMouseScroll,
-            Key.panelControlMouseNavigation, Key.panelControlSwitcher, Key.panelControlDockPreview,
-            Key.panelControlDockClickHide, Key.panelControlCutPaste, Key.screenOCRDetectQRCodes,
-            Key.micMuteMenuBarIndicator, Key.panelControlAutoQuit, Key.panelControlShelf,
-            Key.panelControlWindowMaximize, Key.panelControlKeyDebounce, Key.panelControlTextSnippets,
-            Key.panelShowKeepAwake, Key.panelShowBrightness, Key.panelShowUtilities, Key.panelShowControls,
-            Key.panelShowToggles, Key.monitorShowDisk, Key.monitorSysAlerts, Key.monitorSysConnectedDevices,
-            Key.monitorSysCPUCores, Key.monitorGraphDisk, Key.monitorNetApps, Key.monitorNetAddresses,
-            Key.monitorDiskUsage, Key.monitorDiskActivity, Key.monitorDiskSMART, Key.monitorDiskProtection,
-            Key.monitorDiskTools, Key.menuBarCombineTemperatures, Key.monitorPwrTimeRemaining,
-            Key.panelToggleDarkMode, Key.panelToggleKeyboardLight, Key.panelToggleMicMute, Key.panelToggleEmptyTrash,
-            Key.panelToggleEjectDisks, Key.panelToggleHiddenFiles, Key.panelToggleDesktopIcons,
-            Key.panelToggleLockScreen, Key.panelToggleDisplayOff, Key.panelToggleScreenSaver,
-        ]
-        for (keys, value) in [(off, false), (on, true)] {
-            for key in keys { suite.expect(registered[key] as? Bool == value,
-                                           "a clean install has \(key) \(value ? "on" : "off")") }
+        // The unit follows the region, so its value differs between Macs.
+        let exported = SettingsBackupSupport.exportKeys().subtracting(AppFeature.availabilityDefaults.keys)
+        let table = exported.union(registered.keys).sorted().map { key in
+            let start = key == Key.temperatureUnit ? "by region" : registered[key].map { "\(type(of: $0)) \($0)" } ?? "none"
+            return "\(key): \(start)\(exported.contains(key) ? ", travels" : "")"
         }
-        let values: [(String, AnyHashable)] = [
-            (Key.switcherShortcut, "command:48"),
-            (Key.switcherWindowShortcut, GlobalShortcut.switcherWindowDefault.storageValue),
-            (Key.switcherAppearanceDelay, SwitcherSupport.defaultAppearanceDelayMilliseconds),
-            (Key.switcherMaxColumns, 0), (Key.switcherWindowlessApps, SwitcherWindowlessApps.finder.rawValue),
-            (Key.switcherMinimizedPlacement, WindowSwitchMinimizedPlacement.normal.rawValue),
-            (Key.switcherScreenPlacement, SwitcherScreenPlacement.pointer.rawValue),
-            (Key.dockPreviewBackgroundOpacity, 1.0),
-            (Key.dockPreviewOpenDelay, DockPreviewSupport.defaultOpenDelayMilliseconds),
-            (Key.mixerHeadphonesDisconnectVolumePercent, Defaults.defaultMixerHeadphonesDisconnectVolumePercent),
-            (Key.soundOutputSwitcherShortcut, GlobalShortcut.soundOutputSwitcherDefault.storageValue),
-            (Key.shelfShortcut, "control+option+command:2"),
-            (Key.linearScrollLines, ScrollWheelSupport.defaultLinesPerNotch),
-            (Key.scrollSpeedModifier, ScrollHorizontalModifier.option.rawValue),
-            (Key.scrollSpeedMultiplier, ScrollWheelSupport.defaultSpeedMultiplier),
-            (Key.mouseClickDebounceWindowMs, Defaults.defaultMouseClickDebounceWindowMs),
-            (Key.clipboardHistoryShortcut, GlobalShortcut.clipboardDefault.storageValue),
-            (Key.finderRenameShortcut, ":120"), (Key.keyboardDebounceWindowMs, 5),
-            (Key.keyboardDebounceKeyWindows, ""), (Key.menuBarMetricSpacing, "compact"),
-            (Key.menuBarMetricAppearance, "values"), (Key.menuBarUsageBarNormalColor, "#64D2FF"),
-            (Key.menuBarUsageBarElevatedColor, "#FFD60A"), (Key.menuBarUsageBarCriticalColor, "#FF453A"),
-            (Key.menuBarUsageBarMediumThreshold, 70), (Key.menuBarUsageBarHighThreshold, 90),
-            (Key.monitorAlertBatteryTemperatureThreshold, 40),
-            (Key.keyboardBrightnessDecreaseShortcut, GlobalShortcut.keyboardBrightnessDecreaseDefault.storageValue),
-            (Key.keyboardBrightnessIncreaseShortcut, GlobalShortcut.keyboardBrightnessIncreaseDefault.storageValue),
-            (Key.screenshotDefaultAction, ""), (Key.screenshotSaveSubfolder, ""),
-            (Key.screenshotFileNamePattern, ""), (Key.screenshotFileNumberStart, 1),
-            (Key.screenshotFileNumberNext, 1), (Key.monitorInterval, 2),
-            (Key.temperatureUnit, TemperatureUnit.localeDefault().rawValue),
-            (Key.menuBarMetricOrder, "cpu,cpuTemperature,gpu,gpuTemperature,memory,battery,wifi,"
-                + "batteryTime,batteryTemperature,peripheralBattery,network,"
-                + "diskUsage,diskActivity,connectedDevices,power,fanSpeed"),
-            (Key.networkSpeedUnit, NetworkSpeedUnit.bytes.rawValue), (Key.menuBarLabelStyle, "compact"),
-            (Key.menuBarMemoryStyle, "percent"), (Key.windowEdgeSnapDisabledZones, ""),
-            (Key.windowEdgeSnapZoneActions, ""), (Key.mouseSpacesGestureButton, 0),
-            (Key.windowGestureModifiers, "control+command"), (Key.windowLayoutIgnoredApps, [String]()),
-        ]
-        for (key, value) in values {
-            suite.expect(registered[key] as? AnyHashable == value, "a clean install has \(key) at \(value)")
-        }
-        suite.expect((registered[Key.shelfAutomaticExclusions] as? [String])?.isEmpty == true,
-                     "the shelf excludes no app at first")
+        let fingerprint = SHA256.hash(data: Data(table.joined(separator: "\n").utf8)).prefix(6)
+            .map { String(format: "%02x", $0) }.joined()
+        suite.expect(table.count == 932 && fingerprint == "3b3f6bce7456",
+                     "a starting value or what a backup carries changed in SavedSettings.swift; "
+                         + "if that is meant, write it down here: \(table.count) settings, \(fingerprint)")
         for key in [Key.spacesOrderRestore, Key.spacesOrderRestartPending, Key.systemShortcutTakeOverKeys] {
             suite.expect(registered[key] == nil, "\(key) is state, so nothing is registered for it")
         }
@@ -123,28 +45,16 @@ enum RegisteredDefaultsTests {
     }
 
     private static func shortcutChecks(_ suite: TestSuite) {
-        let assigned = [
-            Key.windowLayoutShortcutLeft, Key.windowLayoutShortcutRight, Key.windowLayoutShortcutTop,
-            Key.windowLayoutShortcutBottom, Key.windowLayoutShortcutTopLeft, Key.windowLayoutShortcutTopRight,
-            Key.windowLayoutShortcutBottomLeft, Key.windowLayoutShortcutBottomRight, Key.windowLayoutShortcutMaximize,
-            Key.windowLayoutShortcutCenter, Key.windowLayoutShortcutRestore, Key.windowLayoutShortcutLeftThird,
-            Key.windowLayoutShortcutCenterThird, Key.windowLayoutShortcutRightThird,
-            Key.windowLayoutShortcutLeftTwoThirds, Key.windowLayoutShortcutRightTwoThirds,
-            Key.windowLayoutShortcutNextDisplay, Key.windowDirectionalShortcut,
-        ]
-        let unassigned = [
-            Key.windowLayoutShortcutTopLeftSixth, Key.windowLayoutShortcutTopCenterSixth,
-            Key.windowLayoutShortcutTopRightSixth, Key.windowLayoutShortcutBottomLeftSixth,
-            Key.windowLayoutShortcutBottomCenterSixth, Key.windowLayoutShortcutBottomRightSixth,
-            Key.windowLayoutShortcutPreviousDisplay, Key.windowLayoutShortcutMarginMaximize,
-        ]
-        let layout = assigned.compactMap { registered[$0] as? String }
+        // A newer window layout action starts without a shortcut.
+        for action in WindowLayoutAction.allCases {
+            let start = action.defaultShortcut?.storageValue ?? WindowLayoutAction.clearedShortcutStorageValue
+            suite.expect(registered[action.shortcutKey] as? String == start, "\(action) ships with \(start)")
+        }
+        let layout = WindowLayoutAction.allCases.compactMap { $0.defaultShortcut?.storageValue }
+            + [GlobalShortcut.windowDirectionalDefault.storageValue]
         let global = GlobalShortcutRole.allCases.compactMap { registered[$0.storageKey] as? String }
-        suite.expect(layout.count == assigned.count && global.count == GlobalShortcutRole.allCases.count,
+        suite.expect(layout.count == 18 && global.count == GlobalShortcutRole.allCases.count,
                      "every role and every established window layout action ships with a shortcut")
-        let cleared = WindowLayoutAction.clearedShortcutStorageValue
-        suite.expect(unassigned.allSatisfy { registered[$0] as? String == cleared },
-                     "newer window layout actions start without one")
         // The system refuses the second registration of a combination, so one
         // of two features sharing it would be dead on arrival.
         suite.expect(Set(layout + global).count == layout.count + global.count,
@@ -168,22 +78,6 @@ enum RegisteredDefaultsTests {
     }
 
     private static func backupChecks(_ suite: TestSuite) {
-        let exported = SettingsBackupSupport.exportKeys()
-        for key in [
-            Key.switcherShowShortcutHints, Key.switcherAppearanceDelay, Key.switcherMaxColumns,
-            Key.switcherInstantSelection, Key.switcherIgnoreHoverSelection, Key.switcherSearchPinEnabled,
-            Key.switcherMinimizedPlacement, Key.switcherTreatHiddenAppsLikeMinimized,
-            Key.switcherTakeOverSystemShortcuts, Key.switcherScreenPlacement, Key.switcherCurrentDisplayOnly,
-            Key.shelfClearOnClose, Key.shelfShortcutAddsFinderSelection, Key.monitorSysConnectedDevices,
-            Key.monitorSysCPUCores, Key.systemShortcutTakeOverKeys, Key.minimalWindowPreviews,
-            Key.monitorPwrTemperature, Key.monitorSysBattery, Key.notchScratchpadControlHidden,
-        ] {
-            suite.expect(exported.contains(key), "\(key) travels in a settings backup")
-        }
-        for key in [Key.switcherNativeHotkeysSuppressed, Key.systemShortcutsSuppressed] {
-            suite.expect(!exported.contains(key) && Defaults.registeredDefaults[key] == nil,
-                         "the crash marker \(key) stays on this Mac")
-        }
         for value in ["true", 1, [true]] as [Any] {
             suite.expect(!SettingsBackupSupport.valueLooksRight(Key.switcherIgnoreHoverSelection, value),
                          "a backup cannot switch hover selection off with \(value)")

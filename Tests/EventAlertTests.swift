@@ -367,10 +367,6 @@ enum EventAlertTests {
     }
 
     private static func connections(_ suite: TestSuite) {
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.eventAlertsEnabled] as? Bool == false, "off until someone turns it on")
-        let exported = SettingsBackupSupport.exportKeys()
-        suite.expect(exported.contains(DefaultsKey.eventAlertsCalendars) && !exported.contains(DefaultsKey.eventAlertsMarked)
-                     && !exported.contains(DefaultsKey.eventAlertsMutedUntil), "backups hold the settings, not single events or a mute")
         func titles(_ mac: Mac) -> [String] { EventAlertCommands.entries(area: "", service: mac.service).map(\.title) }
         let mac = Mac("commands", on: false)
         suite.expect(titles(mac) == ["Preview Full-Screen Alert"], "off, the launcher only previews")

@@ -386,8 +386,7 @@ enum SpacesOrderTests {
                              && !$0.enableKeys.contains(DefaultsKey.spacesOrderEnabled)
                      },
                      "no preset installs or turns on a feature that can restart the Dock")
-        suite.expect(SettingsBackupSupport.machineStateKeys.isSuperset(of: [marker, restartPending])
-                     && SettingsBackupSupport.exportKeys().isDisjoint(with: [marker, restartPending]),
+        suite.expect(SettingsBackupSupport.exportKeys().isDisjoint(with: [marker, restartPending]),
                      "the restore marker and an owed restart belong to this Mac and never travel in a backup")
     }
 }

@@ -128,8 +128,6 @@ enum UtilitiesFeatureTests {
                    "an incomplete endpoint or invalid port has no browser destination")
         }
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.panelUtilityPortManager] as? Bool == true,
-               "the port manager panel row ships visible like its siblings and travels in backups")
 
         // MARK: Port manager row numbers
 
@@ -172,11 +170,6 @@ enum UtilitiesFeatureTests {
         suite.expect(TextSnippetSupport.resolvedSoundName(stored: "Gone", available: []) == nil,
                "nothing to play resolves to nothing rather than a name that cannot load")
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.snippetSoundEnabled] as? Bool == false,
-               "sound on expansion stays off until asked for")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.snippetSoundName] as? String
-                == Defaults.defaultSnippetSoundName,
-               "the registered default is the shared constant, not a second copy of the name")
         suite.expect(TextSnippetSupport.fallbackAlertSoundNames.contains(Defaults.defaultSnippetSoundName),
                "the default sound is one the fallback list offers")
         suite.expect(FileManager.default.fileExists(
@@ -1601,8 +1594,6 @@ enum UtilitiesFeatureTests {
                "sanitized disk exclusion list trims and deduplicates case-insensitively")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.diskEjectExcludedVolumes] is [String],
                "disk eject exclusions are registered as an empty string array")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.diskEjectExcludedVolumes),
-               "disk eject exclusions travel in backups")
 
         // The confirmation HUD sizes itself from its labels, so long text never clips.
         let quitHUDSource = (try? String(

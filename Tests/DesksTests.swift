@@ -254,7 +254,6 @@ enum DesksTests {
     // MARK: Privacy and names
 
     private static func storage(_ suite: TestSuite) {
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.desksRemember] as? Bool == false, "remembering is off until asked for")
         suite.expect(DeskCommands.name(in: "save desk  School  work") == "School work", "the name is the rest of the words")
         suite.expect(DeskCommands.name(in: "Save Desk") == nil && DeskCommands.name(in: "save desktop picture now") == nil, "no name, no row")
         let text = DeskStrings()

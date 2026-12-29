@@ -835,10 +835,6 @@ enum CommandBarFeatureTests {
         suite.expect(!CommandBarHome.isCollapsed(compact: false, query: "",
                                            hasCategory: false, isPeeking: false),
                "the ordinary bar is never collapsed")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarCompactMode] as? Bool == false,
-               "compact mode ships off: the browse list is how the bar introduces itself")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarCompactMode),
-               "compact mode is configuration, so it travels with an exported setup")
         suite.expect(SettingsBackupSupport.valueLooksRight(DefaultsKey.commandBarCompactMode, true)
                 && !SettingsBackupSupport.valueLooksRight(DefaultsKey.commandBarCompactMode, "yes"),
                "a restored compact mode has to be a switch, not text that looks like one")
@@ -1024,9 +1020,6 @@ enum CommandBarFeatureTests {
         suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarFileScopes] as? String == "~/Downloads\n~/Documents\n~/Desktop"
                 && Defaults.registeredDefaults[DefaultsKey.commandBarFileIgnores] as? String == "",
                "ordinary searches find files in Downloads, Documents and Desktop by default")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarFileScopes)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarFileIgnores),
-               "folder authority stays on one Mac while ignored names remain portable")
         let fileSearchBackup = SettingsBackupSupport.sanitizedSettings(from: [
             SettingsBackupSupport.formatVersionKey: SettingsBackupSupport.formatVersion,
             SettingsBackupSupport.settingsKey: [
@@ -1116,10 +1109,6 @@ enum CommandBarFeatureTests {
             encoding: .utf8)) ?? ""
         suite.expect(asciiSettingsSource.contains("DefaultsKey.commandBarASCIILayoutEnabled"),
                "the ASCII layout switch has its own settings row")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarASCIILayoutEnabled] as? Bool == false,
-               "the ASCII layout switch ships off: the bar starts on whatever layout is already up")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarASCIILayoutEnabled),
-               "the ASCII layout switch is configuration, so it travels with an exported setup")
         suite.expect(SettingsBackupSupport.valueLooksRight(DefaultsKey.commandBarASCIILayoutEnabled, true)
                 && !SettingsBackupSupport.valueLooksRight(DefaultsKey.commandBarASCIILayoutEnabled, "yes"),
                "a restored ASCII layout switch has to be a switch, not text that looks like one")
@@ -1926,10 +1915,6 @@ enum CommandBarFeatureTests {
                 && CommandBarPreferences.skinTone(from: "dark") == CommandBarEmoji.SkinTone.dark
                 && CommandBarPreferences.skinTone(from: "mauve") == CommandBarEmoji.SkinTone.none,
                "a tone survives storage, and one this version does not know reads as the default")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarEmojiSkinTone] as? String == "",
-               "emoji ship in the tone Unicode gives them until the person says otherwise")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarEmojiSkinTone),
-               "the chosen tone is configuration, so it travels with an exported setup")
         suite.expect(CommandBarPreferences.emojiIdentity(
             fromRowID: CommandBarPreferences.emojiRowID(identity: "👍")) == "👍",
                "the emoji comes back out of the id its row is stored under")
@@ -1968,15 +1953,6 @@ enum CommandBarFeatureTests {
 
         // MARK: Command bar wiring
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarShortcutEnabled] as? Bool == false,
-               "the command bar shortcut ships off like every new feature")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarShortcut] as? String
-                == "option:49",
-               "the default command bar shortcut is option space, the launcher convention")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarPositionOffset] as? String == "",
-               "the command bar position starts at its default spot")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.panelUtilityCommandBar] as? Bool == true,
-               "the command bar panel row ships visible like its siblings")
         suite.expect(GlobalShortcutRole.commandBar.requiredEnableKeys == [DefaultsKey.commandBarShortcutEnabled]
                 && GlobalShortcutRole.commandBar.feature == .commandBar,
                "the command bar shortcut role gates on its toggle and feature")
@@ -1988,15 +1964,6 @@ enum CommandBarFeatureTests {
         suite.expect(pageVisible(.commandBar, available: [.commandBar])
                 && !pageVisible(.commandBar, available: []),
                "the command bar page follows its hub switch")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarUsage)
-                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarQueryHabits)
-                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarQueryHabitKey),
-               "what the person runs most never travels in a backup")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarShortcutEnabled)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarShortcut)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarLinks)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarPositionOffset),
-               "the command bar settings travel in backups")
         // MARK: Command bar search and ranking
 
         let firstBarPresentation = UUID()
@@ -2448,9 +2415,6 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarPreferences.removingHidden(for: uninstalledKeys, in: testHidden) == ["app.bundle.other"],
                "removing uninstalled app keys cleans up associated hidden entries")
 
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.commandBarRowShortcuts,
-                    DefaultsKey.commandBarAliases, DefaultsKey.commandBarPins]),
-               "the app center reuses shortcut, alias and favorite preferences carried by settings backups")
         suite.expect(CommandBarRowShortcuts.isUsable(
                     GlobalShortcut(keyCode: Int64(kVK_ANSI_Q), modifiers: [.command])),
                "Command Q is a real combination; the card has to be able to store it")

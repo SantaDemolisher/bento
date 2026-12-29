@@ -861,22 +861,6 @@ enum PointerInputFeatureTests {
                     elapsed: SmoothScrollSupport.frameInterval,
                     response: SmoothScrollSupport.defaultResponse)) < 0.000001,
                "a tick during a coasting landing answers at the shipped pace again")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.smoothScrollEnabled] as? Bool == false,
-               "smooth scrolling ships off by default")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.scrollInverterHorizontalEnabled] as? Bool == false,
-               "horizontal scroll inversion ships off by default")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.scrollInverterHorizontalEnabled),
-               "horizontal scroll direction follows settings backups")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.smoothScrollStep] as? Int == 40,
-               "smooth scrolling step registers its default")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.smoothScrollResponse] as? Int
-                == SmoothScrollSupport.defaultResponse
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.smoothScrollResponse),
-               "smooth scrolling response registers its default and follows settings backups")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.smoothScrollCoast] as? Int
-                == SmoothScrollSupport.defaultCoast
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.smoothScrollCoast),
-               "smooth scrolling coast registers its default and follows settings backups")
 
         var sixtyHertzEngine = SmoothScrollSupport.Engine()
         var oneTwentyHertzEngine = SmoothScrollSupport.Engine()
@@ -1087,17 +1071,6 @@ enum PointerInputFeatureTests {
         suite.expect(longDelayFocusState.nextEvaluation(at: 23, delayMilliseconds: 3_000)?.point
                 == CGPoint(x: 40, y: 70),
                "a three-second focus delay evaluates the window once the full delay passes")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.focusFollowsMouseEnabled] as? Bool == false
-                && Defaults.registeredDefaults[DefaultsKey.focusFollowsMouseDelay] as? Int
-                    == FocusFollowsMouseSupport.defaultDelayMilliseconds,
-               "focus follows mouse ships off with a safe delay")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.focusFollowsMouseDelay),
-               "focus follows mouse preferences follow settings backups")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.focusFollowsMouseRaise] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.focusFollowsMouseWaitForStop] as? Bool == true
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.focusFollowsMouseRaise)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.focusFollowsMouseWaitForStop),
-               "focus follows mouse keeps raising and waiting for the pointer to stop by default, and backs up both")
 
         // A wheel that reports continuously already measures in points, and
         // that field is the one to trust; the line field only fills in for a
@@ -1681,12 +1654,8 @@ enum PointerInputFeatureTests {
 
         // MARK: Mouse button shortcuts (issue #282)
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.mouseButtonShortcutsEnabled] as? Bool == false,
-               "mouse button shortcuts ship off by default")
         suite.expect((Defaults.registeredDefaults[DefaultsKey.mouseButtonShortcuts] as? [String: String])?.isEmpty == true,
                "the mapping dictionary registers empty so it travels with backups")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.panelControlMouseButtonShortcuts] as? Bool == true,
-               "the mouse button shortcuts panel row ships visible like its siblings")
         suite.expect(AppFeature.mouseButtonShortcuts.enabledKeys == [DefaultsKey.mouseButtonShortcutsEnabled,
                                                               DefaultsKey.mouseSpacesGestureEnabled]
                 && AppFeature.mouseButtonShortcuts.permissions == [.accessibility]
@@ -1952,29 +1921,6 @@ enum PointerInputFeatureTests {
 
         // MARK: Super key (issue #330)
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.superKeyEnabled] as? Bool == false,
-               "the super key ships off by default")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.superKeySource] as? String
-                == SuperKeySource.capsLock.rawValue,
-               "the super key keeps Caps Lock as its default source")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.superKeyModifiers] as? String
-                == SuperKeySupport.defaultModifierStorageValue,
-               "the super key starts with all four modifiers")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.superKeySoloAction] as? String
-                == SuperKeySoloAction.none.rawValue,
-               "a tap on its own does nothing until the user picks something")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.panelControlSuperKey] as? Bool == true,
-               "the super key panel row ships visible like its siblings")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.superKeyMappingApplied] == nil
-                && Defaults.registeredDefaults[DefaultsKey.superKeyMappedSource] == nil,
-               "mapping recovery state is never registered or backed up")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.superKeyMappingApplied)
-                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.superKeyMappedSource)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.superKeyEnabled)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.superKeySource)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.superKeyModifiers)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.superKeySoloAction),
-               "the Super key preferences travel in a backup, the mapping state stays behind")
         suite.expect(AppFeature.superKey.enabledKeys == [DefaultsKey.superKeyEnabled]
                 && AppFeature.superKey.permissions == [.accessibility]
                 && AppFeature.superKey.group == .mouseKeyboard

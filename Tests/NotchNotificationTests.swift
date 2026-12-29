@@ -174,9 +174,6 @@ enum NotchNotificationTests {
         defaults.set("", forKey: DefaultsKey.notchHiddenModules)
         defaults.set(false, forKey: DefaultsKey.notchEnabled)
         suite.expect(!NotchNotificationSupport.isEnabled(in: defaults), "the master switch gates mirroring")
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.notchNotificationsEnabled,
-                                                                 AppFeature.notchNotifications.availabilityKey, DefaultsKey.notchDismissNativeNotifications]),
-               "notification preferences are included in settings backup")
         suite.expect(AppFeature.notchNotifications.permissions == [.accessibility],
                "banner mirroring needs Accessibility rather than access to private notification databases")
     }

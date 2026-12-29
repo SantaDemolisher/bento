@@ -557,7 +557,7 @@ enum SwitcherWindowListTests {
     // MARK: - Settings that arrange a session
 
     private static func settingChecks(_ suite: TestSuite) {
-        typealias Key = DefaultsKey
+        let Key = DefaultsKey
         /// 1 and 5 belong to Editor, 2 is minimized, 3 belongs to a hidden app, 4 fills the screen.
         func setUp(_ desktop: SwitcherDesktop) {
             desktop.addApp(30, "Notes", windows: [3])

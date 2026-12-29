@@ -49,11 +49,6 @@ enum NotchLockScreenTests {
     }
 
     static func preferenceContracts(_ suite: TestSuite) {
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchLockScreen] as? Bool == false
-                     && Defaults.registeredDefaults[DefaultsKey.notchLockSounds] as? Bool == false,
-                     "the lock screen and its sounds are both opt-in")
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.notchLockScreen, DefaultsKey.notchLockSounds]),
-                     "settings backups carry the lock screen preferences")
         let domain = "com.sachinmitra.bento.tests.notch-lock-screen"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)

@@ -1120,8 +1120,6 @@ enum UpdateFeatureTests {
         suite.expect(selectedFromHigherBeta == nil, "user on beta turning off betas does not downgrade to older stable")
 
         // Defaults registered
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.includeBetaUpdates] as? Bool == false,
-               "includeBetaUpdates defaults to false in registeredDefaults")
 
         let testDefaults = UserDefaults(suiteName: "com.sachinmitra.bento.tests.betaActivation")!
         testDefaults.removePersistentDomain(forName: "com.sachinmitra.bento.tests.betaActivation")
@@ -2212,19 +2210,6 @@ enum UpdateFeatureTests {
                "an order that already has it is left alone")
         suite.expect(Defaults.utilityOrderWithAppUpdates("") == ["appUpdates"],
                "an empty saved order does not lose the entry")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.appUpdatesCheckFrequency] as? String == "off",
-               "the background check starts off")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.appUpdatesIncludeHomebrewApps] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.appUpdatesIncludeAppStore] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.appUpdatesIncludeOnlineCatalog] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.appUpdatesNotify] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.panelUtilityAppUpdates] as? Bool == true,
-               "the app update defaults are registered")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.appUpdatesCheckFrequency)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.appUpdatesIncludeHomebrewApps)
-                && SettingsBackupSupport.exportKeys().contains(DefaultsKey.appUpdatesIncludeOnlineCatalog)
-                && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.appUpdatesLastCheck),
-               "app update preferences travel in a backup, the last check does not")
         suite.expect(AppFeature.appUpdates.enabledKeys.isEmpty
                 && AppFeature.appUpdates.permissions == [.notifications, .appManagement]
                 && AppFeature.appUpdates.group == .tools,

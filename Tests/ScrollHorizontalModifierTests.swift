@@ -73,8 +73,6 @@ enum ScrollHorizontalModifierTests {
         suite.expect(MouseNavigationKeys.keyStroke(for: "+")?.keyCode != CGKeyCode(kVK_ANSI_KeypadPlus)
                         && MouseNavigationKeys.keyStroke(for: "-")?.keyCode != CGKeyCode(kVK_ANSI_KeypadMinus),
                      "keyboard shortcut lookup uses main keys rather than numeric keypad keys")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.pinchZoomModifier] as? String == "control",
-                     "Pinch defaults to Control")
         suite.expect(ScrollZoomModifier(rawValue: "shift") == nil
                         && ScrollZoomModifier(storageValue: "shift") == .none,
                      "Shift is unavailable and a saved Shift assignment becomes None")
@@ -233,11 +231,6 @@ enum ScrollHorizontalModifierTests {
         suite.expect(ScrollHorizontalModifier(storageValue: nil) == .shift
             && ScrollHorizontalModifier(storageValue: "unknown") == .shift,
             "missing or invalid modifier settings use the same default as the picker")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.scrollHorizontalEnabled] as? Bool == false,
-                     "existing users retain their current scroll behavior")
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [
-            DefaultsKey.scrollHorizontalEnabled, DefaultsKey.scrollHorizontalModifier,
-        ]), "backup and restore include both horizontal-scroll settings")
         suite.expect(AppFeature.scrollHorizontal.enabledKeys == [DefaultsKey.scrollHorizontalEnabled],
                      "horizontal scrolling has its own permission lifecycle")
         suite.expect(AppFeature.availabilityDefaults[AppFeature.scrollHorizontal.availabilityKey] as? Bool == false,

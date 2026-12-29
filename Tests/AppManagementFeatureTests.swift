@@ -104,50 +104,6 @@ enum AppManagementFeatureTests {
             suite.expect(false, "WhatsApp organizer file fixtures: \(error)")
         }
         let registeredDefaults = Defaults.registeredDefaults
-        suite.expect(registeredDefaults[DefaultsKey.extraBrightnessEnabled] as? Bool == false,
-               "extra brightness is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.extraBrightnessLevel] as? Int == 100,
-               "extra brightness starts at full intensity once enabled")
-        suite.expect(registeredDefaults[DefaultsKey.bluetoothSleepEnabled] as? Bool == false,
-               "switching Bluetooth off on sleep is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.bluetoothSleepRestoreOnWake] as? Bool == true,
-               "an enabled Bluetooth sleep feature puts Bluetooth back on wake")
-        suite.expect(registeredDefaults[DefaultsKey.bluetoothSleepRestorePending] as? Bool == false,
-               "no Bluetooth restore is owed before the first sleep")
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.bluetoothSleepRestorePending),
-               "a Bluetooth restore owed by one sleeping Mac never travels to another")
-        suite.expect(registeredDefaults[DefaultsKey.musicBlockEnabled] as? Bool == false,
-               "blocking the music app from launching is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.musicBlockReplacementPath] as? String == "",
-               "the music replacement app starts unset")
-        suite.expect(registeredDefaults[DefaultsKey.panelUtilityCleaner] as? Bool == true,
-               "the cleaner row is visible in the panel utilities like its siblings")
-        suite.expect(registeredDefaults[DefaultsKey.cleanerScheduleFrequency] as? String == "off",
-               "automatic cleanup is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.cleanerScheduleHour] as? Int == 9
-               && registeredDefaults[DefaultsKey.cleanerScheduleMinute] as? Int == 0
-               && registeredDefaults[DefaultsKey.cleanerScheduleWeekday] as? Int == 2,
-               "the schedule defaults to nine in the morning on Mondays")
-        suite.expect(registeredDefaults[DefaultsKey.cleanerScheduleNotify] as? Bool == true,
-               "the schedule reports its outcome unless the user opts out")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppDownloadsEnabled] as? Bool == false,
-               "WhatsApp downloads stay hidden until the user turns them on")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppDownloadsAutomaticEnabled] as? Bool == false,
-               "WhatsApp automatic cleanup is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppDownloadsCategories] as? String
-               == "image,video,audio",
-               "WhatsApp cleanup starts with conservative media categories")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppDownloadsRetentionDays] as? Int == 7,
-               "WhatsApp downloads keep a seven day default window")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppDownloadsAccessConfirmed] as? Bool == false,
-               "WhatsApp cleanup never probes Downloads in the background before explicit access")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppOrganizerEnabled] as? Bool == false,
-               "the experimental WhatsApp organizer is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.whatsAppOrganizerDelayMinutes] as? Int == 5
-                && registeredDefaults[DefaultsKey.whatsAppOrganizerLayout] as? String == "flat"
-                && registeredDefaults[DefaultsKey.whatsAppOrganizerDuplicateAction] as? String
-                    == "trashNew",
-               "the organizer starts with a five minute grace period and safe duplicate policy")
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(identifier: "UTC") ?? .current
         func scheduleDate(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
@@ -1388,30 +1344,6 @@ enum AppManagementFeatureTests {
                                                                executables: [],
                                                                executableIsConfirmedAbsent: { _ in true }),
                "system agents and undecidable plists are never offered")
-        suite.expect(registeredDefaults[DefaultsKey.mediaLastTool] as? String == MediaTool.videoCompressor.rawValue,
-               "Media defaults to video compressor")
-        suite.expect(registeredDefaults[DefaultsKey.mediaVideoCodec] as? String == MediaVideoCodec.h264.rawValue,
-               "Media video codec defaults to H.264")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageFormat] as? String == MediaImageFormat.jpeg.rawValue,
-               "Media image format defaults to JPEG")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageResizeKind] as? String == MediaImageResizeKind.maxDimension.rawValue,
-               "Media image resize defaults to max side")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageExactResizeMode] as? String == MediaImageExactResizeMode.stretch.rawValue,
-               "Media image exact resize defaults to stretch for existing behavior")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageWatermarkKind] as? String == MediaImageWatermarkKind.off.rawValue,
-               "Media image watermark starts off")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageBackground] as? String == MediaImageBackground.transparent.rawValue,
-               "Media image background starts transparent")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImagePreserveModificationDate] as? Bool == false,
-               "Media image conversion does not preserve modification dates by default")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageSaveInSubfolder] as? Bool == false,
-               "Media image batches keep their current output folder by default")
-        suite.expect(registeredDefaults[DefaultsKey.mediaImageProfiles] as? String == "[]",
-               "Media image profiles start empty")
-        suite.expect((registeredDefaults[DefaultsKey.autoQuitExceptions] as? [String]) == Defaults.mandatoryAutoQuitExceptionBundleIDs,
-               "Finder and Phone stay in the default auto-quit exception list")
-        suite.expect(registeredDefaults[DefaultsKey.autoQuitDockApps] as? [String] == [],
-               "no menu bar app opts into Quit on close by default")
         suite.expect(Defaults.mandatoryAutoQuitExceptionBundleIDs.contains(Defaults.finderBundleIdentifier)
                 && Defaults.mandatoryAutoQuitExceptionBundleIDs.contains(Defaults.phoneBundleIdentifier),
                "Quit on close never terminates Finder or Phone (Continuity calls)")
@@ -1440,12 +1372,6 @@ enum AppManagementFeatureTests {
         suite.expect(autoQuitSettingsSource.contains("AutoQuitSupport.visibleExceptions")
                 && autoQuitSettingsSource.contains("InstalledApps.url(for:"),
                "the AutoQuit settings list filters exceptions through installation-aware visibility")
-        suite.expect(registeredDefaults[DefaultsKey.panelCollapsedSections] == nil,
-               "panel collapsed sections intentionally has no registered default")
-        suite.expect(registeredDefaults[DefaultsKey.panelUtilityOrder] == nil,
-               "panel utility order intentionally has no registered default")
-        suite.expect(registeredDefaults[DefaultsKey.panelToggleOrder] == nil,
-               "panel toggle order intentionally has no registered default")
         suite.expect(Defaults.sanitizedDefaultDuration(60) == 60, "valid default duration is preserved")
         suite.expect(Defaults.sanitizedDefaultDuration(999) == 0, "invalid default duration falls back to indefinite")
         suite.expect(Defaults.sanitizedBatteryLimit(15) == 15, "valid battery limit is preserved")

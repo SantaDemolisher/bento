@@ -62,10 +62,6 @@ enum ScreenshotClipboardTests {
             pasteboard.contents.releaseGlobally()
             UserDefaults.standard.removePersistentDomain(forName: defaultsDomain)
         }
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.screenshotCopyImageOnly] as? Bool == false,
-                     "screenshot copying preserves file paths by default")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.screenshotCopyImageOnly),
-                     "the image-only copy choice travels in a settings backup")
         let strings = FeatureStrings.screenshot
         let keywords = SettingsSearchSupport.screenCaptureKeywords(
             L10n.s)

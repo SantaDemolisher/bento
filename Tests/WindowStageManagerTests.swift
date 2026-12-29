@@ -87,7 +87,5 @@ enum WindowStageManagerTests {
         suite.expect(WindowLayoutGeometry.rect(for: .restore, current: screen, visibleFrame: reserved) == screen
                 && WindowLayoutGeometry.rect(for: .fullScreen, current: screen, visibleFrame: reserved) == screen,
                      "Restore and native full screen retain their existing pass-through geometry")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.windowReserveStageManagerSpace] as? Bool == false,
-                     "Stage Manager reservation is opt-in")
     }
 }

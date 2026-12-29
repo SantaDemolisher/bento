@@ -644,12 +644,6 @@ enum NotchDestinationContract {
     }
 
     private static func reopeningContracts(defaults: UserDefaults, suite: TestSuite) {
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchReturnHome] as? Bool == false,
-               "returning home is opt-in and preserves the existing opening behavior")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchHomeModule] as? String == NotchModule.controls.rawValue,
-               "the previously available home option keeps Controls as its initial destination")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchOpensActivity] as? Bool == true,
-               "opening the visible activity stays the default")
         for returnHome in [false, true] {
             defaults.set(returnHome, forKey: DefaultsKey.notchReturnHome)
             let payload = SettingsBackupSupport.payload(appVersion: "test") {

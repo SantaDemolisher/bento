@@ -210,9 +210,6 @@ enum NotchGestureTests {
         defaults.set(true, forKey: AppFeature.notchGestures.availabilityKey)
         defaults.set(false, forKey: DefaultsKey.notchEnabled)
         suite.expect(!NotchGestureSupport.isEnabled(in: defaults), "gestures cannot keep the master notch alive")
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.notchGesturesEnabled,
-                                                                 AppFeature.notchGestures.availabilityKey]),
-               "gesture preferences travel in backup")
         suite.expect(AppFeature.notchGestures.permissions.isEmpty, "window-local gestures need no global input permission")
     }
 

@@ -38,8 +38,6 @@ enum KeepAwakeAgentsTests {
         defaults.set(false, forKey: AppFeature.keepAwake.availabilityKey)
         suite.expect(!NotchAgentSupport.monitorsUsage(in: defaults), "removing Keep Awake stops the reading")
         defaults.set(true, forKey: AppFeature.keepAwake.availabilityKey)
-        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [DefaultsKey.keepAwakeAgents, DefaultsKey.keepAwakeAgentsGrace]),
-                     "the rule is part of a settings backup")
         suite.expect(KeepAwakeAutomationSupport.enabledConditions(externalDisplayEnabled: false, powerEnabled: true,
                                                                   runningAppsEnabled: false, agentsTracked: false) == [.power],
                      "All does not wait for an agent rule that cannot follow anything")

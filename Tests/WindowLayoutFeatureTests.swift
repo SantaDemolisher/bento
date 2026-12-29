@@ -1236,8 +1236,6 @@ enum WindowLayoutFeatureTests {
                                                               visibleFrame: visibleFrame)
         suite.expect(marginMaximizeTarget == CGRect(x: 72, y: 83, width: 1296, height: 774),
                "window layout margin maximize keeps five percent on every usable edge")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.windowLayoutMarginPercent] as? Double == 5,
-               "existing installations retain the five percent maximize margin")
         suite.expect(WindowLayoutGeometry.rect(for: .marginMaximize, current: currentWindow,
                                               visibleFrame: visibleFrame, marginPercent: 10)
                 == CGRect(x: 144, y: 126, width: 1152, height: 688),
@@ -1459,8 +1457,6 @@ enum WindowLayoutFeatureTests {
                                                     previousAction: .topHalf,
                                                     sideRepeatCyclesThirds: true) == .maximize,
                "window layout top twice still maximizes while the side cycle is on")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.windowLayoutSideRepeatCyclesThirds] as? Bool == false,
-               "window layout side repeat cycling stays off by default")
         let settledHalf = WindowLayoutFrame(origin: CGPoint(x: 0, y: 40), size: CGSize(width: 720, height: 860))
         let widenedHalf = WindowLayoutFrame(origin: settledHalf.origin, size: CGSize(width: 1080, height: 860))
         let nudgedHalf = WindowLayoutFrame(origin: CGPoint(x: 2, y: 41), size: CGSize(width: 719, height: 858))

@@ -1159,14 +1159,5 @@ enum DisplaySpeakerVolumeTests {
                      && !BrightnessSupport.needsAudioScan(wanted: false, scanned: true, queued: false),
                      "a speaker scan is forced once per setting change, not again while one is queued")
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.displayVolumeEnabled] as? Bool == false
-                     && Defaults.registeredDefaults[DefaultsKey.displayVolumeKeysEnabled] as? Bool == false,
-                     "speaker volume and its volume keys are off until enabled")
-        suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.displayVolumeEnabled)
-                     && SettingsBackupSupport.exportKeys().contains(DefaultsKey.displayVolumeKeysEnabled),
-                     "the speaker volume switches travel in a settings backup")
-        suite.expect(SettingsBackupSupport.machineStateKeys.contains(DefaultsKey.displayAudioSilentPaths)
-                     && !SettingsBackupSupport.exportKeys().contains(DefaultsKey.displayAudioSilentPaths),
-                     "a monitor's silent-speaker memory stays on this Mac")
     }
 }

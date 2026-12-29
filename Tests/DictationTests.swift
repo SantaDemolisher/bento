@@ -434,9 +434,6 @@ enum DictationTests {
     // MARK: Settings
 
     private static func settings(_ suite: TestSuite) {
-        let exported = SettingsBackupSupport.exportKeys()
-        suite.expect(exported.isSuperset(of: [DefaultsKey.dictationShortcut, DefaultsKey.dictationRemovesFillers, DefaultsKey.dictationLanguage]), "choices are backed up")
-        suite.expect(exported.isDisjoint(with: [DefaultsKey.dictationMicrophone, DefaultsKey.dictationWords]), "this Mac's microphone and private names are not")
         suite.expect(!AppFeature.dictation.installedByDefault && AppFeature.dictation.permissions == [.microphone, .accessibility], "off until chosen")
     }
 }

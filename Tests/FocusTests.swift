@@ -288,10 +288,6 @@ enum FocusTests {
 
     private static func integration(_ suite: TestSuite) {
         suite.expect(!AppFeature.focus.installedByDefault, "Focus is opt-in")
-        let keys = SettingsBackupSupport.exportKeys()
-        suite.expect(keys.contains(DefaultsKey.focusConfiguration) && keys.contains(DefaultsKey.panelShowFocus),
-                     "backup remembers Focus configuration and panel layout")
-        suite.expect(!keys.contains(DefaultsKey.focusRequestsHelper), "helper ownership is machine state")
         let appGroup: (AppFeature) -> Bool = { $0 == .focus }
         suite.expect(AppFeature.activeFeatures(using: .accessibility, isAvailable: appGroup, boolFor: { _ in false },
                                               stringFor: { _ in nil }).isEmpty,

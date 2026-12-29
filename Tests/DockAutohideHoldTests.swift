@@ -233,8 +233,6 @@ enum DockAutohideHoldTests {
         suite.expect(activationEvents == ["end", "activate"],
                      "normal previews never schedule a frame restoration")
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.dockPreviewKeepDockVisible] as? Bool == false,
-                     "the experiment is disabled by default")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.dockPreviewKeepDockVisible)
                      && !SettingsBackupSupport.exportKeys().contains(marker),
                      "backups carry the toggle but never another session's recovery state")

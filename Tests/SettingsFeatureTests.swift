@@ -399,8 +399,6 @@ enum SettingsFeatureTests {
                 && backupKeys.contains(DefaultsKey.keepAwakeActiveIcon)
                 && backupKeys.contains(AppFeature.dockPreview.availabilityKey),
                "backup carries preferences, menu bar pins, Keep Awake appearance and hub availability, never a session's all-apps output")
-        suite.expect(backupKeys.contains(DefaultsKey.launchAtLoginWanted),
-               "the launch at login choice travels with the settings backup")
         let islandKeys: Set<String> = [
             DefaultsKey.notchEnabled,
             DefaultsKey.notchShowPlayingMusic,
@@ -451,9 +449,6 @@ enum SettingsFeatureTests {
                 && islandKeys.isDisjoint(with: oldKeysToClear)
                 && oldKeysToClear.contains(DefaultsKey.switcherEnabled),
                "a pre-island backup leaves local island settings intact while importing other preferences")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.musicBlockPlayReplacement] as? Bool == true
-                && backupKeys.contains(DefaultsKey.musicBlockPlayReplacement),
-               "replacement playback keeps the current default and its opt-out travels with settings backup")
         let replacementOptOut = SettingsBackupSupport.payload(appVersion: "test") { key in
             key == DefaultsKey.musicBlockPlayReplacement ? false : nil
         }
@@ -488,10 +483,6 @@ enum SettingsFeatureTests {
         suite.expect(SettingsBackupSupport.sanitizedSettings(from: allDisplaysBackup)?[DefaultsKey.notchDisplay] as? String
                     == NotchDisplay.all.rawValue,
                "a backup keeps the choice of every display")
-        suite.expect(backupKeys.contains(DefaultsKey.cleaningModeKeepScreenVisible),
-               "the cleaning mode keep screen visible choice travels with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.appearance),
-               "the light or dark choice travels with the settings backup")
         suite.expect(Set([
             DefaultsKey.mediaImageResizeKind,
             DefaultsKey.mediaImageResizeWidth,
@@ -511,79 +502,6 @@ enum SettingsFeatureTests {
             DefaultsKey.mediaImageSelectedProfileID,
         ]).isSubset(of: backupKeys),
                "image converter choices and profiles travel with the settings backup")
-        suite.expect(!backupKeys.contains(DefaultsKey.mediaImageWatermarkLogoPath),
-               "a local watermark file path never travels in a settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.dockClickHide)
-                && backupKeys.contains(DefaultsKey.panelControlDockClickHide),
-               "Dock hiding and its panel visibility travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.finderRenameEnabled)
-                && backupKeys.contains(DefaultsKey.finderRenameShortcut),
-               "the Finder rename choice and shortcut travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.textSnippets)
-                && backupKeys.contains(DefaultsKey.textSnippetsEnabled),
-               "snippets travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.windowGestureEnabled)
-                && backupKeys.contains(DefaultsKey.windowEdgeSnapEnabled)
-                && backupKeys.contains(DefaultsKey.windowEdgeSnapDisabledZones)
-                && backupKeys.contains(DefaultsKey.windowEdgeSnapZoneActions)
-                && backupKeys.contains(DefaultsKey.windowGestureModifiers)
-                && backupKeys.contains(DefaultsKey.windowGestureRaiseWindow)
-                && backupKeys.contains(DefaultsKey.windowLayoutShortcutPreviousDisplay)
-                && backupKeys.contains(DefaultsKey.windowLayoutShortcutMarginMaximize),
-               "window layout choices travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.screenshotScrollingAutoScroll)
-                && Defaults.registeredDefaults[DefaultsKey.screenshotScrollingAutoScroll] as? Bool == false,
-               "automatic scrolling is optional and travels with the screenshot settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.screenshotFreeze)
-                && backupKeys.contains(DefaultsKey.screenshotFullScreenShortcutEnabled)
-                && backupKeys.contains(DefaultsKey.screenshotFullScreenShortcut)
-                && backupKeys.contains(DefaultsKey.screenshotShowLastRegion)
-                && backupKeys.contains(DefaultsKey.screenshotHighlightWindows)
-                && backupKeys.contains(DefaultsKey.screenshotToolOrder)
-                && backupKeys.contains(DefaultsKey.screenshotToolShortcutsEnabled)
-                && backupKeys.contains(DefaultsKey.screenshotLastCaptureShortcutEnabled)
-                && backupKeys.contains(DefaultsKey.screenshotLastCaptureShortcut)
-                && backupKeys.contains(DefaultsKey.recentCapturesShortcutEnabled)
-                && backupKeys.contains(DefaultsKey.recentCapturesShortcut)
-                && backupKeys.contains(DefaultsKey.screenshotClipboardShortcutEnabled)
-                && backupKeys.contains(DefaultsKey.screenshotClipboardShortcut)
-                && backupKeys.contains(DefaultsKey.screenshotPreviewPosition)
-                && backupKeys.contains(DefaultsKey.screenshotPreviewTakesFocus)
-                && backupKeys.contains(DefaultsKey.screenshotLoupeRememberZoom)
-                && backupKeys.contains(DefaultsKey.screenshotLoupeDefaultZoom)
-                && backupKeys.contains(DefaultsKey.screenshotLoupeSteppedZoomByDefault)
-                && backupKeys.contains(DefaultsKey.panelUtilityScreenshot),
-               "screenshot preferences travel with the settings backup")
-        suite.expect(!backupKeys.contains(DefaultsKey.screenshotSaveFolder),
-               "the chosen screenshot save folder does not travel with the settings backup, being authority on one Mac")
-        suite.expect(!backupKeys.contains(DefaultsKey.screenshotLoupeLastZoom),
-               "the magnifier's last session zoom stays on its own Mac")
-        suite.expect(backupKeys.contains(DefaultsKey.whatsAppDownloadsEnabled)
-                && backupKeys.contains(DefaultsKey.whatsAppDownloadsAutomaticEnabled)
-                && backupKeys.contains(DefaultsKey.whatsAppDownloadsCategories)
-                && backupKeys.contains(DefaultsKey.whatsAppDownloadsRetentionDays)
-                && backupKeys.contains(DefaultsKey.whatsAppDownloadsNotify),
-               "portable WhatsApp cleanup choices travel with settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.whatsAppOrganizerEnabled)
-                && backupKeys.contains(DefaultsKey.whatsAppOrganizerDelayMinutes)
-                && backupKeys.contains(DefaultsKey.whatsAppOrganizerCategories)
-                && backupKeys.contains(DefaultsKey.whatsAppOrganizerLayout)
-                && backupKeys.contains(DefaultsKey.whatsAppOrganizerDuplicateAction),
-               "portable WhatsApp organizer choices travel with settings backup")
-        suite.expect(!backupKeys.contains(DefaultsKey.whatsAppDownloadsAutomaticStartDate)
-                && !backupKeys.contains(DefaultsKey.whatsAppDownloadsLastCleanup)
-                && !backupKeys.contains(DefaultsKey.whatsAppDownloadsExclusions)
-                && !backupKeys.contains(DefaultsKey.whatsAppDownloadsAccessConfirmed),
-               "machine-specific WhatsApp cleanup state never travels")
-        suite.expect(!backupKeys.contains(DefaultsKey.whatsAppOrganizerDestinationPath)
-                && !backupKeys.contains(DefaultsKey.whatsAppOrganizerRecords)
-                && !backupKeys.contains(DefaultsKey.whatsAppOrganizerUndoTransaction)
-                && !backupKeys.contains(DefaultsKey.whatsAppOrganizerLastRun),
-               "organizer paths, digests and activity never travel to another Mac")
-        suite.expect(backupKeys.contains(DefaultsKey.cameraPreviewShortcut)
-                && backupKeys.contains(DefaultsKey.cameraPreviewShortcutEnabled)
-                && backupKeys.contains(DefaultsKey.panelUtilityCameraPreview),
-               "camera preview preferences travel with the settings backup")
         suite.expect(backupKeys.contains(DefaultsKey.scratchpadShortcut)
                 && backupKeys.contains(DefaultsKey.scratchpadShortcutEnabled)
                 && backupKeys.contains(DefaultsKey.scratchpadRetention)
@@ -594,51 +512,8 @@ enum SettingsFeatureTests {
                 // private container instead (issue #1197).
                 && !backupKeys.contains(DefaultsKey.scratchpadDocument),
                "scratchpad preferences travel with the settings backup, its text does not")
-        suite.expect(backupKeys.contains(DefaultsKey.radialMenuEnabled)
-                && backupKeys.contains(DefaultsKey.radialMenuShortcut)
-                && backupKeys.contains(DefaultsKey.radialMenuAtPointer)
-                && backupKeys.contains(DefaultsKey.radialMenuMouseButton)
-                && backupKeys.contains(DefaultsKey.radialMenuActivationMode)
-                && backupKeys.contains(DefaultsKey.radialMenuItems)
-                && backupKeys.contains(DefaultsKey.panelControlRadialMenu),
-               "the radial menu wheel and choices travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.mouseButtonShortcutsEnabled)
-                && backupKeys.contains(DefaultsKey.mouseButtonShortcuts)
-                && backupKeys.contains(DefaultsKey.mouseSpacesGestureEnabled)
-                && backupKeys.contains(DefaultsKey.mouseSpacesGestureButton)
-                && backupKeys.contains(DefaultsKey.mouseSpacesGestureFollowsDrag)
-                && backupKeys.contains(DefaultsKey.panelControlMouseButtonShortcuts),
-               "mouse button shortcuts and the Spaces drag binding travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.mouseClickDebounceEnabled)
-                && backupKeys.contains(DefaultsKey.mouseClickDebounceWindowMs)
-                && backupKeys.contains(DefaultsKey.panelControlMouseClickDebounce),
-               "mouse click debounce preferences travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.mouseAccelerationDisabled)
-                && backupKeys.contains(DefaultsKey.panelControlMouseAcceleration),
-               "mouse acceleration preferences travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.spacesOrderEnabled)
-                && backupKeys.contains(DefaultsKey.panelControlSpacesOrder)
-                && !backupKeys.contains(DefaultsKey.spacesOrderRestore)
-                && !backupKeys.contains(DefaultsKey.spacesOrderRestartPending),
-               "fixed Space order preferences travel with the settings backup, but never the restore state")
-        suite.expect(backupKeys.contains(DefaultsKey.linearScrollEnabled)
-                && backupKeys.contains(DefaultsKey.linearScrollLines)
-                && backupKeys.contains(DefaultsKey.panelControlLinearScroll),
-               "linear scrolling preferences travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.scrollSpeedEnabled)
-                && backupKeys.contains(DefaultsKey.scrollSpeedModifier)
-                && backupKeys.contains(DefaultsKey.scrollSpeedMultiplier),
-               "modifier-held scroll speed preferences travel with the settings backup")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.panelControlSmoothScroll] as? Bool == true
-                && backupKeys.contains(DefaultsKey.smoothScrollEnabled)
-                && backupKeys.contains(DefaultsKey.panelControlSmoothScroll),
-               "smooth scrolling is visible when installed and its panel visibility travels with settings backups")
         suite.expect(MouseExceptionScope.allCases.allSatisfy { backupKeys.contains($0.defaultsKey) },
                "the apps each mouse feature leaves alone travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.clipboardHistoryIgnoredApps),
-               "the apps the clipboard history skips travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.clipboardHistoryShowSourceAppIcons),
-               "the clipboard list source app icons preference travels with the settings backup")
         for value in [false, true] {
             let backup = SettingsBackupSupport.payload(appVersion: "test") { key in
                 key == DefaultsKey.clipboardHistoryShowSourceAppIcons ? value : nil
@@ -647,87 +522,6 @@ enum SettingsFeatureTests {
                 DefaultsKey.clipboardHistoryShowSourceAppIcons] as? Bool == value,
                 "the list source app icons choice survives a settings backup round trip: \(value)")
         }
-        suite.expect(backupKeys.contains(DefaultsKey.clipboardHistoryLayout),
-               "the clipboard history layout travels with the settings backup")
-        suite.expect(!backupKeys.contains(DefaultsKey.clipboardHistoryWindowWidth)
-                && !backupKeys.contains(DefaultsKey.clipboardHistoryWindowHeight)
-                && !backupKeys.contains(DefaultsKey.clipboardHistoryWindowX)
-                && !backupKeys.contains(DefaultsKey.clipboardHistoryWindowY),
-               "the clipboard window geometry stays on the display where it was chosen")
-        suite.expect(backupKeys.contains(DefaultsKey.windowLayoutIgnoredApps),
-               "the apps that pause window layout travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.switcherAppRules),
-               "per-app switcher rules travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.autoQuitDockApps)
-                && Defaults.registeredDefaults[DefaultsKey.autoQuitDockApps] as? [String] == [],
-               "menu bar quit opt-ins are portable and start empty")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.finderPasteImageAsFile] as? Bool == false
-                && backupKeys.contains(DefaultsKey.finderPasteImageAsFile),
-               "pasting copied images as files is opt-in and travels with settings backup")
-        suite.expect(Defaults.registeredDefaults[
-            DefaultsKey.diskImageInstallerUseUserApplications] as? Bool == false
-                && backupKeys.contains(DefaultsKey.diskImageInstallerUseUserApplications),
-               "installing disk-image apps for the current user is opt-in and travels with settings backup")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.finderCutPasteShowHUD] as? Bool == true
-                && backupKeys.contains(DefaultsKey.finderCutPasteShowHUD),
-               "the Finder cut and paste floating panel default is on and travels with settings backup")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.diskImageInstallerTrashesDownload] as? Bool == true
-                && Defaults.registeredDefaults[DefaultsKey.diskImageInstallerRevealsApp] as? Bool == false
-                && backupKeys.contains(DefaultsKey.diskImageInstallerTrashesDownload)
-                && backupKeys.contains(DefaultsKey.diskImageInstallerRevealsApp),
-               "the disk image installer keeps trashing downloads by default, reveals apps only on request and both choices travel with settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.windowPreviewExcludedApps)
-                && (Defaults.registeredDefaults[DefaultsKey.windowPreviewExcludedApps] as? [String]) == [],
-               "the window preview exclusion list starts empty and travels with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.windowMaximizeExcludedApps)
-                && (Defaults.registeredDefaults[DefaultsKey.windowMaximizeExcludedApps] as? [String]) == [],
-               "the green button exception list starts empty and travels with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.switcherPreviewExcludedApps)
-                && (Defaults.registeredDefaults[DefaultsKey.switcherPreviewExcludedApps] as? [String]) == [],
-               "the switcher's own paused apps start empty and travel with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.panelShowToggles)
-                && backupKeys.contains(DefaultsKey.panelToggleOrder)
-                && backupKeys.contains(DefaultsKey.panelToggleDarkMode)
-                && backupKeys.contains(DefaultsKey.panelToggleKeyboardLight)
-                && backupKeys.contains(DefaultsKey.panelToggleMicMute),
-               "the quick toggles layout travels with the settings backup")
-        suite.expect(backupKeys.contains(DefaultsKey.panelShowFanControl)
-                && backupKeys.contains(DefaultsKey.fanControlMode)
-                && backupKeys.contains(DefaultsKey.fanControlCoolingLevel)
-                && backupKeys.contains(DefaultsKey.fanControlCurves)
-                && backupKeys.contains(DefaultsKey.menuBarFanSpeed)
-                && backupKeys.contains(DefaultsKey.fanControlResume)
-                && !backupKeys.contains(DefaultsKey.fanControlRecoveryNeeded)
-                && !backupKeys.contains(DefaultsKey.fanControlUnregisterPending)
-                && !backupKeys.contains(DefaultsKey.fanControlHelperVersion)
-                && !backupKeys.contains(DefaultsKey.fanControlResumeConfiguration),
-               "fan display and cooling preferences travel while helper recovery state stays on one Mac")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.fanControlResume] as? Bool == false,
-               "resuming fan control after a restart or sleep is opt-in")
-        suite.expect(!backupKeys.contains(DefaultsKey.clipboardHistoryEntries)
-                && !backupKeys.contains(DefaultsKey.shelfItems)
-                && !backupKeys.contains(DefaultsKey.sleepDisabledFlag)
-                && !backupKeys.contains(DefaultsKey.keepAwakeSessionEnd)
-                && !backupKeys.contains(DefaultsKey.micMuteActive)
-                && !backupKeys.contains(DefaultsKey.micMuteReleasePending)
-                && !backupKeys.contains(DefaultsKey.micMuteSavedVolumes)
-                && !backupKeys.contains(DefaultsKey.micMuteSavedChannelVolumes)
-                && SettingsBackupSupport.machineStateKeys.contains(DefaultsKey.micMuteSavedControls)
-                && !backupKeys.contains(DefaultsKey.micMuteManualCheckNeeded)
-                && !backupKeys.contains(DefaultsKey.micMuteSavedControls)
-                && !backupKeys.contains(DefaultsKey.micMuteProtectedChannels)
-                && !backupKeys.contains(DefaultsKey.micMuteMutedDevices)
-                && !backupKeys.contains(DefaultsKey.cleanerLastAutoRun)
-                && !backupKeys.contains(DefaultsKey.statusItemPlacementGeneration)
-                && !backupKeys.contains(DefaultsKey.displaysSwitchedOff)
-                && !backupKeys.contains(DefaultsKey.displaysSwitchedOffFingerprints),
-               "backup never carries private content, live state or machine markers")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.displaysSwitchedOff] == nil,
-               "a display switched off is a repair note for this machine, not a setting")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.displaysSwitchedOffFingerprints] == nil,
-               "saved display identities stay in machine recovery state, not registered preferences")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.startupDidNotFinish] == nil,
-               "a start that did not finish is a note for this machine, not a setting")
 
         // A stored shortcut is text on disk and can arrive edited or through
         // an imported settings file, so the number is checked before it ever
@@ -745,13 +539,6 @@ enum SettingsFeatureTests {
                "a number out of range converts to nothing instead of trapping")
         suite.expect(GlobalShortcut(storageValue: "control+option+command:40") != nil,
                "an ordinary stored shortcut still reads back")
-        suite.expect(!backupKeys.contains(DefaultsKey.startupDidNotFinish),
-               "the backup never carries a note about a start that did not finish")
-        suite.expect(backupKeys.contains(DefaultsKey.hasOnboarded)
-                && backupKeys.contains(DefaultsKey.featuresOnboardingVersion)
-                && backupKeys.contains(DefaultsKey.lastUpdateIntroVersion)
-                && backupKeys.contains(DefaultsKey.brightnessUpdatePromptState),
-               "a restored Mac does not replay onboarding or the intros already seen")
         let backupPayload = SettingsBackupSupport.payload(appVersion: "test") { key in
             key == DefaultsKey.switcherEnabled ? true : nil
         }
@@ -1122,8 +909,6 @@ enum SettingsFeatureTests {
         suite.expect(restoredSwitcherRules?["com.example.editor"] as? String
                 == SwitcherAppRule.windowsOnly.rawValue,
                "per-app Switcher rules keep their bundle identity and behavior through backup import")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.preciseVolumeRollerEnabled] as? Bool == false,
-               "precise volume roller is opt-in")
 
     }
 }

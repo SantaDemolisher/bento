@@ -3076,8 +3076,6 @@ enum NotchAgentTests {
         suite.expect(defaults.bool(forKey: DefaultsKey.notchAgentsEnabled),
                      "explicitly installing Agents enables it on a fresh profile")
 
-        suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchAgentsOptInMigrated),
-                     "the local migration marker never travels in settings backups")
     }
 
     /// Only what the person shows or is alerted about asks for the limits.

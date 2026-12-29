@@ -135,14 +135,6 @@ enum AudioPriorityTests {
             && (Defaults.registeredDefaults[DefaultsKey.audioPriorityOutputEnabled] as? Bool) == true
             && (Defaults.registeredDefaults[DefaultsKey.audioPriorityInputEnabled] as? Bool) == true,
             "the feature ships uninstalled but both directions are ready on first install")
-        let storedKeys: Set<String> = [
-            DefaultsKey.audioPriorityOutputUIDs,
-            DefaultsKey.audioPriorityInputUIDs,
-            DefaultsKey.audioPriorityDeviceNames,
-        ]
-        suite.expect(storedKeys.isDisjoint(with: SettingsBackupSupport.unregisteredPreferenceKeys)
-            && SettingsBackupSupport.exportKeys().isSuperset(of: storedKeys),
-            "registered priority preferences travel in settings backups once")
         suite.expect(Defaults.sanitizedAudioPriorityUIDs(["a", "b", "a", "\n"]) == ["a", "b"],
             "saved lists keep valid devices once and preserve their order")
     }

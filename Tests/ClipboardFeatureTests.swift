@@ -813,27 +813,10 @@ enum ClipboardFeatureTests {
                "auto clear delay of zero clamps up instead of clearing instantly")
         suite.expect(Defaults.sanitizedClipboardAutoClearDelay(99_999) == 3_600,
                "auto clear delay above the ceiling clamps down")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardAutoClearOnDelay] as? Bool == false,
-               "auto clear is off until asked for")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardAutoClearOnSleep] as? Bool == false,
-               "clear on computer sleep is off until asked for")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardAutoClearOnDisplaySleep] as? Bool == false,
-               "clear on display sleep is off until asked for")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardAutoClearOnScreenLock] as? Bool == false,
-               "clear on screen lock is off until asked for")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardAutoClearDelay] as? Int == 20,
-               "auto clear starts at twenty seconds")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardHistoryQuickPreview] as? Bool == false,
-               "clipboard history quick preview is closed by default")
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardHistoryShowSourceAppIcons] as? Bool == false,
-                     "source app icons are opt-in, preserving the existing list by default")
 
         // MARK: Clipboard history layout
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardHistoryLayout] as? String
-                        == ClipboardHistoryLayout.list.rawValue,
-               "the clipboard history opens as the list until the cards are chosen")
         let layoutDefaults = UserDefaults(suiteName: "com.sachinmitra.bento.tests.clipboard-layout")!
         layoutDefaults.removePersistentDomain(forName: "com.sachinmitra.bento.tests.clipboard-layout")
         suite.expect(ClipboardHistoryLayout.current(in: layoutDefaults) == .list,
@@ -1028,10 +1011,6 @@ enum ClipboardFeatureTests {
 
         // MARK: Clipboard menu bar preview
 
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardHistoryMenuBarPreview] as? Bool == false,
-               "the menu bar clipboard preview is off until asked for")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.clipboardHistoryMenuBarPreviewLength] as? Int == 20,
-               "the menu bar clipboard preview starts at twenty characters")
         suite.expect(Defaults.sanitizedClipboardMenuBarPreviewLength(20) == 20,
                "menu bar preview length in range passes through")
         suite.expect(Defaults.sanitizedClipboardMenuBarPreviewLength(1) == 5,
