@@ -1090,7 +1090,8 @@ enum DefaultsKey {
     static let weatherCache = "weatherCache"                           // Data: WeatherSnapshot JSON (machine state)
     static let panelShowToday = "panelShowToday"
     // Bento: launcher
-    static let launcherAIProvider = "launcherAIProvider"         // LauncherAIProvider.rawValue
+    static let launcherAIProvider = "launcherAIProvider"         // Ask AI: LauncherAIProvider.rawValue, "" = never chosen
+    static let launcherAIWritingProvider = "launcherAIWritingProvider" // Bento: built-in-ai. Fix, Summarize, Rewrite…
     static let launcherOllamaModel = "launcherOllamaModel"       // "" = first installed model
     static let launcherAnthropicModel = "launcherAnthropicModel" // claude-sonnet-5-5 by default
     static let launcherScriptFolders = "launcherScriptFolders"   // newline list, tilde paths
@@ -2184,7 +2185,8 @@ enum Defaults {
         DefaultsKey.weatherUnit: "auto",
         DefaultsKey.panelShowToday: true,
         // Bento: launcher
-        DefaultsKey.launcherAIProvider: "ollama",
+        DefaultsKey.launcherAIProvider: "",
+        DefaultsKey.launcherAIWritingProvider: "automatic", // Bento: built-in-ai
         DefaultsKey.launcherOllamaModel: "",
         DefaultsKey.launcherAnthropicModel: "claude-sonnet-5-5",
         DefaultsKey.launcherScriptFolders: "",

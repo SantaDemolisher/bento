@@ -307,11 +307,21 @@ struct LauncherChatPageView: View {
                         .padding(.leading, 42)
                     }
                     if let error = session.errorMessage {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.leading, 42)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !session.otherWays.isEmpty {
+                                HStack(spacing: 8) {
+                                    ForEach(session.otherWays) { way in
+                                        Button(way.title, systemImage: way.symbolName, action: way.run)
+                                    }
+                                }
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(.leading, 42)
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
@@ -415,7 +425,7 @@ struct LauncherPageActionsList: View {
                         Spacer()
                         if index == 0 {
                             LauncherKeyCap("↵")
-                        } else if index == 1 {
+                        } else if index == 1, !action.id.hasPrefix("retry.") {
                             LauncherKeyCap("⌘↵")
                         } else if action.id == "copy" {
                             LauncherKeyCap("⌘C")

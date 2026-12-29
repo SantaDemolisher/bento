@@ -4,22 +4,68 @@
 import Foundation
 import Security
 
-/// The launcher's AI: a local Ollama model by default, or Anthropic's
-/// Messages API with the person's own key. Launcher settings can list
-/// models from Ollama before a command runs.
+/// What an answer is to the text it was asked about.
+enum LauncherAITask {
+    /// Ask AI: a conversation.
+    case chat
+    /// Shorter than the text: a summary, an explanation.
+    case digest
+    /// The whole text again, corrected or reworded.
+    case edit
+}
+
+/// Bento's AI: Apple's model or a local Ollama one, both on this Mac, or
+/// Claude through Anthropic's Messages API with the person's own key.
 enum LauncherAIProvider: String, CaseIterable, Identifiable {
-    case ollama
-    case anthropic
+    case automatic, apple, ollama, anthropic
 
     var id: String { rawValue }
 
-    static var current: LauncherAIProvider {
-        LauncherAIProvider(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.launcherAIProvider) ?? "")
-            ?? .ollama
+    /// The person's choice. Until 3.7.1 it was for Ask AI only, so the other
+    /// commands start at Automatic whatever it was. Nothing saved means nobody
+    /// chose, but a saved Ollama model does count: Ollama was the default then,
+    /// and people picked a model without touching the provider.
+    static func saved(for task: LauncherAITask, in defaults: UserDefaults = .standard,
+                      knowsApple: Bool = AppleModel.isKnown) -> Self {
+        func text(_ key: String) -> String { defaults.string(forKey: key) ?? "" }
+        let choice = task == .chat
+            ? Self(rawValue: text(DefaultsKey.launcherAIProvider))
+                ?? (text(DefaultsKey.launcherOllamaModel).isEmpty ? .automatic : .ollama)
+            : Self(rawValue: text(DefaultsKey.launcherAIWritingProvider)) ?? .automatic
+        return choices(knowsApple: knowsApple).contains(choice) ? choice : .ollama
     }
+
+    /// Chosen in Settings, for everything.
+    static func save(_ choice: Self, in defaults: UserDefaults = .standard) {
+        defaults.set(choice.rawValue, forKey: DefaultsKey.launcherAIProvider)
+        defaults.set(choice.rawValue, forKey: DefaultsKey.launcherAIWritingProvider)
+    }
+
+    static func choices(knowsApple: Bool = AppleModel.isKnown) -> [Self] {
+        knowsApple ? allCases : [.ollama, .anthropic]
+    }
+
+    /// Automatic is Apple's model when it can answer, else Ollama. Never Claude.
+    func resolved(appleProblem: AppleModel.Problem? = AppleModel.problem) -> Self {
+        self == .automatic ? (appleProblem == nil ? .apple : .ollama) : self
+    }
+
+    var title: String {
+        switch self {
+        case .automatic: return "Automatic"
+        case .apple: return "Apple"
+        case .ollama: return "Ollama"
+        case .anthropic: return "Claude"
+        }
+    }
+
+    /// Who answers, and whether the text leaves this Mac.
+    var label: String { title + (self == .anthropic ? ", sent to Anthropic" : ", on this Mac") }
 }
 
 enum LauncherAIError: Error, Equatable {
+    case apple(AppleModel.Problem)
+    case noAnswer
     case ollamaUnreachable
     case noModel
     case missingKey
@@ -28,17 +74,21 @@ enum LauncherAIError: Error, Equatable {
 
     func message(_ text: LauncherFeatureStrings) -> String {
         switch self {
+        case .apple(let problem): return problem.rawValue
+        case .noAnswer: return text.aiNoAnswer
         case .ollamaUnreachable: return text.aiOllamaUnreachable
         case .noModel: return text.aiNoModel
         case .missingKey: return text.aiNeedsKey
         case .http(let status, let detail):
-            return detail.isEmpty ? "The AI service answered \(status)." : "\(detail) (\(status))"
+            if detail.isEmpty { return "The AI service answered \(status)." }
+            return status == 200 ? detail : "\(detail) (\(status))"
         case .cancelled: return text.aiStopped
         }
     }
 }
 
-/// Streams one answer. Callbacks arrive on the main thread.
+/// Streams one answer, each time all of it so far. Callbacks arrive on the
+/// main thread.
 final class LauncherAIClient {
     static let shared = LauncherAIClient()
 
@@ -69,13 +119,31 @@ final class LauncherAIClient {
         }.resume()
     }
 
-    /// The model the person chose for the current provider, or the first
-    /// one Ollama has.
+    /// The other models that could answer: Apple's when it is on, Ollama with a
+    /// model, Claude with a key. Only this Mac is asked, and never for the key.
+    func alternatives(to provider: LauncherAIProvider, completion: @escaping ([LauncherAIProvider]) -> Void) {
+        ollamaModels { result in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ready = LauncherAIProvider.allCases.filter { other in
+                    switch other {
+                    case .automatic, provider: return false
+                    case .apple: return AppleModel.problem == nil
+                    case .ollama: return (try? result.get().isEmpty) == false
+                    case .anthropic: return LauncherKeychain.hasAnthropicKey
+                    }
+                }
+                DispatchQueue.main.async { completion(ready) }
+            }
+        }
+    }
+
+    /// The model the person chose for a provider, or the first one Ollama has.
     private func resolveModel(for provider: LauncherAIProvider,
                               completion: @escaping (Result<String, LauncherAIError>) -> Void) {
         switch provider {
+        case .automatic, .apple: completion(.success(""))
         case .anthropic:
-            guard LauncherKeychain.anthropicKey() != nil else { return completion(.failure(.missingKey)) }
+            guard LauncherKeychain.hasAnthropicKey else { return completion(.failure(.missingKey)) }
             let saved = UserDefaults.standard.string(forKey: DefaultsKey.launcherAnthropicModel) ?? ""
             completion(.success(LauncherAIWire.anthropicModels.contains(saved)
                                 ? saved : LauncherAIWire.defaultAnthropicModel))
@@ -95,24 +163,30 @@ final class LauncherAIClient {
 
     /// Streams the assistant's reply. Returns a handle that stops it.
     @discardableResult
-    func stream(system: String?, messages: [LauncherAIMessage],
+    func stream(with choice: LauncherAIProvider, task: LauncherAITask, system: String, messages: [LauncherAIMessage],
                 onModel: @escaping (String) -> Void = { _ in },
                 onText: @escaping (String) -> Void,
                 onFinish: @escaping (LauncherAIError?) -> Void) -> LauncherAIStream {
         let handle = LauncherAIStream()
-        // Capture the provider now: switching providers while the model is
-        // being resolved must never send a local prompt to a remote one.
-        let provider = LauncherAIProvider.current
+        // Decided now: another choice in Settings while the model is being
+        // found must never send a local prompt to a remote one.
+        let problem = AppleModel.problem
+        let provider = choice.resolved(appleProblem: problem)
         resolveModel(for: provider) { [weak self] result in
             guard let self, !handle.isCancelled else { return }
             switch result {
-            case .failure(let error): onFinish(error)
+            case .failure(let error):
+                // Without Ollama either, turning Apple's model on is the simplest way out.
+                if choice == .automatic, let problem, problem != .unsupported { return onFinish(.apple(problem)) }
+                onFinish(error)
             case .success(let model):
-                onModel(model)
+                if !model.isEmpty { onModel(model) }
                 let session = provider == .ollama ? self.ollamaSession : self.anthropicSession
                 handle.task = Task {
-                    let error = await Self.run(session: session, provider: provider, model: model,
-                                               system: system, messages: messages, onText: onText)
+                    let error = provider == .apple
+                        ? await AppleModel.stream(task, system: system, messages: messages, onText: onText)
+                        : await Self.run(session: session, provider: provider, model: model,
+                                         system: system, messages: messages, onText: onText)
                     await MainActor.run { onFinish(handle.isCancelled ? .cancelled : error) }
                 }
             }
@@ -121,14 +195,13 @@ final class LauncherAIClient {
     }
 
     private static func run(session: URLSession, provider: LauncherAIProvider, model: String,
-                            system: String?, messages: [LauncherAIMessage],
+                            system: String, messages: [LauncherAIMessage],
                             onText: @escaping (String) -> Void) async -> LauncherAIError? {
         var request: URLRequest
-        switch provider {
-        case .ollama:
+        if provider == .ollama {
             request = URLRequest(url: LauncherAIWire.ollamaBase.appendingPathComponent("api/chat"))
             request.httpBody = LauncherAIWire.ollamaChatBody(model: model, system: system, messages: messages)
-        case .anthropic:
+        } else {
             guard let key = LauncherKeychain.anthropicKey() else { return .missingKey }
             request = URLRequest(url: LauncherAIWire.anthropicURL)
             request.setValue(key, forHTTPHeaderField: "x-api-key")
@@ -148,6 +221,7 @@ final class LauncherAIClient {
                 }
                 return .http(status, LauncherAIWire.errorDetail(body))
             }
+            var answer = ""
             for try await line in bytes.lines {
                 if Task.isCancelled { return .cancelled }
                 let delta = provider == .ollama
@@ -155,12 +229,14 @@ final class LauncherAIClient {
                 guard let delta else { continue }
                 if let error = delta.error { return .http(status, error) }
                 if !delta.text.isEmpty {
-                    let text = delta.text
+                    answer += delta.text
+                    let text = answer
                     await MainActor.run { onText(text) }
                 }
-                if delta.done { break }
+                if delta.done { return nil }
             }
-            return nil
+            // The connection ended before the answer did.
+            return .http(status, LauncherAIWire.cutOff)
         } catch is CancellationError {
             return .cancelled
         } catch let error as URLError where error.code == .cancelled {
@@ -194,6 +270,16 @@ enum LauncherKeychain {
     private static let service = "Bento Launcher Anthropic API Key"
     private static let account = "anthropic"
 
+    /// Whether a key is saved, without reading it, so macOS never asks to.
+    static var hasAnthropicKey: Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+
     static func anthropicKey() -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -226,94 +312,146 @@ enum LauncherKeychain {
     }
 }
 
-/// One conversation in the launcher: the messages, the reply streaming in,
-/// and what can be done with the last answer.
+/// One conversation: the messages, the reply streaming in, and what can be
+/// done with the last answer. The launcher's pages and the selection toolbar's
+/// Rewrite window both use it.
 final class LauncherChatSession: ObservableObject {
     @Published private(set) var messages: [LauncherAIMessage] = []
     @Published private(set) var streaming = false
-    @Published private(set) var errorMessage: String?
+    @Published private(set) var failure: LauncherAIError?
+    /// The other models that are set up, known once an answer has ended.
+    @Published private(set) var alternatives: [LauncherAIProvider] = []
+    /// Who answers, and whether the text leaves this Mac.
     @Published private(set) var modelName: String?
-    let system: String?
+    let system: String
+    let task: LauncherAITask
+    private var provider: LauncherAIProvider
+    /// The text looks like a password or key, so Claude is not offered.
+    private let holdsSecret: Bool
     /// For quick commands: the person's text is sent, but the transcript
     /// shows this short label in its place.
     private var displayOverride: [Int: String] = [:]
     private var stream: LauncherAIStream?
     private var generation = 0
 
-    init(system: String? = nil) {
+    init(system: String = "", task: LauncherAITask = .chat, holdsSecret: Bool = false) {
         self.system = system
+        self.task = task
+        self.holdsSecret = holdsSecret
+        provider = .saved(for: task)
     }
+
+    deinit { stream?.cancel() }
 
     func displayText(at index: Int) -> String {
         displayOverride[index] ?? messages[index].text
     }
 
     var lastAnswer: String? {
-        messages.last(where: { $0.role == .assistant })?.text
+        messages.last?.role == .assistant ? messages.last?.text : nil
     }
+
+    /// The last answer once it is whole. Small models end lines with two
+    /// spaces, Markdown's line break, which other apps have no use for.
+    var finishedAnswer: String? {
+        guard !streaming, failure == nil else { return nil }
+        return lastAnswer?.replacingOccurrences(of: "[ \\t]+(?=\\n|$)", with: "", options: .regularExpression)
+    }
+
+    var errorMessage: String? { failure?.message(FeatureStrings.launcher(L10n.shared.language)) }
 
     func send(_ text: String, displayAs label: String? = nil) {
         stop()
-        let current = generation
-        errorMessage = nil
+        failure = nil
         modelName = nil
         if let label { displayOverride[messages.count] = label }
         messages.append(LauncherAIMessage(role: .user, text: text))
-        let now = Date()
-        if label == nil, let answer = CommandBarDates.clockAnswer(text, now: now) {
+        if label == nil, let answer = CommandBarDates.clockAnswer(text, now: Date()) {
             messages.append(LauncherAIMessage(role: .assistant, text: answer.formatted + " · " + answer.detail))
             return
         }
+        ask(provider)
+    }
+
+    /// Asks for the last answer again. Claude is asked for this one only, so
+    /// what follows stays on this Mac if the conversation was there.
+    private func retry(with choice: LauncherAIProvider) {
+        guard alternatives.contains(choice) else { return }
+        stop()
+        if messages.last?.role == .assistant { messages.removeLast() }
+        if choice != .anthropic { provider = choice }
+        ask(choice)
+    }
+
+    private func ask(_ choice: LauncherAIProvider) {
+        let current = generation
+        let target = choice.resolved()
+        failure = nil
+        modelName = target.label
+        let history = messages
+        let answerIndex = messages.count
         messages.append(LauncherAIMessage(role: .assistant, text: ""))
         streaming = true
-        let answerIndex = messages.count - 1
-        let history = Array(messages.dropLast())
         let timestamp = ISO8601DateFormatter()
         timestamp.timeZone = .current
-        let clockContext = "Current local date and time: " + timestamp.string(from: now)
         stream = LauncherAIClient.shared.stream(
-            system: [system, clockContext].compactMap { $0 }.joined(separator: "\n"), messages: history,
+            with: choice, task: task,
+            system: system + "\nCurrent local date and time: " + timestamp.string(from: Date()), messages: history,
             onModel: { [weak self] model in
                 guard let self, self.generation == current else { return }
-                self.modelName = model
+                self.modelName = target.label + " · " + model
             },
-            onText: { [weak self] piece in
+            onText: { [weak self] text in
                 guard let self, self.generation == current else { return }
-                self.messages[answerIndex].text += piece
+                self.messages[answerIndex].text = text
             },
             onFinish: { [weak self] error in
                 guard let self, self.generation == current else { return }
                 self.streaming = false
-                if let error, error != .cancelled || self.messages[answerIndex].text.isEmpty {
-                    self.errorMessage = error.message(FeatureStrings.launcher(L10n.shared.language))
-                }
-                if self.messages.indices.contains(answerIndex), self.messages[answerIndex].text.isEmpty {
-                    self.messages.remove(at: answerIndex)
+                let isEmpty = self.messages[answerIndex].text.isEmpty
+                self.failure = error ?? (isEmpty ? .noAnswer : nil)
+                if isEmpty { self.messages.remove(at: answerIndex) }
+                LauncherAIClient.shared.alternatives(to: target) { [weak self] ready in
+                    guard let self, self.generation == current else { return }
+                    self.alternatives = ready.filter { $0 != .anthropic || !self.holdsSecret }
                 }
             })
     }
 
     #if BENTO_DEVELOPMENT
-    /// Snapshot support: a finished conversation, without a network.
-    func setTranscriptForSnapshot(_ transcript: [LauncherAIMessage], model: String) {
+    /// Snapshot support: a conversation as it ended, without a model.
+    func setTranscriptForSnapshot(_ transcript: [LauncherAIMessage], model: String,
+                                  failure: LauncherAIError? = nil, alternatives: [LauncherAIProvider] = []) {
         messages = transcript
         modelName = model
+        self.failure = failure
+        self.alternatives = alternatives
     }
     #endif
 
+    /// Ends the answer that is streaming in. What came of it stays to be read,
+    /// but is not offered as an answer.
     func stop() {
         generation &+= 1
+        alternatives = []
         stream?.cancel()
         stream = nil
         guard streaming else { return }
         streaming = false
-        if messages.last?.role == .assistant, messages.last?.text.isEmpty == true {
-            messages.removeLast()
-        }
+        failure = .cancelled
+        if lastAnswer?.isEmpty == true { messages.removeLast() }
     }
 
+    /// A new conversation in the same window.
+    func startOver() {
+        stop()
+        messages = []
+        displayOverride = [:]
+    }
+
+    /// The first pastes and the second copies, for Return and ⌘Return.
     var actions: [CommandBarService.RowAction] {
-        guard !streaming, let answer = lastAnswer, !answer.isEmpty else { return [] }
+        guard let answer = finishedAnswer, !answer.isEmpty else { return otherWays }
         let text = FeatureStrings.launcher(L10n.shared.language)
         return [
             CommandBarService.RowAction(id: "paste", title: text.actionPaste,
@@ -323,6 +461,25 @@ final class LauncherChatSession: ObservableObject {
             CommandBarService.RowAction(id: "copy", title: text.actionCopy, symbolName: "doc.on.doc") {
                 LauncherActions.copyText(answer)
             },
-        ]
+        ] + otherWays
+    }
+
+    /// Another model for the same question, and the way to turn Apple's on.
+    /// These only run when picked by name, never from a key.
+    var otherWays: [CommandBarService.RowAction] {
+        guard !streaming else { return [] }
+        let text = FeatureStrings.launcher(L10n.shared.language)
+        let settings = failure == .apple(.off)
+            ? [CommandBarService.RowAction(id: "settings", title: text.aiOpenAppleSettings, symbolName: "gear") {
+                LauncherActions.open(AppleModel.settingsURL)
+            }] : []
+        return settings + alternatives.map { choice in
+            CommandBarService.RowAction(
+                id: "retry." + choice.rawValue,
+                title: String(format: choice == .anthropic ? text.aiRetryRemoteFormat : text.aiRetryFormat, choice.title),
+                symbolName: choice == .anthropic ? "cloud" : "arrow.clockwise") { [weak self] in
+                self?.retry(with: choice)
+            }
+        }
     }
 }

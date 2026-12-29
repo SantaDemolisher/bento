@@ -111,7 +111,7 @@ struct SelectionResultView: View {
                     Spacer()
                 }
             case .rewrite:
-                RewriteResultView(text: text, snapshot: snapshot)
+                RewriteResultView(text: text)
             default:
                 EmptyView()
             }
@@ -157,30 +157,21 @@ struct SelectionResultView: View {
     }
 }
 
-private struct RewriteResultView: View {
+struct RewriteResultView: View {
     let text: String
-    let snapshot: Bool
-
-    @State private var models: [String] = []
-    @State private var model = ""
-    @State private var style = LocalRewrite.Style.clarity
-    @State private var result = ""
-    @State private var error: String?
-    @State private var busy = false
-    @State private var job: Task<Void, Never>?
+    @StateObject var session = LauncherChatSession(task: .edit)
+    @State private var style = LauncherAICommands.RewriteStyle.clarity
 
     var body: some View {
+        let result = session.lastAnswer ?? ""
+        let finished = session.finishedAnswer
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("Model", selection: $model) {
-                    if models.isEmpty { Text("No Models").tag("") }
-                    ForEach(models, id: \.self) { Text($0).tag($0) }
-                }
-                Picker("Style", selection: $style) {
-                    ForEach(LocalRewrite.Style.allCases) { Text($0.rawValue).tag($0) }
-                }
+            Picker("Style", selection: $style) {
+                ForEach(LauncherAICommands.RewriteStyle.allCases) { Text($0.rawValue).tag($0) }
             }
-            .disabled(busy)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(session.streaming)
             Text(result.isEmpty ? "Original Selection" : "Rewrite").font(.caption).foregroundStyle(.secondary)
             ScrollView {
                 Text(result.isEmpty ? text : result)
@@ -189,58 +180,43 @@ private struct RewriteResultView: View {
                     .padding(10)
             }
             .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
-            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if let error = session.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
-                Label("Ollama on this Mac", systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+                destination
                 Spacer()
-                if busy {
+                if session.streaming {
                     ProgressView().controlSize(.small)
-                    Button("Stop") { job?.cancel() }
+                    Button("Stop", action: session.stop)
                 } else {
-                    if models.isEmpty || error != nil { Button("Reload Models", action: loadModels) }
-                    if !result.isEmpty { Button("Copy") { SelectionActionsService.copy(result) } }
-                    Button("Rewrite", action: rewrite)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.isEmpty || text.count > 12_000)
+                    if !session.otherWays.isEmpty {
+                        Menu("Other Models") {
+                            ForEach(session.otherWays) { Button($0.title, systemImage: $0.symbolName, action: $0.run) }
+                        }
+                        .fixedSize()
+                    }
+                    if let finished { Button("Copy") { SelectionActionsService.copy(finished) } }
+                    Button("Rewrite") {
+                        session.startOver()
+                        session.send(LauncherAICommands.prompt(style.instruction, text: text), displayAs: style.rawValue)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             }
         }
-        .onAppear {
-            if snapshot {
-                models = ["gemma4:12b"]
-                model = "gemma4:12b"
-                result = "The release checklist is ready for final review."
-            } else {
-                loadModels()
-            }
-        }
-        .onDisappear { job?.cancel() }
+        .onDisappear(perform: session.stop)
     }
 
-    private func loadModels() {
-        start {
-            models = try await LocalRewrite.models()
-            model = models.contains(model) ? model : (models.first { $0 == "gemma4:12b" } ?? models.first ?? "")
-            if models.isEmpty { error = LocalRewrite.noLocalModelMessage }
-        }
-    }
-
-    private func rewrite() {
-        start { result = try await LocalRewrite.rewrite(text, style: style, model: model) }
-    }
-
-    private func start(_ action: @escaping @MainActor () async throws -> Void) {
-        guard !busy else { return }
-        busy = true
-        error = nil
-        job = Task { @MainActor in
-            defer { busy = false; job = nil }
-            do {
-                try await action()
-            } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
-            }
-        }
+    /// Who will answer or did, and whether the text leaves this Mac, before anything is sent.
+    private var destination: some View {
+        let name = session.modelName ?? LauncherAIProvider.saved(for: .edit).resolved().label
+        return Label(name, systemImage: name.hasPrefix(LauncherAIProvider.anthropic.title) ? "cloud" : "lock")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
     }
 }
 
@@ -336,6 +312,9 @@ struct SelectionActionsSettings: View {
                         Label(action.title, systemImage: action.symbol)
                     }
                 }
+                // Bento: built-in-ai
+                Text("Rewrite uses the AI model chosen in Settings › Command Bar. Now: \(LauncherAIProvider.saved(for: .edit).resolved().label).")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 AppBundleList(title: "Excluded Apps", caption: "The selection toolbar stays hidden in these apps.",
