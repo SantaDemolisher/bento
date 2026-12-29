@@ -75,7 +75,7 @@ struct MixerSection: View {
                 Divider()
                 equalizerPicker
                 if let error = mixer.outputSwitchError {
-                    inputMessage(String(format: l10n.s.mixerSystemOutputErrorFormat, error),
+                    MixerMessage(text: String(format: l10n.s.mixerSystemOutputErrorFormat, error),
                                  systemImage: "exclamationmark.triangle")
                 }
             }
@@ -148,7 +148,7 @@ struct MixerSection: View {
             systemSoundOutputPicker
             microphonePicker
             if let outputSwitchError = mixer.outputSwitchError {
-                inputMessage(String(format: l10n.s.mixerSystemOutputErrorFormat, outputSwitchError),
+                MixerMessage(text: String(format: l10n.s.mixerSystemOutputErrorFormat, outputSwitchError),
                              systemImage: "exclamationmark.triangle")
             }
         }
@@ -248,9 +248,9 @@ struct MixerSection: View {
             }
 
             if universalOutputDevices.isEmpty {
-                inputMessage(l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
+                MixerMessage(text: l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
             } else if !settingsMode, mixer.currentOutputDeviceUID != nil, mixer.systemOutputVolume == nil {
-                inputMessage("Volume is controlled by the output device.", systemImage: "speaker")
+                MixerMessage(text: "Volume is controlled by the output device.", systemImage: "speaker")
             }
         }
     }
@@ -297,7 +297,7 @@ struct MixerSection: View {
             }
 
             if systemSoundOutputDevices.isEmpty {
-                inputMessage(l10n.s.mixerSystemOutputNoDevices, systemImage: "bell.slash")
+                MixerMessage(text: l10n.s.mixerSystemOutputNoDevices, systemImage: "bell.slash")
             }
         }
     }
@@ -420,15 +420,15 @@ struct MixerSection: View {
             }
 
             if inputManager.inputDevices.isEmpty {
-                inputMessage(l10n.s.mixerInputNoDevices, systemImage: "mic.slash")
+                MixerMessage(text: l10n.s.mixerInputNoDevices, systemImage: "mic.slash")
             } else if !audioPriority.inputPriorityEnabled, inputManager.preferredUnavailable {
-                inputMessage(l10n.s.mixerInputFallback, systemImage: "mic.badge.xmark")
+                MixerMessage(text: l10n.s.mixerInputFallback, systemImage: "mic.badge.xmark")
             } else if let lastError = inputManager.lastError {
-                inputMessage(String(format: l10n.s.mixerInputErrorFormat, lastError),
+                MixerMessage(text: String(format: l10n.s.mixerInputErrorFormat, lastError),
                              systemImage: "exclamationmark.triangle")
             }
             if let warning = micMute.warning {
-                inputMessage(warning.message, systemImage: "exclamationmark.triangle")
+                MixerMessage(text: warning.message, systemImage: "exclamationmark.triangle")
             }
         }
     }
@@ -502,14 +502,6 @@ struct MixerSection: View {
         device.uid == mixer.currentSystemSoundOutputDeviceUID
             ? "\(device.name) (\(l10n.s.mixerOutputCurrent))"
             : device.name
-    }
-
-    private func inputMessage(_ text: String, systemImage: String) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -617,6 +609,20 @@ struct MixerSection: View {
     }
 }
 
+/// A short note under the routing, such as a device that could not be used.
+private struct MixerMessage: View {
+    let text: String
+    let systemImage: String
+
+    var body: some View {
+        Label(text, systemImage: systemImage)
+            .font(.system(size: 9.5))
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// The options under the routing, shared with the island's mixer page so
 /// both surfaces offer the same switches: idle rows, the headphone guard, the
 /// precise roller, the output switcher and the hidden apps.
@@ -653,14 +659,6 @@ struct MixerOptionsControls: View {
                 listVisibilityFooter
             }
         }
-    }
-
-    private func inputMessage(_ text: String, systemImage: String) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var headphoneDisconnectProtectionToggle: some View {
@@ -730,7 +728,7 @@ struct MixerOptionsControls: View {
                 .buttonStyle(.link)
                 .font(.system(size: 10.5, weight: .medium))
             } else if preciseVolumeRoller.tapFailed {
-                inputMessage(l10n.s.preciseVolumeRollerTapFailed,
+                MixerMessage(text: l10n.s.preciseVolumeRollerTapFailed,
                              systemImage: "exclamationmark.triangle")
             }
         }
@@ -883,10 +881,10 @@ struct SoundOutputSwitcherControls: View {
                     outputSwitcher.syncWithPreferences()
                 }
                 if outputSwitcher.registrationFailed {
-                    inputMessage(l10n.s.shortcutUnavailable, systemImage: "keyboard.badge.ellipsis")
+                    MixerMessage(text: l10n.s.shortcutUnavailable, systemImage: "keyboard.badge.ellipsis")
                 }
                 if outputSwitcher.lastSwitchFailed {
-                    inputMessage(l10n.s.soundOutputSwitcherNoAvailableSelection,
+                    MixerMessage(text: l10n.s.soundOutputSwitcherNoAvailableSelection,
                                  systemImage: "speaker.badge.exclamationmark")
                 }
 
@@ -896,7 +894,7 @@ struct SoundOutputSwitcherControls: View {
                         .foregroundStyle(.secondary)
 
                     if universalOutputDevices.isEmpty {
-                        inputMessage(l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
+                        MixerMessage(text: l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
                     } else {
                         ForEach(universalOutputDevices) { device in
                             Toggle(isOn: selectionBinding(for: device.uid)) {
@@ -925,14 +923,6 @@ struct SoundOutputSwitcherControls: View {
 
     private func outputDeviceTitle(_ device: MixerOutputDevice) -> String {
         device.isDefault ? "\(device.name) (\(l10n.s.mixerOutputCurrent))" : device.name
-    }
-
-    private func inputMessage(_ text: String, systemImage: String) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func selectionBinding(for uid: String) -> Binding<Bool> {

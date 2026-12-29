@@ -26,7 +26,8 @@ enum PanelBlockTests {
     private static func card<Block: PanelBlock>(_ type: Block.Type, _ suite: TestSuite) {
         let all = Array(Block.allCases), config = PanelConfigItem.all(in: Block.section)
         suite.expect(all.allSatisfy { $0.config != nil && !$0.symbol.isEmpty }
-                     && Set(Block.settingKeys.dropFirst()) == Set(config.map(\.key) + config.compactMap(\.otherOption?.key)),
+                     && Set(Block.settingKeys.dropFirst())
+                        == Set(config.map(\.key) + config.compactMap(\.otherOption?.key)),
                      "Settings and the \(Block.section.rawValue) card hide the same parts")
         Block.settingKeys.forEach { UserDefaults.standard.set(false, forKey: $0) }
         Block.resetPanelDefaults()
@@ -75,7 +76,8 @@ enum PanelBlockTests {
 
     private static func power(_ suite: TestSuite) {
         typealias Block = PowerSection.Block
-        func reported(_ change: (inout SystemSnapshot, inout PowerReading, inout BatteryTelemetry) -> Void) -> Set<Block> {
+        typealias Change = (inout SystemSnapshot, inout PowerReading, inout BatteryTelemetry) -> Void
+        func reported(_ change: Change) -> Set<Block> {
             var snapshot = SystemSnapshot(), power = PowerReading()
             var battery = BatteryTelemetry(properties: [:], smc: nil)
             change(&snapshot, &power, &battery)
@@ -84,29 +86,40 @@ enum PanelBlockTests {
             let section = PowerSection(snapshotOverride: snapshot)
             return Set(Block.allCases.filter(section.isReported))
         }
+        func adapter(_ change: (inout PowerReading) -> Void) -> Set<Block> {
+            reported { _, power, _ in
+                power.externalConnected = true
+                change(&power)
+            }
+        }
         suite.expect(reported { _, _, _ in }.isEmpty, "a Mac that reports nothing gets the short note")
         suite.expect(reported { _, power, _ in power.healthPercent = 90 }.isEmpty,
                      "health alone, without a battery or a reading, is not enough")
         suite.expect(reported { _, power, _ in (power.systemWatts, power.externalConnected) = (20, true) } == [.system],
                      "a desktop shows what it draws")
-        suite.expect(reported { _, power, _ in (power.adapterMaxWatts, power.externalConnected) = (96, true) } == [.adapter]
-                     && reported { _, power, _ in (power.adapterWatts, power.externalConnected) = (60, true) } == [.adapter]
+        suite.expect(adapter { $0.adapterMaxWatts = 96 } == [.adapter]
+                     && adapter { $0.adapterWatts = 60 } == [.adapter]
                      && reported { _, power, _ in power.adapterMaxWatts = 96 }.isEmpty,
                      "the adapter shows while it is connected, with its rating or its reading")
         suite.expect(reported { _, power, battery in
-            (power.hasBattery, power.adapterWatts, power.externalConnected, battery.adapterPresent) = (true, 60, true, false)
+            (power.hasBattery, power.adapterWatts, power.externalConnected) = (true, 60, true)
+            battery.adapterPresent = false
         } == [.health], "the battery's own word on the adapter counts most, and a charging estimate is awaited")
         suite.expect(reported { _, power, _ in
             (power.hasBattery, power.batteryWatts, power.chargePercent) = (true, -9, 70)
         } == [.charge, .battery, .remaining, .health], "on battery there is always a time to show")
         suite.expect(reported { _, power, battery in
-            (power.hasBattery, power.isCharging, power.externalConnected, battery.timeToFullMinutes) = (true, true, true, 40)
+            (power.hasBattery, power.isCharging, power.externalConnected) = (true, true, true)
+            battery.timeToFullMinutes = 40
         } == [.remaining, .health], "charging shows a time once there is one")
         suite.expect(reported { snapshot, _, _ in
             snapshot.batteryTemperature = 30
             snapshot.peripheralBatteries = [.init(id: "m", name: "Mouse", percent: 40, kind: .mouse)]
         } == [.temperature, .peripherals]
-                     && reported { _, power, battery in (power.hasBattery, power.isCharging, battery.temperature) = (true, true, 30) }
+                     && reported { _, power, battery in
+                        (power.hasBattery, power.isCharging) = (true, true)
+                        battery.temperature = 30
+                     }
                         == [.temperature, .health],
                      "temperature and other devices' batteries stand on their own")
     }
