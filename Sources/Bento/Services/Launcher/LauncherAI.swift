@@ -46,8 +46,8 @@ enum LauncherAIProvider: String, CaseIterable, Identifiable {
     }
 
     /// Automatic is Apple's model when it can answer, else Ollama. Never Claude.
-    func resolved(appleProblem: AppleModel.Problem? = AppleModel.problem) -> Self {
-        self == .automatic ? (appleProblem == nil ? .apple : .ollama) : self
+    func resolved(appleProblem: @autoclosure () -> AppleModel.Problem? = AppleModel.problem) -> Self {
+        self == .automatic ? (appleProblem() == nil ? .apple : .ollama) : self
     }
 
     var title: String {
@@ -410,6 +410,7 @@ final class LauncherChatSession: ObservableObject {
                 self.streaming = false
                 let isEmpty = self.messages[answerIndex].text.isEmpty
                 self.failure = error ?? (isEmpty ? .noAnswer : nil)
+                if case .apple = error { self.modelName = LauncherAIProvider.apple.label }
                 if isEmpty { self.messages.remove(at: answerIndex) }
                 LauncherAIClient.shared.alternatives(to: target) { [weak self] ready in
                     guard let self, self.generation == current else { return }

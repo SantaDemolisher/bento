@@ -5,7 +5,8 @@ import AppKit
 import SwiftUI
 
 /// The one choice of AI model for all of Bento, whether text leaves this Mac
-/// with it, and what each model still needs.
+/// with it, and what each model still needs. Shown on the launcher's page and
+/// on the selection toolbar's, since either can be off.
 struct AIModelSettings: View {
     @ObservedObject private var l10n = L10n.shared
     // `LauncherAIProvider` reads these; the page redraws when they change.
@@ -157,6 +158,27 @@ struct AIModelSettings: View {
                 ollamaError = models.isEmpty ? text.aiNoModel : nil
             case .failure(let error):
                 ollamaError = error.message(text)
+            }
+        }
+    }
+}
+
+/// Why there is no answer, with what can be done about it under it.
+struct AIFailureView: View {
+    @ObservedObject var session: LauncherChatSession
+
+    var body: some View {
+        if let error = session.errorMessage {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !session.otherWays.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(session.otherWays) { Button($0.title, systemImage: $0.symbolName, action: $0.run) }
+                    }
+                    .controlSize(.small)
+                }
             }
         }
     }

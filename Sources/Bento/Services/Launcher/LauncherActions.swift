@@ -114,7 +114,7 @@ enum LauncherFallbacks {
             var ask = CommandBarEntry(
                 id: "ai.fallback.ask",
                 title: String(format: text.askAIFormat, shown),
-                subtitle: LauncherAIProvider.saved(for: .chat).resolved().label,
+                subtitle: LauncherAIProviderRows.askLabel,
                 icon: .symbol("sparkles"),
                 countsUsage: false,
                 keepsBarOpen: true,

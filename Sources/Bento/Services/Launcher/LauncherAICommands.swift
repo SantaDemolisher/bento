@@ -137,31 +137,35 @@ enum LauncherAICommands {
 final class LauncherAIProviderRows: LauncherProvider {
     let source = CommandBarSource.ai
     private(set) var searchableEntries: [CommandBarEntry] = []
+    /// Who answers Ask AI. Found once per opening: whether Apple's model is on
+    /// takes a fraction of a millisecond, too long to ask on every key.
+    private(set) static var askLabel = ""
 
     init() {
         searchableEntries = Self.build()
     }
 
     func launcherWillOpen() {
-        // Rebuilt for the current language and provider name; no I/O.
+        // Rebuilt for the current language and model; no I/O.
         searchableEntries = Self.build()
     }
 
     static func build() -> [CommandBarEntry] {
         let text = FeatureStrings.launcher(L10n.shared.language)
-        func caption(_ task: LauncherAITask) -> String { "AI · " + LauncherAIProvider.saved(for: task).resolved().label }
+        lazy var appleProblem = AppleModel.problem
+        askLabel = LauncherAIProvider.saved(for: .chat).resolved(appleProblem: appleProblem).label
+        let writingLabel = LauncherAIProvider.saved(for: .edit).resolved(appleProblem: appleProblem).label
         var rows: [CommandBarEntry] = []
         var ask = CommandBarEntry(
-            id: "ai.ask", title: text.askAITitle, subtitle: caption(.chat),
+            id: "ai.ask", title: text.askAITitle, subtitle: "AI · " + askLabel,
             keywords: "chat ai assistant question llm apple intelligence ollama claude gpt",
             icon: .symbol("sparkles"), keepsBarOpen: true,
             run: { _ in LauncherAICommands.openChat(prompt: "") })
         ask.launcher = LauncherRowDetail(primaryActionTitle: text.askAITitle)
         rows.append(ask)
-        let writing = caption(.edit)
         for command in LauncherAICommands.quickCommands(text) {
             var row = CommandBarEntry(
-                id: "ai.\(command.id)", title: command.title, subtitle: writing,
+                id: "ai.\(command.id)", title: command.title, subtitle: "AI · " + writingLabel,
                 keywords: command.keywords, icon: .symbol(command.symbol), keepsBarOpen: true,
                 run: { _ in LauncherAICommands.run(command) })
             row.launcher = LauncherRowDetail(primaryActionTitle: text.primaryRun)

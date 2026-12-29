@@ -306,23 +306,9 @@ struct LauncherChatPageView: View {
                         }
                         .padding(.leading, 42)
                     }
-                    if let error = session.errorMessage {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label(error, systemImage: "exclamationmark.triangle")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if !session.otherWays.isEmpty {
-                                HStack(spacing: 8) {
-                                    ForEach(session.otherWays) { way in
-                                        Button(way.title, systemImage: way.symbolName, action: way.run)
-                                    }
-                                }
-                                .controlSize(.small)
-                            }
-                        }
+                    AIFailureView(session: session)
+                        .font(.system(size: 12))
                         .padding(.leading, 42)
-                    }
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .padding(.horizontal, 16)

@@ -180,11 +180,7 @@ struct RewriteResultView: View {
                     .padding(10)
             }
             .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
-            if let error = session.errorMessage {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            AIFailureView(session: session)
             HStack {
                 destination
                 Spacer()
@@ -192,13 +188,15 @@ struct RewriteResultView: View {
                     ProgressView().controlSize(.small)
                     Button("Stop", action: session.stop)
                 } else {
-                    if !session.otherWays.isEmpty {
-                        Menu("Other Models") {
-                            ForEach(session.otherWays) { Button($0.title, systemImage: $0.symbolName, action: $0.run) }
+                    if let finished {
+                        if !session.otherWays.isEmpty {
+                            Menu("Other Models") {
+                                ForEach(session.otherWays) { Button($0.title, systemImage: $0.symbolName, action: $0.run) }
+                            }
+                            .fixedSize()
                         }
-                        .fixedSize()
+                        Button("Copy") { SelectionActionsService.copy(finished) }
                     }
-                    if let finished { Button("Copy") { SelectionActionsService.copy(finished) } }
                     Button("Rewrite") {
                         session.startOver()
                         session.send(LauncherAICommands.prompt(style.instruction, text: text), displayAs: style.rawValue)
@@ -312,10 +310,8 @@ struct SelectionActionsSettings: View {
                         Label(action.title, systemImage: action.symbol)
                     }
                 }
-                // Bento: built-in-ai
-                Text("Rewrite uses the AI model chosen in Settings › Command Bar. Now: \(LauncherAIProvider.saved(for: .edit).resolved().label).")
-                    .font(.caption).foregroundStyle(.secondary)
             }
+            AIModelSettings() // Bento: built-in-ai
             Section {
                 AppBundleList(title: "Excluded Apps", caption: "The selection toolbar stays hidden in these apps.",
                               addTitle: "Add App", removeLabel: "Remove Exclusion", bundleIDs: excludedBundleIDs,
