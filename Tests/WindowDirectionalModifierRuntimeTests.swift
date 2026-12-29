@@ -393,6 +393,7 @@ enum WindowDirectionalModifierRuntimeTests {
         suite.expect(wheelShortcuts == 1 && keyTrigger.pointerEvents.isEmpty && keyTrigger.directionalSession?.action == .maximize,
                      "a key-triggered layout takes the wheel and clicks ahead of previously installed session taps")
         keyTrigger.finishDirectionalGesture()
+        suite.expect(keyTrigger.directionalTap == nil && EventTap.chain.count == 2, "its tap goes with the layout")
         EventTap.send(sideWheel)
         EventTap.send(mouseDown)
         suite.expect(EventTap.requests.count == 3 && keyTrigger.placed == [.maximize]

@@ -1448,11 +1448,12 @@ enum WindowEdgeSnapRuntimeTests {
         tapCutOff.pointerTapDemand = [.gesture, .edgeSnap]
         let tapCutOffDrag = chordDrag(tapCutOff)
         tapCutOff.pointerTapHadGap()
+        let droppedOnCutOff = tapCutOff.activeGesture == nil
         DispatchQueue.main.runDue()
         let hiddenOnCutOff = !tapCutOff.previewShown
         hand(tapCutOff, .leftMouseUp, edgePoint, flags: chord)
         DispatchQueue.main.drain()
-        suite.expect(tapCutOffDrag.preview && hiddenOnCutOff && tapCutOff.placements.isEmpty,
+        suite.expect(tapCutOffDrag.preview && hiddenOnCutOff && droppedOnCutOff && tapCutOff.placements.isEmpty,
                      "a chord drag the system cuts off through the gesture tap hides the preview and never snaps")
     }
 }

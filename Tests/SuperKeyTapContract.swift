@@ -285,6 +285,7 @@ enum SuperKeyTapContract {
             service.capturesMappedKeys = true
         }
         restart()
+        suite.expect(EventTap.chain.count == 2, "the Super key hears keys, and the clicks its modifiers join")
         service.eventModifiers = [.control, .option, .command]
         var captured: [(Int64, GlobalShortcutModifiers)] = []
         let capture: (Int64, GlobalShortcutModifiers, CGEventFlags) -> Void = { code, modifiers, _ in
@@ -332,9 +333,15 @@ enum SuperKeyTapContract {
         EventTap.send(key(trigger, down: false))
         suite.expect(captured.last?.0 == trigger && captured.last?.1 == [],
                      "F18 remains recordable once the Super Key stops")
+        suite.expect(EventTap.chain.count == 2 && service.mouseTap == nil && !service.capturesMappedKeys,
+                     "and takes both taps out when it stops, leaving the recorder and the listener")
         restart()
+        EventTap.send(key(trigger))
+        service.state.reset()
+        _ = service.handle(type: .keyDown, event: key(trigger))
         EventTap.mayRun = false
         service.tap?.turnOff()
+        suite.expect(!service.state.isHeld, "a gap may have hidden the release")
         captured = []
         EventTap.send(key(trigger))
         EventTap.send(key(trigger, down: false))
