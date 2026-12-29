@@ -10,6 +10,7 @@ enum TestIsolation {
     static let prefixes = ["com.sachinmitra.bento.tests.", "vorss.tests."]
 
     static func start() {
+        AudioPort.current = SoundServer.silent.port
         takeOwnName()
         for name in ["initWithSuiteName:", "persistentDomainForName:", "removePersistentDomainForName:"] { replace(name) }
         replaceSetDomain()

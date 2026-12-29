@@ -176,15 +176,13 @@ final class AutoQuitService: ObservableObject {
         // Switching to an app also lands here; one retry round at a time.
         if attempt == 0, attachRetries[pid] != nil { return }
 
-        let appElement = AXUIElementCreateApplication(pid)
         // A busy launching app (say, on a Keychain prompt) would hold each AX
         // call for the default timeout and freeze typing (issue #189): give up
         // fast and retry with growing spacing.
-        AXUIElementSetMessagingTimeout(appElement, 0.35)
+        let appElement = AXUIElement.app(pid)
         // Probe windows, not the app's role: a role query switches Chromium
         // apps into full accessibility mode for good (issue #953).
-        var windows: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .cannotComplete {
+        if AccessibilityPort.current.read(appElement, kAXWindowsAttribute).error == .cannotComplete {
             guard attempt < 6 else { return }
             let retryID = UUID()
             attachRetries[pid] = retryID
@@ -229,12 +227,8 @@ final class AutoQuitService: ObservableObject {
 
     /// Called from the C observer callback (on the main run loop).
     func handleAX(observer: AXObserver, element: AXUIElement, notification: String) {
-        var pid: pid_t = 0
-        AXUIElementGetPid(element, &pid)
-        if pid == 0, let observerPID = pidForObserver(observer) {
-            pid = observerPID
-        }
-        guard let currentObserver = observers[pid], currentObserver === observer else { return }
+        guard let pid = element.axPID.flatMap({ $0 == 0 ? nil : $0 }) ?? pidForObserver(observer),
+              let currentObserver = observers[pid], currentObserver === observer else { return }
 
         if notification == (kAXWindowMiniaturizedNotification as String) {
             markMinimizedWindow(pid: pid, element: element)
@@ -307,9 +301,8 @@ final class AutoQuitService: ObservableObject {
         guard !appIsExcepted else { return }
         if app.isHidden && !hiddenByCloseRequest { return }
 
-        let appElement = AXUIElementCreateApplication(pid)
         // Bounded AX: an unresponsive app must not hold the main thread.
-        AXUIElementSetMessagingTimeout(appElement, 0.35)
+        let appElement = AXUIElement.app(pid)
         let hasMinimizedWindow = hasKnownMinimizedWindow(pid: pid, appElement: appElement)
         let hasVisibleWindow = hasUserFacingWindow(pid: pid, appElement: appElement)
         guard AutoQuitSupport.shouldQuitAfterWindowCheck(hadWindows: true,
@@ -378,8 +371,7 @@ final class AutoQuitService: ObservableObject {
 
     private func refreshWindows(pid: pid_t, observer: AXObserver) {
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, 0.35)
+        let appElement = AXUIElement.app(pid)
         let windows = standardWindows(of: appElement)
         var watchedWindows = 0
         for window in windows {
@@ -458,17 +450,13 @@ final class AutoQuitService: ObservableObject {
 
     private func standardWindows(of appElement: AXUIElement) -> [AXUIElement] {
         var result: [AXUIElement] = []
-        var value: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &value) == .success,
-           let windows = value as? [AXUIElement] {
-            for window in windows {
-                Self.appendIfStandard(window, to: &result)
-            }
+        for window in appElement.axWindows {
+            Self.appendIfStandard(window, to: &result)
         }
         // Main and focused windows are usually already listed; only new
         // elements pay the standard-window round trips.
         for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
-            if let window = Self.windowAttribute(appElement, attribute as String) {
+            if let window = appElement.axElement(attribute) {
                 Self.appendIfStandard(window, to: &result)
             }
         }
@@ -477,53 +465,28 @@ final class AutoQuitService: ObservableObject {
 
     /// A real, user-facing window, not a sheet, palette or system dialog.
     private static func isStandardWindow(_ window: AXUIElement) -> Bool {
-        if boolAttribute(window, "AXFullScreen") { return true }
-        if boolAttribute(window, kAXMinimizedAttribute as String),
-           role(of: window) == (kAXWindowRole as String) {
+        if window.axBool("AXFullScreen") == true { return true }
+        if window.axBool(kAXMinimizedAttribute) == true,
+           window.axRole == kAXWindowRole {
             return true
         }
 
-        var subrole: CFTypeRef?
-        if AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subrole) == .success,
-           let value = subrole as? String {
-            return value == "AXStandardWindow" || value == "AXFullScreenWindow"
+        if let subrole = window.axString(kAXSubroleAttribute) {
+            return subrole == kAXStandardWindowSubrole || subrole == "AXFullScreenWindow"
         }
-        var role: CFTypeRef?
-        if AXUIElementCopyAttributeValue(window, kAXRoleAttribute as CFString, &role) == .success,
-           let value = role as? String {
-            return value == "AXWindow"
-        }
-        return false
+        return window.axRole == kAXWindowRole
     }
 
     private static func appendIfStandard(_ window: AXUIElement, to windows: inout [AXUIElement]) {
         guard !windows.contains(where: { CFEqual($0, window) }) else { return }
-        AXUIElementSetMessagingTimeout(window, 0.35)
+        window.axTimeout(0.35)
         guard isStandardWindow(window) else { return }
         windows.append(window)
     }
 
-    private static func windowAttribute(_ appElement: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appElement, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private static func boolAttribute(_ element: AXUIElement, _ attribute: String, default defaultValue: Bool = false) -> Bool {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value else { return defaultValue }
-        guard CFGetTypeID(value) == CFBooleanGetTypeID() else {
-            return (value as? Bool) ?? defaultValue
-        }
-        return CFBooleanGetValue((value as! CFBoolean))
-    }
-
     private func hasUserFacingWindow(pid: pid_t, appElement: AXUIElement) -> Bool {
         let axWindows = standardWindows(of: appElement)
-        if axWindows.contains(where: { Self.boolAttribute($0, kAXMinimizedAttribute as String) }) {
+        if axWindows.contains(where: { $0.axBool(kAXMinimizedAttribute) == true }) {
             return true
         }
         if let hasWindowServerWindow = hasWindowServerUserWindow(pid: pid, countsEverythingShown: true) {
@@ -673,7 +636,7 @@ final class AutoQuitService: ObservableObject {
 
     private func recordMinimizedWindows(pid: pid_t, windows: [AXUIElement]) {
         let ids = windows.compactMap { window -> CGWindowID? in
-            guard Self.boolAttribute(window, kAXMinimizedAttribute as String) else { return nil }
+            guard window.axBool(kAXMinimizedAttribute) == true else { return nil }
             return AXWindowResolver.windowID(for: window)
         }
         guard !ids.isEmpty else { return }
@@ -688,120 +651,32 @@ final class AutoQuitService: ObservableObject {
 
     private func closeButtonPID(at point: CGPoint, candidate: TrafficLightCandidate) -> pid_t? {
         guard candidate.pid != getpid(), observers[candidate.pid] != nil else { return nil }
-        let element = elementAt(point: point)
+        let element = AXUIElement.under(point)
+        element?.axTimeout(0.15)
         // Without AX confirmation only the click's place decides, and that area
         // also covers the minimize button (issue #3249).
         func unconfirmedClose() -> pid_t? {
             guard WindowServerSupport.contains(point, inCloseButtonOf: candidate.frame) else { return nil }
-            if let element, Self.isOtherWindowButton(element) { return nil }
+            if let element, !element.axIsApplication,
+               AutoQuitSupport.isWindowButtonOtherThanClose(subrole: element.axString(kAXSubroleAttribute)) {
+                return nil
+            }
             return candidate.pid
         }
-        guard let element, let window = Self.topLevelWindow(from: element) else { return unconfirmedClose() }
+        guard let element, let window = element.axEnclosingWindow else { return unconfirmedClose() }
 
-        var pid: pid_t = 0
-        AXUIElementGetPid(window, &pid)
-        if pid == 0 { return unconfirmedClose() }
+        guard let pid = window.axPID, pid != 0 else { return unconfirmedClose() }
         guard pid == candidate.pid else { return nil }
 
         guard Self.isStandardWindow(window),
-              let closeButton = Self.windowAttribute(window, kAXCloseButtonAttribute as String),
-              Self.boolAttribute(closeButton, kAXEnabledAttribute as String, default: true),
-              let buttonFrame = Self.frame(of: closeButton)
+              let closeButton = window.axElement(kAXCloseButtonAttribute),
+              closeButton.axBool(kAXEnabledAttribute) != false,
+              let buttonFrame = closeButton.axFrame
         else { return unconfirmedClose() }
 
         return buttonFrame.insetBy(dx: -4, dy: -4).contains(point) ? pid : nil
     }
 
-    private static func isOtherWindowButton(_ element: AXUIElement) -> Bool {
-        guard !isApplicationElement(element) else { return false }
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value) == .success
-        else { return false }
-        return AutoQuitSupport.isWindowButtonOtherThanClose(subrole: value as? String)
-    }
-
-    private func elementAt(point: CGPoint) -> AXUIElement? {
-        let system = AXUIElementCreateSystemWide()
-        // No cap here: on the system-wide element a timeout is the default for
-        // every question this process asks, whoever asks it (#938).
-        var element: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &element) == .success
-        else { return nil }
-        if let element { AXUIElementSetMessagingTimeout(element, 0.15) }
-        return element
-    }
-
-
-    /// Never ask an application element for its role (Chromium, issue #953);
-    /// compare with the element built from its own pid instead.
-    private static func isApplicationElement(_ element: AXUIElement) -> Bool {
-        var pid: pid_t = 0
-        AXUIElementGetPid(element, &pid)
-        guard pid != 0 else { return false }
-        return CFEqual(element, AXUIElementCreateApplication(pid))
-    }
-
-    private static func topLevelWindow(from element: AXUIElement) -> AXUIElement? {
-        guard !isApplicationElement(element) else { return nil }
-        if role(of: element) == (kAXWindowRole as String) { return element }
-        if let window = windowAttribute(element, kAXWindowAttribute as String),
-           role(of: window) == (kAXWindowRole as String) {
-            return window
-        }
-        if let window = windowAttribute(element, kAXTopLevelUIElementAttribute as String),
-           role(of: window) == (kAXWindowRole as String) {
-            return window
-        }
-
-        // Stop at the application element instead of asking it for a role (#953).
-        var current = element
-        for _ in 0..<8 {
-            guard let parent = windowAttribute(current, kAXParentAttribute as String) else { return nil }
-            if isApplicationElement(parent) { return nil }
-            if role(of: parent) == (kAXWindowRole as String) { return parent }
-            current = parent
-        }
-        return nil
-    }
-
-    private static func frame(of element: AXUIElement) -> CGRect? {
-        guard let origin = pointAttribute(element, kAXPositionAttribute as String),
-              let size = sizeAttribute(element, kAXSizeAttribute as String),
-              size.width > 0,
-              size.height > 0 else { return nil }
-        return CGRect(origin: origin, size: size)
-    }
-
-    private static func pointAttribute(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgPoint else { return nil }
-        var point = CGPoint.zero
-        guard AXValueGetValue(axValue, .cgPoint, &point) else { return nil }
-        return point
-    }
-
-    private static func sizeAttribute(_ element: AXUIElement, _ attribute: String) -> CGSize? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgSize else { return nil }
-        var size = CGSize.zero
-        guard AXValueGetValue(axValue, .cgSize, &size) else { return nil }
-        return size
-    }
-
-    private static func role(of element: AXUIElement) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) == .success
-        else { return nil }
-        return value as? String
-    }
 
     // MARK: - Exceptions
 

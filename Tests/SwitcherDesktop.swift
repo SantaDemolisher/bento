@@ -372,6 +372,9 @@ final class SwitcherDesktop {
                 return value ?? Self.value(error)
             })
         }
+        port.readParameterized = { _, _, _ in (.attributeUnsupported, nil) }
+        port.canWrite = { _, _ in false }
+        port.elementAt = { _, _ in nil }
         port.write = { [unowned self] in write($0, $1, $2) }
         port.perform = { [unowned self] in perform($0, $1) }
         port.setTimeout = { [unowned self] element, seconds in

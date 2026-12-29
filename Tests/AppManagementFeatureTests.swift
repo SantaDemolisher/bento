@@ -757,7 +757,8 @@ enum AppManagementFeatureTests {
             let pickerSource = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
             suite.expect(pickerSource.contains("UninstallerSupport.offeredApplications()"),
                    "\(path) offers only the apps the shared selection checks accept")
-            suite.expect(pickerSource.contains("return uninstaller.select(appURL: app)"),
+            suite.expect(pickerSource.contains("return uninstaller.select(appURL: app)")
+                   || pickerSource.contains("let selected = uninstaller.select(appURL: app)") && pickerSource.contains("return selected"),
                    "\(path) springs a refused drop back instead of accepting it")
             suite.expect(pickerSource.contains("UninstallRefusalNote(refusal: refusal")
                    && pickerSource.contains("emptyNote: l10n.s.uninstallerPickerHiddenNote"),
@@ -2193,8 +2194,8 @@ enum AppManagementFeatureTests {
         let unconfirmedCloseCode = [
             "func unconfirmedClose() -> pid_t? {",
             "guard WindowServerSupport.contains(point, inCloseButtonOf: candidate.frame) else { return nil }",
-            "if let element, Self.isOtherWindowButton(element) { return nil }",
-            "return AutoQuitSupport.isWindowButtonOtherThanClose(subrole: value as? String)",
+            "if let element, !element.axIsApplication,",
+            "AutoQuitSupport.isWindowButtonOtherThanClose(subrole: element.axString(kAXSubroleAttribute)) {",
         ]
         let missingUnconfirmedCloseCode = unconfirmedCloseCode.filter {
             autoQuitServiceCodeLines(containing: $0).isEmpty
@@ -2220,7 +2221,7 @@ enum AppManagementFeatureTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         suite.expect(autoQuitServiceCode.contains(
-                   "AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .cannotComplete"),
+                   "AccessibilityPort.current.read(appElement, kAXWindowsAttribute).error == .cannotComplete"),
                "AutoQuit probes a watched app for liveness by asking for its windows")
         // The same read reached the application element a second way, up the
         // parent chain of an element that never yields a window. Two files

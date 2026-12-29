@@ -37,8 +37,9 @@ final class ReviewQueue: ObservableObject {
         return queue
     }()
 
-    /// Called once at launch. Costs nothing until a session shows up.
+    /// Costs nothing until a session shows up.
     func start() {
+        guard rowsSubscription == nil else { return }
         rowsSubscription = AgentSessionCenter.shared.$rows
             .map(ReviewSession.sessions)
             .removeDuplicates()
@@ -153,9 +154,12 @@ final class ReviewQueue: ObservableObject {
         let finished = ReviewSession.finished(sessions, next)
         sessions = next
         guard NotchAgentSupport.reviewShows() else {
-            // Off keeps nothing in memory; the ignored folders stay saved.
+            // Off keeps nothing but the folders the person chose to ignore.
             if !(results.isEmpty && working.isEmpty && sessionIDs.isEmpty) { (results, working, sessionIDs) = ([:], [], [:]) }
             lastCheck = .distantPast
+            load()
+            let ignored = list.ignored
+            if list != ignored { list = ignored; save() }
             return
         }
         load()

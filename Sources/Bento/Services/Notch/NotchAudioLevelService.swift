@@ -150,42 +150,6 @@ final class NotchAudioLevelService: ObservableObject {
     }
 }
 
-/// Names a reader's Core Audio listener registrations.
-private enum NotchAudioLevelListeners {
-    private static let lock = NSLock()
-    private static var readers: [UInt: NotchAudioLevelReader] = [:]
-    private static var counter: UInt = 0
-
-    /// A client pointer no other reader holds. Never dereferenced.
-    static func reserve() -> UnsafeMutableRawPointer {
-        lock.lock()
-        defer { lock.unlock() }
-        counter &+= 1
-        if counter == 0 { counter = 1 }
-        // A counter that never reaches zero always makes a usable value.
-        return UnsafeMutableRawPointer(bitPattern: counter).unsafelyUnwrapped
-    }
-
-    static func attach(_ reader: NotchAudioLevelReader, to client: UnsafeMutableRawPointer) {
-        lock.lock()
-        defer { lock.unlock() }
-        readers[UInt(bitPattern: client)] = reader
-    }
-
-    static func forget(_ client: UnsafeMutableRawPointer) {
-        lock.lock()
-        defer { lock.unlock() }
-        readers[UInt(bitPattern: client)] = nil
-    }
-
-    static func reader(for client: UnsafeMutableRawPointer?) -> NotchAudioLevelReader? {
-        guard let client else { return nil }
-        lock.lock()
-        defer { lock.unlock() }
-        return readers[UInt(bitPattern: client)]
-    }
-}
-
 /// The player's process taps, read through a private aggregate device on the
 /// default output, the same shape the recorder uses, feeding a ring of mono
 /// samples that a timer analyses off the audio thread.
@@ -215,11 +179,18 @@ private final class NotchAudioLevelReader {
     /// the analysis.
     private var levelCompensation: Float = 1
     private var levelWatch: LevelCompensationWatch?
-    /// Names this reader's listener registrations. See `NotchAudioLevelListeners`.
-    private let listenerClient = NotchAudioLevelListeners.reserve()
-    private var deviceListening = false
-    private var processListening = false
-    private var rateListenerDevice = AudioObjectID(0)
+    /// The default output device and the aggregate's sample rate ask the same
+    /// question: is the tap still reading the device the music comes out of.
+    private lazy var listeners = AudioListeners { [weak self] _, selectors in
+        guard let self else { return }
+        self.queue.async {
+            // One call can announce both.
+            if selectors.contains(kAudioHardwarePropertyProcessObjectList) { self.scheduleProcessCheck() }
+            if selectors.contains(where: { $0 != kAudioHardwarePropertyProcessObjectList }) {
+                self.rebuildIfDeviceChanged()
+            }
+        }
+    }
     private var processCheck: DispatchWorkItem?
     private var stopped = false
 
@@ -241,13 +212,10 @@ private final class NotchAudioLevelReader {
     func start() {
         queue.async { [self] in
             guard !stopped else { return }
-            NotchAudioLevelListeners.attach(self, to: listenerClient)
             guard buildTap(), buildPipeline() else {
                 release(reporting: onUnavailable)
                 return
             }
-            watchDefaultOutputDevice()
-            watchProcessList()
             startAnalysis()
         }
     }
@@ -272,10 +240,7 @@ private final class NotchAudioLevelReader {
         else { return false }
         self.tapID = tapID
         tapUID = uuid.uuidString
-        var format = AudioStreamBasicDescription()
-        if Self.read(tapID, kAudioTapPropertyFormat, &format), format.mChannelsPerFrame > 0 {
-            tapChannels = Int(format.mChannelsPerFrame)
-        }
+        tapChannels = AudioProperty.tapChannels(of: tapID)
         followLevel(of: objects)
         return true
     }
@@ -303,22 +268,9 @@ private final class NotchAudioLevelReader {
     }
 
     private func buildPipeline() -> Bool {
-        guard aggregateID == 0, tapID != 0, let hostUID = Self.hostDeviceUID() else { return false }
-        let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Bento Island Levels",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceMainSubDeviceKey: hostUID,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: hostUID]],
-            kAudioAggregateDeviceTapListKey: [[
-                kAudioSubTapUIDKey: tapUID,
-                kAudioSubTapDriftCompensationKey: true,
-            ]],
-            kAudioAggregateDeviceTapAutoStartKey: true,
-        ]
-        var aggregateID = AudioObjectID(0)
-        guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID) == noErr,
-              aggregateID != 0 else { return false }
+        guard aggregateID == 0, tapID != 0, let hostUID = Self.hostDeviceUID(),
+              let aggregateID = PrivateAudioDevice.make(name: "Bento Island Levels", clock: hostUID, tap: tapUID)
+        else { return false }
         let sampleRate = Self.nominalSampleRate(of: aggregateID)
         guard let analyzer = NotchAudioAnalyzer(sampleRate: sampleRate) else {
             Self.destroy(aggregateID: aggregateID, ioProc: nil, tapID: 0)
@@ -347,23 +299,18 @@ private final class NotchAudioLevelReader {
         self.hostDeviceUID = hostUID
         self.sampleRate = sampleRate
         samples = [Float](repeating: 0, count: analyzer.size)
-        watchSampleRate(of: aggregateID)
+        followChanges()
         return true
     }
 
     private func teardownPipeline() {
         let aggregateID = self.aggregateID
         let ioProc = self.ioProc
-        let rateDevice = rateListenerDevice
         self.aggregateID = 0
         self.ioProc = nil
-        rateListenerDevice = 0
         analyzer = nil
         hostDeviceUID = nil
-        if rateDevice != 0 {
-            var address = Self.address(kAudioDevicePropertyNominalSampleRate)
-            AudioObjectRemovePropertyListener(rateDevice, &address, Self.deviceCallback, listenerClient)
-        }
+        followChanges()
         guard aggregateID != 0 else { return }
         if let ioProc { AudioDeviceStop(aggregateID, ioProc) }
         Self.destroy(aggregateID: aggregateID, ioProc: ioProc, tapID: 0)
@@ -375,27 +322,13 @@ private final class NotchAudioLevelReader {
         stopAnalysis()
         processCheck?.cancel()
         processCheck = nil
-        if deviceListening {
-            var address = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
-            AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &address,
-                                              Self.deviceCallback, listenerClient)
-            deviceListening = false
-        }
-        if processListening {
-            var address = Self.address(kAudioHardwarePropertyProcessObjectList)
-            AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &address,
-                                              Self.processCallback, listenerClient)
-            processListening = false
-        }
         stopFollowingLevel()
         tapped = []
+        listeners.follow([])
         teardownPipeline()
         let tapID = self.tapID
         self.tapID = 0
         Self.destroy(aggregateID: 0, ioProc: nil, tapID: tapID)
-        // The last reference to this reader may be the registry's, so the
-        // caller's own strong capture is what keeps it alive to here.
-        NotchAudioLevelListeners.forget(listenerClient)
         callback?()
     }
 
@@ -411,26 +344,12 @@ private final class NotchAudioLevelReader {
         if !buildPipeline() { release(reporting: onUnavailable) }
     }
 
-    private func watchDefaultOutputDevice() {
-        guard !deviceListening else { return }
-        var address = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
-        deviceListening = AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &address,
-                                                         Self.deviceCallback, listenerClient) == noErr
-    }
-
-    private func watchProcessList() {
-        guard !processListening else { return }
-        var address = Self.address(kAudioHardwarePropertyProcessObjectList)
-        processListening = AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &address,
-                                                          Self.processCallback, listenerClient) == noErr
-    }
-
-    private func watchSampleRate(of aggregateID: AudioObjectID) {
-        var address = Self.address(kAudioDevicePropertyNominalSampleRate)
-        if AudioObjectAddPropertyListener(aggregateID, &address,
-                                          Self.deviceCallback, listenerClient) == noErr {
-            rateListenerDevice = aggregateID
-        }
+    private func followChanges() {
+        guard !stopped else { return }
+        var changes: Set = [AudioProperty(AudioProperty.server, kAudioHardwarePropertyDefaultOutputDevice),
+                            AudioProperty(AudioProperty.server, kAudioHardwarePropertyProcessObjectList)]
+        if aggregateID != 0 { changes.insert(AudioProperty(aggregateID, kAudioDevicePropertyNominalSampleRate)) }
+        listeners.follow(changes)
     }
 
     /// A browser makes its sound in a helper process that it opens and shuts
@@ -466,29 +385,6 @@ private final class NotchAudioLevelReader {
         let work = DispatchWorkItem { [weak self] in self?.tappedProcessesChanged() }
         processCheck = work
         queue.asyncAfter(deadline: .now() + NotchAudioLevelSupport.processSettle, execute: work)
-    }
-
-    // MARK: - Listeners
-
-    /// The default output device and the aggregate's sample rate ask the
-    /// same question: is the tap still reading the device the music comes
-    /// out of.
-    private static let deviceCallback: AudioObjectPropertyListenerProc = { _, _, _, client in
-        NotchAudioLevelListeners.reader(for: client)?.deviceChanged()
-        return noErr
-    }
-
-    private static let processCallback: AudioObjectPropertyListenerProc = { _, _, _, client in
-        NotchAudioLevelListeners.reader(for: client)?.processListChanged()
-        return noErr
-    }
-
-    fileprivate func deviceChanged() {
-        queue.async { [self] in rebuildIfDeviceChanged() }
-    }
-
-    fileprivate func processListChanged() {
-        queue.async { [self] in scheduleProcessCheck() }
     }
 
     // MARK: - Analysis
@@ -534,74 +430,23 @@ private final class NotchAudioLevelReader {
 
     private static func destroy(aggregateID: AudioObjectID, ioProc: AudioDeviceIOProcID?, tapID: AudioObjectID) {
         guard aggregateID != 0 || tapID != 0 else { return }
-        teardownQueue.async {
-            if aggregateID != 0 {
-                if let ioProc { AudioDeviceDestroyIOProcID(aggregateID, ioProc) }
-                AudioHardwareDestroyAggregateDevice(aggregateID)
-            }
-            if tapID != 0, #available(macOS 14.4, *) {
-                AudioHardwareDestroyProcessTap(tapID)
-            }
-        }
-    }
-
-    private static func address(_ selector: AudioObjectPropertySelector,
-                                scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-    }
-
-    private static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> Bool {
-        var address = address(selector)
-        var size = UInt32(MemoryLayout<T>.size)
-        return withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size, UnsafeMutableRawPointer(pointer)) == noErr
-        }
+        teardownQueue.async { PrivateAudioDevice.destroy(aggregateID, ioProc: ioProc, tap: tapID) }
     }
 
     /// Every audio process the player is responsible for.
     @available(macOS 14.4, *)
     private static func processObjects(for pid: pid_t) -> [AudioObjectID] {
-        var objects: [AudioObjectID] = []
-        for object in AppVolumeMixer.audioProcessObjects() {
-            var owner: pid_t = -1
-            guard read(object, kAudioProcessPropertyPID, &owner), owner > 0,
-                  owner == pid || ResponsibleProcess.regularAppOwnerPid(of: owner) == pid
-            else { continue }
-            objects.append(object)
-        }
+        let objects = AudioProperty.processes(of: pid)
         // A player that holds no audio connection yet still has a process
         // object of its own, which starts sounding when it does.
-        if objects.isEmpty, let direct = processObject(for: pid) { objects.append(direct) }
-        return objects
-    }
-
-    private static func processObject(for pid: pid_t) -> AudioObjectID? {
-        var pid = pid
-        var object = AudioObjectID(0)
-        var address = address(kAudioHardwarePropertyTranslatePIDToProcessObject)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = withUnsafePointer(to: &pid) { pidPointer in
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
-                                       UInt32(MemoryLayout<pid_t>.size), pidPointer, &size, &object)
-        }
-        guard status == noErr, object != 0 else { return nil }
-        return object
+        return objects.isEmpty ? AudioProperty.process(pid: pid).map { [$0] } ?? [] : objects
     }
 
     private static func nominalSampleRate(of deviceID: AudioObjectID) -> Double {
-        var sampleRate: Float64 = 0
-        guard read(deviceID, kAudioDevicePropertyNominalSampleRate, &sampleRate), sampleRate > 0 else { return 48_000 }
-        return sampleRate
+        AudioProperty.sampleRate(of: deviceID) ?? 48_000
     }
 
-    private static func hostDeviceUID() -> String? {
-        var defaultDevice = AudioObjectID(0)
-        guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &defaultDevice),
-              defaultDevice != 0 else { return nil }
-        var uid: CFString = "" as CFString
-        guard read(defaultDevice, kAudioDevicePropertyDeviceUID, &uid) else { return nil }
-        return uid as String
-    }
+    private static func hostDeviceUID() -> String? { AudioProperty.defaultDevice().flatMap(AudioProperty.uid(of:)) }
 }
 
 /// Mono samples from the audio thread, most recent last.

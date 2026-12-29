@@ -146,11 +146,11 @@ def main():
                                    "    private func invalidatePendingStart()", "    var hasActiveCapture:",
                                    "    func stopOrCancelActiveCapture()", "    func prepareForSelection()"])
           + "}\n}\n")
+    tap = "Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift"
     write("RecorderSystemAudioTapLifecycle.swift", "import CoreAudio\nimport Foundation\n"
           + "extension RecorderSystemAudioTapLifecycleTests {\nfinal class Tap: Fixture, @unchecked Sendable {\n"
-          + declaration("Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift", "    func stop() async")
+          + declaration(tap, "    func stop() async") + declaration(tap, "    private func teardownPipeline()")
           + "}\n}\n")
-    tap = "Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift"
     write("RecorderSystemAudioTrust.swift", "import Accelerate\nimport AVFoundation\nimport Darwin\n"
           + "extension RecorderSystemAudioTrustTests {\n"
           + declaration(tap, "final class RecorderAudioFlag {")
@@ -444,7 +444,7 @@ def main():
         .replace("private ", "", 1) for prefix in [
             "    private func startMultitouch(", "    private func stopMultitouch(",
             "    private func restartMultitouch(", "    private func installHotplugObserver(",
-            "    private func removeObservers(", "    private func stop("])
+            "    private func removeObservers(", "    private func stop(", "    func problem("])
     for function in ["IONotificationPortCreate", "IONotificationPortSetDispatchQueue",
                      "IOServiceAddMatchingNotification", "IOServiceMatching", "IOIteratorNext",
                      "IOObjectRelease", "IONotificationPortDestroy"]:
@@ -452,12 +452,6 @@ def main():
     write("MiddleClickTrackpad.swift", "import CoreGraphics\nimport Foundation\nimport IOKit\n"
           + "extension MiddleClickTrackpadContract {\nfinal class Service: Fixture {\n"
           + middle_click_lifecycle
-          + "}\n}\n")
-    menu_panel = "Sources/Bento/UI/MenuPanel/MenuPanelView.swift"
-    write("MiddleClickPanelCaption.swift", "import Foundation\n"
-          + "extension MiddleClickTrackpadContract {\nfinal class Panel: PanelFixture {\n"
-          + "".join(declaration(menu_panel, prefix).replace("private ", "", 1) for prefix in [
-                "    private var middleClickCaption:", "    private func missingPermission("])
           + "}\n}\n")
     write("RadialMenuProfileDeletion.swift", "import Foundation\n"
           + "extension RadialMenuProfileDeletionContract {\nfinal class Settings: Fixture {\n"
@@ -1136,7 +1130,7 @@ def main():
                     for prefix in ["    func syncWithPreferences()", "    private func handle(type:"])
           + "}\n")
     # Entire input/mute services retain their production control flow. Only
-    # visibility, scheduling, defaults and HAL transport are replaced by fixtures.
+    # visibility, scheduling and defaults are replaced by fixtures.
     input_source = "Sources/Bento/Services/Audio/AudioInputDeviceManager.swift"
     mute_source = "Sources/Bento/Services/QuickTools/MicMuteService.swift"
     input_bodies = (declaration(input_source, "struct MixerInputDevice:")
@@ -1145,10 +1139,6 @@ def main():
     input_bodies = (input_bodies.replace("fileprivate ", "")
                    .replace("private(set) ", "").replace("private ", "")
                    .replace("static let shared =", "static var shared ="))
-    for operation in ("HasProperty", "IsPropertySettable", "GetPropertyDataSize",
-                      "GetPropertyData", "SetPropertyData", "AddPropertyListener",
-                      "RemovePropertyListener"):
-        input_bodies = input_bodies.replace("AudioObject" + operation + "(", "HAL." + operation + "(")
     write("MixerInputVolume.swift", "import Foundation\nimport Combine\nimport CoreAudio\nimport AudioToolbox\n"
           + "extension MixerInputVolumeContract {\n" + input_bodies + "}\n")
     mixer = "Sources/Bento/Services/Audio/AppVolumeMixer.swift"
@@ -1175,7 +1165,7 @@ def main():
               "    private static func processRows(", "    func setVolume(", "    private func persistVolume(",
               "    private static func applyingUniversalOutputRoute(",
               "    private static func coalescingAppsWithDuplicateIDs(",
-              "    private static func runningAddress(",
+              "    private static func runningProperties(",
               "    private static func storedVolume(", "    private static func storedRoute(",
               "    private func storedVolume(", "    private func storedRoute(",
               "    private func applyingCurrentVolumes(",
@@ -1187,16 +1177,7 @@ def main():
               "    func switchToNextSoundOutput(", "    func setUniversalOutputDeviceUID(",
               "    private func setDefaultOutputDeviceUID("])
           + "}\n")
-    level_watch = declaration(mixer, "final class LevelCompensationWatch {").replace("private ", "")
-    for operation in ("AddPropertyListener", "RemovePropertyListener"):
-        level_watch = level_watch.replace("AudioObject" + operation + "(", "HAL." + operation + "(")
-    write("MixerLevelCompensation.swift", "import CoreAudio\nimport Foundation\n"
-          + "extension MixerLevelCompensationContract {\n" + level_watch + "}\n")
-    configuration = declaration(mixer, "private final class MixerTapConfiguration {").replace("private ", "")
-    for operation in ("AddPropertyListener", "RemovePropertyListener"):
-        configuration = configuration.replace("AudioObject" + operation + "(", "HAL." + operation + "(")
     write("MixerTapConfiguration.swift", "import CoreAudio\nimport Foundation\n"
-          + "extension MixerTapConfigurationTests {\n" + configuration + "}\n"
           + "extension MixerTapConfigurationTests.Recovery {\n"
           + declaration(mixer, "    private func retryInvalidatedEngine(for id:")
             .replace("private func", "func", 1)
@@ -1241,21 +1222,19 @@ def main():
           + "var outputIsMonitorSpeakers: Bool { monitorOutput != nil }\n"
           + "typealias BrightnessService = DisplaySpeakerVolumeTests.Service\n"
           + "private var outputControlDeviceID: AudioObjectID?\n"
-          + declaration(mixer, "    private var outputControlListenerDevice:").replace("private var", "var", 1)
-          + "var outputControlListenerAddresses: [AudioObjectPropertyAddress] = []\n"
+          + declaration(mixer, "    private var heardOutputControls:")
+          + "var outputControlListenerDevice: AudioObjectID? { heardOutputControls.first?.object }\n"
+          + "lazy var outputControlListeners = AudioListeners { _, _ in }\n"
           + "var outputControlRefreshGeneration = 0\nprivate var nativeKeyReadGeneration: Int?\n"
           + "var listenerInstalled = false\nvar acceptsControlListener: (AudioObjectPropertySelector) -> Bool = { _ in true }\n"
           + declaration(mixer, "    private static let outputVolumeSelectors:", closing="]")
-          + "func addControlListener(_ device: AudioObjectID, _ address: UnsafePointer<AudioObjectPropertyAddress>,\n"
-          + "                        _ callback: AudioObjectPropertyListenerProc, _ client: UnsafeMutableRawPointer?) -> OSStatus {\n"
-          + "    acceptsControlListener(address.pointee.mSelector) ? noErr : -1\n}\n"
-          + "func removeControlListener(_ device: AudioObjectID, _ address: UnsafePointer<AudioObjectPropertyAddress>,\n"
-          + "                           _ callback: AudioObjectPropertyListenerProc, _ client: UnsafeMutableRawPointer?) {}\n"
+          + "var audioPort: AudioPort {\n    var port = AudioPort()\n    port.has = { _ in true }\n"
+          + "    port.listen = { [weak self] property, _, _ in self?.acceptsControlListener(property.selector) == true ? noErr : -1 }\n"
+          + "    port.stopListening = { [weak self] _, _, _ in self?.controlRemovalStatus ?? noErr }\n    return port\n}\n"
+          + "var controlRemovalStatus = noErr\n"
           + "private var pendingOutputAdjustment: OutputAdjustment?\nprivate var outputWriteInFlight: OutputAdjustment?\n"
           + "let outputControlLock = NSLock()\nvar outputControlLifetime = UUID()\nvar outputKeyGeneration = 0\nvar nativeOutputKeyLifetime: UUID?\nlet halQueue = Queue()\n"
           + "var controlRefreshes: [AudioObjectID] = []\nvar listenerRefreshes = 0\n"
-          + "static let outputControlListenerCallback: AudioObjectPropertyListenerProc = { _, _, _, _ in noErr }\n"
-          + "var listenerClient: UnsafeMutableRawPointer? { nil }\n"
           + "static func defaultOutputDeviceID() -> AudioObjectID? { Hardware.device }\n"
           + "static func setOutputVolume(_ value: Float, for device: AudioObjectID, permitsFallback: Bool = true) -> Bool {\n"
           + "Hardware.writes.append(.init(device: device, volume: value, muted: nil))\n"
@@ -1269,11 +1248,9 @@ def main():
           + declaration(mixer, "    private func scheduleOutputControlRefresh(")
             .replace("guard listenerInstalled,", "controlRefreshes.append(device)\n        guard listenerInstalled,", 1)
           + declaration(mixer, "    private func subscribeToOutputControls(")
-            .replace("guard AudioObjectHasProperty(device, &address) else { continue }", "")
-            .replace("AudioObjectAddPropertyListener(", "addControlListener(")
           + declaration(mixer, "    private func removeOutputControlListeners(")
-            .replace("AudioObjectRemovePropertyListener(", "removeControlListener(")
           + "func selectOutput(_ device: AudioObjectID?, volume: Double?, muted: Bool?, uid: String = UUID().uuidString) {\n"
+          + "let savedPort = AudioPort.current\nAudioPort.current = audioPort\ndefer { AudioPort.current = savedPort }\n"
           + "currentOutputDeviceUID = device == nil ? nil : uid\n"
           + "applyOutputControlSnapshot(device: device, nativeVolumeSteps: Self.volumeStepsNeedNativeKeys(for: device),\n"
           + "                           volume: volume, muted: muted)\n}\n"
@@ -2136,7 +2113,7 @@ def main():
     write("MediaWorkspaceLayout.swift", "import AppKit\nimport SwiftUI\nimport UniformTypeIdentifiers\n"
           + declaration(menu_panel, "private struct OverlayScrollView<")
           + declaration(menu_panel, "private final class HeightReportingHostingView<")
-          + declaration(menu_panel, "private struct ScrollTopReset:")
+          + declaration(menu_panel, "struct ScrollTopReset:")
           + "extension MediaWorkspaceLayoutTests {\n"
           + "struct Workspace: View {\nlet compact = true\n@ObservedObject var fixture: Fixture\n"
           + "let onContentHeightChange: ((CGFloat) -> Void)?\n"
@@ -2208,17 +2185,6 @@ def main():
           + declaration(view, "    private func isActive(_ item: QuickLauncherItem)")
           + "func display(_ item: QuickLauncherItem) -> (String, Bool) { (icon(for: item), isActive(item)) }\n}\n}\n"
           + "extension QuickLauncherContract.State {\n" + declaration(mute_source, "    var controlSymbol:") + "}\n")
-    # The panel's tabs and the rows they hold, as shipped. PanelOrderItem is
-    # declared once, in QuickLauncherBodies.swift above.
-    menu_panel = "Sources/Bento/UI/MenuPanel/MenuPanelView.swift"
-    write("MenuPanelSectionGates.swift", "import Foundation\n\nextension MenuPanelSectionGateContract {\n"
-          + declaration("Sources/Bento/UI/MenuPanel/PanelLayout.swift", "enum PanelSectionID:")
-          + "".join(declaration(menu_panel, prefix).replace("private enum", "enum", 1)
-                    for prefix in ["private enum UtilityPanelItem:", "private enum ControlPanelItem:",
-                                   "private enum ControlCategory:"])
-          + declaration("Sources/Bento/Services/QuickTools/QuickTogglesService.swift", "enum QuickToggleAction:")
-          + "}\n")
-
 
     preview = "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift"
     screen_text = "Sources/Bento/Services/QuickTools/ScreenTextService.swift"
@@ -2786,10 +2752,8 @@ def main():
     window_maximizer = "Sources/Bento/Services/WindowMaximizer.swift"
     write("WindowStageManagerMaximizer.swift", "import AppKit\nimport CoreGraphics\n"
           + "extension WindowStageManagerMaximizerTests {\n"
-          + declaration(window_maximizer, "private struct AXFrame:").replace("private ", "", 1)
           + "final class Host: Fixture {\n"
           + declaration(window_maximizer, "    private func toggle(").replace("private ", "", 1)
-          + declaration(window_maximizer, "    private func axFrame(")
           + "}\n}\n")
     window_gesture = "Sources/Bento/Services/WindowLayout/WindowGestureSupport.swift"
     write("WindowEdgeSnapRuntime.swift", "import AppKit\nimport CoreGraphics\nimport Foundation\n"

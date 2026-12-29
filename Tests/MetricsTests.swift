@@ -40,6 +40,7 @@ struct MetricsTests {
             ("pointer-input", {
                 PointerOnDisplayContract.run(suite)
                 EventTapTests.run(suite)
+                AccessibilityPortTests.run(suite)
                 PointerInputFeatureTests.run(suite)
                 MouseSpacesGestureTapTests.run(suite)
                 SmoothScrollRoutingTests.run(suite)
@@ -129,6 +130,8 @@ struct MetricsTests {
                 RecorderZoomAimingTests.run(suite)
                 RecorderExportSpeedTests.run(suite)
                 RecorderExportControlsTests.run(suite)
+            }),
+            ("recorder-export", {
                 RecorderExportRenderingTests.run(suite)
                 RecorderFastGIFExportTests.run(suite)
             }),
@@ -160,7 +163,7 @@ struct MetricsTests {
             ("focus", { FocusTests.run(suite) }),
             ("features", {
                 FeatureCatalogTests.run(suite)
-                MenuPanelSectionGateContract.run(suite)
+                PanelRowTests.run(suite)
                 StartupGatingTests.run(suite)
             }),
             ("shortcut-clearing", { ShortcutClearingTests.run(suite) }),
@@ -324,6 +327,7 @@ struct MetricsTests {
             ("reminders", { ReminderTests.run(suite) }),
             ("screenshot-names", { ScreenshotNamingTests.run(suite) }),
             ("desks", { DesksTests.run(suite) }), // Bento: desks
+            ("dictation", { DictationTests.run(suite) }), // Bento: dictation
             ("event-alerts", { EventAlertTests.run(suite) }), // Bento: event-alerts
             ("built-in-ai", { BuiltInAITests.run(suite) }), // Bento: built-in-ai
         ]

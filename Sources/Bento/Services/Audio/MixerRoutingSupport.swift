@@ -269,13 +269,6 @@ enum MixerRoutingSupport {
         Set(engineOutputs.compactMap { id, output in targets[id] == output ? id : nil })
     }
 
-    /// Which processes a level watch has to start and stop listening to so it hears exactly
-    /// `wanted`: only the difference, never one it already hears.
-    static func listenerChanges<Object: Hashable>(listened: Set<Object>, wanted: Set<Object>)
-        -> (add: Set<Object>, remove: Set<Object>) {
-        (wanted.subtracting(listened), listened.subtracting(wanted))
-    }
-
     /// Channels of the stream a stereo app plays into: the one holding the output's preferred
     /// stereo pair, whose left channel counts from 1.
     static func stereoStreamChannels(streamChannels: [Int], preferredLeftChannel: Int) -> Int? {
@@ -982,39 +975,5 @@ final class TapLevelRamp {
             seconds: Double(AudioConvertHostTimeToNanos(elapsed)) / 1_000_000_000)
         applied = value
         return value
-    }
-}
-
-/// Names Core Audio listener registrations by number.
-///
-/// A listener registered with a plain callback gets its client pointer back on a HAL thread, and a
-/// callback can still be on its way when its owner goes away.
-enum AudioListenerClients {
-    private struct Entry {
-        weak var owner: AnyObject?
-    }
-
-    private static let lock = NSLock()
-    private static var entries: [UInt: Entry] = [:]
-    private static var counter: UInt = 0
-
-    /// A client pointer no other registration holds. Never dereferenced.
-    static func reserve(for owner: AnyObject) -> UnsafeMutableRawPointer {
-        lock.withLock {
-            counter &+= 1
-            if counter == 0 { counter = 1 }
-            entries[counter] = Entry(owner: owner)
-            // A counter that never reaches zero always makes a usable value.
-            return UnsafeMutableRawPointer(bitPattern: counter).unsafelyUnwrapped
-        }
-    }
-
-    static func owner(of client: UnsafeMutableRawPointer?) -> AnyObject? {
-        guard let client else { return nil }
-        return lock.withLock { entries[UInt(bitPattern: client)]?.owner }
-    }
-
-    static func forget(_ client: UnsafeMutableRawPointer) {
-        lock.withLock { entries[UInt(bitPattern: client)] = nil }
     }
 }

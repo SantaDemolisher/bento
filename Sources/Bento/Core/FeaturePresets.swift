@@ -173,7 +173,8 @@ extension AppFeature {
              .cameraPreview, .scratchpad, .commandBar, .screenRecorder, .wallpaper, .fanControl,
              .diskImageInstaller, .killProcess, .portManager, .browserRouting, .recall,
              // Bento: menubar
-             .menuBarClock:
+             .menuBarClock,
+             .dictation: // Bento: dictation
             return .idle
         case .menuBarManager:
             return UserDefaults.standard.bool(forKey: DefaultsKey.menuBarManagerEnabled) ? .pointer : .idle

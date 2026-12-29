@@ -7,7 +7,7 @@ import Foundation
 /// own settings. The tabs are the production enum, generated from source, so
 /// a new tab cannot quietly fall back to General.
 enum SettingsLinkTests {
-    typealias Tab = MenuPanelSectionGateContract.PanelSectionID
+    typealias Tab = PanelSectionID
 
     static func run(_ suite: TestSuite) {
         tabDestinations(suite)

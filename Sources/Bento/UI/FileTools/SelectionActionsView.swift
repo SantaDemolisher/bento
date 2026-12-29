@@ -158,12 +158,16 @@ struct SelectionResultView: View {
 
 struct RewriteResultView: View {
     let text: String
-    @StateObject var session = LauncherChatSession(task: .edit)
+    @StateObject var session = LauncherChatSession(task: .rewrite)
     @State private var style = LauncherAICommands.RewriteStyle.clarity
 
+    // The line that says where the text goes follows Settings.
+    @AppStorage(DefaultsKey.launcherAIWritingProvider) private var choice = ""
+
     var body: some View {
-        let result = session.lastAnswer ?? ""
-        let finished = session.finishedAnswer
+        let _ = choice
+        let finished = session.finishedAnswer ?? (session.streaming ? nil : session.earlierAnswer)
+        let result = finished ?? session.lastAnswer ?? ""
         VStack(alignment: .leading, spacing: 10) {
             Picker("Style", selection: $style) {
                 ForEach(LauncherAICommands.RewriteStyle.allCases) { Text($0.rawValue).tag($0) }
@@ -209,7 +213,7 @@ struct RewriteResultView: View {
 
     /// Who will answer or did, and whether the text leaves this Mac, before anything is sent.
     private var destination: some View {
-        let name = session.modelName ?? LauncherAIProvider.saved(for: .edit).resolved().label
+        let name = session.destination
         return Label(name, systemImage: name.hasPrefix(LauncherAIProvider.anthropic.title) ? "cloud" : "lock")
             .font(.caption)
             .foregroundStyle(.secondary)

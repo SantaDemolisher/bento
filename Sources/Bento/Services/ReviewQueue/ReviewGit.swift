@@ -122,9 +122,11 @@ struct ReviewGit {
             return result
         }
 
-        // 1 means there are none. A list cut short could leave one switched on.
+        // 1 means there are none. A list cut short could leave one switched on, and so could a name
+        // with accents: it reaches git spelled in other bytes.
         let filters = git(Self.filtersCommand)
-        guard filters.status == 0 || filters.status == 1, filters.output.count < 64 * 1024 else { return failed(filters) }
+        guard filters.status == 0 || filters.status == 1, filters.output.count < 64 * 1024,
+              filters.output.allSatisfy({ $0 < 0x80 }) else { return failed(filters) }
         environment = Self.withoutFilters(filters.output)
         // A retained prefix is not a complete list of changes or branches.
         let statusLimit = 4 * 1024 * 1024

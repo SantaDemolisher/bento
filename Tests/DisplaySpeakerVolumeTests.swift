@@ -22,17 +22,19 @@ enum DisplaySpeakerVolumeTests {
     struct AppVolumeMixer {
         static let shared = Self()
         func refreshMonitorOutput() { Service.shared.onDisplayChange?() }
-        static func defaultOutputDeviceID() -> AudioObjectID? {
-            Service.shared.defaultOutputReads += 1
-            return Service.shared.actualDevice
-        }
-        static func outputDeviceUID(for device: AudioObjectID) -> String? {
-            Service.shared.outputUIDReads.append(device)
-            return Service.shared.outputUIDs[device]
-        }
         static func isOutputDeviceAlive(_ device: AudioObjectID) -> Bool {
             Service.shared.feedbackOutputChecks.append(device)
             return !Service.shared.unavailableOutputs.contains(device)
+        }
+    }
+    enum AudioProperty {
+        static func defaultDevice() -> AudioObjectID? {
+            Service.shared.defaultOutputReads += 1
+            return Service.shared.actualDevice
+        }
+        static func uid(of device: AudioObjectID) -> String? {
+            Service.shared.outputUIDReads.append(device)
+            return Service.shared.outputUIDs[device].flatMap { $0.isEmpty ? nil : $0 }
         }
     }
     enum AppFeature {

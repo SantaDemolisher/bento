@@ -23,29 +23,28 @@ enum SelectedTextReader {
     /// Reads the selection of the focused element in the app `processID`.
     /// Blocking, so callers run it off the main thread.
     static func read(processID: pid_t, includeBounds: Bool = false) -> Selection? {
-        guard AXIsProcessTrusted() else { return nil }
+        guard AccessibilityPort.current.isTrusted() else { return nil }
         // Asked of the app, not of the system-wide element: a timeout set on
         // the system-wide element is the DEFAULT FOR THE WHOLE PROCESS, and
         // every other Accessibility call in the app would inherit this short
         // leash for the rest of the session. The app in front is the one
         // holding the selection anyway.
-        let app = AXUIElementCreateApplication(processID)
         // A hung app must not hold the caller.
-        AXUIElementSetMessagingTimeout(app, 0.35)
-        guard let focused = copyElement(app, kAXFocusedUIElementAttribute) else { return nil }
+        let app = AXUIElement.app(processID)
+        guard let focused = app.axElement(kAXFocusedUIElementAttribute) else { return nil }
         // The timeout applies only to the element that gets it. Give it to
         // the focused element too, which gets all the calls below.
-        AXUIElementSetMessagingTimeout(focused, 0.35)
+        focused.axTimeout(0.35)
         // Some browsers give the selection on a page only as a text marker
         // range, not as selected text.
-        if let text = copyString(focused, kAXSelectedTextAttribute) {
-            let bounds = includeBounds ? copyValue(focused, kAXSelectedTextRangeAttribute)
-                .flatMap { copyRect(focused, kAXBoundsForRangeParameterizedAttribute, $0) } : nil
+        if let text = focused.axString(kAXSelectedTextAttribute) {
+            let bounds = includeBounds ? focused.axValue(kAXSelectedTextRangeAttribute)
+                .flatMap { bounds(of: $0, in: focused, kAXBoundsForRangeParameterizedAttribute) } : nil
             return Selection(text: text, bounds: bounds)
         }
-        guard let range = copyValue(focused, "AXSelectedTextMarkerRange"),
-              let text = copyString(focused, "AXStringForTextMarkerRange", range) else { return nil }
-        let bounds = includeBounds ? copyRect(focused, "AXBoundsForTextMarkerRange", range) : nil
+        guard let range = focused.axValue("AXSelectedTextMarkerRange"),
+              let text = focused.axValue("AXStringForTextMarkerRange", for: range) as? String else { return nil }
+        let bounds = includeBounds ? bounds(of: range, in: focused, "AXBoundsForTextMarkerRange") : nil
         return Selection(text: text, fromTextMarkers: true, bounds: bounds)
     }
 
@@ -67,7 +66,7 @@ enum SelectedTextReader {
             var cfRange = CFRange(location: range.location, length: range.length)
             if let parameter = AXValueCreate(.cfRange, &cfRange),
                limit(element, to: deadline),
-               let text = copyString(element, kAXStringForRangeParameterizedAttribute, parameter) {
+               let text = element.axValue(kAXStringForRangeParameterizedAttribute, for: parameter) as? String {
                 return text
             }
             // The whole value is copied only for a short field, such as an
@@ -75,7 +74,7 @@ enum SelectedTextReader {
             // counts in UTF-16 units, like the range.
             guard textLength <= wholeValueLimit,
                   limit(element, to: deadline),
-                  let value = copyString(element, kAXValueAttribute).map({ $0 as NSString }),
+                  let value = element.axString(kAXValueAttribute).map({ $0 as NSString }),
                   range.location >= 0, NSMaxRange(range) <= value.length else { return nil }
             return value.substring(with: range)
         }
@@ -98,21 +97,18 @@ enum SelectedTextReader {
     /// mode for the rest of its life (issue #953), and this is asked of
     /// whatever app is in front.
     static func focusedTextSelection(processID: pid_t, timeout: TimeInterval) -> FocusedTextSelection? {
-        guard AXIsProcessTrusted(), processID != ProcessInfo.processInfo.processIdentifier
+        guard AccessibilityPort.current.isTrusted(), processID != ProcessInfo.processInfo.processIdentifier
         else { return nil }
-        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let deadline = AccessibilityPort.current.uptime() + timeout
         let app = AXUIElementCreateApplication(processID)
-        var range = CFRange()
         guard limit(app, to: deadline),
-              let focused = copyElement(app, kAXFocusedUIElementAttribute),
+              let focused = app.axElement(kAXFocusedUIElementAttribute),
               !CFEqual(focused, app),
               limit(focused, to: deadline),
-              let rawRange = copyValue(focused, kAXSelectedTextRangeAttribute),
-              CFGetTypeID(rawRange) == AXValueGetTypeID(),
-              AXValueGetValue(rawRange as! AXValue, .cfRange, &range),
+              let range = focused.axRange(kAXSelectedTextRangeAttribute),
               range.length > 0,
               limit(focused, to: deadline),
-              let length = copyValue(focused, kAXNumberOfCharactersAttribute) as? Int
+              let length = focused.axValue(kAXNumberOfCharactersAttribute) as? Int
         else { return nil }
         return FocusedTextSelection(range: NSRange(location: range.location, length: range.length),
                                     textLength: length,
@@ -125,44 +121,15 @@ enum SelectedTextReader {
     /// False once nothing is left: a zero timeout means the system default,
     /// which is seconds.
     private static func limit(_ element: AXUIElement, to deadline: TimeInterval) -> Bool {
-        let left = deadline - ProcessInfo.processInfo.systemUptime
+        let left = deadline - AccessibilityPort.current.uptime()
         guard left > 0 else { return false }
-        AXUIElementSetMessagingTimeout(element, Float(left))
+        element.axTimeout(Float(left))
         return true
     }
 
-    // MARK: - Accessibility reading
-
-    private static func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        guard let raw = copyValue(element, attribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-        return (raw as! AXUIElement)
-    }
-
-    private static func copyString(_ element: AXUIElement, _ attribute: String,
-                                   _ parameter: CFTypeRef? = nil) -> String? {
-        guard let raw = copyValue(element, attribute, parameter),
-              CFGetTypeID(raw) == CFStringGetTypeID() else { return nil }
-        return raw as? String
-    }
-
-    private static func copyRect(_ element: AXUIElement, _ attribute: String, _ parameter: CFTypeRef) -> CGRect? {
-        var rect = CGRect.zero
-        guard let raw = copyValue(element, attribute, parameter),
-              CFGetTypeID(raw) == AXValueGetTypeID(),
-              AXValueGetValue(raw as! AXValue, .cgRect, &rect),
+    private static func bounds(of range: CFTypeRef, in element: AXUIElement, _ attribute: String) -> CGRect? {
+        guard let rect = AXUIElement.unwrap(element.axValue(attribute, for: range), .cgRect, CGRect.zero),
               !rect.isEmpty, !rect.isInfinite, rect.origin.x.isFinite, rect.origin.y.isFinite else { return nil }
         return rect
-    }
-
-    /// With a parameter, asks the parameterized attribute of that name.
-    private static func copyValue(_ element: AXUIElement, _ attribute: String,
-                                  _ parameter: CFTypeRef? = nil) -> CFTypeRef? {
-        var value: CFTypeRef?
-        let result = parameter.map {
-            AXUIElementCopyParameterizedAttributeValue(element, attribute as CFString, $0, &value)
-        } ?? AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
-        guard result == .success else { return nil }
-        return value
     }
 }

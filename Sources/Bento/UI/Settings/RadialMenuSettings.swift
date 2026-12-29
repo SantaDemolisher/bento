@@ -879,7 +879,7 @@ private struct RadialItemEditor: View {
         case .tool:
             Picker(text.toolLabel, selection: $item.payload) {
                 ForEach(availableTools) { tool in
-                    Text(tool.feature.hubTitle(l10n.s, hub: FeatureStrings.hub(l10n.language)))
+                    Text(tool.feature.name)
                         .tag(tool.rawValue)
                 }
             }

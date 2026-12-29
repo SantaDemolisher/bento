@@ -74,19 +74,6 @@ final class FinderRenameService {
     }
 
     private func focusedRole(for pid: pid_t) -> String? {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.15)
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString,
-                                            &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID()
-        else { return nil }
-        let element = focused as! AXUIElement
-        var role: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString,
-                                            &role) == .success,
-              let role, CFGetTypeID(role) == CFStringGetTypeID()
-        else { return nil }
-        return role as? String
+        AXUIElement.app(pid, timeout: 0.15).axElement(kAXFocusedUIElementAttribute)?.axRole
     }
 }

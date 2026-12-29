@@ -1108,13 +1108,16 @@ private struct PermissionPortalRow: View {
 extension AppFeature {
     /// What an option that needs this feature says while it is uninstalled.
     func enableReason(_ l10n: L10n) -> String {
-        FeatureStrings.notchEditor(l10n.language).enableFeature(hubTitle(l10n.s, hub: FeatureStrings.hub(l10n.language)))
+        FeatureStrings.notchEditor(l10n.language).enableFeature(name)
     }
 
     /// Features, at this feature, for an option that needs it.
     func showInFeatures() {
         SettingsRouter.shared.request(FeatureSettingsDestination(.features), targetFeature: self)
     }
+
+    /// The feature's title in the language in use.
+    var name: String { hubTitle(L10n.shared.s, hub: FeatureStrings.hub(L10n.shared.language)) }
 
     /// Titles reuse the strings users already see across the app; only names
     /// with no clean existing form live in the hub strings.
@@ -1216,6 +1219,7 @@ extension AppFeature {
         // Bento: menubar
         case .menuBarManager: return FeatureStrings.menuBar(language).managerTitle
         case .menuBarClock: return FeatureStrings.menuBar(language).clockTitle
+        case .dictation: return DictationStrings.current.title // Bento: dictation
         }
     }
 
@@ -1322,6 +1326,7 @@ extension AppFeature {
         // Bento: menubar
         case .menuBarManager: return FeatureStrings.menuBar(L10n.shared.language).managerDescription()
         case .menuBarClock: return FeatureStrings.menuBar(L10n.shared.language).clockHubDescription
+        case .dictation: return DictationStrings.current.hub // Bento: dictation
         }
     }
 }

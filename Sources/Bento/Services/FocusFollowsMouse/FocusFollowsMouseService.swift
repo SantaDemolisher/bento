@@ -218,17 +218,12 @@ final class FocusFollowsMouseService {
         // An app-scoped hit test cannot enter our tree if window stacking
         // changes after the ownership lookup. Never fall back to a global query.
         let application = AXUIElementCreateApplication(processID)
-        var rawElement: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(application, Float(point.x), Float(point.y), &rawElement) == .success,
-              let rawElement
-        else { return nil }
-        AXUIElementSetMessagingTimeout(rawElement, 0.25)
+        guard let rawElement = application.axElement(at: point) else { return nil }
+        rawElement.axTimeout(0.25)
         guard let window = topLevelWindow(from: rawElement) else { return nil }
-        AXUIElementSetMessagingTimeout(window, 0.25)
-        var windowProcessID: pid_t = 0
-        guard AXUIElementGetPid(window, &windowProcessID) == .success,
-              windowProcessID == processID,
-              stringAttribute(window, kAXRoleAttribute as String) == (kAXWindowRole as String),
+        window.axTimeout(0.25)
+        guard window.axPID == processID,
+              window.axString(kAXRoleAttribute) == kAXWindowRole,
               let windowID = AXWindowResolver.windowID(for: window)
         else { return nil }
 
@@ -253,42 +248,26 @@ final class FocusFollowsMouseService {
     /// A sheet blocks the window it is attached to, an app-modal window every
     /// window of its app.
     private func focusedWindowBlocks(_ windowID: CGWindowID, in application: AXUIElement) -> Bool {
-        guard var element = elementAttribute(application, kAXFocusedWindowAttribute as String) else { return false }
-        AXUIElementSetMessagingTimeout(element, 0.25)
+        guard var element = application.axElement(kAXFocusedWindowAttribute) else { return false }
+        element.axTimeout(0.25)
         // A confirmation can sit on top of a sheet, so walk up to the window.
         for _ in 0..<4 {
-            guard stringAttribute(element, kAXRoleAttribute as String) == (kAXSheetRole as String) else { break }
-            guard let parent = elementAttribute(element, kAXParentAttribute as String) else { return false }
-            AXUIElementSetMessagingTimeout(parent, 0.25)
+            guard element.axString(kAXRoleAttribute) == kAXSheetRole else { break }
+            guard let parent = element.axElement(kAXParentAttribute) else { return false }
+            parent.axTimeout(0.25)
             if AXWindowResolver.windowID(for: parent) == windowID { return true }
             element = parent
         }
         // Sheets have no AXModal. The window they hang from does, so a sheet
         // on an app-modal dialog still blocks every other window of the app.
-        var modal: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, kAXModalAttribute as CFString, &modal) == .success
-            && modal as? Bool == true
+        return element.axBool(kAXModalAttribute) == true
     }
 
     private func topLevelWindow(from element: AXUIElement) -> AXUIElement? {
-        if stringAttribute(element, kAXRoleAttribute as String) == (kAXWindowRole as String) {
+        if element.axString(kAXRoleAttribute) == kAXWindowRole {
             return element
         }
-        return elementAttribute(element, kAXWindowAttribute as String)
-    }
-
-    private func elementAttribute(_ element: AXUIElement, _ name: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private func stringAttribute(_ element: AXUIElement, _ name: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
-        return value as? String
+        return element.axElement(kAXWindowAttribute)
     }
 
     private static func savedDelay() -> Int {

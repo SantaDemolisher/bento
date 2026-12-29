@@ -109,7 +109,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks, and, if you allow it, an approximate location rounded to about a kilometre for the weather forecast from Open-Meteo. Bento does not track or store your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Bento uses the microphone when you measure input level or include your voice in a screen recording. The input meter does not store audio.</string>
+	<string>Bento uses the microphone when you dictate, measure input level or include your voice in a screen recording. Dictation becomes text on this Mac, and neither it nor the input meter stores audio.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Bento turns your speech into text on this Mac when you dictate. No audio leaves it.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSPrincipalClass</key>

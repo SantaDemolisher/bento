@@ -15,7 +15,7 @@ final class TransientPaste {
     private static let restoreDelay: TimeInterval = 0.5
     /// The clipboard's owner may never answer. By then the paste has failed, and whoever waits for it is told.
     private static let patience: TimeInterval = 2
-    private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
     private var pendingRestore: (snapshot: [NSPasteboardItem], changeCount: Int)?
     private var restoreWork: DispatchWorkItem?
@@ -97,7 +97,8 @@ final class TransientPaste {
                 fail()
                 return
             }
-            let changeCount = pasteboard.clearContents()
+            // Bento: dictation. Text passing through is never offered to the person's other devices.
+            let changeCount = pasteboard.prepareForNewContents(with: .currentHostOnly)
             let wroteText = pasteboard.writeObjects([replacement])
             guard pasteboard.changeCount == changeCount else {
                 fail(ignoring: changeCount)

@@ -7,22 +7,26 @@ import CoreGraphics
 /// Exercise the production toggle without changing any real window or setting.
 enum WindowStageManagerMaximizerTests {
     struct Screen { var windowLayoutVisibleFrame: CGRect }
-    struct ClickTarget { let window = 1; let windowID: CGWindowID = 1 }
+    enum NSScreen {
+        static func flipped(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX, y: 900 - rect.maxY, width: rect.width, height: rect.height)
+        }
+    }
+    struct Window { unowned let host: Fixture; var axFrame: CGRect? { host.current } }
+    struct ClickTarget { let window: Window; let windowID: CGWindowID = 1 }
 
     class Fixture {
-        var originalFrames: [CGWindowID: AXFrame] = [:]
-        var maximizedFrames: [CGWindowID: AXFrame] = [:]
-        var pendingFrames: [CGWindowID: AXFrame] = [:]
+        var originalFrames: [CGWindowID: CGRect] = [:]
+        var maximizedFrames: [CGWindowID: CGRect] = [:]
+        var pendingFrames: [CGWindowID: CGRect] = [:]
         let frameTolerance: CGFloat = 4
-        let menuBarScreenTopY: CGFloat = 900
-        var current = AXFrame(origin: CGPoint(x: 250, y: 180), size: CGSize(width: 600, height: 450))
+        var current = CGRect(origin: CGPoint(x: 250, y: 180), size: CGSize(width: 600, height: 450))
         var screen = Screen(windowLayoutVisibleFrame: CGRect(x: 75, y: 0, width: 1365, height: 875))
         var acceptsChange = true
         var animates = false
         var finishAnimation: (() -> Void)?
-        func frame(of window: Int) -> AXFrame? { current }
-        func bestScreen(for frame: AXFrame) -> Screen? { screen }
-        func changeFrame(to frame: AXFrame, of target: ClickTarget,
+        func bestScreen(for frame: CGRect) -> Screen? { screen }
+        func changeFrame(to frame: CGRect, of target: ClickTarget,
                          completion: @escaping (Bool) -> Void) -> Bool {
             guard acceptsChange else { return false }
             if animates {
@@ -44,7 +48,7 @@ enum WindowStageManagerMaximizerTests {
     static func run(_ suite: TestSuite) {
         let host = Host()
         let original = host.current
-        let target = ClickTarget()
+        let target = ClickTarget(window: Window(host: host))
         suite.expect(host.toggle(target) && host.current.origin == CGPoint(x: 75, y: 25)
                 && host.current.size == CGSize(width: 1365, height: 875),
                      "the green button uses the Stage Manager layout frame in AX coordinates")
@@ -57,7 +61,7 @@ enum WindowStageManagerMaximizerTests {
         host.screen.windowLayoutVisibleFrame = CGRect(x: 0, y: 0, width: 1440, height: 875)
         suite.expect(host.toggle(target) && host.current == original,
                      "turning Stage Manager off between green clicks still restores the original")
-        let manual = AXFrame(origin: CGPoint(x: 400, y: 200), size: CGSize(width: 500, height: 400))
+        let manual = CGRect(origin: CGPoint(x: 400, y: 200), size: CGSize(width: 500, height: 400))
         _ = host.toggle(target)
         host.current = manual
         suite.expect(host.toggle(target) && host.originalFrames[target.windowID] == manual
@@ -69,15 +73,16 @@ enum WindowStageManagerMaximizerTests {
 
         let rapid = Host()
         rapid.animates = true
+        let rapidTarget = ClickTarget(window: Window(host: rapid))
         let rapidOriginal = rapid.current
-        suite.expect(rapid.toggle(target) && rapid.current != rapid.pendingFrames[target.windowID]
-                && rapid.toggle(target) && rapid.pendingFrames[target.windowID] == rapidOriginal,
+        suite.expect(rapid.toggle(rapidTarget) && rapid.current != rapid.pendingFrames[rapidTarget.windowID]
+                && rapid.toggle(rapidTarget) && rapid.pendingFrames[rapidTarget.windowID] == rapidOriginal,
                      "clicking during maximize reverses to the original frame")
-        suite.expect(rapid.toggle(target) && rapid.pendingFrames[target.windowID] == rapid.maximizedFrames[target.windowID]
-                && rapid.originalFrames[target.windowID] == rapidOriginal,
+        suite.expect(rapid.toggle(rapidTarget) && rapid.pendingFrames[rapidTarget.windowID] == rapid.maximizedFrames[rapidTarget.windowID]
+                && rapid.originalFrames[rapidTarget.windowID] == rapidOriginal,
                      "clicking during restore resumes maximize without replacing the original frame")
         rapid.finishAnimation?()
-        suite.expect(rapid.toggle(target), "a completed maximize can still be restored")
+        suite.expect(rapid.toggle(rapidTarget), "a completed maximize can still be restored")
         rapid.finishAnimation?()
         suite.expect(rapid.current == rapidOriginal && rapid.originalFrames.isEmpty && rapid.pendingFrames.isEmpty,
                      "rapid reversals restore the original geometry and clear the animation state")

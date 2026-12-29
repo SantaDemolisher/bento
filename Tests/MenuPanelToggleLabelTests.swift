@@ -7,9 +7,10 @@ import Foundation
 /// one is read as an unnamed switch.
 enum MenuPanelToggleLabelContract {
     static func run(_ suite: TestSuite) {
-        let source = (try? String(contentsOfFile:
-                "Sources/Bento/UI/MenuPanel/MenuPanelView.swift", encoding: .utf8)) ?? ""
-        let code = source.components(separatedBy: "\n")
+        let folder = "Sources/Bento/UI/MenuPanel/"
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        let code = files.compactMap { try? String(contentsOfFile: folder + $0, encoding: .utf8) }
+            .joined(separator: "\n").components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         suite.expect(!code.isEmpty, "the menu panel source is readable from the repo root")

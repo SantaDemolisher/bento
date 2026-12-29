@@ -52,7 +52,7 @@ enum DockPreviewPositionTests {
         var revealedDockHit: DockHit?
         func ensurePanel() -> Panel { panel! }
         func visibleFrameForScreen(containing rect: CGRect) -> CGRect { screenVisibleFrame }
-        func appKitPoint(fromAX point: CGPoint) -> CGPoint { point }
+        enum NSScreen { static func flipped(_ point: CGPoint) -> CGPoint { point } }
         func cancelPendingHide() { pendingHide = false }
         func cancelPendingHover() { pendingHover = nil }
         func scheduleHideIfStillOutside() { pendingHide = true }

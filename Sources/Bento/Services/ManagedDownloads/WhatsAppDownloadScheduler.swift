@@ -147,7 +147,7 @@ final class WhatsAppDownloadScheduler: ObservableObject {
         if notify, UserDefaults.standard.bool(forKey: DefaultsKey.whatsAppDownloadsNotify) {
             let strings = FeatureStrings.whatsAppDownloads(L10n.shared.language)
             let body = String(format: strings.notificationFormat, moved,
-                              ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), failed)
+                              bytes.fileSize, failed)
             Notifier.post(title: strings.notificationTitle, body: body)
         }
         scheduleNext()

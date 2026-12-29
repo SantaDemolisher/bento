@@ -40,7 +40,6 @@ struct CommandBarView: View {
     @ObservedObject private var service = CommandBarService.shared
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
-    @ObservedObject private var homebrew = HomebrewManager.shared
     // Bento: launcher
     @ObservedObject private var navigator = LauncherNavigator.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -636,281 +635,23 @@ struct CommandBarView: View {
 
     // MARK: - Uninstall review
 
-    /// The full leftover-files checklist, in place for `.uninstallReview` -
-    /// the same categories, sizes and per-item toggles `UninstallerView`
-    /// shows in Settings, just inline in the bar. Homebrew-managed apps are
-    /// handled here too, not handed off to Settings: `.uninstallHomebrewConfirm`
-    /// guards the extra confirmation `brew uninstall` needs, and
-    /// the Homebrew card renders its live progress inline.
+    /// The full leftover-files checklist, in place for `.uninstallReview`, the
+    /// same one Settings and the menu panel show. Homebrew-managed apps are
+    /// handled here too: `.uninstallHomebrewConfirm` guards the extra
+    /// confirmation `brew uninstall` needs.
     @ViewBuilder
     private var uninstallReviewCard: some View {
-        switch uninstaller.phase {
-        case .empty:
+        if uninstaller.phase == .empty {
             VStack(spacing: 12) {
                 Text(l10n.s.uninstallerSelectionUnavailable)
                     .foregroundStyle(.secondary)
                 Button(l10n.s.uninstallerCancel) { service.stepBack() }
             }
             .padding(20)
-        case .scanning:
-            uninstallReviewBusy(l10n.s.uninstallerScanning)
-        case .results:
-            uninstallReviewChecklist
-        case .removing:
-            uninstallReviewBusy(l10n.s.uninstallerRemoving)
-        case let .done(freed, failed):
-            uninstallReviewDone(freed: freed, failed: failed)
+        } else {
+            UninstallerProgress(place: .launcher, onCancel: service.stepBack,
+                                onRemove: service.runSelected, onAnother: service.runSelected)
         }
-    }
-
-    private func uninstallReviewBusy(_ message: String) -> some View {
-        VStack(spacing: 10) {
-            ProgressView()
-                .controlSize(.small)
-            Text(message)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            if let target = uninstaller.target {
-                HStack(spacing: 7) {
-                    Image(nsImage: target.icon)
-                        .resizable()
-                        .frame(width: 18, height: 18)
-                    Text(target.name)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .lineLimit(1)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
-    }
-
-    private var uninstallReviewChecklist: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            uninstallReviewHeader
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(AppUninstaller.Category.allCases, id: \.self) { category in
-                        let group = uninstaller.items.filter { $0.category == category }
-                        if !group.isEmpty {
-                            uninstallCategoryGroup(group, category: category)
-                        }
-                    }
-                }
-                .padding(.horizontal, 17)
-            }
-            .frame(maxHeight: Self.listCeiling - 90)
-            Divider().padding(.horizontal, 17)
-            uninstallHomebrewStatus
-            uninstallReviewFooter
-        }
-        .padding(.vertical, 12)
-    }
-
-    /// Live progress for a Homebrew-managed app's removal, shown inline once
-    /// confirmed - the same view the menu panel already shows in its own
-    /// small floating window, so nothing here is rebuilt from scratch.
-    @ViewBuilder
-    private var uninstallHomebrewStatus: some View {
-        if uninstaller.homebrewCheckFailed {
-            UninstallerHomebrewFailureNote(onRetry: uninstaller.retryHomebrewCheck)
-                .padding(.horizontal, 17)
-        } else if let package = uninstaller.selectedHomebrewPackage {
-            if let status = homebrew.operationStatus,
-               status.action == .uninstall,
-               status.package?.id == package.id {
-                HomebrewOperationOutputView(homebrew: homebrew, output: .status(status), compact: true)
-                    .padding(.horizontal, 17)
-                if let tap = homebrew.untrustedTap {
-                    HomebrewTrustCard(tap: tap, compact: true)
-                        .padding(.horizontal, 17)
-                }
-                if let error = homebrew.errorMessage, !error.isEmpty {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 17)
-                }
-            } else {
-                Label(String(format: l10n.s.uninstallerHomebrewPackageFormat, package.displayName),
-                      systemImage: "shippingbox")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 17)
-            }
-            Divider().padding(.horizontal, 17)
-        }
-    }
-
-    private var uninstallReviewHeader: some View {
-        HStack(spacing: 9) {
-            if let target = uninstaller.target {
-                Image(nsImage: target.icon)
-                    .resizable()
-                    .frame(width: 26, height: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(target.name)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .lineLimit(1)
-                    Text(target.bundleID ?? target.url.path)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(Self.uninstallByteString(uninstaller.totalSize))
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                Text(l10n.s.uninstallerFoundTitle)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 17)
-    }
-
-    private func uninstallCategoryGroup(_ group: [AppUninstaller.Leftover],
-                                        category: AppUninstaller.Category) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(uninstallCategoryLabel(category).uppercased())
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.tertiary)
-            ForEach(group) { item in
-                uninstallReviewRow(item)
-            }
-        }
-    }
-
-    private func uninstallReviewRow(_ item: AppUninstaller.Leftover) -> some View {
-        HStack(spacing: 7) {
-            Toggle(item.name, isOn: uninstallIncludeBinding(item))
-                .labelsHidden()
-                .toggleStyle(.checkbox)
-                .focusable(interactions: .edit)
-                .onKeyPress(.space) {
-                    let included = uninstaller.items.first(where: { $0.id == item.id })?.include ?? false
-                    uninstaller.setInclude(!included, for: item.id)
-                    return .handled
-                }
-                .disabled(uninstaller.isRemoving)
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
-                .resizable()
-                .frame(width: 16, height: 16)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name)
-                    .font(.system(size: 11))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: 5) {
-                    if item.confidence == .related {
-                        Label(l10n.s.cleanerOptionalSection, systemImage: "questionmark.circle")
-                            .foregroundStyle(.orange)
-                    }
-                    Text(item.url.deletingLastPathComponent().path
-                            .replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                }
-                .font(.system(size: 9.5))
-            }
-            Spacer(minLength: 0)
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([item.url])
-            } label: {
-                Image(systemName: "folder")
-            }
-            .buttonStyle(.plain)
-            .help(l10n.s.cleanerRevealInFinder)
-            .accessibilityLabel(l10n.s.cleanerRevealInFinder)
-            Text(Self.uninstallByteString(item.size))
-                .font(.system(size: 10))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-        }
-        .frame(minHeight: 22)
-    }
-
-    private var uninstallReviewFooter: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(String(format: l10n.s.uninstallerSelectedFormat,
-                            uninstaller.items.filter(\.include).count, uninstaller.items.count))
-                    .font(.system(size: 11, weight: .medium))
-                Text(Self.uninstallByteString(uninstaller.selectedSize))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(l10n.s.uninstallerCancel) { service.stepBack() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            Button {
-                service.runSelected()
-            } label: {
-                Label(uninstaller.selectedHomebrewPackage == nil
-                      ? l10n.s.uninstallerRemove : l10n.s.homebrewUninstall,
-                      systemImage: "trash")
-                    .font(.system(size: 11, weight: .semibold))
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .tint(.red)
-            .disabled(!uninstaller.canRemoveSelected
-                      || (uninstaller.selectedHomebrewPackage != nil && homebrew.isBusy))
-        }
-        .padding(.horizontal, 17)
-    }
-
-    private func uninstallReviewDone(freed: Int64, failed: [AppUninstaller.Leftover]) -> some View {
-        VStack(spacing: 9) {
-            Image(systemName: UninstallerSupport.doneSymbol(hasLeftovers: !failed.isEmpty))
-                .font(.system(size: 28))
-                .foregroundStyle(failed.isEmpty ? .green : .orange)
-            Text(l10n.s.uninstallerDoneTitle)
-                .font(.system(size: 13, weight: .bold))
-            Text(String(format: l10n.s.uninstallerFreedFormat, Self.uninstallByteString(freed)))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            if !failed.isEmpty {
-                UninstallFailureNote(items: failed, compact: true)
-                    .padding(.horizontal, 17)
-            }
-            Button(l10n.s.uninstallerAnother) { service.runSelected() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
-    }
-
-    private func uninstallIncludeBinding(_ item: AppUninstaller.Leftover) -> Binding<Bool> {
-        Binding(
-            get: { uninstaller.items.first(where: { $0.id == item.id })?.include ?? false },
-            set: { uninstaller.setInclude($0, for: item.id) }
-        )
-    }
-
-    private func uninstallCategoryLabel(_ category: AppUninstaller.Category) -> String {
-        switch category {
-        case .app: return l10n.s.uninstallerCatApp
-        case .support: return l10n.s.uninstallerCatSupport
-        case .caches: return l10n.s.uninstallerCatCaches
-        case .preferences: return l10n.s.uninstallerCatPreferences
-        case .containers: return l10n.s.uninstallerCatContainers
-        case .logs: return l10n.s.uninstallerCatLogs
-        case .state: return l10n.s.uninstallerCatState
-        case .other: return l10n.s.uninstallerCatOther
-        }
-    }
-
-    private static func uninstallByteString(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     /// Guards a Homebrew-managed app's removal, the same extra step the

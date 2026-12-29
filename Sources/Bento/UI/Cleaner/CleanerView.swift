@@ -364,7 +364,7 @@ struct CleanerView: View {
                                     Self.nextRunFormatter.string(
                                         from: Date(timeIntervalSince1970: whatsAppLastCleanup)),
                                     whatsAppLastCount,
-                                    Self.byteString(Int64(whatsAppLastBytes)),
+                                    Int64(whatsAppLastBytes).fileSize,
                                     whatsAppLastFailed))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -682,7 +682,7 @@ struct CleanerView: View {
     private var lastRunLine: String {
         let ranAt = Self.nextRunFormatter.string(from: Date(timeIntervalSince1970: lastAutoRun))
         let line = lastAutoFreed > 0
-            ? String(format: l10n.s.cleanerScheduleLastFormat, Self.byteString(Int64(lastAutoFreed)))
+            ? String(format: l10n.s.cleanerScheduleLastFormat, Int64(lastAutoFreed).fileSize)
             : String(format: l10n.s.cleanerScheduleRanFormat, ranAt)
         // A pass that moved nothing still reads as a normal run unless what it left is said.
         return lastAutoFailed > 0 ? line + " " + l10n.s.uninstallerSomeFailed : line
@@ -765,7 +765,7 @@ struct CleanerView: View {
             SparkleGlyph(size: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(l10n.s.cleanerName).font(.system(size: 15, weight: .semibold))
-                Text("\(Self.byteString(cleaner.totalSize)) \(l10n.s.uninstallerFoundTitle)")
+                Text("\(cleaner.totalSize.fileSize) \(l10n.s.uninstallerFoundTitle)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -831,7 +831,7 @@ struct CleanerView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Text(Self.byteString(group_items.reduce(0) { $0 + $1.size }))
+                Text((group_items.reduce(0) { $0 + $1.size }).fileSize)
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.vertical, 3)
@@ -841,15 +841,15 @@ struct CleanerView: View {
     private func itemRow(_ item: JunkCleaner.Item) -> some View {
         HStack(spacing: 10) {
             Toggle("", isOn: includeBinding(item)).labelsHidden().toggleStyle(.checkbox)
-                .accessibilityLabel("\(item.name), \(prettyPath(item.url))")
+                .accessibilityLabel("\(item.name), \(item.url.enclosingFolderFromHome)")
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-                Text(prettyPath(item.url))
+                Text(item.url.enclosingFolderFromHome)
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
                     .lineLimit(1).truncationMode(.head)
             }
             Spacer()
-            Text(Self.byteString(item.size))
+            Text(item.size.fileSize)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .monospacedDigit()
         }
@@ -871,7 +871,7 @@ struct CleanerView: View {
             Spacer()
             Button(l10n.s.uninstallerCancel) { cleaner.reset() }
             Button(String(format: l10n.s.cleanerCleanSizeFormat,
-                          Self.byteString(cleaner.selectedSize))) {
+                          cleaner.selectedSize.fileSize)) {
                 cleaner.cleanSelected(escalate: true)
             }
             .buttonStyle(.borderedProminent)
@@ -890,7 +890,7 @@ struct CleanerView: View {
                 .font(.system(size: compact ? 40 : 54))
                 .foregroundStyle(.green)
             Text(l10n.s.uninstallerDoneTitle).font(.system(size: compact ? 17 : 20, weight: .bold))
-            Text(String(format: l10n.s.uninstallerFreedFormat, Self.byteString(freed)))
+            Text(String(format: l10n.s.uninstallerFreedFormat, freed.fileSize))
                 .font(.system(size: 13)).foregroundStyle(.secondary)
             Text(l10n.s.cleanerDoneNote)
                 .font(.caption).foregroundStyle(.tertiary)
@@ -932,15 +932,6 @@ struct CleanerView: View {
                 }
             }
         )
-    }
-
-    private func prettyPath(_ url: URL) -> String {
-        url.deletingLastPathComponent().path
-            .replacingOccurrences(of: NSHomeDirectory(), with: "~")
-    }
-
-    private static func byteString(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 

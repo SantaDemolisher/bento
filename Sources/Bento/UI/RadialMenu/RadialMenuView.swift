@@ -407,7 +407,7 @@ extension RadialMenuItem {
             return "Delay"
         case .tool:
             guard let tool else { return text.kindTool }
-            return tool.feature.hubTitle(L10n.shared.s, hub: FeatureStrings.hub(L10n.shared.language))
+            return tool.feature.name
         case .quickToggle:
             return quickToggle?.radialTitle ?? FeatureStrings.quickToggles(L10n.shared.language).pageTitle
         case .windowLayout:

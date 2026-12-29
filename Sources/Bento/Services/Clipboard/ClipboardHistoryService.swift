@@ -1758,7 +1758,7 @@ enum ClipboardImageStore {
     static func fileSizeString(atPath path: String) -> String? {
         guard let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.fileSizeKey]),
               let bytes = values.fileSize, bytes >= 0 else { return nil }
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        return Int64(bytes).fileSize
     }
 
     static func cleanup(keeping names: Set<String>, filePaths: Set<String>) {

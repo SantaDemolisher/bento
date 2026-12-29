@@ -246,9 +246,8 @@ final class MouseNavigationService: ObservableObject {
     private func pressMenuItem(shortcuts: [MouseNavigationKeys.Shortcut],
                                in app: NSRunningApplication?) -> MenuPressOutcome {
         guard let app else { return .missed(.unanswered) }
-        let application = AXUIElementCreateApplication(app.processIdentifier)
         // A busy app must not hold the main thread for AX's default timeout.
-        AXUIElementSetMessagingTimeout(application, 0.35)
+        let application = AXUIElement.app(app.processIdentifier)
         var search = MenuSearch(shortcuts: shortcuts)
         if let menuBar: AXUIElement = attribute(kAXMenuBarAttribute, from: application, search: &search) {
             findMenuItems(in: menuBar, depth: 0, search: &search)
@@ -260,7 +259,7 @@ final class MouseNavigationService: ObservableObject {
                 sawDisabledItem: search.disabledMatches.contains { !$0.isEmpty },
                 answeredInFull: search.answeredInFull))
         }
-        guard AXUIElementPerformAction(target.item, kAXPressAction as CFString) == .success else {
+        guard target.item.axPerform(kAXPressAction) else {
             return target.readEnabled ? .pressFailed(shortcuts[target.shortcut]) : .missed(.disabled)
         }
         return .pressed
@@ -275,7 +274,7 @@ final class MouseNavigationService: ObservableObject {
             return
         }
         search.visited += 1
-        AXUIElementSetMessagingTimeout(element, 0.35)
+        element.axTimeout(0.35)
 
         let command: String? = attribute(kAXMenuItemCmdCharAttribute, from: element, search: &search)
         let modifiers: NSNumber? = attribute(kAXMenuItemCmdModifiersAttribute, from: element, search: &search)
@@ -300,8 +299,7 @@ final class MouseNavigationService: ObservableObject {
     }
 
     private func attribute<T>(_ name: String, from element: AXUIElement, search: inout MenuSearch) -> T? {
-        var value: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        let (error, value) = AccessibilityPort.current.read(element, name)
         // Anything but a value or a plain "none" leaves the search incomplete.
         switch error {
         case .success, .noValue, .attributeUnsupported: break

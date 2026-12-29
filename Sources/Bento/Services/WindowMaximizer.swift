@@ -15,9 +15,9 @@ final class WindowMaximizer: ObservableObject {
 
     private var tap: EventTap?
     private var pendingClick: ClickTarget?
-    private var originalFrames: [CGWindowID: AXFrame] = [:]
-    private var maximizedFrames: [CGWindowID: AXFrame] = [:]
-    private var pendingFrames: [CGWindowID: AXFrame] = [:]
+    private var originalFrames: [CGWindowID: CGRect] = [:]
+    private var maximizedFrames: [CGWindowID: CGRect] = [:]
+    private var pendingFrames: [CGWindowID: CGRect] = [:]
     private var frameAnimations: [CGWindowID: Timer] = [:]
     private var assistiveModeSuspensions: [CGWindowID: EnhancedUserInterfaceSuspension] = [:]
 
@@ -95,14 +95,12 @@ final class WindowMaximizer: ObservableObject {
     private func target(at point: CGPoint) -> ClickTarget? {
         guard let candidate = WindowServerTrafficLightHitTest.candidate(at: point, button: .zoom),
               !isExcluded(pid: candidate.pid),
-              let element = elementAt(point: point),
-              let window = topLevelWindow(from: element),
-              role(of: window) == (kAXWindowRole as String),
-              pid(of: window) == candidate.pid,
-              !boolAttribute(window, "AXFullScreen"),
+              let window = windowUnder(point),
+              window.axPID == candidate.pid,
+              window.axBool("AXFullScreen") != true,
               let buttonFrame = greenButtonFrame(in: window, containing: point),
               let windowID = AXWindowResolver.windowID(for: window),
-              let frame = frame(of: window)
+              let frame = window.axFrame
         else { return nil }
 
         return ClickTarget(window: window,
@@ -125,11 +123,11 @@ final class WindowMaximizer: ObservableObject {
 
     @discardableResult
     private func toggle(_ target: ClickTarget) -> Bool {
-        guard let current = frame(of: target.window),
+        guard let current = target.window.axFrame,
               let screen = bestScreen(for: current)
         else { return false }
 
-        let maximized = axFrame(fromAppKit: screen.windowLayoutVisibleFrame)
+        let maximized = NSScreen.flipped(screen.windowLayoutVisibleFrame)
         let savedOriginal = originalFrames[target.windowID]
         let savedMaximized = maximizedFrames[target.windowID]
         let pending = pendingFrames[target.windowID]
@@ -169,10 +167,11 @@ final class WindowMaximizer: ObservableObject {
     // The suspension lives in a dictionary rather than in the completion so a
     // superseding click or a stop() mid animation, which drop the completion,
     // cannot leave the app's assistive mode switched off.
-    private func changeFrame(to frame: AXFrame,
+    private func changeFrame(to frame: CGRect,
                              of target: ClickTarget,
                              completion: @escaping (Bool) -> Void) -> Bool {
-        guard let start = self.frame(of: target.window), canSetFrame(on: target.window) else { return false }
+        guard let start = target.window.axFrame, target.window.axCanSet(kAXPositionAttribute),
+              target.window.axCanSet(kAXSizeAttribute) else { return false }
         frameAnimations.removeValue(forKey: target.windowID)?.invalidate()
         assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
         assistiveModeSuspensions[target.windowID] = EnhancedUserInterfaceSuspension.suspend(forAppOf: target.window)
@@ -187,8 +186,8 @@ final class WindowMaximizer: ObservableObject {
         return true
     }
 
-    private func animateFrame(_ targetFrame: AXFrame,
-                              from start: AXFrame,
+    private func animateFrame(_ targetFrame: CGRect,
+                              from start: CGRect,
                               on window: AXUIElement,
                               windowID: CGWindowID,
                               completion: @escaping (Bool) -> Void) {
@@ -202,8 +201,7 @@ final class WindowMaximizer: ObservableObject {
             let elapsed = Date().timeIntervalSince(startedAt)
             let progress = min(1, elapsed / self.zoomAnimationDuration)
             let eased = CGFloat(1 - pow(1 - progress, 3))
-            let next = start.interpolated(to: targetFrame, progress: eased)
-            _ = self.applyFrame(next, on: window)
+            _ = self.applyFrame(start.interpolated(to: targetFrame, progress: eased), on: window)
 
             guard progress >= 1 else { return }
             timer.invalidate()
@@ -216,78 +214,22 @@ final class WindowMaximizer: ObservableObject {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func canSetFrame(on window: AXUIElement) -> Bool {
-        var positionSettable = DarwinBoolean(false)
-        var sizeSettable = DarwinBoolean(false)
-        let positionStatus = AXUIElementIsAttributeSettable(window,
-                                                            kAXPositionAttribute as CFString,
-                                                            &positionSettable)
-        let sizeStatus = AXUIElementIsAttributeSettable(window,
-                                                        kAXSizeAttribute as CFString,
-                                                        &sizeSettable)
-        return positionStatus == .success
-            && sizeStatus == .success
-            && positionSettable.boolValue
-            && sizeSettable.boolValue
-    }
-
-    private func elementAt(point: CGPoint) -> AXUIElement? {
-        let system = AXUIElementCreateSystemWide()
-        // No cap here: on the system-wide element a timeout is the default for
-        // every question this process asks, whoever asks it (#938).
-        var element: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &element) == .success,
-              let element
-        else { return nil }
-        AXUIElementSetMessagingTimeout(element, 0.35)
-        return element
-    }
-
-
-    /// An application element answers a role query by switching a Chromium app's
-    /// renderers into full accessibility mode for the rest of the process's life
-    /// (issue #953), so it must never be asked for one.
-    private func isApplicationElement(_ element: AXUIElement) -> Bool {
-        var pid: pid_t = 0
-        AXUIElementGetPid(element, &pid)
-        guard pid != 0 else { return false }
-        return CFEqual(element, AXUIElementCreateApplication(pid))
-    }
-
-    private func topLevelWindow(from element: AXUIElement) -> AXUIElement? {
-        guard !isApplicationElement(element) else { return nil }
-        if role(of: element) == (kAXWindowRole as String) { return element }
-
-        if let window = elementAttribute(element, kAXWindowAttribute as String) {
-            AXUIElementSetMessagingTimeout(window, 0.35)
-            if role(of: window) == (kAXWindowRole as String) { return window }
-        }
-        if let window = elementAttribute(element, kAXTopLevelUIElementAttribute as String) {
-            AXUIElementSetMessagingTimeout(window, 0.35)
-            if role(of: window) == (kAXWindowRole as String) { return window }
-        }
-
-        // The chain above a window is the application element itself, so an
-        // element that never yields a window — a menu bar item, a detached
-        // palette — walks onto it.
-        var current = element
-        for _ in 0..<8 {
-            guard let parent = elementAttribute(current, kAXParentAttribute as String) else { return nil }
-            if isApplicationElement(parent) { return nil }
-            if role(of: parent) == (kAXWindowRole as String) { return parent }
-            current = parent
-        }
-        return nil
+    private func windowUnder(_ point: CGPoint) -> AXUIElement? {
+        guard let element = AXUIElement.under(point) else { return nil }
+        element.axTimeout(0.35)
+        let window = element.axEnclosingWindow
+        window?.axTimeout(0.35)
+        return window
     }
 
     private func greenButtonFrame(in window: AXUIElement, containing point: CGPoint) -> ButtonFrame? {
         for entry in [
-            (attribute: kAXZoomButtonAttribute as String, allowsNativeFallback: true),
-            (attribute: kAXFullScreenButtonAttribute as String, allowsNativeFallback: false)
+            (attribute: kAXZoomButtonAttribute, allowsNativeFallback: true),
+            (attribute: kAXFullScreenButtonAttribute, allowsNativeFallback: false)
         ] {
-            guard let button = elementAttribute(window, entry.attribute),
-                  boolAttribute(button, kAXEnabledAttribute as String, default: true),
-                  let frame = frame(of: button),
+            guard let button = window.axElement(entry.attribute),
+                  button.axBool(kAXEnabledAttribute) != false,
+                  let frame = button.axFrame,
                   frame.insetBy(dx: -3, dy: -3).contains(point)
             else { continue }
             return ButtonFrame(button: button,
@@ -299,10 +241,10 @@ final class WindowMaximizer: ObservableObject {
 
     // Some apps commit Accessibility size changes with a short delay, so reading
     // the frame right after setting it can still return the old value.
-    private func settleFrame(_ target: AXFrame,
+    private func settleFrame(_ target: CGRect,
                              on window: AXUIElement,
                              windowID: CGWindowID,
-                             fallback: AXFrame,
+                             fallback: CGRect,
                              attempt: Int,
                              completion: @escaping (Bool) -> Void) {
         guard applyFrame(target, on: window) else {
@@ -310,15 +252,13 @@ final class WindowMaximizer: ObservableObject {
             completion(false)
             return
         }
-        if let actual = frame(of: window),
+        if let actual = window.axFrame,
            WindowMaximizerSupport.overshoots(actual.size, target: target.size) {
-            _ = applyFrame(AXFrame(origin: WindowMaximizerSupport.approachOrigin(for: target.origin,
-                                                                                 tolerance: frameTolerance),
-                                   size: target.size),
-                           on: window)
+            let approach = WindowMaximizerSupport.approachOrigin(for: target.origin, tolerance: frameTolerance)
+            _ = applyFrame(CGRect(origin: approach, size: target.size), on: window)
             _ = applyFrame(target, on: window)
         }
-        if let actual = frame(of: window), actual.isClose(to: target, tolerance: frameTolerance) {
+        if let actual = window.axFrame, actual.isClose(to: target, tolerance: frameTolerance) {
             completion(true)
             return
         }
@@ -333,7 +273,7 @@ final class WindowMaximizer: ObservableObject {
                 return
             }
             self.frameAnimations[windowID] = nil
-            if let actual = self.frame(of: window), actual.isClose(to: target, tolerance: self.frameTolerance) {
+            if let actual = window.axFrame, actual.isClose(to: target, tolerance: self.frameTolerance) {
                 completion(true)
             } else {
                 self.settleFrame(target, on: window, windowID: windowID,
@@ -344,125 +284,28 @@ final class WindowMaximizer: ObservableObject {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func applyFrame(_ frame: AXFrame, on window: AXUIElement) -> Bool {
-        let positioned = setPosition(frame.origin, on: window)
-        let sized = setSize(frame.size, on: window)
-        let repositioned = positioned && setPosition(frame.origin, on: window)
+    private func applyFrame(_ frame: CGRect, on window: AXUIElement) -> Bool {
+        let positioned = window.axMove(to: frame.origin)
+        let sized = window.axResize(to: frame.size)
+        let repositioned = positioned && window.axMove(to: frame.origin)
         return positioned && sized && repositioned
     }
 
-    private func restoreFrame(_ frame: AXFrame?, on window: AXUIElement) {
-        guard let frame else { return }
-        _ = setPosition(frame.origin, on: window)
-        _ = setSize(frame.size, on: window)
-        _ = setPosition(frame.origin, on: window)
+    private func restoreFrame(_ frame: CGRect, on window: AXUIElement) {
+        window.axMove(to: frame.origin)
+        window.axResize(to: frame.size)
+        window.axMove(to: frame.origin)
     }
 
     private func pressNativeButtonIfSafe(_ target: ClickTarget) {
         guard target.allowsNativeFallback else { return }
-        AXUIElementPerformAction(target.button, kAXPressAction as CFString)
+        target.button.axPerform(kAXPressAction)
     }
 
-    private func setPosition(_ point: CGPoint, on element: AXUIElement) -> Bool {
-        var point = point
-        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
-        return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
-    }
-
-    private func setSize(_ size: CGSize, on element: AXUIElement) -> Bool {
-        var size = size
-        guard let value = AXValueCreate(.cgSize, &size) else { return false }
-        return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value) == .success
-    }
-
-    private func frame(of element: AXUIElement) -> AXFrame? {
-        guard let origin = pointAttribute(element, kAXPositionAttribute as String),
-              let size = sizeAttribute(element, kAXSizeAttribute as String),
-              size.width > 0,
-              size.height > 0
-        else { return nil }
-        return AXFrame(origin: origin, size: size)
-    }
-
-    private func pointAttribute(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgPoint else { return nil }
-        var point = CGPoint.zero
-        guard AXValueGetValue(axValue, .cgPoint, &point) else { return nil }
-        return point
-    }
-
-    private func sizeAttribute(_ element: AXUIElement, _ attribute: String) -> CGSize? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgSize else { return nil }
-        var size = CGSize.zero
-        guard AXValueGetValue(axValue, .cgSize, &size) else { return nil }
-        return size
-    }
-
-    private func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private func pid(of element: AXUIElement) -> pid_t? {
-        var pid: pid_t = 0
-        AXUIElementGetPid(element, &pid)
-        return pid == 0 ? nil : pid
-    }
-
-    private func role(of element: AXUIElement) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) == .success
-        else { return nil }
-        return value as? String
-    }
-
-    private func boolAttribute(_ element: AXUIElement, _ attribute: String, default defaultValue: Bool = false) -> Bool {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value
-        else { return defaultValue }
-        return (value as? Bool) ?? defaultValue
-    }
-
-    private func bestScreen(for frame: AXFrame) -> NSScreen? {
+    private func bestScreen(for frame: CGRect) -> NSScreen? {
         let screens = NSScreen.screens
-        return WindowLayoutGeometry.bestDisplayIndex(for: appKitFrame(fromAX: frame), frames: screens.map(\.frame))
+        return WindowLayoutGeometry.bestDisplayIndex(for: NSScreen.flipped(frame), frames: screens.map(\.frame))
             .map { screens[$0] }
-    }
-
-    private func axFrame(fromAppKit rect: NSRect) -> AXFrame {
-        AXFrame(origin: CGPoint(x: rect.minX, y: menuBarScreenTopY - rect.maxY),
-                size: rect.size)
-    }
-
-    private func appKitFrame(fromAX frame: AXFrame) -> NSRect {
-        NSRect(x: frame.origin.x,
-               y: menuBarScreenTopY - frame.origin.y - frame.size.height,
-               width: frame.size.width,
-               height: frame.size.height)
-    }
-
-    private var menuBarScreenTopY: CGFloat {
-        let menuBarScreen = NSScreen.screens.first {
-            abs($0.frame.minX) < 0.5 && abs($0.frame.minY) < 0.5
-        }
-        return (menuBarScreen ?? NSScreen.main ?? NSScreen.screens.first)?.frame.maxY ?? 0
     }
 }
 
@@ -470,8 +313,8 @@ private struct ClickTarget {
     let window: AXUIElement
     let button: AXUIElement
     let windowID: CGWindowID
-    let frame: AXFrame
-    let buttonFrame: AXFrame
+    let frame: CGRect
+    let buttonFrame: CGRect
     let allowsNativeFallback: Bool
 
     func acceptsMouseUp(at point: CGPoint, tolerance: CGFloat) -> Bool {
@@ -481,39 +324,6 @@ private struct ClickTarget {
 
 private struct ButtonFrame {
     let button: AXUIElement
-    let frame: AXFrame
+    let frame: CGRect
     let allowsNativeFallback: Bool
-}
-
-private struct AXFrame: Equatable {
-    var origin: CGPoint
-    var size: CGSize
-
-    var minX: CGFloat { origin.x }
-    var minY: CGFloat { origin.y }
-    var maxX: CGFloat { origin.x + size.width }
-    var maxY: CGFloat { origin.y + size.height }
-
-    func contains(_ point: CGPoint) -> Bool {
-        point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY
-    }
-
-    func insetBy(dx: CGFloat, dy: CGFloat) -> AXFrame {
-        AXFrame(origin: CGPoint(x: origin.x + dx, y: origin.y + dy),
-                size: CGSize(width: size.width - dx * 2, height: size.height - dy * 2))
-    }
-
-    func isClose(to other: AXFrame, tolerance: CGFloat) -> Bool {
-        abs(origin.x - other.origin.x) <= tolerance
-            && abs(origin.y - other.origin.y) <= tolerance
-            && abs(size.width - other.size.width) <= tolerance
-            && abs(size.height - other.size.height) <= tolerance
-    }
-
-    func interpolated(to other: AXFrame, progress: CGFloat) -> AXFrame {
-        AXFrame(origin: CGPoint(x: origin.x + (other.origin.x - origin.x) * progress,
-                                y: origin.y + (other.origin.y - origin.y) * progress),
-                size: CGSize(width: size.width + (other.size.width - size.width) * progress,
-                             height: size.height + (other.size.height - size.height) * progress))
-    }
 }

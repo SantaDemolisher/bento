@@ -17,6 +17,7 @@ enum BuiltInAITests {
         problems(suite)
         room(suite)
         prompts(suite)
+        wrapping(suite)
         clipboard(suite)
         cutOff(suite)
         #if canImport(FoundationModels)
@@ -54,17 +55,31 @@ enum BuiltInAITests {
                 suite.expect(Provider.saved(for: .chat, in: defaults, knowsApple: true) == old.chat
                              && Provider.saved(for: .chat, in: defaults, knowsApple: false) == old.chatBefore26,
                              "Ask AI after an update when \(old.what)")
-                suite.expect([LauncherAITask.edit, .digest].allSatisfy {
-                    Provider.saved(for: $0, in: defaults, knowsApple: true) == .automatic
-                        && Provider.saved(for: $0, in: defaults, knowsApple: false) == .ollama
+                suite.expect([LauncherAITask.edit, .digest, .rewrite].allSatisfy { task in
+                    [nil, .preparing].allSatisfy {
+                        Provider.saved(for: task, in: defaults, knowsApple: true, appleProblem: $0) == .automatic
+                    }
                 }, "Fix, Summarize and Rewrite start on this Mac when \(old.what)")
+                for problem in [AppleModel.Problem.off, .unsupported] {
+                    suite.expect([LauncherAITask.edit, .digest].allSatisfy {
+                        Provider.saved(for: $0, in: defaults, knowsApple: true, appleProblem: problem)
+                            == (old.chat == .anthropic ? .anthropic : .automatic)
+                    }, "without Apple's model, only commands that already went to Claude still do (\(problem), \(old.what))")
+                    suite.expect(Provider.saved(for: .rewrite, in: defaults, knowsApple: true, appleProblem: problem) == .automatic
+                                 && Provider.saved(for: .rewrite, in: defaults, knowsApple: false, appleProblem: problem) == .ollama,
+                                 "Rewrite, always on this Mac before, is never moved to Claude (\(problem), \(old.what))")
+                }
+                suite.expect([LauncherAITask.edit, .digest].allSatisfy {
+                    Provider.saved(for: $0, in: defaults, knowsApple: false, appleProblem: .unsupported)
+                        == (old.chat == .anthropic ? .anthropic : .ollama)
+                }, "macOS 14 and 15 keep what the commands used when \(old.what)")
             }
         }
         settings { defaults in
             defaults.set("gemma3:4b", forKey: DefaultsKey.launcherOllamaModel)
             for choice in Provider.allCases {
                 Provider.save(choice, in: defaults)
-                suite.expect([LauncherAITask.chat, .digest, .edit].allSatisfy {
+                suite.expect([LauncherAITask.chat, .digest, .edit, .rewrite].allSatisfy {
                     Provider.saved(for: $0, in: defaults, knowsApple: true) == choice
                 }, "choosing \(choice) in Settings holds for everything, whatever model Ollama had")
                 suite.expect((Provider.saved(for: .edit, in: defaults, knowsApple: false) == .anthropic) == (choice == .anthropic),
@@ -135,6 +150,8 @@ enum BuiltInAITests {
         for context in [4096, 8192] {
             suite.expect(fits(.edit, context / 2, ["text"], of: context) && !fits(.edit, context / 2 + 1, ["text"], of: context),
                          "a corrected text needs its own length again (\(context))")
+            suite.expect(fits(.rewrite, context / 2, ["text"], of: context) == !fits(.rewrite, context / 2 + 1, ["text"], of: context),
+                         "and so does one from the selection toolbar (\(context))")
             suite.expect(fits(.digest, context - 512, ["text"], of: context) && !fits(.digest, context - 511, ["text"], of: context)
                          && fits(.chat, context - 512, ["text"], of: context), "a summary or a reply needs little (\(context))")
         }
@@ -157,8 +174,25 @@ enum BuiltInAITests {
                          "name the language only when it is plain: \(item.text)")
         }
         let commands = LauncherAICommands.quickCommands(.enUS)
-        suite.expect(commands.filter { $0.task == .edit }.map(\.id) == ["fixGrammar", "improve", "translate"]
+        suite.expect(commands.filter { $0.task == .edit }.map(\.id) == ["fixGrammar", "improve", "shorter", "translate"]
                      && !commands.contains { $0.task == .chat }, "commands that give the whole text back make room for it")
+    }
+
+    /// What small models put around an answer, and what must be left alone.
+    private static func wrapping(_ suite: TestSuite) {
+        let cases: [(answer: String, text: String, expected: String)] = [
+            ("<text>\nreceive\n</text>", "recieve", "receive"),
+            ("\n<text>\none\n\ntwo\n</text>\n", "on\n\ntwo", "one\n\ntwo"),
+            ("```swift\nlet value = 3\n```", "let vlaue = 3", "let value = 3"),
+            ("```\nlet value = 3\n```", "```\nlet vlaue = 3\n```", "```\nlet value = 3\n```"),
+            ("Use ``` for code\nand\nnothing else", "x", "Use ``` for code\nand\nnothing else"),
+            ("<text>", "x", "<text>"), ("receive", "recieve", "receive"), ("", "x", ""),
+            ("  indented\nas\nbefore", "x", "  indented\nas\nbefore"),
+        ]
+        for item in cases {
+            suite.expect(LauncherAICommands.withoutWrapping(item.answer, asked: LauncherAICommands.prompt("Fix it.", text: item.text)) == item.expected,
+                         "only the wrapping goes: \(item.answer.debugDescription)")
+        }
     }
 
     private static func clipboard(_ suite: TestSuite) {
@@ -174,6 +208,8 @@ enum BuiltInAITests {
                          "what an app marked private goes to no model, here or online")
             suite.expect(offered(plain, secret) == (staysOnMac ? .text(secret, looksSecret: true) : .hidden),
                          "what looks like a key may stay on this Mac but not go to Claude (local \(staysOnMac))")
+            suite.expect(offered(plain, " " + secret + "\n") == (staysOnMac ? .text(" " + secret + "\n", looksSecret: true) : .hidden),
+                         "a line break copied along doesn't hide what it is (local \(staysOnMac))")
             suite.expect(offered(plain, "hello") == .text("hello", looksSecret: false), "ordinary text is used")
         }
     }

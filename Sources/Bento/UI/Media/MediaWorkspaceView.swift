@@ -561,8 +561,8 @@ struct MediaWorkspaceView: View {
                     .lineLimit(2)
                     .truncationMode(.middle)
                 Text(String(format: l10n.s.mediaResultSizeFormat,
-                            ByteCountFormatter.string(fromByteCount: result.originalBytes, countStyle: .file),
-                            ByteCountFormatter.string(fromByteCount: result.outputBytes, countStyle: .file)))
+                            result.originalBytes.fileSize,
+                            result.outputBytes.fileSize))
                     .font(.system(size: compact ? 9.5 : 10.5))
                     .foregroundStyle(.secondary)
                 if let delta = resultSizeDelta(result) {
@@ -654,7 +654,7 @@ struct MediaWorkspaceView: View {
     private func resultSizeDelta(_ result: MediaResult) -> String? {
         let delta = result.originalBytes - result.outputBytes
         guard delta != 0 else { return nil }
-        let formatted = ByteCountFormatter.string(fromByteCount: abs(delta), countStyle: .file)
+        let formatted = abs(delta).fileSize
         if delta > 0 {
             return String(format: imageText.savedBytesFormat, formatted)
         }
@@ -1589,7 +1589,7 @@ struct MediaWorkspaceView: View {
             media.extractText(inputURL: inputURL, outputURL: outputURL,
                               options: MediaTextOptions(accurate: textAccurate,
                                                         languageCorrection: true,
-                                                        recognitionLanguages: MediaSupport.recognitionLanguages(for: l10n.language.rawValue)))
+                                                        recognitionLanguages: MediaSupport.recognitionLanguages()))
         }
     }
 

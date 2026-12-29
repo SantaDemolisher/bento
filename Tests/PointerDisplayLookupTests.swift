@@ -135,7 +135,11 @@ enum PointerDisplayLookupContract {
     /// `DockPreviewService` dropping a dragged window, with an activator that
     /// records where the window's top-left corner was sent.
     final class Dock {
-        typealias NSScreen = Screen
+        enum NSScreen {
+            static var screens: [Screen] { Screen.screens }
+            static var withMouse: Screen? { Screen.withMouse }
+            static func flipped(_ point: CGPoint) -> CGPoint { point }
+        }
         typealias NSEvent = Event
         struct SwitcherItem {
             let windowID: CGWindowID?
@@ -156,7 +160,6 @@ enum PointerDisplayLookupContract {
         }
         var isDraggingWindow = true
         func endSession() {}
-        func axPoint(fromAppKit point: CGPoint) -> CGPoint { point }
     }
 
     static func run(_ suite: TestSuite) {

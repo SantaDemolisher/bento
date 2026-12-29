@@ -20,8 +20,8 @@ struct DockPreviewFrameRestoration {
         screens = NSScreen.screens.compactMap { screen in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
             else { return nil }
-            return Screen(id: id.uint32Value, frame: Self.axFrame(screen.frame),
-                          visibleFrame: Self.axFrame(screen.visibleFrame))
+            return Screen(id: id.uint32Value, frame: NSScreen.flipped(screen.frame),
+                          visibleFrame: NSScreen.flipped(screen.visibleFrame))
         }
     }
 
@@ -37,7 +37,7 @@ struct DockPreviewFrameRestoration {
               let screen = screens.first(where: { $0.visibleFrame.contains(original) }),
               let currentScreen = Self.screen(screen.id)
         else { return nil }
-        let heldVisibleFrame = Self.axFrame(currentScreen.visibleFrame)
+        let heldVisibleFrame = NSScreen.flipped(currentScreen.visibleFrame)
         guard heldVisibleFrame != screen.visibleFrame,
               !heldVisibleFrame.contains(original) else { return nil }
 
@@ -52,11 +52,11 @@ struct DockPreviewFrameRestoration {
                                 heldVisibleFrame: CGRect, isCurrent: @escaping () -> Bool, attempt: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 0 ? 0.15 : 0.05)) {
             guard isCurrent(), let currentScreen = Self.screen(screen.id),
-                  axFrame(currentScreen.frame) == screen.frame,
+                  NSScreen.flipped(currentScreen.frame) == screen.frame,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == item.pid,
                   WindowActivator.focusedWindowID(for: item.windowOwnerPID) == item.windowID
             else { return }
-            guard axFrame(currentScreen.visibleFrame) == screen.visibleFrame else {
+            guard NSScreen.flipped(currentScreen.visibleFrame) == screen.visibleFrame else {
                 if attempt < 15 {
                     restore(item, original: original, screen: screen,
                             heldVisibleFrame: heldVisibleFrame, isCurrent: isCurrent, attempt: attempt + 1)
@@ -74,8 +74,4 @@ struct DockPreviewFrameRestoration {
         }
     }
 
-    private static func axFrame(_ rect: CGRect) -> CGRect {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        return CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
-    }
 }

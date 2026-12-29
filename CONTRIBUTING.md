@@ -82,6 +82,8 @@ Documentation-only changes need a diff and link check. For code changes, run the
 relevant tests; `./build.sh --list-tests` lists suites and
 `./build.sh --test-suite=NAME` selects one. Behavior tests should fail without the
 fix and preserve legitimate use, rather than pinning private implementation text.
+`Tools/plant_bugs.py SUITE FILE...` breaks a file in many small ways and lists what no
+check noticed.
 
 The test executable compiles a selected set of sources, so passing tests does not
 prove the app builds. Build the app and run its selftest for runtime, UI or bundled

@@ -14,6 +14,8 @@ enum ScreenshotTitleModel {
         """
 
     static func title(for text: String) async -> String? {
-        await AppleModel.shortAnswer("title", to: String(text.prefix(1500)), instructions: instructions, tokens: 40)
+        // Undescribed, a field called title comes back in Title Case, which reads as names that aren't on the screen.
+        await AppleModel.shortAnswer("title", described: "Three to seven words taken from the screenshot, in its language, in lower case except names",
+                                     to: String(text.prefix(1500)), instructions: instructions, tokens: 40)
     }
 }

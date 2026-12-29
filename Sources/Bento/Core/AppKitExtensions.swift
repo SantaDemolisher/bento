@@ -36,6 +36,17 @@ extension NSScreen {
         screens.first { $0.frame.origin == .zero } ?? screens.first
     }
 
+    /// AppKit measures up from the bottom of the menu bar display. Events, the
+    /// window server and Accessibility measure down from its top. The same flip
+    /// turns either one into the other.
+    static func flipped(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x, y: (withMenuBar?.frame.maxY ?? 0) - point.y)
+    }
+
+    static func flipped(_ rect: CGRect) -> CGRect {
+        CGRect(origin: flipped(CGPoint(x: rect.minX, y: rect.maxY)), size: rect.size)
+    }
+
     /// A visible frame to lay a summoned panel out against, guaranteed non-nil.
     /// Prefers the screen under the pointer, then any attached screen, then a
     /// sane default, so window-placement math can never trap when there is

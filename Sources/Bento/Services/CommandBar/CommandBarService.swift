@@ -1271,6 +1271,7 @@ final class CommandBarService: ObservableObject {
     /// The text the person had selected when the bar opened, for the rows and
     /// the saved destinations that act on it.
     private(set) var selectedText = ""
+    private var selectedExactly = ""
 
     /// Puts text in the field and leaves the bar open, so the person can finish
     /// typing what a saved search needs.
@@ -3876,6 +3877,12 @@ final class CommandBarService: ObservableObject {
     /// Text the person selected when the bar opened, for AI commands.
     var selectedTextForCommands: String { selectedText }
 
+    /// The spaces and line breaks the selection began and ended with, for a command that types over all of it.
+    var selectionMargins: (before: String, after: String) {
+        guard let range = selectedExactly.range(of: selectedText), !selectedText.isEmpty else { return ("", "") }
+        return (String(selectedExactly[..<range.lowerBound]), String(selectedExactly[range.upperBound...]))
+    }
+
     // MARK: - Clipboard paste
 
     /// Pastes one history item at the caret. The panel never activated, so
@@ -4125,6 +4132,7 @@ final class CommandBarService: ObservableObject {
                     else { return false }
                     let bar = FeatureStrings.commandBar(L10n.shared.language)
                     self.selectedText = text
+                    self.selectedExactly = exact
                     self.selectionEntries = CommandBarCatalog.selectionEntries(text, exactly: exact,
                                                                                typesOver: typesOver, bar: bar) {
                         [weak self] selected in

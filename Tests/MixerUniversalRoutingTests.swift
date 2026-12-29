@@ -48,17 +48,25 @@ enum MixerUniversalRoutingContract {
         typealias L10n = MixerUniversalRoutingContract.L10n
         typealias AirPlayRouteManager = AirPlay
         typealias UserDefaults = Preferences
-        static var owners: [AudioObjectID: pid_t] = [:]
+        static var server = SoundServer()
+        static var owners: [AudioObjectID: pid_t] = [:] {
+            didSet {
+                for (process, pid) in owners {
+                    server.values[AudioProperty(process, kAudioProcessPropertyPID)] = pid
+                    server.values[AudioProperty(process, kAudioProcessPropertyIsRunningOutput)] = UInt32(1)
+                }
+            }
+        }
         static var lookups = 0
-        static var deviceLists: [AudioObjectID: [AudioObjectID]] = [:]
-        static var reads: [(AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope)] = []
+        static var deviceLists: [AudioObjectID: [AudioObjectID]] = [:] {
+            didSet {
+                for (process, devices) in deviceLists {
+                    server.values[AudioProperty(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput)] = devices
+                }
+            }
+        }
         static var writes: [(AudioObjectID, AudioObjectPropertySelector)] = []
         static var writeStatus: OSStatus = noErr
-        static func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                               scope: AudioObjectPropertyScope) -> [AudioObjectID] {
-            reads.append((object, selector, scope))
-            return deviceLists[object] ?? []
-        }
         static func setDefaultDevice(_ device: AudioObjectID, selector: AudioObjectPropertySelector) -> OSStatus {
             writes.append((device, selector))
             return writeStatus
@@ -239,6 +247,13 @@ enum MixerUniversalRoutingContract {
     }
 
     static func run(_ suite: TestSuite) {
+        SoundServer.use { server in
+            Mixer.server = server
+            checks(suite)
+        }
+    }
+
+    private static func checks(_ suite: TestSuite) {
         let eqMixer = Mixer()
         eqMixer.equalizerPreset = .bassBoost
         var playing = row()
@@ -278,7 +293,7 @@ enum MixerUniversalRoutingContract {
         distinctProcessVolumes(suite)
         callAudioCompatibility(suite)
         Mixer.deviceLists = [100: [10], 200: [20]]
-        Mixer.reads = []; Mixer.writes = []; Mixer.writeStatus = noErr
+        Mixer.server.forgetReads(); Mixer.writes = []; Mixer.writeStatus = noErr
         let wine = row()
         let native = row("com.example.Player", objects: [200], persistenceID: "com.example.Player")
         func snapshot(_ apps: [MixerApp] = [wine, native], requested: String? = "airpods",
@@ -289,7 +304,7 @@ enum MixerUniversalRoutingContract {
         }
 
         suite.expect(snapshot(requested: nil).allSatisfy { $0.universalOutputRouteUID == nil }
-                     && Mixer.reads.isEmpty,
+                     && Mixer.server.readCount() == 0,
                      "listing apps alone never reads their outputs or forces their routes")
         let mixer = Mixer()
         mixer.apps = [wine, native]
@@ -318,9 +333,6 @@ enum MixerUniversalRoutingContract {
         suite.expect(mixer.apps[0].universalOutputRouteUID == "airpods"
                      && mixer.apps[1].universalOutputRouteUID == nil,
                      "only the process still using the speakers needs a universal tap")
-        suite.expect(Mixer.reads.allSatisfy {
-            $0.1 == kAudioProcessPropertyDevices && $0.2 == kAudioObjectPropertyScopeOutput
-        }, "the route check reads actual process outputs, not input devices")
         suite.expect(mixer.appNeedsEngine(mixer.apps[0]) && mixer.rowMayBeTapped(mixer.apps[0])
                      && !mixer.appNeedsEngine(mixer.apps[1]) && !mixer.rowMayBeTapped(mixer.apps[1]),
                      "both engine gates enforce the requested output at 100 percent and leave a following app untouched")
@@ -356,12 +368,12 @@ enum MixerUniversalRoutingContract {
                      "playing on the requested device as well as the speakers still requires rerouting")
         suite.expect(snapshot([silent], devices: [], previous: previous)[0].universalOutputRouteUID == nil,
                      "a missing default device cannot retain a forced route")
-        Mixer.reads = []
+        Mixer.server.forgetReads()
         suite.expect(snapshot([silent], current: "speakers", previous: previous)[0].universalOutputRouteUID == nil
-                     && Mixer.reads.isEmpty,
+                     && Mixer.server.readCount() == 0,
                      "a later hardware or priority change does not route apps to the old universal choice")
         suite.expect(snapshot([row(bypassed: true), row(selectedUID: "airpods")])
-                        .allSatisfy { $0.universalOutputRouteUID == nil } && Mixer.reads.isEmpty,
+                        .allSatisfy { $0.universalOutputRouteUID == nil } && Mixer.server.readCount() == 0,
                      "bypassed apps and later per-app choices are excluded from universal routing")
 
         Mixer.deviceLists = [:]
@@ -411,8 +423,10 @@ enum MixerUniversalRoutingContract {
                      && Mixer.writes.suffix(2).map(\.0) == [20, 10],
                      "successive shortcut presses cycle from the chosen output without waiting for a HAL refresh")
 
-        suite.expect(Mixer.runningAddress(kAudioProcessPropertyDevices).mScope == kAudioObjectPropertyScopeOutput
-                     && Mixer.runningAddress(kAudioProcessPropertyIsRunningOutput).mScope == kAudioObjectPropertyScopeGlobal,
+        let running = Dictionary(uniqueKeysWithValues: Mixer.runningProperties(of: 100).map { ($0.selector, $0.scope) })
+        suite.expect(running[kAudioProcessPropertyDevices] == kAudioObjectPropertyScopeOutput
+                     && running[kAudioProcessPropertyIsRunningOutput] == kAudioObjectPropertyScopeGlobal
+                     && running[kAudioProcessPropertyIsRunning] == kAudioObjectPropertyScopeGlobal,
                      "process routing changes use the output-scoped listener while running state keeps its global scope")
 
         // A refresh pass reads the HAL for a while after it captured the saved
@@ -483,15 +497,5 @@ extension MixerUniversalRoutingContract.Mixer {
         }
     }
 
-    static func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ pid: inout pid_t) -> Bool {
-        guard selector == kAudioProcessPropertyPID, let value = owners[object] else { return false }
-        pid = value
-        return true
-    }
-    static func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ running: inout UInt32) -> Bool {
-        guard selector == kAudioProcessPropertyIsRunningOutput else { return false }
-        running = 1
-        return true
-    }
     static func processBundleIdentifier(of object: AudioObjectID) -> String? { nil }
 }

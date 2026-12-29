@@ -186,6 +186,7 @@ enum WindowEdgeSnapRuntimeTests {
         static let beside = NSScreen(frame: CGRect(x: 1440, y: 0, width: 1920, height: 1080),
                                      visibleFrame: CGRect(x: 1440, y: 0, width: 1920, height: 1055))
         static var screens = [primary]
+        static func flipped(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: primary.frame.maxY - point.y) }
     }
     enum WindowServerWindowHitTest {
         static func candidate(at point: CGPoint,
@@ -224,15 +225,40 @@ enum WindowEdgeSnapRuntimeTests {
     struct Window {
         let pid: pid_t
         let id: CGWindowID
+
+        static func app(_ pid: pid_t, timeout: Float) -> Window { Window(pid: pid, id: 0) }
+        var axPID: pid_t? { pid }
+        func axTimeout(_ seconds: Float) {}
+        func axPerform(_ action: String) {}
+        func axElements(_ attribute: String) -> [Window]? {
+            countAX()
+            if !onLookupQueue, !buttonDown { mainLookupsAfterRelease += 1 }
+            return [Window(pid: processID, id: windowID)]
+        }
+        @discardableResult
+        func axResize(to size: CGSize) -> Bool {
+            countAX()
+            sizeWrites.append(size)
+            switch resizeResponse {
+            case .accept: currentFrame.size = size
+            case .refuse: return false
+            case .clamp(let minimum):
+                currentFrame.size = CGSize(width: max(size.width, minimum.width),
+                                           height: max(size.height, minimum.height))
+            case .delayed: pendingSize = size
+            }
+            return true
+        }
+        @discardableResult
+        func axMove(to origin: CGPoint) -> Bool {
+            countAX()
+            positionWrites.append(origin)
+            guard positionAccepted else { return false }
+            currentFrame.origin = origin
+            return true
+        }
     }
     typealias AXUIElement = Window
-    enum AXError { case success }
-    static func AXUIElementCreateApplication(_ pid: pid_t) -> Window { Window(pid: pid, id: 0) }
-    static func AXUIElementSetMessagingTimeout(_ window: Window, _ timeout: Float) {}
-    static func AXUIElementGetPid(_ window: Window, _ pid: inout pid_t) -> AXError {
-        pid = window.pid
-        return .success
-    }
     enum AXWindowResolver {
         static func windowID(for window: Window) -> CGWindowID? {
             countAX()
@@ -254,7 +280,6 @@ enum WindowEdgeSnapRuntimeTests {
         var invalidated = false
         func invalidate() { invalidated = true }
     }
-    static func AXUIElementPerformAction(_ window: Window, _ action: CFString) {}
 
     /// Every question to the window's app.
     static func countAX() {
@@ -312,7 +337,6 @@ enum WindowEdgeSnapRuntimeTests {
 
         func syncWithPreferences() {}
         func edgeSnapQuartzScreenFrames() -> [CGRect] { [CGRect(x: 0, y: 0, width: 1440, height: 900)] }
-        var menuBarScreenTopY: CGFloat { NSScreen.primary.frame.maxY }
         static var uptimeSeconds: TimeInterval { clockStart + clock }
         func showEdgeSnapPreview(frame: CGRect) {
             previewFrame = frame
@@ -321,11 +345,6 @@ enum WindowEdgeSnapRuntimeTests {
         }
         func hideEdgeSnapPreview(immediately: Bool) { previewShown = false }
         func onScreenWindowIDs() -> Set<CGWindowID>? { windowExists ? [windowID] : [] }
-        func windowsAttribute(_ app: Window) -> [Window]? {
-            countAX()
-            if !onLookupQueue, !buttonDown { mainLookupsAfterRelease += 1 }
-            return [Window(pid: processID, id: windowID)]
-        }
         func target(from window: Window, app: NSRunningApplication,
                     onScreenWindowIDs: Set<CGWindowID>,
                     capability: WindowLayoutTargetCapability) -> WindowLayoutTarget? {
@@ -341,26 +360,6 @@ enum WindowEdgeSnapRuntimeTests {
             countAX()
             guard frameReadable, windowExists else { return nil }
             return WindowLayoutFrame(origin: currentFrame.origin, size: currentFrame.size)
-        }
-        func setSize(_ size: CGSize, on window: Window) -> Bool {
-            countAX()
-            sizeWrites.append(size)
-            switch resizeResponse {
-            case .accept: currentFrame.size = size
-            case .refuse: return false
-            case .clamp(let minimum):
-                currentFrame.size = CGSize(width: max(size.width, minimum.width),
-                                           height: max(size.height, minimum.height))
-            case .delayed: pendingSize = size
-            }
-            return true
-        }
-        func setPosition(_ origin: CGPoint, on window: Window) -> Bool {
-            countAX()
-            positionWrites.append(origin)
-            guard positionAccepted else { return false }
-            currentFrame.origin = origin
-            return true
         }
         func canSetFrame(on window: Window) -> Bool {
             countAX()

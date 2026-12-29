@@ -65,6 +65,8 @@ enum LauncherDevHook {
         #if BENTO_DEVELOPMENT
         case "panelstate":
             write(MenuBarClickProbe.report(), to: argument)
+        case "openpanel":
+            if let section = PanelSectionID(rawValue: argument) { appDelegate()?.openPanel(focusing: section) }
         case "closepanel":
             appDelegate()?.closePanelForProbe()
         case "notes":

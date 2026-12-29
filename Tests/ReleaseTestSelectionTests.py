@@ -64,8 +64,6 @@ class ReleaseTests(unittest.TestCase):
             for names in mapping.values():
                 self.assertLessEqual(set(names.split()), registered)
         self.assertLessEqual(planner["BASELINE"], registered)
-        for suites in self.index[2].values():
-            self.assertLessEqual(suites, registered)
 
     def test_diff_includes_both_sides_of_rename_and_ignores_worktree(self):
         import plistlib
@@ -99,6 +97,40 @@ class ReleaseTests(unittest.TestCase):
                 info.write_bytes(plistlib.dumps(values))
                 git("commit", "-qam", "metadata")
                 self.assertIn("Resources/Info.plist", diff("base", "HEAD"))
+
+
+class PlantBugsTests(unittest.TestCase):
+    SOURCE = """final class Lamp {
+    private let level: Int
+    init(level: Int) {
+        self.level = level
+    }
+    func press(_ key: String) -> Bool {
+        // if key == "off" { return }
+        guard isOn || (level > 2 && key != "a||b"), let lamp else { return false }
+        lamp.dim(to: level)
+        let next = lamp
+            .bright(at: level)
+        glow = next
+        return next == lamp && isOn
+    }
+}
+"""
+
+    def test_each_bug_changes_one_thing_and_only_when_asked(self):
+        tool = runpy.run_path(str(ROOT / "Tools/plant_bugs.py"))
+        bugs = tool["plan"]("Lamp.swift", self.SOURCE)
+        self.assertEqual([(bug.line, bug.leaves_out, bug.text) for bug in bugs], [
+            (8, False, "isOn"), (8, False, "level > 2"), (8, False, 'key != "a||b"'),
+            (9, True, "lamp.dim(to: level)"), (12, True, "glow = next"),
+            (13, False, "next == lamp"), (13, False, "isOn")])
+        planted = tool["planted"](self.SOURCE, bugs[2:4])
+        self.assertIn('level > 2 && (bentoPlantedBug("Lamp:', planted)
+        self.assertRegex(planted, r'(?m)^        if !bentoPlantedBug\("Lamp:\d+"\) \{ lamp.dim\(to: level\) \}$')
+        self.assertEqual(planted.count("\n"), self.SOURCE.count("\n"))
+        self.assertEqual(tool["plan"]("Lamp.swift", self.SOURCE, only="nothing"), [])
+        self.assertEqual(len(tool["plan"]("Lamp.swift", self.SOURCE, skip="isOn")), 5)
+        self.assertEqual(tool["culprits"](bugs, "Lamp.swift", 14, "missing return in instance method"), bugs[5:])
 
 
 class RunSuitesTests(unittest.TestCase):

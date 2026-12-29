@@ -481,18 +481,13 @@ enum MediaFeatureTests {
         }
         suite.expect((UInt32(intentionallyHiddenMediaOutputStat.st_flags) & UInt32(UF_HIDDEN)) != 0,
                "Media output visibility respects dot-prefixed manual filenames")
-        suite.expect(MediaSupport.recognitionLanguages(for: "pt-BR") == ["pt-BR", "en-US"],
-               "Media OCR language defaults include the app language and English")
-        suite.expect(MediaSupport.recognitionLanguages(for: "tr") == ["tr-TR", "en-US"],
-               "Media OCR language defaults include Turkish and English")
-        suite.expect(MediaSupport.recognitionLanguages(for: "ko") == ["ko-KR", "en-US"],
-               "Media OCR language defaults include Korean and English")
-        suite.expect(MediaSupport.recognitionLanguages(for: "zh-Hans") == ["zh-Hans", "en-US"],
-               "Media OCR language defaults include simplified Chinese and English")
-        suite.expect(MediaSupport.recognitionLanguages(for: "zh-TW") == ["zh-Hant", "en-US"],
-               "Media OCR maps Taiwan Chinese to Vision traditional Chinese")
-        suite.expect(MediaSupport.recognitionLanguages(for: "zh-HK") == ["zh-Hant", "en-US"],
-               "Media OCR maps Hong Kong Chinese to Vision traditional Chinese")
+        // As macOS writes the Mac's language, region included.
+        for (mac, own) in ["pt-BR": "pt-BR", "pt-PT": "pt-BR", "tr-US": "tr-TR", "ko": "ko-KR", "ja-US": "ja-JP", "de-AT": "de-DE",
+                           "zh-Hans-US": "zh-Hans", "zh-CN": "zh-Hans", "zh-Hant-HK": "zh-Hant", "zh-TW": "zh-Hant", "zh-HK": "zh-Hant"] {
+            suite.expect(MediaSupport.recognitionLanguages(for: mac) == [own, "en-US"], "a Mac in \(mac) reads \(own) and English in pictures")
+        }
+        suite.expect(["en-GB", "nl-NL", "sk"].allSatisfy { MediaSupport.recognitionLanguages(for: $0) == ["en-US"] }
+                        && MediaSupport.recognitionLanguages(for: nil) == ["en-US"], "other Macs read English")
         scratchPaths.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 }

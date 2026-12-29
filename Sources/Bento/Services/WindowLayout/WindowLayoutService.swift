@@ -263,13 +263,8 @@ final class WindowLayoutService: ObservableObject {
             assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
             // The native full screen the green button gives, toggled through
             // the same attribute the button writes.
-            var raw: CFTypeRef?
-            AXUIElementCopyAttributeValue(target.window, "AXFullScreen" as CFString, &raw)
-            let isFullScreen = (raw as? NSNumber)?.boolValue ?? false
-            let flipped = (isFullScreen ? kCFBooleanFalse : kCFBooleanTrue) as CFTypeRef
-            let applied = AXUIElementSetAttributeValue(target.window,
-                                                       "AXFullScreen" as CFString,
-                                                       flipped) == .success
+            let isFullScreen = target.window.axBool("AXFullScreen") == true
+            let applied = target.window.axSet("AXFullScreen", isFullScreen ? kCFBooleanFalse : kCFBooleanTrue)
             // Remembered like any other placement, or the "same half twice
             // means maximize" rule would still be looking at whatever the
             // window did before it went full screen.
@@ -439,12 +434,11 @@ final class WindowLayoutService: ObservableObject {
                     || (app.activationPolicy == .regular && !app.isHidden
                         && app.bundleIdentifier != ownBundleID)
             else { continue }
-            let axApp = AXUIElementCreateApplication(pid)
             // Bounded AX: a hung app in the MRU list must not stall the main
             // thread (and every event tap) for the default timeout.
-            AXUIElementSetMessagingTimeout(axApp, 0.35)
+            let axApp = AXUIElement.app(pid)
             for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
-                guard let window = windowAttribute(axApp, attribute as String) else { continue }
+                guard let window = axApp.axElement(attribute) else { continue }
                 if let target = target(from: window,
                                        app: app,
                                        onScreenWindowIDs: onScreenWindowIDs,
@@ -452,12 +446,12 @@ final class WindowLayoutService: ObservableObject {
                     return target
                 }
                 // A native full-screen window still owns focus on its display.
-                if pid == frontmost, (attribute as String) == (kAXFocusedWindowAttribute as String),
-                   action.targetCapability != .fullScreen, boolAttribute(window, "AXFullScreen") {
+                if pid == frontmost, attribute == kAXFocusedWindowAttribute,
+                   action.targetCapability != .fullScreen, window.axBool("AXFullScreen") == true {
                     return nil
                 }
             }
-            if let windows = windowsAttribute(axApp),
+            if let windows = axApp.axElements(kAXWindowsAttribute),
                let first = windows.compactMap({ target(from: $0,
                                                         app: app,
                                                         onScreenWindowIDs: onScreenWindowIDs,
@@ -472,25 +466,25 @@ final class WindowLayoutService: ObservableObject {
                         app: NSRunningApplication,
                         onScreenWindowIDs: Set<CGWindowID>,
                         capability: WindowLayoutTargetCapability) -> WindowLayoutTarget? {
-        guard role(of: window) == (kAXWindowRole as String),
-              !boolAttribute(window, kAXMinimizedAttribute as String),
-              stringAttribute(window, kAXSubroleAttribute as String) != "AXFloatingWindow",
+        guard window.axRole == kAXWindowRole,
+              window.axBool(kAXMinimizedAttribute) != true,
+              window.axString(kAXSubroleAttribute) != "AXFloatingWindow",
               let windowID = AXWindowResolver.windowID(for: window),
               onScreenWindowIDs.contains(windowID),
               let frame = frame(of: window),
               frame.size.width > 80,
               frame.size.height > 80
         else { return nil }
-        let isFullScreen = boolAttribute(window, "AXFullScreen")
+        let isFullScreen = window.axBool("AXFullScreen") == true
         guard capability == .fullScreen || !isFullScreen else { return nil }
         let hasRequiredCapability: Bool
         switch capability {
         case .position:
-            hasRequiredCapability = canSetPosition(on: window)
+            hasRequiredCapability = window.axCanSet(kAXPositionAttribute)
         case .frame:
             hasRequiredCapability = canSetFrame(on: window)
         case .fullScreen:
-            hasRequiredCapability = canSetFullScreen(on: window)
+            hasRequiredCapability = window.axCanSet("AXFullScreen")
         }
         guard hasRequiredCapability else { return nil }
         let key = WindowLayoutWindowKey(
@@ -785,10 +779,10 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func applyFrame(_ frame: WindowLayoutFrame, on window: AXUIElement) {
-        _ = setSize(frame.size, on: window)
-        _ = setPosition(frame.origin, on: window)
-        _ = setSize(frame.size, on: window)
-        _ = setPosition(frame.origin, on: window)
+        window.axResize(to: frame.size)
+        window.axMove(to: frame.origin)
+        window.axResize(to: frame.size)
+        window.axMove(to: frame.origin)
     }
 
     private func applyFrame(_ frame: WindowLayoutFrame,
@@ -801,22 +795,22 @@ final class WindowLayoutService: ObservableObject {
                                                               actualSize: frame.size,
                                                               visibleFrame: visibleFrame)
         let requestedFrame = axFrame(fromAppKit: requestedRect)
-        _ = setPosition(requestedFrame.origin, on: window)
-        _ = setSize(frame.size, on: window)
+        window.axMove(to: requestedFrame.origin)
+        window.axResize(to: frame.size)
         let acceptedSize = self.frame(of: window)?.size ?? frame.size
         let anchoredRect = WindowLayoutGeometry.anchoredRect(for: action,
                                                             targetRect: targetRect,
                                                             actualSize: acceptedSize,
                                                             visibleFrame: visibleFrame)
         let anchoredFrame = axFrame(fromAppKit: anchoredRect)
-        _ = setPosition(anchoredFrame.origin, on: window)
-        _ = setSize(frame.size, on: window)
+        window.axMove(to: anchoredFrame.origin)
+        window.axResize(to: frame.size)
         let finalSize = self.frame(of: window)?.size ?? acceptedSize
         let finalRect = WindowLayoutGeometry.anchoredRect(for: action,
                                                          targetRect: targetRect,
                                                          actualSize: finalSize,
                                                          visibleFrame: visibleFrame)
-        _ = setPosition(axFrame(fromAppKit: finalRect).origin, on: window)
+        window.axMove(to: axFrame(fromAppKit: finalRect).origin)
     }
 
     private func accepted(actual: WindowLayoutFrame,
@@ -1119,8 +1113,7 @@ final class WindowLayoutService: ObservableObject {
                     self.cancelDirectionalGesture(modifierCancellation: .preserveHold)
                     return
                 }
-                self.updateDirectionalGesture(at: WindowDirectionalGestureSupport.appKitPoint(
-                    fromQuartz: releaseLocation, menuBarScreenTopY: self.menuBarScreenTopY))
+                self.updateDirectionalGesture(at: NSScreen.flipped(releaseLocation))
                 self.finishDirectionalGesture()
             case .cancel:
                 guard self.directionalSession?.modifierOwnership == previousOwnership else { return }
@@ -1314,10 +1307,7 @@ final class WindowLayoutService: ObservableObject {
     @discardableResult
     private func minimize(target: WindowLayoutTarget) -> Bool {
         guard AXIsProcessTrusted() else { return false }
-        let status = AXUIElementSetAttributeValue(target.window,
-                                                  kAXMinimizedAttribute as CFString,
-                                                  kCFBooleanTrue)
-        return status == .success
+        return target.window.axSet(kAXMinimizedAttribute, kCFBooleanTrue)
     }
 
     private func showDirectionalIndicator(at pointer: CGPoint, action: WindowDirectionalAction?) {
@@ -1705,12 +1695,11 @@ final class WindowLayoutService: ObservableObject {
         -> (window: AXUIElement, key: WindowLayoutWindowKey)? {
         guard let app = NSRunningApplication(processIdentifier: pressCandidate.pid),
               !app.isTerminated, app.activationPolicy == .regular else { return nil }
-        let axApp = AXUIElementCreateApplication(pressCandidate.pid)
-        AXUIElementSetMessagingTimeout(axApp, 0.25)
-        guard let window = windowsAttribute(axApp)?.first(where: {
+        let axApp = AXUIElement.app(pressCandidate.pid, timeout: 0.25)
+        guard let window = axApp.axElements(kAXWindowsAttribute)?.first(where: {
                   AXWindowResolver.windowID(for: $0) == pressCandidate.windowID
               }) else { return nil }
-        AXUIElementSetMessagingTimeout(window, 0.25)
+        window.axTimeout(0.25)
         guard let onScreenWindowIDs,
               let target = target(from: window,
                                   app: app,
@@ -1810,7 +1799,7 @@ final class WindowLayoutService: ObservableObject {
         defer { suspension?.resume() }
         drag.restorePending = true
         // Move only after the app confirms a size.
-        _ = setSize(restore.size, on: drag.window)
+        drag.window.axResize(to: restore.size)
         finishSnappedWindowRestore(&drag, pointer: pointer)
     }
 
@@ -1842,7 +1831,7 @@ final class WindowLayoutService: ObservableObject {
                                                        pointerStart: drag.pointerStart,
                                                        pointerNow: pointer,
                                                        screenFrame: drag.quartzScreenFrames.first { $0.contains(pointer) })
-        _ = setPosition(rect.origin, on: drag.window)
+        drag.window.axMove(to: rect.origin)
         guard let confirmed = frame(of: drag.window) else { return }
         lastActions.removeValue(forKey: drag.key)
         settledFrames.removeValue(forKey: drag.key)
@@ -1853,11 +1842,10 @@ final class WindowLayoutService: ObservableObject {
 
     /// `velocity` is in Quartz points per second, like the point.
     private func edgeSnapTarget(atQuartzPoint point: CGPoint, velocity: CGVector) -> WindowEdgeSnapTarget? {
-        let appKitPoint = CGPoint(x: point.x, y: menuBarScreenTopY - point.y)
         let screens = NSScreen.screens.map {
             WindowEdgeSnapScreen(frame: $0.frame, visibleFrame: $0.windowLayoutVisibleFrame)
         }
-        return WindowEdgeSnapSupport.target(at: appKitPoint,
+        return WindowEdgeSnapSupport.target(at: NSScreen.flipped(point),
                                             screens: screens,
                                             velocity: CGVector(dx: velocity.dx, dy: -velocity.dy),
                                             enabledZones: enabledEdgeSnapZones,
@@ -1899,13 +1887,7 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func edgeSnapQuartzScreenFrames() -> [CGRect] {
-        let top = menuBarScreenTopY
-        return NSScreen.screens.map {
-            CGRect(x: $0.frame.minX,
-                   y: top - $0.frame.maxY,
-                   width: $0.frame.width,
-                   height: $0.frame.height)
-        }
+        NSScreen.screens.map { NSScreen.flipped($0.frame) }
     }
 
     private func applyEdgeSnap(_ drag: WindowEdgeSnapDrag,
@@ -1917,11 +1899,9 @@ final class WindowLayoutService: ObservableObject {
               AXIsProcessTrusted(),
               canSetFrame(on: drag.window),
               AXWindowResolver.windowID(for: drag.window) == drag.key.windowID,
-              let currentFrame = frame(of: drag.window)
+              let currentFrame = frame(of: drag.window),
+              drag.window.axPID == drag.key.processID
         else { return }
-        var processID = pid_t(0)
-        guard AXUIElementGetPid(drag.window, &processID) == .success,
-              processID == drag.key.processID else { return }
 
         let layoutTarget = WindowLayoutTarget(window: drag.window,
                                               key: drag.key,
@@ -2271,7 +2251,7 @@ final class WindowLayoutService: ObservableObject {
         gestureAssistiveMode = EnhancedUserInterfaceSuspension.suspend(forAppOf: pending.window)
         if UserDefaults.standard.bool(forKey: DefaultsKey.windowGestureRaiseWindow) {
             _ = pending.app.activate(options: [])
-            AXUIElementPerformAction(pending.window, kAXRaiseAction as CFString)
+            pending.window.axPerform(kAXRaiseAction)
         }
         // Edge snapping follows this exact window.
         var snapWindowID: CGWindowID?
@@ -2354,14 +2334,14 @@ final class WindowLayoutService: ObservableObject {
             let origin = WindowGestureSupport.movedOrigin(from: gesture.originalFrame.origin,
                                                           pointerStart: gesture.pointerStart,
                                                           pointerNow: pointer)
-            _ = setPosition(origin, on: gesture.window)
+            gesture.window.axMove(to: origin)
         case .resize(let edges):
             let frame = WindowGestureSupport.resizedFrame(from: gesture.originalFrame,
                                                           pointerStart: gesture.pointerStart,
                                                           pointerNow: pointer,
                                                           edges: edges)
             // Size must be written first.
-            guard setSize(frame.size, on: gesture.window) else { return }
+            guard gesture.window.axResize(to: frame.size) else { return }
 
             let acceptedFrame = self.frame(of: gesture.window)
             let acceptedSize = acceptedFrame?.size ?? frame.size
@@ -2376,29 +2356,24 @@ final class WindowLayoutService: ObservableObject {
             if let currentOrigin = acceptedFrame?.origin {
                 if abs(currentOrigin.x - anchoredOrigin.x) > 0.5
                     || abs(currentOrigin.y - anchoredOrigin.y) > 0.5 {
-                    _ = setPosition(anchoredOrigin, on: gesture.window)
+                    gesture.window.axMove(to: anchoredOrigin)
                 }
             } else {
-                _ = setPosition(anchoredOrigin, on: gesture.window)
+                gesture.window.axMove(to: anchoredOrigin)
             }
         }
     }
 
     private func gestureTarget(at point: CGPoint,
                                requiresResize: Bool) -> WindowGestureTarget? {
-        let system = AXUIElementCreateSystemWide()
-        // No cap here: on the system-wide element a timeout is the default for
-        // every question this process asks, whoever asks it (#938).
-        var rawElement: AXUIElement?
         var window: AXUIElement?
-        if AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &rawElement) == .success,
-           let element = rawElement {
-            AXUIElementSetMessagingTimeout(element, 0.25)
-            if role(of: element) == (kAXWindowRole as String) {
+        if let element = AXUIElement.under(point) {
+            element.axTimeout(0.25)
+            if element.axRole == kAXWindowRole {
                 window = element
             } else {
-                window = windowAttribute(element, kAXWindowAttribute as String)
-                    ?? windowAttribute(element, kAXTopLevelUIElementAttribute as String)
+                window = element.axElement(kAXWindowAttribute)
+                    ?? element.axElement(kAXTopLevelUIElementAttribute)
             }
         }
         if window == nil {
@@ -2414,14 +2389,13 @@ final class WindowLayoutService: ObservableObject {
                 deadline: ProcessInfo.processInfo.systemUptime + 0.1)
         }
         guard let window else { return nil }
-        AXUIElementSetMessagingTimeout(window, 0.25)
+        window.axTimeout(0.25)
 
-        var pid = pid_t(0)
-        guard role(of: window) == (kAXWindowRole as String),
-              !boolAttribute(window, "AXFullScreen"),
-              canSetPosition(on: window),
-              (!requiresResize || canSetSize(on: window)),
-              AXUIElementGetPid(window, &pid) == .success,
+        guard window.axRole == kAXWindowRole,
+              window.axBool("AXFullScreen") != true,
+              window.axCanSet(kAXPositionAttribute),
+              !requiresResize || window.axCanSet(kAXSizeAttribute),
+              let pid = window.axPID,
               pid != ProcessInfo.processInfo.processIdentifier,
               let app = NSRunningApplication(processIdentifier: pid),
               !app.isTerminated,
@@ -2435,52 +2409,11 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func canSetFrame(on window: AXUIElement) -> Bool {
-        canSetPosition(on: window) && canSetSize(on: window)
-    }
-
-    private func canSetPosition(on window: AXUIElement) -> Bool {
-        var positionSettable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(window,
-                                              kAXPositionAttribute as CFString,
-                                              &positionSettable) == .success
-            && positionSettable.boolValue
-    }
-
-    private func canSetSize(on window: AXUIElement) -> Bool {
-        var sizeSettable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(window,
-                                              kAXSizeAttribute as CFString,
-                                              &sizeSettable) == .success
-            && sizeSettable.boolValue
-    }
-
-    private func canSetFullScreen(on window: AXUIElement) -> Bool {
-        var fullScreenSettable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(window,
-                                              "AXFullScreen" as CFString,
-                                              &fullScreenSettable) == .success
-            && fullScreenSettable.boolValue
-    }
-
-    private func setPosition(_ point: CGPoint, on element: AXUIElement) -> Bool {
-        var point = point
-        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
-        return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
-    }
-
-    private func setSize(_ size: CGSize, on element: AXUIElement) -> Bool {
-        var size = size
-        guard let value = AXValueCreate(.cgSize, &size) else { return false }
-        return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value) == .success
+        window.axCanSet(kAXPositionAttribute) && window.axCanSet(kAXSizeAttribute)
     }
 
     private func frame(of element: AXUIElement) -> WindowLayoutFrame? {
-        guard let origin = pointAttribute(element, kAXPositionAttribute as String),
-              let size = sizeAttribute(element, kAXSizeAttribute as String),
-              size.width > 0,
-              size.height > 0
-        else { return nil }
-        return WindowLayoutFrame(origin: origin, size: size)
+        element.axFrame.map { WindowLayoutFrame(origin: $0.origin, size: $0.size) }
     }
 
     private func bestScreen(for frame: WindowLayoutFrame,
@@ -2516,88 +2449,14 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func axFrame(fromAppKit rect: NSRect) -> WindowLayoutFrame {
-        WindowLayoutFrame(origin: CGPoint(x: rect.minX, y: menuBarScreenTopY - rect.maxY),
-                          size: rect.size)
+        let flipped = NSScreen.flipped(rect)
+        return WindowLayoutFrame(origin: flipped.origin, size: flipped.size)
     }
 
     private func appKitFrame(fromAX frame: WindowLayoutFrame) -> NSRect {
-        NSRect(x: frame.origin.x,
-               y: menuBarScreenTopY - frame.origin.y - frame.size.height,
-               width: frame.size.width,
-               height: frame.size.height)
+        NSScreen.flipped(CGRect(origin: frame.origin, size: frame.size))
     }
 
-    private var menuBarScreenTopY: CGFloat {
-        let menuBarScreen = NSScreen.screens.first {
-            abs($0.frame.minX) < 0.5 && abs($0.frame.minY) < 0.5
-        }
-        return (menuBarScreen ?? NSScreen.main ?? NSScreen.screens.first)?.frame.maxY ?? 0
-    }
-
-    private func role(of element: AXUIElement) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) == .success
-        else { return nil }
-        return value as? String
-    }
-
-    private func boolAttribute(_ element: AXUIElement, _ attribute: String) -> Bool {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value
-        else { return false }
-        return (value as? Bool) ?? false
-    }
-
-    private func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-        else { return nil }
-        return value as? String
-    }
-
-    private func windowAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private func windowsAttribute(_ element: AXUIElement) -> [AXUIElement]? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-              let values = value as? [AXUIElement]
-        else { return nil }
-        return values
-    }
-
-    private func pointAttribute(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgPoint else { return nil }
-        var point = CGPoint.zero
-        guard AXValueGetValue(axValue, .cgPoint, &point) else { return nil }
-        return point
-    }
-
-    private func sizeAttribute(_ element: AXUIElement, _ attribute: String) -> CGSize? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgSize else { return nil }
-        var size = CGSize.zero
-        guard AXValueGetValue(axValue, .cgSize, &size) else { return nil }
-        return size
-    }
 }
 
 private struct WindowLayoutTarget {
@@ -3093,7 +2952,7 @@ extension WindowLayoutService {
                       // Drawn smaller than it is, a window waits in Stage Manager's strip.
                       let shown = inView[target.windowID], abs(shown.width - target.frame.size.width) < 20 else { continue }
                 found.append(DeskWindow(key: target.key, app: identity,
-                                        title: self.stringAttribute(window, kAXTitleAttribute as String) ?? "",
+                                        title: window.axString(kAXTitleAttribute) ?? "",
                                         frame: CGRect(origin: target.frame.origin, size: target.frame.size)))
             }
             return found
@@ -3162,10 +3021,9 @@ extension WindowLayoutService {
     }
 
     private func batchWindows(of pid: pid_t) -> [AXUIElement] {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, Self.batchWait)
-        let windows = windowsAttribute(app) ?? []
-        for window in windows { AXUIElementSetMessagingTimeout(window, Self.batchWait) }
+        let app = AXUIElement.app(pid, timeout: Self.batchWait)
+        let windows = app.axElements(kAXWindowsAttribute) ?? []
+        for window in windows { window.axTimeout(Self.batchWait) }
         return windows
     }
 

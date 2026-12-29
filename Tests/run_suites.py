@@ -16,7 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # These start first, so that none is left running alone at the end.
-SLOWEST = ["recorder", "notch", "agents", "screenshots"]
+SLOWEST = ["notch", "recorder-export", "recorder", "agents", "screenshots"]
 # A part of the notch suite, for running by itself.
 SUBSETS = {"notch-music"}
 

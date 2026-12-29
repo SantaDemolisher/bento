@@ -66,23 +66,10 @@ struct ScreenshotSurroundings: Sendable {
     /// to accessibility. Read when Bento already has that permission.
     private static func accessibleTitles(of pid: pid_t) -> [(frame: CGRect, title: String)] {
         guard AXIsProcessTrusted() else { return [] }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.3)
-        func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-            var result: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success ? result : nil
-        }
-        guard let windows = value(app, kAXWindowsAttribute) as? [AXUIElement] else { return [] }
-        return windows.prefix(30).compactMap { window in
-            AXUIElementSetMessagingTimeout(window, 0.3)
-            guard let title = value(window, kAXTitleAttribute) as? String,
-                  let position = value(window, kAXPositionAttribute),
-                  let extent = value(window, kAXSizeAttribute) else { return nil }
-            var origin = CGPoint.zero, size = CGSize.zero
-            guard CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID(),
-                  AXValueGetValue(position as! AXValue, .cgPoint, &origin),
-                  AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
-            return (CGRect(origin: origin, size: size), title)
+        return AXUIElement.app(pid, timeout: 0.3).axWindows.prefix(30).compactMap { window in
+            window.axTimeout(0.3)
+            guard let title = window.axString(kAXTitleAttribute), let frame = window.axFrame else { return nil }
+            return (frame, title)
         }
     }
 

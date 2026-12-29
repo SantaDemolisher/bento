@@ -262,8 +262,7 @@ enum ScreenshotCaptureEngine {
         ownerPID: pid_t,
         candidateWindowIDs: [CGWindowID]) -> Set<CGWindowID>? {
         guard AXIsProcessTrusted() else { return nil }
-        let application = AXUIElementCreateApplication(ownerPID)
-        guard let windows = accessibilityElements(application, kAXWindowsAttribute as CFString)
+        guard let windows = AXUIElementCreateApplication(ownerPID).axElements(kAXWindowsAttribute)
         else { return nil }
 
         var elementsByID: [CGWindowID: AXUIElement] = [:]
@@ -284,30 +283,13 @@ enum ScreenshotCaptureEngine {
                 continue
             }
             // The standard set matches what the auto-quit and enumeration paths already read.
-            if let subrole = accessibilityString(element, kAXSubroleAttribute as CFString),
-               subrole == (kAXStandardWindowSubrole as String) || subrole == "AXFullScreenWindow" {
+            if let subrole = element.axString(kAXSubroleAttribute),
+               subrole == kAXStandardWindowSubrole || subrole == "AXFullScreenWindow" {
                 continue
             }
             confirmed.insert(candidateID)
         }
         return confirmed
-    }
-
-    private static func accessibilityElements(_ element: AXUIElement,
-                                              _ attribute: CFString) -> [AXUIElement]? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success,
-              let elements = value as? [AXUIElement]
-        else { return nil }
-        return elements
-    }
-
-    private static func accessibilityString(_ element: AXUIElement,
-                                            _ attribute: CFString) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success
-        else { return nil }
-        return value as? String
     }
 
     /// Draws the clicked window together with what the app stacked on it.

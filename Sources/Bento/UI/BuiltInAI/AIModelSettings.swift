@@ -8,6 +8,8 @@ import SwiftUI
 /// with it, and what each model still needs. Shown on the launcher's page and
 /// on the selection toolbar's, since either can be off.
 struct AIModelSettings: View {
+    static let searchWords = ["AI model", "Apple Intelligence", "Ollama", "Claude", "Anthropic", "API key", "Rewrite"]
+
     @ObservedObject private var l10n = L10n.shared
     // `LauncherAIProvider` reads these; the page redraws when they change.
     @AppStorage(DefaultsKey.launcherAIProvider) private var savedForChat = ""
@@ -25,18 +27,21 @@ struct AIModelSettings: View {
     var body: some View {
         let _ = (savedForChat, savedForWriting)
         let chat = LauncherAIProvider.saved(for: .chat)
-        let writing = LauncherAIProvider.saved(for: .edit)
+        let writing = LauncherAIProvider.saved(for: .edit), rewrite = LauncherAIProvider.saved(for: .rewrite)
+        let needsOllama = [chat, writing, rewrite].contains { $0.resolved(appleProblem: appleProblem) == .ollama }
         Section {
             Picker(text.settingsAIProvider, selection: Binding(get: { chat }, set: { LauncherAIProvider.save($0) })) {
                 ForEach(LauncherAIProvider.choices()) { Text($0.title).tag($0) }
             }
+            .onAppear(perform: refreshModels)
             Label(note(for: chat), systemImage: chat == .anthropic ? "cloud" : "lock")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if chat != writing {
+            if chat != rewrite {
                 HStack(spacing: 10) {
-                    Text(String(format: text.settingsAISplitFormat, chat.title, writing.title))
+                    Text(chat == writing ? String(format: text.settingsAIRewriteFormat, rewrite.title)
+                         : String(format: text.settingsAISplitFormat, chat.title, writing.title))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button(String(format: text.settingsAIUseForAllFormat, chat.title)) { LauncherAIProvider.save(chat) }
@@ -58,7 +63,7 @@ struct AIModelSettings: View {
                 .controlSize(.small)
             }
             if chat == .anthropic { claude }
-            if chat == .ollama { ollama }
+            if needsOllama || !ollamaModels.isEmpty { ollama(isNeeded: needsOllama) }
         } header: {
             Text(text.sourceAI)
         }
@@ -126,10 +131,10 @@ struct AIModelSettings: View {
         }
     }
 
-    private var ollama: some View {
+    private func ollama(isNeeded: Bool) -> some View {
         Group {
             HStack {
-                Picker(text.settingsModel, selection: Binding(
+                Picker(text.settingsOllamaModel, selection: Binding(
                     get: { ollamaModels.contains(ollamaModel) ? ollamaModel : "" },
                     set: { ollamaModel = $0 }
                 )) {
@@ -139,14 +144,13 @@ struct AIModelSettings: View {
                 Button(text.settingsRefreshModels) { refreshModels() }
                     .controlSize(.small)
             }
-            if let ollamaError {
+            if isNeeded, let ollamaError {
                 Text(ollamaError)
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onAppear { if ollamaModels.isEmpty { refreshModels() } }
     }
 
     /// Asks Ollama for its models. Local only: 127.0.0.1.

@@ -76,10 +76,10 @@ enum DockTileResolver {
     /// with several instances or a tile that reads not running, so the extra
     /// AXParent and AXChildren reads stay off the ordinary path.
     private static func dockItems(holding tile: AXUIElement) -> [AXUIElement]? {
-        guard let parent = elementAttribute(tile, kAXParentAttribute as String),
-              stringAttribute(parent, kAXRoleAttribute as String) == "AXList"
+        guard let parent = tile.axElement(kAXParentAttribute),
+              parent.axString(kAXRoleAttribute) == "AXList"
         else { return nil }
-        return elementArray(parent, kAXChildrenAttribute as String)
+        return parent.axElements(kAXChildrenAttribute)
     }
 
     /// Whether the one running instance of the bundle stands behind `tile`.
@@ -183,36 +183,12 @@ enum DockTileResolver {
 
     // MARK: - Accessibility reads
 
-    private static func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private static func elementArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let array = value as? [AXUIElement]
-        else { return nil }
-        return array
-    }
-
-    private static func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-        else { return nil }
-        return value as? String
-    }
-
     /// Whether a tile shows a running app, and whether the read answered. A
     /// tile that cannot say is counted as running, which is how every tile was
     /// counted before.
     private static func readRunning(_ element: AXUIElement) -> (isRunning: Bool, answered: Bool) {
-        var value: CFTypeRef?
-        switch AXUIElementCopyAttributeValue(element, "AXIsApplicationRunning" as CFString, &value) {
+        let (error, value) = AccessibilityPort.current.read(element, "AXIsApplicationRunning")
+        switch error {
         case .success:
             return ((value as? Bool) ?? true, true)
         case .noValue, .attributeUnsupported:
@@ -225,11 +201,10 @@ enum DockTileResolver {
     /// An element's AXURL, and whether the read answered at all. Separators
     /// and minimized windows have no URL, which is an answer; a timeout is not.
     private static func readURL(_ element: AXUIElement) -> (url: URL?, answered: Bool) {
-        var value: CFTypeRef?
-        switch AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &value) {
+        let (error, value) = AccessibilityPort.current.read(element, kAXURLAttribute)
+        switch error {
         case .success:
-            guard let value, CFGetTypeID(value) == CFURLGetTypeID() else { return (nil, true) }
-            return ((value as! CFURL) as URL, true)
+            return (value as? URL, true)
         case .noValue, .attributeUnsupported:
             return (nil, true)
         default:
