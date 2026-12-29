@@ -107,7 +107,7 @@ struct ShortcutsSettings: View {
             } else {
                 header(slot, rows, title: slot.feature == .screenshot
                        ? FeatureStrings.screenshot.screenCaptureTitle
-                       : slot.feature.hubTitle(s, hub: hub), symbolName: slot.feature.symbolName)
+                       : slot.feature.name, symbolName: slot.feature.symbolName)
             }
             if expanded.contains(slot) {
                 Group {
@@ -151,7 +151,7 @@ struct ShortcutsSettings: View {
         case .wheels: WheelShortcutsRow()
         case .role(let role):
             let title = role.title(s)
-            let feature = role.feature.hubTitle(s, hub: hub)
+            let feature = role.feature.name
             ShortcutRecorderRow(.role(role, additionalConflict: WindowLayoutService.shared.shortcutConflictTitle,
                                       sync: { FeatureRuntime.shared.sync(role.availabilityFeatures) }),
                                 isEnabled: !role.isKeyboardBrightness || keyboardLightEnabled,

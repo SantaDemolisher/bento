@@ -5,7 +5,6 @@ import Foundation
 
 struct NotchActivityStrings {
     let timer = "Timer"
-    let timerDescription = "Timers, a stopwatch and focused work sessions in the Dynamic Island."
     let pomodoro = "Pomodoro"
     let stopwatch = "Stopwatch"
     let focus = "Focus"

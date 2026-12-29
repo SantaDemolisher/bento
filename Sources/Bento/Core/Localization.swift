@@ -308,7 +308,6 @@ struct Strings {
     let dockPreviewNextWindow = "Next window"
 
     // MARK: Feature — cut & paste in Finder
-    let cutPasteName = "Cut & paste"
     let cutPasteEnable = "Cut & paste files in Finder"
     let cutPasteEnableCaption = "Use ⌘X to cut and ⌘V to move files and folders in Finder."
     let cutPasteShowHUD = "Show floating panel"

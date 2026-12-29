@@ -66,11 +66,10 @@ struct EnergySettings: View {
     }
 
     private var header: PageHeader {
-        let hub = FeatureStrings.hub
         switch focus {
-        case .keepAwake: return PageHeader(s.keepAwakeTitle, hub.descKeepAwake)
+        case .keepAwake: return PageHeader(s.keepAwakeTitle, AppFeature.keepAwake.about)
         case .brightness: return PageHeader(displayText.pageTitle, displayText.hubDescription)
-        case .extraBrightness: return PageHeader(s.extraBrightnessName, hub.descExtraBrightness)
+        case .extraBrightness: return PageHeader(s.extraBrightnessName, AppFeature.extraBrightness.about)
         case .bluetoothSleep: return PageHeader(bluetoothText.pageTitle, bluetoothText.hubDescription)
         default: return PageHeader(s.tabEnergy, FeatureStrings.settingsPages.energyDescription)
         }

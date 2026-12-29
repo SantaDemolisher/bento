@@ -23,7 +23,7 @@ enum SettingsSearchCoverageTests {
         ("Sources/Bento/UI/Settings/SettingsSearchSupport.swift",
          "    static func screenCaptureFeatureKeywords(", nil),
         // Every feature's name is a search result of its own.
-        ("Sources/Bento/UI/Settings/FeatureHubSettings.swift", "    func hubTitle(", nil),
+        ("Sources/Bento/Core/FeatureTable.swift", "    private var written:", nil),
         ("Sources/Bento/Core/NotchMascotStrings.swift", "    var searchKeywords:", "NotchMascotStrings"),
     ]
 
@@ -37,7 +37,8 @@ enum SettingsSearchCoverageTests {
         var indexed = Set<String>()
         for source in searchSources {
             let words = (try? String(contentsOfFile: source.path, encoding: .utf8)).flatMap {
-                resolver.searchWords(in: SwiftSource(path: source.path, text: $0),
+                // A feature's description is not searched.
+                resolver.searchWords(in: SwiftSource(path: source.path, text: $0.replacing(/about: \S+/, with: "")),
                                      declaration: source.declaration, selfType: source.selfType)
             }
             suite.expect(words?.isEmpty == false, "\(source.path) gives Settings search its words")

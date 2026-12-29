@@ -271,7 +271,7 @@ enum CommandBarCatalog {
                 return [
                     entry(for: feature,
                           key: DefaultsKey.mouseButtonShortcutsEnabled,
-                          name: feature.hubTitle(s, hub: hub),
+                          name: feature.name,
                           id: "toggle.mouseButtonShortcuts"),
                     entry(for: feature,
                           key: DefaultsKey.mouseSpacesGestureEnabled,
@@ -283,7 +283,7 @@ enum CommandBarCatalog {
             // would flip is a guess, and a guess here changes the person's Mac.
             guard feature.enabledKeys.count == 1,
                   let key = feature.enabledKeys.first else { return [] }
-            let name = feature.hubTitle(s, hub: hub)
+            let name = feature.name
             return [entry(for: feature,
                           key: key,
                           name: name,
@@ -303,7 +303,7 @@ enum CommandBarCatalog {
         /// ("Screenshot" under "Screenshot" reads silly), the group name
         /// stands in.
         func area(_ feature: AppFeature, under title: String = "") -> String {
-            let hubTitle = feature.hubTitle(s, hub: hub)
+            let hubTitle = feature.name
             guard hubTitle == title else { return hubTitle }
             return groupTitle(feature.group, hub: hub)
         }

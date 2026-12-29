@@ -858,9 +858,6 @@ def main():
           + "".join(declaration(cleaner, prefix).replace("private static", "static", 1) for prefix in [
               "    private static func pollPasteboard(", "    private static func writeToPasteboard("])
           + "}\n")
-    write("CommandBarFeatureNames.swift", "import Foundation\nextension AppFeature {\n"
-          + declaration("Sources/Bento/UI/Settings/FeatureHubSettings.swift", "    func hubTitle(")
-          + "}\n")
     write("CommandBarCatalogBuild.swift", "import Foundation\n"
           + "extension CommandBarFeatureTests.CatalogBuildHost {\n"
           + declaration("Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",

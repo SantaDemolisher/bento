@@ -100,7 +100,7 @@ enum SettingsDirectory {
                             if feature == .clipboardHistory {
                                 return FeatureStrings.commandBar.sourceClipboard
                             }
-                            return feature.hubTitle(s, hub: hub)
+                            return feature.name
                         }
                     if pageItem.page == .screenshot {
                         rows = SettingsSidebarSupport.screenshotRows(rows)
@@ -194,10 +194,7 @@ enum SettingsDirectory {
                                    icon: item.icon,
                                    terms: item.terms)
             }
-        let hub = FeatureStrings.hub
-        let featureItems = SettingsSearchSupport.featureItems() { feature in
-            feature.hubTitle(s, hub: hub)
-        }
+        let featureItems = SettingsSearchSupport.featureItems(title: \.name)
         var items = SettingsSearchSupport.combinedItems(pageItems: pageItems,
                                                         featureItems: featureItems)
         items.append(SettingsSearchItem(
@@ -361,7 +358,7 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .features, title: FeatureStrings.hub.pageTitle,
                                        icon: "square.grid.2x2",
                                        featureKeywords: AppFeature.allCases.map {
-                                        ($0, [$0.hubTitle(s, hub: FeatureStrings.hub)])
+                                        ($0, [$0.name])
                                        }),
                 SettingsDirectoryItem(page: .energy, title: s.tabEnergy, icon: "bolt.fill",
                                        featureKeywords: [

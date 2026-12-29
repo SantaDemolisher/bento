@@ -646,10 +646,10 @@ private struct PurposeStep: View {
                 PanelIconChip(symbol: feature.symbolName, tint: PanelPalette.tint(forSymbol: feature.symbolName),
                               size: 32, filled: selected)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(feature.hubTitle(L10n.s, hub: hub))
+                    Text(feature.name)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text(feature.hubDescription(hub))
+                    Text(feature.about)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -673,7 +673,7 @@ private struct PurposeStep: View {
         .disabled(blocked != nil)
         .opacity(blocked == nil ? 1 : 0.4)
         .saturation(blocked == nil ? 1 : 0)
-        .accessibilityLabel("\(feature.hubTitle(L10n.s, hub: hub)). \(feature.hubDescription(hub))"
+        .accessibilityLabel("\(feature.name). \(feature.about)"
                             + (blocked.map { ". \($0)" } ?? ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         // .help() never fires on a disabled control, so the tooltip sits on a
@@ -794,7 +794,7 @@ private struct SelectedPermissionsStep: View {
     private func featureNames(for permission: AppPermission) -> String {
         features
             .filter { $0.onboardingPermissions.contains(permission) }
-            .map { $0.hubTitle(L10n.s, hub: hub) }
+            .map { $0.name }
             // Localized: a plain sort orders by Unicode scalar, which throws
             // every accented name past Z. On the first screen someone sees,
             // in a language with accents, that reads as a list in no order.

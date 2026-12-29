@@ -247,7 +247,7 @@ struct FeatureHubSettings: View {
         } else if neverUsed.count >= Self.neverUsedMinimum {
             SettingsCard(title: hub.neverUsedTitle) {
                 Text(String(format: hub.neverUsedMessageFormat,
-                            neverUsed.map { $0.hubTitle(L10n.s, hub: hub) }.joined(separator: ", ")))
+                            neverUsed.map { $0.name }.joined(separator: ", ")))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -666,7 +666,7 @@ private struct FeatureHubRow: View {
     private var unsupportedReason: String? { feature.installBlockedReason }
 
     private var accessibilityTitle: String {
-        let title = feature.hubTitle(L10n.s, hub: hub)
+        let title = feature.name
         if feature == .notch { return "\(title). \(hub.experimentalBadge)" }
         return feature.isBeta ? "\(title). \(L10n.s.betaFeatureWarning)" : title
     }
@@ -704,13 +704,13 @@ private struct FeatureHubRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(accessibilityTitle). \(feature.hubDescription(hub))")
+                .accessibilityLabel("\(accessibilityTitle). \(feature.about)")
                 .accessibilityAddTraits(.isLink)
                 .accessibilityRemoveTraits(.isButton)
             } else {
                 rowContent(showsChevron: false)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(accessibilityTitle). \(feature.hubDescription(hub))")
+                    .accessibilityLabel("\(accessibilityTitle). \(feature.about)")
                     .opacity(unsupportedReason == nil ? 1 : 0.4)
                     .saturation(unsupportedReason == nil ? 1 : 0)
             }
@@ -727,7 +727,7 @@ private struct FeatureHubRow: View {
             Button(hub.presetConfirmCancel, role: .cancel) {}
         } message: {
             Text(String(format: hub.notchUninstallMessageFormat,
-                        installedExtensions.map { $0.hubTitle(L10n.s, hub: hub) }
+                        installedExtensions.map { $0.name }
                             .joined(separator: ", ")))
         }
     }
@@ -741,7 +741,7 @@ private struct FeatureHubRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(feature.hubTitle(L10n.s, hub: hub))
+                    Text(feature.name)
                         .foregroundStyle(installed ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     if feature == .notch {
                         Text(hub.experimentalBadge.uppercased())
@@ -762,7 +762,7 @@ private struct FeatureHubRow: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Text(feature.hubDescription(hub))
+                Text(feature.about)
                     .font(.caption)
                     .foregroundStyle(installed ? Color.secondary : Color.secondary.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
@@ -1007,7 +1007,7 @@ private struct PermissionPortalRow: View {
     }
 
     private var usedByLine: String {
-        let names = activeFeatures.map { $0.hubTitle(L10n.s, hub: hub) }
+        let names = activeFeatures.map { $0.name }
         guard !names.isEmpty else { return hub.usedByNone }
         return String(format: hub.usedByFormat, names.joined(separator: ", "))
     }
@@ -1110,219 +1110,6 @@ extension AppFeature {
     /// Features, at this feature, for an option that needs it.
     func showInFeatures() {
         SettingsRouter.shared.request(FeatureSettingsDestination(.features), targetFeature: self)
-    }
-
-    /// The feature's title.
-    var name: String { hubTitle(L10n.s, hub: FeatureStrings.hub) }
-
-    /// Titles reuse the strings users already see across the app; only names
-    /// with no clean existing form live in the hub strings.
-    func hubTitle(_ s: Strings, hub: FeatureHubStrings) -> String {
-        switch self {
-        case .switcher: return s.switcherSection
-        case .dockPreview: return s.dockPreviewName
-        case .dockClick: return hub.titleDockClick
-        case .windowMaximizer: return s.windowMaximizeName
-        case .windowLayout: return FeatureStrings.windowLayout.title
-        case .autoQuit: return s.autoQuitName
-        case .spacesOrder: return s.spacesOrderName
-        case .quitWindowProtection: return FeatureStrings.quitProtection.name
-        case .scrollInverter: return s.invertMouseScroll
-        case .scrollHorizontal: return s.scrollHorizontalName
-        case .scrollZoom: return s.zoomSection
-        case .focusFollowsMouse: return s.focusFollowsMouseName
-        case .smoothScroll: return s.smoothScrollName
-        case .linearScroll: return s.linearScrollName
-        case .scrollSpeed: return s.scrollSpeedName
-        case .mouseAcceleration: return s.mouseAccelerationName
-        case .mouseNavigation: return hub.titleMouseNavigation
-        case .mouseButtonShortcuts: return FeatureStrings.mouseButtons.pageTitle
-        case .middleClick: return s.middleClickSection
-        case .keyboardDebounce: return s.keyDebounceName
-        case .textSnippets: return FeatureStrings.snippets.pageTitle
-        case .superKey: return FeatureStrings.superKey.pageTitle
-        case .mouseClickDebounce:
-            return FeatureStrings.mouseClickDebounce.title
-        case .clipboardHistory: return FeatureStrings.clipboard.title
-        case .pastePlain: return s.pastePlainName
-        case .finderCutPaste: return s.cutPasteName
-        case .finderRename: return FeatureStrings.finderRename.hubTitle
-        case .shelf: return s.shelfName
-        case .urlCleaner: return s.urlCleanerName
-        case .diskImageInstaller:
-            return FeatureStrings.diskImageInstaller.title
-        case .mixer: return s.mixerSection
-        case .soundOutputSwitcher: return s.soundOutputSwitcherTitle
-        case .audioPriority: return hub.titleAudioPriority
-        case .micMute: return s.micMuteName
-        case .musicBlock: return hub.titleMusicBlock
-        case .keepAwake: return s.keepAwakeTitle
-        case .homeRoutines: return "Home & Routines"
-        case .autoClicker: return "Auto Clicker"
-        case .brightness: return FeatureStrings.brightness.pageTitle
-        case .extraBrightness: return s.extraBrightnessName
-        case .bluetoothSleep: return FeatureStrings.bluetoothSleep.pageTitle
-        case .quickLauncher: return s.launcherName
-        case .quickToggles: return FeatureStrings.quickToggles.pageTitle
-        case .quitApps: return s.quitAppsName
-        case .colorPicker: return s.colorPickerName
-        case .screenOCR: return s.ocrName
-        case .screenshot: return FeatureStrings.screenshot.pageTitle
-        case .screenRecorder: return FeatureStrings.recorder.pageTitle
-        case .cameraPreview: return FeatureStrings.cameraPreview.pageTitle
-        case .wallpaper: return FeatureStrings.wallpaper.pageTitle
-        case .notchGestures: return FeatureStrings.notchGestures.title
-        case .notchTimer: return FeatureStrings.notchActivities.timer
-        case .notchAccessories: return FeatureStrings.notchActivities.accessories
-        case .notchNotifications: return FeatureStrings.notchNotifications.title
-        case .notchLyrics: return FeatureStrings.notchMusicExtras.lyrics
-        case .notchQueue: return FeatureStrings.notchMusicExtras.queue
-        case .notchLiveEqualizer: return FeatureStrings.notchMusicExtras.liveEqualizer
-        case .notchDownloads: return FeatureStrings.notchFiles.downloadsTitle
-        case .notchCalendar: return FeatureStrings.notchCalendar.title
-        case .notchAgents: return FeatureStrings.notchAgents.title
-        case .notchWatch: return FeatureStrings.notchWatch.title
-        case .notchMascot: return FeatureStrings.notchMascot.title
-        case .notch: return FeatureStrings.notch.title
-        case .radialMenu: return FeatureStrings.radialMenu.pageTitle
-        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
-        case .commandBar: return FeatureStrings.commandBar.pageTitle
-        case .cleaningMode: return s.cleaningMenuItem
-        case .mediaTools: return s.mediaName
-        case .cleaner: return s.cleanerName
-        case .uninstaller: return s.uninstallerName
-        case .killProcess: return FeatureStrings.killProcess.pageTitle
-        case .portManager: return FeatureStrings.portManager.title
-        case .focus: return FeatureStrings.focusSettings.title
-        case .fileTools: return "File Tools"
-        case .selectionActions: return "Selection Actions"
-        case .browserRouting: return "Browser Routing"
-        case .recall: return "Recall"
-        case .agentUsage: return "AI Usage"
-        case .homebrew: return s.homebrewName
-        case .appUpdates: return FeatureStrings.appUpdates.pageTitle
-        case .monitorCPU: return s.monitorShowCPU
-        case .monitorGPU: return s.monitorShowGPU
-        case .monitorMemory: return s.monitorShowMemory
-        case .wifiPanel: return FeatureStrings.connectionPanels.wifi
-        case .bluetoothPanel: return FeatureStrings.connectionPanels.bluetooth
-        case .monitorNetwork: return s.monitorShowNetwork
-        case .monitorDisk: return s.diskSection
-        case .monitorPower: return s.powerSection
-        case .connectedDevices: return FeatureStrings.connectedDevices.title
-        case .fanControl: return FeatureStrings.fanControl.title
-        // Bento: menubar
-        case .menuBarManager: return FeatureStrings.menuBar.managerTitle
-        case .menuBarClock: return FeatureStrings.menuBar.clockTitle
-        case .dictation: return DictationStrings.current.title // Bento: dictation
-        }
-    }
-
-    func hubDescription(_ hub: FeatureHubStrings) -> String {
-        switch self {
-        case .switcher: return hub.descSwitcher
-        case .dockPreview: return hub.descDockPreview
-        case .dockClick: return hub.descDockClick
-        case .windowMaximizer: return hub.descWindowMaximizer
-        case .windowLayout: return hub.descWindowLayout
-        case .autoQuit: return hub.descAutoQuit
-        case .spacesOrder: return L10n.s.spacesOrderCaption
-        case .quitWindowProtection: return FeatureStrings.quitProtection.description
-        case .scrollInverter: return hub.descScrollInverter
-        case .scrollHorizontal: return L10n.s.scrollHorizontalCaption
-        case .scrollZoom: return L10n.s.pinchZoom
-        case .focusFollowsMouse: return L10n.s.focusFollowsMouseCaption
-        case .smoothScroll: return hub.descSmoothScroll
-        case .linearScroll: return L10n.s.linearScrollCaption
-        case .scrollSpeed: return L10n.s.scrollSpeedCaption
-        case .mouseAcceleration: return L10n.s.mouseAccelerationCaption
-        case .mouseNavigation: return hub.descMouseNavigation
-        case .mouseButtonShortcuts: return FeatureStrings.mouseButtons.hubDescription
-        case .middleClick: return hub.descMiddleClick
-        case .keyboardDebounce: return hub.descKeyboardDebounce
-        case .textSnippets: return FeatureStrings.snippets.hubDescription
-        case .superKey: return FeatureStrings.superKey.hubDescription
-        case .mouseClickDebounce:
-            return FeatureStrings.mouseClickDebounce.caption
-        case .clipboardHistory: return hub.descClipboardHistory
-        case .pastePlain: return hub.descPastePlain
-        case .finderCutPaste: return hub.descFinderCutPaste
-        case .finderRename: return FeatureStrings.finderRename.hubDescription
-        case .shelf: return hub.descShelf
-        case .urlCleaner: return hub.descURLCleaner
-        case .diskImageInstaller:
-            return FeatureStrings.diskImageInstaller.hubDescription
-        case .mixer: return hub.descMixer
-        case .soundOutputSwitcher: return hub.descSoundOutputSwitcher
-        case .audioPriority: return hub.descAudioPriority
-        case .micMute: return hub.descMicMute
-        case .musicBlock: return hub.descMusicBlock
-        case .keepAwake: return hub.descKeepAwake
-        case .homeRoutines: return "Control Hue lights and schedule changes to your room and Mac."
-        case .autoClicker: return "Repeat mouse clicks on demand with interval, position and stop limits."
-        case .brightness: return FeatureStrings.brightness.hubDescription
-        case .extraBrightness: return hub.descExtraBrightness
-        case .bluetoothSleep: return FeatureStrings.bluetoothSleep.hubDescription
-        case .quickLauncher: return hub.descQuickLauncher
-        case .quickToggles: return FeatureStrings.quickToggles.hubDescription
-        case .quitApps: return L10n.s.quitAppsCaption
-        case .colorPicker: return hub.descColorPicker
-        case .screenOCR: return hub.descScreenOCR
-        case .screenshot: return FeatureStrings.screenshot.hubDescription
-        case .screenRecorder: return FeatureStrings.recorder.hubDescription
-        case .cameraPreview: return FeatureStrings.cameraPreview.hubDescription
-        case .wallpaper: return FeatureStrings.wallpaper.hubDescription
-        case .notchGestures: return FeatureStrings.notchGestures.description
-        case .notchTimer: return FeatureStrings.notchActivities.timerDescription
-        case .notchAccessories: return FeatureStrings.notchActivities.accessoryDescription
-        case .notchNotifications: return FeatureStrings.notchNotifications.description
-        case .notchLyrics: return FeatureStrings.notchMusicExtras.lyricsDescription
-        case .notchQueue: return FeatureStrings.notchMusicExtras.queueDescription
-        case .notchLiveEqualizer: return FeatureStrings.notchMusicExtras.liveEqualizerDescription
-        case .notchDownloads: return FeatureStrings.notchFiles.downloadsDescription
-        case .notchCalendar: return FeatureStrings.notchCalendar.description
-        case .notchAgents: return FeatureStrings.notchAgents.hubDescription
-        case .notchWatch: return FeatureStrings.notchWatch.description
-        case .notchMascot: return FeatureStrings.notchMascot.hubDescription
-        case .notch: return FeatureStrings.notch.description
-        case .radialMenu: return FeatureStrings.radialMenu.hubDescription
-        case .scratchpad: return FeatureStrings.scratchpad.hubDescription
-        case .commandBar: return FeatureStrings.commandBar.hubDescription
-        case .cleaningMode: return hub.descCleaningMode
-        case .mediaTools: return hub.descMediaTools
-        case .cleaner:
-            let description = hub.descCleaner
-            guard WhatsAppDownloadSupport.isEnabled else {
-                return description
-            }
-            return description + " · "
-                + FeatureStrings.whatsAppDownloads.hubDescription
-        case .uninstaller: return hub.descUninstaller
-        case .killProcess: return FeatureStrings.killProcess.hubDescription
-        case .portManager: return FeatureStrings.portManager.hubDescription
-        case .focus: return "Start focus sessions, limit distractions, and see where your time goes."
-        case .fileTools: return "Convert files, preview and extract archives, and optimize media."
-        case .selectionActions: return "Show a toolbar for text you select in other apps."
-        case .browserRouting: return "Choose a browser based on a link’s domain and source app."
-        case .recall: return "Search local screen history and revisit recorded moments."
-        case .agentUsage: return "See coding-agent quotas, reset times, provider status, and local token usage."
-        case .homebrew: return hub.descHomebrew
-        case .appUpdates: return FeatureStrings.appUpdates.hubDescription
-        case .monitorCPU: return hub.descMonitorCPU
-        case .monitorGPU: return hub.descMonitorGPU
-        case .monitorMemory: return hub.descMonitorMemory
-        case .wifiPanel: return "See your Wi-Fi connection, join nearby networks and run diagnostics from the menu bar."
-        case .bluetoothPanel: return "Connect paired devices, see battery levels and assign device shortcuts from the menu bar."
-        case .monitorNetwork: return hub.descMonitorNetwork
-        case .monitorDisk: return hub.descMonitorDisk
-        case .monitorPower: return hub.descMonitorPower
-        case .connectedDevices: return FeatureStrings.connectedDevices.hubDescription
-        case .fanControl: return FeatureStrings.fanControl.hubDescription
-        // Bento: menubar
-        case .menuBarManager: return FeatureStrings.menuBar.managerDescription()
-        case .menuBarClock: return FeatureStrings.menuBar.clockHubDescription
-        case .dictation: return DictationStrings.current.hub // Bento: dictation
-        }
     }
 }
 

@@ -5,7 +5,6 @@ import Foundation
 
 struct NotchMusicExtrasStrings {
     let lyrics = "Lyrics"
-    let lyricsDescription = "Follow the lyrics of the current song in the Dynamic Island."
     let enableLyrics = "Show lyrics"
     let online = "Find lyrics online"
     let onlineHint = "While lyrics are open, send the song title, artist, album and duration to lrclib.net. Imported lyrics stay on this Mac. Song titles, artist names and albums may also be checked with musicbrainz.org."
@@ -39,8 +38,6 @@ struct NotchMusicExtrasStrings {
     let automaticSource = "Automatic"
     let includeOtherPlayers = "Automatically include videos and other apps"
     let liveEqualizer = "Bars follow the music"
-    /// One line for the features hub, where the hint below would not fit.
-    let liveEqualizerDescription = "Move the Dynamic Island bars with the sound your player makes."
     let liveEqualizerHint = "Listens to the player’s own audio output to move the bars. macOS asks once to allow system audio recording. Nothing is stored or sent. Without it, the bars keep their usual motion."
     let liveEqualizerUnavailable = "Needs macOS 14.4 or later."
     let shuffle = "Shuffle"
