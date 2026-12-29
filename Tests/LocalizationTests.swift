@@ -143,14 +143,18 @@ enum LocalizationTests {
                           ("eventAlerts", EventAlertStrings.current)], formats: formats, suite: suite)
 
         // Texts read in one place are written there, so the source is read for them.
-        let known: Set = ["PanelOverviewSupport", "BentoBarView", "SetupChecklistSettings"]
+        let known: Set = ["PanelOverviewSupport", "BentoBarView", "SetupChecklistSettings", "NotchLyricsSupport"]
         let files = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources/Bento"),
                                                    includingPropertiesForKeys: nil)
         for case let file as URL in files ?? .init() where file.pathExtension == "swift" {
             let name = file.deletingPathExtension().lastPathComponent
             guard !known.contains(name), let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
             let line = source.split(separator: "\n").first {
-                $0.contains(" \u{2014} ") && $0.range(of: #"^[^"/]*"[^"]* — "#, options: .regularExpression) != nil
+                $0.contains("\u{2014}") && $0.drop(while: \.isWhitespace).prefix(2) != "//"
+                    && $0.split(separator: "\"", omittingEmptySubsequences: false).enumerated().contains { part in
+                        part.offset % 2 == 1 && part.element.contains("\u{2014}")
+                            && part.element.contains(where: \.isLetter)
+                    }
             }
             suite.expect(line == nil, "\(name) writes no em dash in a text: \(line ?? "")")
         }

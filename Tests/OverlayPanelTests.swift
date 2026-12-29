@@ -32,15 +32,17 @@ enum OverlayPanelTests {
 
         // HUDs, previews, pickers and the menu's positioning helper: none is a
         // document window, and each floats over other apps' windows. These few
-        // have a plain panel for a reason of their own.
+        // have a plain panel for a reason of their own, or are real windows.
         let own: Set = ["BentoBarView", "QuitAppsPanelController", "NotchLockScreenService", "NotchWindowHost",
-                        "SelectionActionsService", "LauncherBench", "OverlayPanel"]
+                        "SelectionActionsService", "LauncherBench", "OverlayPanel", "BentoSurfacePresenter",
+                        "BentoUtilityWindow", "SettingsWindow", "SnapshotRenderer", "ExtraBrightnessService",
+                        "DisplayModeService", "DockPreviewDragGhost", "AirPlayRouteManager"]
+        let plain = #"\bNS(Panel|Window)\(\s*(contentRect|floating)|class \w+:\s*NS(Panel|Window)\b"#
         let files = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources/Bento"), includingPropertiesForKeys: nil)
         for case let file as URL in files ?? .init() where file.pathExtension == "swift" {
             guard !own.contains(file.deletingPathExtension().lastPathComponent),
                   let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            suite.expect(source.range(of: #"\bNSPanel\((contentRect|floating)|class \w+:\s*NSPanel\b"#,
-                                      options: .regularExpression) == nil,
+            suite.expect(source.range(of: plain, options: .regularExpression) == nil,
                          "\(file.lastPathComponent) builds its floating panels as overlays, which window managers do not list")
         }
     }
