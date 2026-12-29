@@ -3066,7 +3066,7 @@ final class CommandBarService: ObservableObject {
         let bar = FeatureStrings.commandBar(L10n.shared.language)
         var actions: [RowAction] = []
         if let app = installedApp(for: entry) {
-            if let running = runningApplication(for: app) {
+            if let running = runningApplication(for: app, requireExactPath: true) {
                 actions.append(RowAction(id: "quitApp",
                                          title: String(format: bar.quitFormat, app.name),
                                          symbolName: "xmark.circle") { [weak self] in
@@ -3230,7 +3230,8 @@ final class CommandBarService: ObservableObject {
         return KillProcessService.shared.entries.first { $0.pid == pid }
     }
 
-    private func runningApplication(for app: InstalledApps.InstalledApp) -> NSRunningApplication? {
+    private func runningApplication(for app: InstalledApps.InstalledApp,
+                                    requireExactPath: Bool = false) -> NSRunningApplication? {
         let running = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular && !$0.isTerminated
         }
@@ -3240,7 +3241,8 @@ final class CommandBarService: ObservableObject {
         }) {
             return exact
         }
-        guard let bundleID = app.bundleID,
+        // Another build with this identifier may be running outside the app index.
+        guard !requireExactPath, let bundleID = app.bundleID,
               cachedApps.lazy.filter({ $0.bundleID == bundleID }).prefix(2).count == 1 else {
             return nil
         }
@@ -3881,8 +3883,8 @@ final class CommandBarService: ObservableObject {
     /// clipboard, wait for a clean keyboard and press ⌘V for the person.
     private func paste(_ entry: ClipboardHistoryEntry) {
         hide()
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier
-            == ProcessInfo.processInfo.processIdentifier {
+        guard let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              targetPID != ProcessInfo.processInfo.processIdentifier else {
             NSSound.beep()
             return
         }
@@ -3898,51 +3900,22 @@ final class CommandBarService: ObservableObject {
             }
             return
         }
-        ClipboardHistoryService.shared.copy(entry) { copied in
-            guard copied else {
+        ClipboardHistoryService.shared.copyForPaste(entry) { changeCount in
+            guard let changeCount else {
                 NSSound.beep()
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                Self.postPasteWhenModifiersReleased(attempt: 0)
+                let accepted = TransientPaste.shared.pasteCurrentContents(
+                    expectedChangeCount: changeCount,
+                    canPostShortcut: {
+                        !IsSecureEventInputEnabled() && AXIsProcessTrusted()
+                            && NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
+                            && MainActor.assumeIsolated { NSApp.keyWindow == nil }
+                    },
+                    didFail: { NSSound.beep() })
+                if !accepted { NSSound.beep() }
             }
-        }
-    }
-
-    /// The proven dance: ⌘V posted while the summoning chord is still held
-    /// merges with those modifiers and stops being a paste in the target
-    /// app, so wait for a clean keyboard first (15 ms polls, ~1.5 s cap,
-    /// then a settle beat). Secure input means a password field; leave it be.
-    private static func postPasteWhenModifiersReleased(attempt: Int) {
-        let held = CGEventSource.flagsState(.combinedSessionState)
-            .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        if attempt >= 100 {
-            NSSound.beep()
-            return
-        }
-        guard held.isEmpty else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
-                postPasteWhenModifiersReleased(attempt: attempt + 1)
-            }
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            guard !IsSecureEventInputEnabled() else {
-                NSSound.beep()
-                return
-            }
-            guard let source = CGEventSource(stateID: .hidSystemState),
-                  let keyDown = CGEvent(keyboardEventSource: source,
-                                        virtualKey: CGKeyCode(kVK_ANSI_V),
-                                        keyDown: true),
-                  let keyUp = CGEvent(keyboardEventSource: source,
-                                      virtualKey: CGKeyCode(kVK_ANSI_V),
-                                      keyDown: false)
-            else { return }
-            keyDown.flags = .maskCommand
-            keyUp.flags = .maskCommand
-            keyDown.post(tap: .cghidEventTap)
-            keyUp.post(tap: .cghidEventTap)
         }
     }
 

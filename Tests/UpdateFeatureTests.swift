@@ -941,12 +941,12 @@ enum UpdateFeatureTests {
                "installer requires the signed app to match the offered release version")
         suite.expect(installerScript.contains("chown -R"),
                "an elevated install hands the bundle back to the user")
-        suite.expect(installerScript.contains("update-old.$PID"),
-               "the swap backup name is unique per run so a stale root-owned one never blocks it")
-        suite.expect(installerScript.contains("STAGE=\"$DIR/.$NAME.update-new\""),
-               "the staged copy is hidden so search never lists it under the staging name")
-        suite.expect(installerScript.contains("/bin/rm -rf \"$STAGE\" \"$DEST.update-new\""),
-               "a staged copy left under the old visible name is removed along with the hidden one")
+        suite.expect(installerScript.contains("mktemp -d \"$DIR/.bento-update.")
+               && installerScript.contains("BACKUP=\"$WORK/old\"")
+               && installerScript.contains("STAGE=\"$WORK/new\""),
+               "each swap uses private staging and backup paths hidden from Spotlight")
+        suite.expect(!installerScript.contains(".update-old.*") && !installerScript.contains("$DEST.update-new"),
+               "the installer never sweeps neighboring copies or data based on their names")
         suite.expect(installerScript.contains("launchctl asuser"),
                "installer script relaunches as the user when running as root")
         suite.expect(installerScript.contains("$RESULT.progress") && installerScript.contains("finalize"),

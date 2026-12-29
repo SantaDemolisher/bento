@@ -314,6 +314,14 @@ enum ScreenshotNamingTests {
         suite.expect(twice && cased && saved.url.lastPathComponent == "screenshot 1.png", "a file is never in its own way")
         _ = await saved.restoreName()
 
+        let replaced = SavedScreenshot(url: write("Screenshot 20.png"))
+        _ = await replaced.restoreName()
+        try? manager.removeItem(at: replaced.url)
+        _ = write("Screenshot 20.png", "someone else's")
+        replaced.discard()
+        _ = await replaced.restoreName()
+        suite.expect(text("Screenshot 20.png") == "someone else's", "throwing a screenshot away spares another file that took its name")
+
         let auto = write("Screenshot 3.png")
         let named = SavedScreenshot(url: auto)
         _ = await named.rename(to: "Rubric 3.png", isInUse: { _ in false })

@@ -426,7 +426,7 @@ struct MediaWorkspaceView: View {
                 timeRangeRow(start: $gifStart, end: $gifEnd)
                 sizingPicker(selection: $gifSizingRaw)
                 if gifSizing == .resolution {
-                    fpsSliderRow(value: $gifFPS, range: 1...30)
+                    fpsSliderRow(value: $gifFPS.sanitized { min(max($0, 1), 30) }, range: 1...30)
                     HStack(spacing: 10) {
                         stepperInt(l10n.s.mediaWidth, value: $gifWidth, range: 160...1600, step: 80, suffix: "px")
                     }
@@ -916,11 +916,11 @@ struct MediaWorkspaceView: View {
                     Text(imageText.bottomRight).tag(MediaImageWatermarkPosition.bottomRight.rawValue)
                 }
                 .pickerStyle(.menu)
-                stepperDouble(imageText.opacity, value: $imageWatermarkOpacity, range: 0.1...1, step: 0.05, suffix: "%") {
+                stepperDouble(imageText.opacity, value: $imageWatermarkOpacity.sanitized { min(max($0, 0.1), 1) }, range: 0.1...1, step: 0.05, suffix: "%") {
                     "\(Int(($0 * 100).rounded()))"
                 }
                 stepperInt(imageText.margin, value: $imageWatermarkMargin, range: 0...2000, step: 8, suffix: "px")
-                stepperDouble(imageText.scale, value: $imageWatermarkScale, range: 0.05...0.8, step: 0.01, suffix: "%") {
+                stepperDouble(imageText.scale, value: $imageWatermarkScale.sanitized { min(max($0, 0.05), 0.8) }, range: 0.05...0.8, step: 0.01, suffix: "%") {
                     "\(Int(($0 * 100).rounded()))"
                 }
             }

@@ -427,6 +427,7 @@ struct Strings {
     let uninstallerRemove = "Move to Trash"
     let uninstallerCancel = "Cancel"
     let uninstallerConfirmationExpired = "This confirmation is no longer valid. Review the current items and confirm again."
+    let uninstallerStillOpenFormat = "%@ is still open. Quit it, then try again."   // app name
     let uninstallerDoneTitle = "Done!"
     let uninstallerFreedFormat = "%@ removed"      // + size string
     let uninstallerSomeFailed = "Some items couldn’t be moved to the Trash."

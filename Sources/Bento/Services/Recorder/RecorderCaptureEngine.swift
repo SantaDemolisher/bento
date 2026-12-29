@@ -175,8 +175,8 @@ final class RecorderCaptureEngine: NSObject {
     private static func filter(for region: RecorderSupport.Region,
                                in content: SCShareableContent,
                                excluding windowNumbers: [Int]) -> SCContentFilter? {
-        if let windowID = region.windowID,
-           let window = content.windows.first(where: { $0.windowID == windowID }) {
+        if let windowID = region.windowID {
+            guard let window = content.windows.first(where: { $0.windowID == windowID }) else { return nil }
             return SCContentFilter(desktopIndependentWindow: window)
         }
         guard let display = content.displays.first(where: { $0.displayID == region.displayID })

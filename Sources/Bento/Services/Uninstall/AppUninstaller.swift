@@ -343,22 +343,53 @@ final class AppUninstaller: ObservableObject {
             return
         }
         phase = .removing
-        remove(chosen, selection: selection, trashMove: nil)
+        quitThenRemove(chosen, selection: selection)
+    }
+
+    /// An unsaved document or a canceled quit leaves the app open. Its files then stay where they are.
+    private func quitThenRemove(_ chosen: [Leftover], selection: UninstallerSupport.Selection) {
+        let removedByHomebrew = homebrewRemovedApplication
+        guard selection.isCurrent || removedByHomebrew else {
+            remove(chosen, selection: selection, trashMove: nil)
+            return
+        }
+        // Embedded helpers may have other bundle IDs. They are asked to quit too, but can't hold up the removal.
+        for app in NSWorkspace.shared.runningApplications where
+            Self.isOpenCopy(app, of: selection.url)
+            || UninstallerSupport.isNestedBundle(app.bundleURL, in: selection.url) {
+            app.terminate()
+        }
+        waitForQuit(of: selection.url, checksLeft: 50) { [weak self] closed in
+            guard let self, self.phase == .removing else { return }
+            if closed {
+                self.remove(chosen, selection: selection, trashMove: nil)
+            } else if removedByHomebrew {
+                self.phase = .done(freed: self.homebrewRemovalSize, failed: chosen)
+            } else {
+                self.phase = .results
+                QuickToolHUD.show(icon: "exclamationmark.circle",
+                                  message: String(format: L10n.shared.s.uninstallerStillOpenFormat,
+                                                  self.target?.name ?? selection.url.lastPathComponent))
+            }
+        }
+    }
+
+    private func waitForQuit(of url: URL, checksLeft: Int, then finish: @escaping (Bool) -> Void) {
+        let closed = !NSWorkspace.shared.runningApplications.contains { Self.isOpenCopy($0, of: url) }
+        guard !closed, checksLeft > 0 else { return finish(closed) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.waitForQuit(of: url, checksLeft: checksLeft - 1, then: finish)
+        }
+    }
+
+    private static func isOpenCopy(_ app: NSRunningApplication, of url: URL) -> Bool {
+        app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path == url.path
     }
 
     private func remove(_ chosen: [Leftover], selection: UninstallerSupport.Selection,
                         trashMove: UninstallerSupport.TrashMove?) {
         let targetURL = selection.url
         let targetBundleID = selection.bundleID
-        // Quit the app and embedded helpers, which may have other bundle IDs.
-        if trashMove == nil, selection.isCurrent {
-            for app in NSWorkspace.shared.runningApplications where
-                app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL == targetURL
-                || UninstallerSupport.isNestedBundle(app.bundleURL, in: targetURL) {
-                app.terminate()
-            }
-        }
-
         let allowedPaths = allowedRemovalPaths
         let candidateBundleIDs = Set(chosen.compactMap(\.ownerBundleID))
         let candidateGroupIDs = Set(chosen.compactMap(\.ownerGroupID))
@@ -464,8 +495,10 @@ final class AppUninstaller: ObservableObject {
 
             // Items we lack rights for go through Finder: one batch, one admin prompt.
             if !stubborn.isEmpty {
+                // Consent may have waited while an updater replaced a bundle.
+                let consent = AppleScriptRunner.consentToAutomate(bundleID: "com.apple.finder")
                 let stillSafe = stubborn.filter {
-                    targetAllowsRemoval(of: $0)
+                    consent && targetAllowsRemoval(of: $0)
                         && Self.removalIsStillSafe($0.url,
                                                    expectedIdentity: $0.fileIdentity,
                                                    allowedPaths: allowedPaths,
@@ -581,7 +614,6 @@ final class AppUninstaller: ObservableObject {
     /// Asks Finder to trash `urls` in one batch, with its admin prompt.
     private static func trashViaFinder(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        guard AppleScriptRunner.consentToAutomate(bundleID: "com.apple.finder") else { return }
         let targets = urls
             .map { "set end of targets to POSIX file \(AppleScriptRunner.literal($0.path))" }
             .joined(separator: "\n")

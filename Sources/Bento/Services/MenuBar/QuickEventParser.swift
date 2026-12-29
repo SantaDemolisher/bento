@@ -241,7 +241,7 @@ enum QuickEventParser {
             text.replaceSubrange(pick.range, with: timeGap)
             if let offset = take(#"(?<!\bfor\s)\b"# + count + #"(\s+and\s+a\s+half)?\s+(hours?|hrs?|minutes?|mins?)\s+(before|to|after|past)\s+(?:the\s+)?"# + timeGap,
                                  from: &text, leaving: timeGap) {
-                shift = Int((value(offset[1]) + (offset[2].isEmpty ? 0 : 0.5)) * (offset[3].hasPrefix("h") ? 60 : 1))
+                shift = Int(min((value(offset[1]) + (offset[2].isEmpty ? 0 : 0.5)) * (offset[3].hasPrefix("h") ? 60 : 1), 1_000_000))
                     * (["before", "to"].contains(offset[4]) ? -1 : 1)
             } else if isName {
                 text = whole
@@ -457,7 +457,9 @@ enum QuickEventParser {
                 + names + ")(?:" + half(reminder) + ")?" + timeEnd, { groups, _ in
                 let hour = groups[8]
                 guard let read = minutes(hour: Int(hour) == nil ? String(Int(value(hour))) : hour, minute: "", meridiem: groups[9]) else { return .other }
-                let amount = !groups[1].isEmpty ? 15 : !groups[3].isEmpty ? 30 : Int(value(groups[4] + groups[6]))
+                let shift = !groups[1].isEmpty ? 15 : !groups[3].isEmpty ? 30 : value(groups[4] + groups[6])
+                guard shift < 1440 else { return .other }
+                let amount = Int(shift)
                 let isBefore = !(groups[2] + groups[5] + groups[7]).isEmpty
                 let total = (read + (isBefore ? -amount : amount) + 1440) % 1440
                 return .means(Clock(hour: total < 60 && groups[9].isEmpty ? 12 : total / 60, minute: total % 60, says: groups[9],

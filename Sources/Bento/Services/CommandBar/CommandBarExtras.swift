@@ -8,7 +8,7 @@ import CoreWLAN
 /// Types into the app with the caret, once the summoning chord is released
 /// so characters don't land as shortcuts.
 enum CommandBarTyping {
-    static func post(text: String, attempt: Int) {
+    static func post(text: String, targetPID: pid_t, attempt: Int) {
         let held = CGEventSource.flagsState(.combinedSessionState)
             .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
         if attempt >= 100 {
@@ -17,12 +17,17 @@ enum CommandBarTyping {
         }
         guard held.isEmpty else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
-                post(text: text, attempt: attempt + 1)
+                post(text: text, targetPID: targetPID, attempt: attempt + 1)
             }
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            guard !IsSecureEventInputEnabled() else {
+            let canPost = {
+                !IsSecureEventInputEnabled() && AXIsProcessTrusted()
+                    && NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
+                    && MainActor.assumeIsolated { NSApp.keyWindow == nil }
+            }
+            guard canPost() else {
                 NSSound.beep()
                 return
             }
@@ -30,7 +35,8 @@ enum CommandBarTyping {
                                              typedTrigger: "",
                                              text: text,
                                              trailingKeyCode: nil,
-                                             trailingFlags: [])
+                                             trailingFlags: [],
+                                             canPost: canPost)
         }
     }
 }

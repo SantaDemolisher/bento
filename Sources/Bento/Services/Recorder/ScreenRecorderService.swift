@@ -153,6 +153,7 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
     }
 
     var isPaused: Bool { pauseClock.isPaused }
+    var writerFailed: Bool { writer.hasFailed }
 
     func pause(at time: CFTimeInterval) -> Bool {
         pauseClock.pause(at: time)
@@ -596,6 +597,10 @@ final class ScreenRecorderService: ObservableObject {
 
     private func tickElapsed() {
         guard isRecording, let session else { return }
+        if session.writerFailed {
+            stop()
+            return
+        }
         elapsedSeconds = Int(session.elapsed(at: CACurrentMediaTime()))
         indicator?.update(elapsed: RecorderSupport.elapsedLabel(seconds: elapsedSeconds))
         checkDiskSpace()

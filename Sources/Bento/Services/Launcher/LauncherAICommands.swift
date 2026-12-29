@@ -60,6 +60,17 @@ enum LauncherAICommands {
         session.send(prompt, displayAs: label)
     }
 
+    private static func clipboardText() -> String? {
+        let board = NSPasteboard.general
+        let change = board.changeCount
+        guard let types = board.types?.map(\.rawValue),
+              !ClipboardHistorySensitiveText.isConcealed(types),
+              !ClipboardHistorySensitiveText.isTransient(types),
+              let text = board.string(forType: .string), board.changeCount == change,
+              !ClipboardHistorySensitiveText.looksSensitive(text) else { return nil }
+        return text
+    }
+
     /// Runs one quick command on the selection, or the clipboard.
     static func run(_ command: QuickCommand) {
         let text = FeatureStrings.launcher(L10n.shared.language)
@@ -69,7 +80,7 @@ enum LauncherAICommands {
         if !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             source = selected
             context = text.aiContextSelection
-        } else if let copied = NSPasteboard.general.string(forType: .string),
+        } else if let copied = clipboardText(),
                   !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             source = copied
             context = text.aiContextClipboard
