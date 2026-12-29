@@ -16,6 +16,8 @@ struct DictationMachine {
     /// Follows a key that is down now; nil when macOS doesn't show it as down.
     var keyWatch: (Int64) -> (() -> Bool)?
     var front: () -> (pid: pid_t, bundleID: String?)?
+    /// Bento's own window that has the keyboard, over the app in front.
+    var ownWindow: () -> NSWindow?
     var focus: (pid_t) async -> DictationFocus
     var accessibility: () -> Bool
     var microphone: () -> Permissions.MicrophonePermissionState
@@ -59,6 +61,7 @@ extension DictationMachine {
                 return { CGEventSource.keyState(state, key: code) }
             },
             front: { NSWorkspace.shared.frontmostApplication.map { ($0.processIdentifier, $0.bundleIdentifier) } },
+            ownWindow: { NSApp.keyWindow },
             focus: { pid in await Task.detached { DictationFocus.read(pid) }.value },
             accessibility: { AXIsProcessTrusted() },
             microphone: {

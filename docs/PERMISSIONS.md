@@ -9,11 +9,13 @@ You can review or change every grant in System Settings, under Privacy and Secur
 | Accessibility | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and keyboard feedback |
 | Screen Recording | Yes | Window previews, screenshots, copy text from screen, magnified color picking and screen recordings |
 | System Audio Recording | Yes | Volume mixer, optional live equalizer and system audio capture for recordings |
-| Microphone | Yes | Your voice in a screen recording, only when you turn it on |
+| Microphone | Yes | Dictation, the input level meter, and your voice in a screen recording, only when you turn it on |
+| Speech Recognition | Yes | Dictation, if macOS asks for it |
 | Camera | Yes | The camera preview mirror, floating or inside the notch |
-| Calendars | Yes | Upcoming appointments in the notch |
+| Calendars | Yes | Appointments in the notch and in Today, event alerts, and the events you add |
+| Reminders | Yes | What is due in Today, the launcher's Reminders page, and the reminders you add |
 | Bluetooth | Yes | Accessory battery levels in Monitor, optional accessory alerts in the notch and Bluetooth on sleep |
-| Files and Folders | Yes | Monitoring downloads in a folder you choose |
+| Files and Folders | Yes | Monitoring downloads in a folder you choose, and Ready to Check for projects in Documents, on the Desktop or on another disk |
 | Notifications | Yes | Keep awake, battery, Monitor and update alerts |
 | Full Disk Access | Yes | A deeper uninstaller scan and the optional cleanup offer for apps moved to the Trash |
 | Administrator (one time) | Yes | Password free closed lid toggling |
@@ -71,11 +73,19 @@ The color picker also uses this permission for Bento's magnifier and keyboard co
 
 **Why it comes up.** macOS asks before an app can record your microphone.
 
-**What uses it.** The screen recorder, only when you turn on microphone audio. Your voice is kept on a separate track so you can adjust or remove it in the editor.
+**What uses it.**
 
-**If you say no.** Screen recording still works without your microphone. System audio remains a separate choice.
+- Dictation, only while you hold its shortcut or have locked it on. Your speech becomes text on this Mac, and the sound is not kept.
+- The input level meter, only while it is on screen. It keeps no sound.
+- The screen recorder, only when you turn on microphone audio. Your voice is kept on a separate track so you can adjust or remove it in the editor.
+
+**If you say no.** Dictation and the meter need it. Screen recording still works without your microphone, and system audio remains a separate choice.
 
 **Optional.** Yes. Microphone audio stays in the recording on your Mac unless you share the finished video yourself.
+
+## Speech Recognition
+
+Dictation uses Apple's speech model on this Mac, on macOS 26 and later. If macOS asks for Speech Recognition, dictation is the only feature that uses it. No sound is sent anywhere.
 
 ## Camera
 
@@ -89,7 +99,11 @@ The color picker also uses this permission for Bento's magnifier and keyboard co
 
 ## Calendars
 
-The optional notch calendar asks for access when you press its permission button. macOS calls this full calendar access; Bento uses it only to read appointments and never modifies them. If access is denied, the calendar shows a System Settings shortcut while the rest of the notch remains available. Event content stays on this Mac.
+Bento asks for access when you press a permission button, such as the one in the notch calendar or in Today. macOS calls this full calendar access. Bento reads your appointments and adds the events you type yourself. It never changes or deletes an event. If access is denied, the calendar shows a System Settings shortcut while everything else remains available. Bento sends your events nowhere; a calendar you sync is synced by macOS.
+
+## Reminders
+
+Bento asks for access when you press Allow Reminders. It shows what is due in Today and on the launcher's Reminders page, adds the reminders you type and ticks off the ones you complete. If you say no, that card disappears from Today and nothing else changes. Bento sends your reminders nowhere; lists you sync are synced by macOS.
 
 ## Bluetooth
 
@@ -108,6 +122,8 @@ The optional notch calendar asks for access when you press its permission button
 ## Files and Folders
 
 Download monitoring watches only the folder you choose in the system picker. Folder access is stored as a local bookmark and does not travel in a settings backup. If the folder becomes unavailable or access is revoked, the notch asks you to choose it again. It does not scan other folders or need Full Disk Access for this feature.
+
+Ready to Check reads the git state of project folders your coding agents worked in. For a project in Documents, on the Desktop or on another disk, macOS may ask first, and only after you click Check. If you say no, that project stays out of the list.
 
 ## Notifications
 

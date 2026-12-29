@@ -346,6 +346,7 @@ final class FeatureRuntime: ObservableObject {
             else { NotchCalendarService.shared.stop() }
         },
         .notchAgents: {
+            ReviewQueue.shared.start()
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
             else { AgentUsageService.shared.syncWithPreferences() }
         },

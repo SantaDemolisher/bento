@@ -174,7 +174,8 @@ enum DictationTests {
         var secure = false, active = true, keyDown = true, muted = false, busy = false, busyLater = false, slow = 0.0, accessible = true, on = true, pastes = true, pasteWaits = false
         var microphone = Permissions.MicrophonePermissionState.granted, model = DictationModelState.ready(DictationTests.format)
         var words = "so, um, hello", hears = true, downloads = true, models: [String: DictationModelState] = [:], whileDownloading = {}
-        let notes = NotificationCenter()
+        let notes = NotificationCenter(), scratchpad = NSWindow(), alert = NSWindow()
+        var ownWindow: NSWindow?
         private(set) var micOn = false, asked = 0, opened = 0, pasted: [String] = [], copied: [String] = [], shown: [DictationMessage] = []
         private(set) var micChanged: ((DictationMicrophoneEvent) -> Void)?, escapes: [GlobalShortcut] = [], waiting: (allowed: () -> Bool, done: (Bool) -> Void)?
         var last: DictationMessage? { shown.last { if case .listening = $0 { return false } else { return true } } }
@@ -194,7 +195,7 @@ enum DictationTests {
 
         lazy var service = DictationService(machine: DictationMachine(
             now: { self.now }, isOn: { self.on }, sessionActive: { self.active }, secureInput: { self.secure },
-            keyWatch: { _ in self.keyDown ? { self.keyDown } : nil }, front: { self.front.map { ($0, self.bundle) } },
+            keyWatch: { _ in self.keyDown ? { self.keyDown } : nil }, front: { self.front.map { ($0, self.bundle) } }, ownWindow: { self.ownWindow },
             focus: { _ in await MainActor.run { DictationFocus(window: self.window, isText: self.isText) } },
             accessibility: { self.accessible }, microphone: { self.microphone }, askMicrophone: { self.asked += 1 }, isMuted: { self.muted }, keyboardTaken: { self.busy },
             model: { language in await MainActor.run { self.models[language] ?? self.model } }, ear: { _, _ in Ear(self) },
@@ -360,6 +361,14 @@ enum DictationTests {
         result("no Accessibility", pasted: [], copied: [said], says: .copied(text.copiedNoAccess)) { $0.accessible = false }
         result("the paste failed", pasted: [], copied: [said], says: .copied(text.copiedNoPaste)) { $0.pastes = false }
         result("Cleaning Mode starts before the paste", pasted: [], copied: [said], says: .copied(text.copiedNoPaste)) { $0.busyLater = true }
+        result("an event alert covers the document", pasted: [], copied: [said], says: .copied(text.copiedNoPaste)) { $0.ownWindow = $0.alert }
+        for closed in [false, true] {
+            let mac = Mac()
+            mac.ownWindow = mac.scratchpad; mac.hold()
+            if closed { mac.ownWindow = nil }
+            mac.service.release(); mac.settle()
+            suite.expect(mac.pasted == [typed], "Bento's own window that had the keyboard from the start is no obstacle, closed \(closed)")
+        }
         result("nothing heard", pasted: [], copied: [], says: .nothing) { $0.words = "  " }
         result("only a filler", pasted: [], copied: [], says: .nothing) { $0.words = "Um." }
         result("the engine failed", pasted: [], copied: [], says: .problem(text.failed, nil)) { $0.hears = false }

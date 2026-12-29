@@ -105,6 +105,12 @@ enum ReviewQueueTests {
         suite.expect(!read(asked: false) && list.checkouts[0].mayBeRead(asked: false, asking: []), "a refused one waits again, others never do")
         let old = Data(#"{"checkouts":[{"root":"/a","agent":"claude","seen":0,"ignored":true}],"swept":0}"#.utf8)
         suite.expect((try? JSONDecoder().decode(ReviewCheckoutList.self, from: old))?.checkouts.first?.ignored == true, "an older list still opens")
+        var off = ReviewCheckoutList(swept: now, sweptRoots: ["/logs"])
+        off.note("/kept", agent: .claude, at: now)
+        off.note("/ignored", agent: .codex, at: now)
+        off.set(\.ignored, to: true, root: "/ignored")
+        suite.expect(off.ignored.checkouts.map(\.root) == ["/ignored"] && off.ignored.horizon(for: ["/logs"], now: now) < now.addingTimeInterval(-86_400),
+                     "turned off, only the ignored folders stay saved, and turning it on again looks back as at first")
         let card = ReviewCardContent(all: [], skipped: 2, older: 3, expanded: false, showsOlder: false, checking: nil, needsGit: false)
         suite.expect(card.message == nil && card.footer == .more(2), "folders waiting are offered, not called caught up")
     }
@@ -291,6 +297,18 @@ enum ReviewQueueTests {
         suite.expect(result.problem == nil && result.branch == "main" && result.files == 0, "the repository is still read: \(result)")
         suite.expect(programsRun().isEmpty, "no filter program runs: \(programsRun())")
         suite.expect(contents() == before, "a check leaves every file, .git included, as it was")
+
+        // Git gets a name with accents or broken bytes spelled differently, so it can't be switched off.
+        let config = (try? Data(contentsOf: URL(fileURLWithPath: repo + "/.git/config"))) ?? Data()
+        for name in [Data("caf\u{e9}".utf8), Data("cafe\u{301}".utf8), Data([0x65, 0xFF])] {
+            let filter = Data("[filter \"".utf8) + name + Data("\"]\n\tclean = \(script) clean\n".utf8)
+            try? (config + filter).write(to: URL(fileURLWithPath: repo + "/.git/config"))
+            try? (Data("*.clean filter=".utf8) + name + Data("\n".utf8)).write(to: URL(fileURLWithPath: repo + "/.gitattributes"))
+            touch(-300)
+            let result = ReviewGit(path: path, timeout: 20).check(repo)
+            suite.expect(result.problem == .failed && programsRun().isEmpty,
+                         "a filter named \(Array(name)) keeps the folder unread: \(result), ran \(programsRun())")
+        }
     }
 
     /// Real git, in a folder of its own.

@@ -101,6 +101,9 @@ struct ReviewCheckoutList: Codable, Equatable {
         checkouts.removeAll { gone.contains($0.root) || (!$0.ignored && now.timeIntervalSince($0.seen) > Self.retention) }
     }
 
+    /// What stays saved while Ready to Check is off. Turned on again, it looks through every log anew.
+    var ignored: ReviewCheckoutList { ReviewCheckoutList(checkouts: checkouts.filter(\.ignored)) }
+
     /// Those last worked in by an agent that is on, from the last week or before it.
     func recent(now: Date, providers: [AgentProvider] = AgentProvider.allCases, older: Bool = false) -> [ReviewCheckout] {
         checkouts.filter {

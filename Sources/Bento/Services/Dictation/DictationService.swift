@@ -35,6 +35,7 @@ final class DictationService: ObservableObject {
         let id = UUID(), ear: DictationHearing, front: (pid: pid_t, bundleID: String?)?, language: String, since: TimeInterval
         let keyIsDown: (() -> Bool)?
         let hint: String
+        weak var ownWindow: NSWindow?
         /// Nil until the microphone delivers, so nothing says Listening before it is true.
         var level: Double?, focus: DictationFocus?, missed = 0
         /// The text while the paste waits for the modifiers to go up.
@@ -177,7 +178,7 @@ final class DictationService: ObservableObject {
         let shortcut = GlobalShortcutRole.dictation.savedShortcut
         let run = Run(ear: machine.ear(language, format), front: machine.front(), language: language, since: machine.now(),
                       keyIsDown: machine.keyWatch(shortcut.keyCode),
-                      hint: gesture.locked ? text.locked(shortcut.displayString) : text.listening)
+                      hint: gesture.locked ? text.locked(shortcut.displayString) : text.listening, ownWindow: machine.ownWindow())
         self.run = run
         state = .listening
         // While the shortcut is held, Esc arrives together with its modifiers.
@@ -293,7 +294,9 @@ final class DictationService: ObservableObject {
         self.run?.typing = said
         if keyIsDownAgain { goBeforeThePaste() }
         machine.paste(DictationText.typed(said, language: run.language, into: front.bundleID), { [weak self, machine] in
-            self?.run?.id == run.id && machine.front()?.pid == front.pid && !machine.secureInput() && !machine.keyboardTaken()
+            // An event alert that came up meanwhile would take the text.
+            let alert = machine.ownWindow().map { $0 !== run.ownWindow } ?? false
+            return self?.run?.id == run.id && machine.front()?.pid == front.pid && !alert && !machine.secureInput() && !machine.keyboardTaken()
         }, { [weak self] typed in
             guard let self, self.run?.id == run.id else { return }
             if typed { end(focus.isText == true ? .inserted : .unsure) } else { copy(said, text.copiedNoPaste) }
