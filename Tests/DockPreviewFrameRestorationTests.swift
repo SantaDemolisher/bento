@@ -31,7 +31,7 @@ enum DockPreviewFrameRestorationTests {
     static var currentScreen: Screen?
     static var checks = 0
     static func screen(_ id: UInt32) -> Screen? { currentScreen }
-    static func axFrame(_ rect: CGRect) -> CGRect { rect }
+    enum NSScreen { static func flipped(_ rect: CGRect) -> CGRect { rect } }
 
     static func run(_ suite: TestSuite) {
         let original = CGRect(x: 0, y: 25, width: 1440, height: 875)

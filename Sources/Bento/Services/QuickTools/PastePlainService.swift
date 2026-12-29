@@ -133,11 +133,9 @@ final class PastePlainService: ObservableObject {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let pid = app.processIdentifier
         if noMatchStyleItem[pid] == true { return nil }
-        let application = AXUIElementCreateApplication(pid)
         // A busy target must not hold the main thread for AX's default
         // multi-second timeout; every traversed element gets the same bound.
-        AXUIElementSetMessagingTimeout(application, 0.35)
-        guard let menuBar: AXUIElement = Self.attribute(kAXMenuBarAttribute, from: application) else {
+        guard let menuBar = AXUIElement.app(pid).axElement(kAXMenuBarAttribute) else {
             return nil
         }
         var visited = 0
@@ -146,7 +144,7 @@ final class PastePlainService: ObservableObject {
             if noMatchStyleItem.count > 64 { noMatchStyleItem.removeAll() }
             return nil
         }
-        return { AXUIElementPerformAction(item, kAXPressAction as CFString) == .success }
+        return { item.axPerform(kAXPressAction) }
     }
 
     /// Depth 3 is a direct item of a top level menu (bar, bar item, menu,
@@ -158,33 +156,23 @@ final class PastePlainService: ObservableObject {
                                            visited: inout Int) -> AXUIElement? {
         guard depth <= 3, visited < 600 else { return nil }
         visited += 1
-        AXUIElementSetMessagingTimeout(element, 0.35)
+        element.axTimeout(0.35)
 
-        let command: String? = attribute(kAXMenuItemCmdCharAttribute, from: element)
-        let modifiers: NSNumber? = attribute(kAXMenuItemCmdModifiersAttribute, from: element)
-        let enabled: NSNumber? = attribute(kAXEnabledAttribute, from: element)
+        let command = element.axString(kAXMenuItemCmdCharAttribute)
+        let modifiers = element.axValue(kAXMenuItemCmdModifiersAttribute) as? NSNumber
         if QuickToolsSupport.isMatchStyleEquivalent(commandCharacter: command,
                                                     modifierMask: modifiers?.uint32Value,
-                                                    isEnabled: enabled?.boolValue != false) {
+                                                    isEnabled: element.axBool(kAXEnabledAttribute) != false) {
             return element
         }
 
         guard depth < 3 else { return nil }
-        let children: [AXUIElement] = attribute(kAXChildrenAttribute, from: element) ?? []
-        for child in children {
+        for child in element.axChildren {
             if let match = findMatchStyleItem(in: child, depth: depth + 1, visited: &visited) {
                 return match
             }
         }
         return nil
-    }
-
-    private static func attribute<T>(_ name: String, from element: AXUIElement) -> T? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else {
-            return nil
-        }
-        return value as? T
     }
 
     /// The clipboard's text without any formatting: the plain string when

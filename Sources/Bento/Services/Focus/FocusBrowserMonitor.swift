@@ -88,8 +88,7 @@ final class FocusBrowserMonitor {
         stop()
         guard let target, AXIsProcessTrusted() else { return }
         let pid = target.processIdentifier
-        let root = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(root, 0.10)
+        let root = AXUIElement.app(pid, timeout: 0.10)
         var observer: AXObserver?
         let status = AXObserverCreate(pid, { _, _, notification, context in
             guard let context else { return }
@@ -150,17 +149,17 @@ final class FocusBrowserMonitor {
     }
 
     private func currentURL() -> URL? {
-        guard let root, let current: AXUIElement = Self.attribute(root, kAXFocusedWindowAttribute) else { return nil }
+        guard let root, let current = root.axElement(kAXFocusedWindowAttribute) else { return nil }
         if window.map({ !CFEqual($0, current) }) ?? true {
             removeElementObservers()
             window = current
             address = nil
             observe(current)
         }
-        if let address, let value: String = Self.attribute(address, kAXValueAttribute) {
+        if let address, let value = address.axString(kAXValueAttribute) {
             // Typing a new URL is not a navigation. Wait for the address
             // field to lose focus before attributing or blocking it.
-            guard Self.attribute(address, kAXFocusedAttribute) != true else { return nil }
+            guard address.axBool(kAXFocusedAttribute) != true else { return nil }
             return Self.webURL(value)
         }
         // Some browsers regenerate the toolbar on a tab or mode switch.
@@ -170,8 +169,8 @@ final class FocusBrowserMonitor {
             address = field
             observe(field)
         }
-        if let field = candidate.address, let value: String = Self.attribute(field, kAXValueAttribute) {
-            guard Self.attribute(field, kAXFocusedAttribute) != true else { return nil }
+        if let field = candidate.address, let value = field.axString(kAXValueAttribute) {
+            guard field.axBool(kAXFocusedAttribute) != true else { return nil }
             return Self.webURL(value)
         }
         return candidate.page
@@ -206,34 +205,27 @@ final class FocusBrowserMonitor {
         while index < queue.count && index < 115 {
             let (node, insideToolbar) = queue[index]
             index += 1
-            let role: String = attribute(node, kAXRoleAttribute) ?? ""
+            let role = node.axRole ?? ""
             if role == "AXWebArea" {
-                if page == nil, let url: URL = attribute(node, kAXURLAttribute) { page = webURL(url.absoluteString) }
+                if page == nil, let url = node.axURL(kAXURLAttribute) { page = webURL(url.absoluteString) }
                 continue
             }
             let toolbar = insideToolbar || role == kAXToolbarRole
             if role == kAXTextFieldRole || role == kAXComboBoxRole {
-                let identifier: String = attribute(node, kAXIdentifierAttribute) ?? ""
-                let description: String = attribute(node, kAXDescriptionAttribute) ?? ""
+                let identifier = node.axString(kAXIdentifierAttribute) ?? ""
+                let description = node.axString(kAXDescriptionAttribute) ?? ""
                 let tag = "\(identifier) \(description)".trimmingCharacters(in: .whitespaces).lowercased()
                 let knownAddress = ["address", "omnibox", "urlbar", "location bar", "smart search"].contains {
                     tag.contains($0)
                 }
                 if knownAddress || (toolbar && tag.isEmpty
-                    && (attribute(node, kAXValueAttribute) as String?).flatMap(webURL) != nil) {
+                    && node.axString(kAXValueAttribute).flatMap(webURL) != nil) {
                     return (node, page)
                 }
             }
-            let children: [AXUIElement] = attribute(node, kAXChildrenAttribute) ?? []
-            queue.append(contentsOf: children.prefix(30).map { ($0, toolbar) })
+            queue.append(contentsOf: node.axChildren.prefix(30).map { ($0, toolbar) })
         }
         return (nil, page)
-    }
-
-    private static func attribute<T>(_ element: AXUIElement, _ name: String) -> T? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
-        return value as? T
     }
 
     private static func webURL(_ raw: String) -> URL? {

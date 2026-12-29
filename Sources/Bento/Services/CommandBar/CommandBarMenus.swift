@@ -24,16 +24,14 @@ enum CommandBarMenus {
     /// The menu commands of `pid`. Blocking: call it off the main thread.
     static func items(for pid: pid_t) -> [CommandBarMenuItem] {
         guard AXIsProcessTrusted() else { return [] }
-        let app = AXUIElementCreateApplication(pid)
         // A hung app must not hold the walk.
-        AXUIElementSetMessagingTimeout(app, 0.35)
-        guard let menuBar = copyElement(app, kAXMenuBarAttribute) else { return [] }
+        guard let menuBar = AXUIElement.app(pid).axElement(kAXMenuBarAttribute) else { return [] }
 
         var collected: [CommandBarMenuItem] = []
-        for menu in children(of: menuBar) {
-            guard let title = copyString(menu, kAXTitleAttribute), !title.isEmpty,
+        for menu in menuBar.axChildren {
+            guard let title = title(of: menu), !title.isEmpty,
                   !skippedTopLevelTitles.contains(title) else { continue }
-            for child in children(of: menu) {
+            for child in menu.axChildren {
                 collect(child, path: [title], into: &collected, depth: 1)
                 if collected.count >= maximumItems { return collected }
             }
@@ -46,18 +44,18 @@ enum CommandBarMenus {
                                 into collected: inout [CommandBarMenuItem],
                                 depth: Int) {
         guard depth <= maximumDepth, collected.count < maximumItems else { return }
-        let role = copyString(element, kAXRoleAttribute)
+        let role = element.axRole
         if role == kAXMenuRole as String {
-            for child in children(of: element) {
+            for child in element.axChildren {
                 collect(child, path: path, into: &collected, depth: depth + 1)
             }
             return
         }
         guard role == kAXMenuItemRole as String,
-              let title = copyString(element, kAXTitleAttribute),
+              let title = title(of: element),
               !title.isEmpty else { return }
 
-        let submenus = children(of: element)
+        let submenus = element.axChildren
         if !submenus.isEmpty {
             // A title that only opens another menu is not a command.
             for child in submenus {
@@ -65,7 +63,7 @@ enum CommandBarMenus {
             }
             return
         }
-        guard isEnabled(element) else { return }
+        guard element.axBool(kAXEnabledAttribute) != false else { return }
         collected.append(CommandBarMenuItem(path: path,
                                             title: title,
                                             shortcut: shortcut(of: element),
@@ -75,51 +73,17 @@ enum CommandBarMenus {
     /// Presses a menu command; the bar never activates, so the app stays in front.
     @discardableResult
     static func press(_ item: CommandBarMenuItem) -> Bool {
-        AXUIElementPerformAction(item.element, kAXPressAction as CFString) == .success
+        item.element.axPerform(kAXPressAction)
     }
 
-    // MARK: - Accessibility reading
-
-    private static func children(of element: AXUIElement) -> [AXUIElement] {
-        guard let raw = copyValue(element, kAXChildrenAttribute) else { return [] }
-        // Check the type first: a wrong cast on an AX value crashes.
-        guard CFGetTypeID(raw) == CFArrayGetTypeID() else { return [] }
-        return (raw as? [AXUIElement]) ?? []
-    }
-
-    private static func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        guard let raw = copyValue(element, attribute),
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-        return (raw as! AXUIElement)
-    }
-
-    private static func copyString(_ element: AXUIElement, _ attribute: String) -> String? {
-        guard let raw = copyValue(element, attribute),
-              CFGetTypeID(raw) == CFStringGetTypeID() else { return nil }
-        return (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func copyValue(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-        else { return nil }
-        return value
-    }
-
-    private static func isEnabled(_ element: AXUIElement) -> Bool {
-        guard let raw = copyValue(element, kAXEnabledAttribute),
-              CFGetTypeID(raw) == CFBooleanGetTypeID() else { return true }
-        return (raw as? Bool) ?? true
+    private static func title(of element: AXUIElement) -> String? {
+        element.axString(kAXTitleAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func shortcut(of element: AXUIElement) -> String? {
-        guard let character = copyString(element, "AXMenuItemCmdChar"), !character.isEmpty
-        else { return nil }
-        var modifiers = 0
-        if let raw = copyValue(element, "AXMenuItemCmdModifiers"),
-           CFGetTypeID(raw) == CFNumberGetTypeID() {
-            modifiers = (raw as? Int) ?? 0
-        }
+        guard let character = element.axString(kAXMenuItemCmdCharAttribute)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !character.isEmpty else { return nil }
+        let modifiers = element.axValue(kAXMenuItemCmdModifiersAttribute) as? Int ?? 0
         // Carbon mask: shift 1, option 2, control 4; bit 8 drops Command.
         var glyphs = ""
         if modifiers & 0x04 != 0 { glyphs += "⌃" }

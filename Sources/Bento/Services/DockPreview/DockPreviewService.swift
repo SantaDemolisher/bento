@@ -162,7 +162,7 @@ final class DockPreviewService: ObservableObject {
     /// Whether a preview panel (session or pinned) covers the given top-left-
     /// origin global point.
     func panelCovers(axPoint: CGPoint) -> Bool {
-        let point = appKitPoint(fromAX: axPoint)
+        let point = NSScreen.flipped(axPoint)
         if isVisible, activePanelFrame?.contains(point) == true { return true }
         return pinnedPanelWindows.values.contains { $0.isVisible && $0.frame.contains(point) }
     }
@@ -302,7 +302,7 @@ final class DockPreviewService: ObservableObject {
         let pointer = NSEvent.mouseLocation
         let visibleFrame = (NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
             ?? NSScreen.withMouse)?.visibleFrame ?? .zero
-        let origin = axPoint(fromAppKit: DockPreviewSupport.dragOrigin(
+        let origin = NSScreen.flipped(DockPreviewSupport.dragOrigin(
             pointer: pointer,
             windowSize: item.frame.size,
             visibleFrame: visibleFrame
@@ -399,7 +399,7 @@ final class DockPreviewService: ObservableObject {
         // Nothing checks whether the tap is running: the only caller is the tap
         // callback, which cannot run unless it is.
         guard !isVisible, pendingHover == nil else { return false }
-        let point = appKitPoint(fromAX: axPoint)
+        let point = NSScreen.flipped(axPoint)
         guard !isNearDock(point) else { return false }
         lastAXMousePoint = axPoint
         lastAppKitMousePoint = point
@@ -454,7 +454,7 @@ final class DockPreviewService: ObservableObject {
         // A drag owns the pointer until it lifts.
         guard !isDraggingWindow else { return }
         lastAXMousePoint = axPoint
-        let point = appKitPoint(fromAX: axPoint)
+        let point = NSScreen.flipped(axPoint)
         lastAppKitMousePoint = point
 
         if isVisible {
@@ -556,7 +556,7 @@ final class DockPreviewService: ObservableObject {
             return
         }
 
-        let point = appKitPoint(fromAX: axPoint)
+        let point = NSScreen.flipped(axPoint)
         let isInsidePanel = activePanelFrame?.contains(point) == true
         let initialDecision = DockPreviewSupport.mouseDownDecision(isVisible: isVisible,
                                                                    isPinned: isPinned,
@@ -652,7 +652,7 @@ final class DockPreviewService: ObservableObject {
 
     private func beginHoverIfStillValid(token: UUID, initialHit: DockHit) {
         guard pendingHover?.token == token else { return }
-        let point = lastAXMousePoint ?? axPoint(fromAppKit: initialHit.iconFrame.center)
+        let point = lastAXMousePoint ?? NSScreen.flipped(initialHit.iconFrame.center)
         guard let hit = dockHit(at: point),
               hit.app.processIdentifier == initialHit.app.processIdentifier
         else {
@@ -1070,10 +1070,8 @@ final class DockPreviewService: ObservableObject {
         // the system-wide element can tell whose it is.
         var overlayHit: AXUIElement?
         func systemWideHitProcessID() -> pid_t? {
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),
-                                                   Float(axPoint.x), Float(axPoint.y),
-                                                   &overlayHit) == .success else { return nil }
-            return overlayHit.flatMap { pid(of: $0) }
+            overlayHit = .under(axPoint)
+            return overlayHit?.axPID
         }
 
         guard DockClickSupport.dockOwnsPoint(
@@ -1083,14 +1081,16 @@ final class DockPreviewService: ObservableObject {
             dockLayer: Int(CGWindowLevelForKey(.dockWindow)),
             ownProcessID: getpid(),
             accessibilityHitProcessID: systemWideHitProcessID
-        ), let element = overlayHit ?? dockElement(at: axPoint, dockPID: dockPID) else { return nil }
+        ), let element = overlayHit
+            ?? AXUIElement.app(dockPID, timeout: DockPreviewSupport.dockHitTimeout).axElement(at: axPoint)
+        else { return nil }
 
         // Resolving by bundle comes first, for the whole chain.
-        let chain = elementAndParents(from: element).filter { pid(of: $0) == dockPID }
+        let chain = elementAndParents(from: element).filter { $0.axPID == dockPID }
         for candidate in chain {
             switch DockTileResolver.resolution(forTile: candidate) {
             case .instance(let app):
-                guard let frame = appKitFrame(of: candidate) else { continue }
+                guard let frame = candidate.axFrame.map(NSScreen.flipped) else { continue }
                 return DockHit(app: app, iconFrame: frame, preferences: preferences)
             case .unpaired:
                 return nil
@@ -1099,22 +1099,12 @@ final class DockPreviewService: ObservableObject {
             }
         }
         for candidate in chain {
-            guard let frame = appKitFrame(of: candidate),
+            guard let frame = candidate.axFrame.map(NSScreen.flipped),
                   let app = applicationByLabel(forDockElement: candidate)
             else { continue }
             return DockHit(app: app, iconFrame: frame, preferences: preferences)
         }
         return nil
-    }
-
-    /// The Dock element under the pointer, asked of the Dock alone.
-    private func dockElement(at axPoint: CGPoint, dockPID: pid_t) -> AXUIElement? {
-        let dock = AXUIElementCreateApplication(dockPID)
-        AXUIElementSetMessagingTimeout(dock, DockPreviewSupport.dockHitTimeout)
-        var element: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(dock, Float(axPoint.x), Float(axPoint.y),
-                                               &element) == .success else { return nil }
-        return element
     }
 
     /// Last resort for a Dock element whose chain named no bundle at all, or
@@ -1142,7 +1132,7 @@ final class DockPreviewService: ObservableObject {
                               kAXDescriptionAttribute as String,
                               kAXHelpAttribute as String,
                               kAXValueAttribute as String] {
-                if let value = stringAttribute(candidate, attribute), !value.isEmpty {
+                if let value = candidate.axString(attribute), !value.isEmpty {
                     result.append(value)
                 }
             }
@@ -1154,7 +1144,7 @@ final class DockPreviewService: ObservableObject {
         var result = [element]
         var current = element
         for _ in 0..<8 {
-            guard let parent = elementAttribute(current, kAXParentAttribute as String) else { break }
+            guard let parent = current.axElement(kAXParentAttribute) else { break }
             result.append(parent)
             current = parent
         }
@@ -1236,64 +1226,6 @@ final class DockPreviewService: ObservableObject {
 
     // MARK: - AX helpers
 
-    private func pid(of element: AXUIElement) -> pid_t? {
-        var pid = pid_t()
-        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
-        return pid
-    }
-
-    private func appKitFrame(of element: AXUIElement) -> CGRect? {
-        guard let origin = pointAttribute(element, kAXPositionAttribute as String),
-              let size = sizeAttribute(element, kAXSizeAttribute as String),
-              size.width > 0,
-              size.height > 0
-        else { return nil }
-        return appKitFrame(fromAX: CGRect(origin: origin, size: size))
-    }
-
-    private func pointAttribute(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgPoint else { return nil }
-        var point = CGPoint.zero
-        guard AXValueGetValue(axValue, .cgPoint, &point) else { return nil }
-        return point
-    }
-
-    private func sizeAttribute(_ element: AXUIElement, _ attribute: String) -> CGSize? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cgSize else { return nil }
-        var size = CGSize.zero
-        guard AXValueGetValue(axValue, .cgSize, &size) else { return nil }
-        return size
-    }
-
-    private func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value,
-              CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-              let value
-        else { return nil }
-        return value as? String
-    }
-
     private func normalizeLabel(_ value: String) -> String {
         let firstLine = value.components(separatedBy: .newlines).first ?? value
         return firstLine
@@ -1302,27 +1234,6 @@ final class DockPreviewService: ObservableObject {
             .lowercased()
     }
 
-    private func appKitPoint(fromAX point: CGPoint) -> CGPoint {
-        CGPoint(x: point.x, y: menuBarScreenTopY - point.y)
-    }
-
-    private func axPoint(fromAppKit point: CGPoint) -> CGPoint {
-        CGPoint(x: point.x, y: menuBarScreenTopY - point.y)
-    }
-
-    private func appKitFrame(fromAX rect: CGRect) -> CGRect {
-        CGRect(x: rect.minX,
-               y: menuBarScreenTopY - rect.maxY,
-               width: rect.width,
-               height: rect.height)
-    }
-
-    private var menuBarScreenTopY: CGFloat {
-        let menuBarScreen = NSScreen.screens.first {
-            abs($0.frame.minX) < 0.5 && abs($0.frame.minY) < 0.5
-        }
-        return (menuBarScreen ?? NSScreen.main ?? NSScreen.screens.first)?.frame.maxY ?? 0
-    }
 }
 
 private struct DockHit {

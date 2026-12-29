@@ -362,7 +362,7 @@ enum WindowActivator {
         let pid = item.windowOwnerPID
         guard AccessibilityPort.current.isGranted(), let windowID = item.windowID, pid != ownPID else { return false }
         if item.isAppHidden { DesktopPort.current.request(item.pid, .unhide) }
-        let placed = axWindow(windowID, pid: pid)?.axSet(kAXPositionAttribute, axValue(origin)) == true
+        let placed = axWindow(windowID, pid: pid)?.axMove(to: origin) == true
         SpaceWindowBridge.moveToVisibleSpace(windowID, near: pointer)
         setWindowMinimized(false, windowID: windowID, pid: pid)
         return placed
@@ -378,27 +378,13 @@ enum WindowActivator {
     static func restoreFrameAfterDockHold(_ item: SwitcherItem, original: CGRect, heldVisibleFrame: CGRect) {
         guard let window = item.windowID.flatMap({ axWindow($0, pid: item.windowOwnerPID) }),
               window.axBool("AXFullScreen") == false, window.axBool(kAXMinimizedAttribute) == false,
-              let position = window.axValue(kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
-              let size = window.axValue(kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID() else { return }
-        var frame = CGRect.zero
-        guard AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin),
-              AXValueGetValue(size as! AXValue, .cgSize, &frame.size),
+              let frame = window.axFrame,
               DockPreviewFrameSupport.wasConstrained(frame, original: original, visibleFrame: heldVisibleFrame)
         else { return }
         let suspension = EnhancedUserInterfaceSuspension.suspend(forAppOf: window)
         defer { suspension?.resume() }
-        window.axSet(kAXPositionAttribute, axValue(original.origin))
-        window.axSet(kAXSizeAttribute, axValue(original.size))
-        window.axSet(kAXPositionAttribute, axValue(original.origin))
-    }
-
-    private static func axValue(_ point: CGPoint) -> AXValue {
-        var point = point
-        return AXValueCreate(.cgPoint, &point)!
-    }
-
-    private static func axValue(_ size: CGSize) -> AXValue {
-        var size = size
-        return AXValueCreate(.cgSize, &size)!
+        window.axMove(to: original.origin)
+        window.axResize(to: original.size)
+        window.axMove(to: original.origin)
     }
 }

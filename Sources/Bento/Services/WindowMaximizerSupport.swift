@@ -28,3 +28,15 @@ enum WindowMaximizerSupport {
         CGPoint(x: target.x - tolerance, y: target.y - tolerance)
     }
 }
+
+extension CGRect {
+    func isClose(to other: CGRect, tolerance: CGFloat) -> Bool {
+        abs(minX - other.minX) <= tolerance && abs(minY - other.minY) <= tolerance
+            && abs(width - other.width) <= tolerance && abs(height - other.height) <= tolerance
+    }
+
+    func interpolated(to other: CGRect, progress: CGFloat) -> CGRect {
+        CGRect(x: minX + (other.minX - minX) * progress, y: minY + (other.minY - minY) * progress,
+               width: width + (other.width - width) * progress, height: height + (other.height - height) * progress)
+    }
+}

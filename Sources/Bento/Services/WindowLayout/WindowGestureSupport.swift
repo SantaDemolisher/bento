@@ -284,10 +284,6 @@ enum WindowDirectionalAction: Equatable {
 enum WindowDirectionalGestureSupport {
     static let activationDistance: CGFloat = 28
 
-    static func appKitPoint(fromQuartz point: CGPoint, menuBarScreenTopY: CGFloat) -> CGPoint {
-        CGPoint(x: point.x, y: menuBarScreenTopY - point.y)
-    }
-
     static func action(from origin: CGPoint,
                        to point: CGPoint,
                        activationDistance: CGFloat = activationDistance) -> WindowDirectionalAction? {

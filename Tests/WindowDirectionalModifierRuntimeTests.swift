@@ -54,6 +54,7 @@ enum WindowDirectionalModifierRuntimeTests {
     struct NSScreen {
         let visibleFrame = CGRect(x: -1000, y: 0, width: 2000, height: 1000)
         var windowLayoutVisibleFrame: CGRect { visibleFrame }
+        static func flipped(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x, y: 1000 - point.y) }
     }
     struct WindowLayoutTarget {
         let serial: Int
@@ -78,7 +79,6 @@ enum WindowDirectionalModifierRuntimeTests {
         var targetSerial = 0
         var placed: [WindowLayoutAction] = []
         var onLookup: (() -> Void)?
-        let menuBarScreenTopY: CGFloat = 1000
 
         func isAnyMouseButtonPressed() -> Bool { CGEventSource.buttons != 0 }
         func syncWithPreferences() {}

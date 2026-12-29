@@ -19,6 +19,14 @@ enum WindowGestureTargetRuntimeTests {
         var resizable = true
         var bounds = CGRect(x: 100, y: 100, width: 800, height: 500)
         var timeout: Float = 0.25
+
+        static func under(_ point: CGPoint) -> Element? { hitResult == .success ? hit : nil }
+        var axPID: pid_t? { pid }
+        var axRole: String? { role }
+        func axElement(_ attribute: String) -> Element? { window }
+        func axBool(_ attribute: String) -> Bool? { fullScreen }
+        func axCanSet(_ attribute: String) -> Bool { attribute == kAXPositionAttribute ? movable : resizable }
+        func axTimeout(_ seconds: Float) { timeout = seconds }
     }
     typealias AXUIElement = Element
     struct ProcessInfo {
@@ -59,27 +67,11 @@ enum WindowGestureTargetRuntimeTests {
         var pendingGesture: PendingWindowGesture?
         let edgeSnapSystemDrag = WindowEdgeSnapSystemDrag.idle
         let edgeSnapOptionClaims: UInt64 = 0
-        func AXUIElementCreateSystemWide() -> Element { Element() }
         func AXUIElementCreateApplication(_ pid: pid_t) -> Element {
             let app = Element()
             app.pid = pid
             return app
         }
-        func AXUIElementCopyElementAtPosition(_ system: Element, _ x: Float, _ y: Float,
-                                              _ result: inout Element?) -> AXError {
-            result = hit
-            return hitResult
-        }
-        func AXUIElementSetMessagingTimeout(_ element: Element, _ timeout: Float) { element.timeout = timeout }
-        func AXUIElementGetPid(_ element: Element, _ pid: inout pid_t) -> AXError {
-            pid = element.pid
-            return .success
-        }
-        func role(of element: Element) -> String? { element.role }
-        func windowAttribute(_ element: Element, _ attribute: String) -> Element? { element.window }
-        func boolAttribute(_ element: Element, _ attribute: String) -> Bool { element.fullScreen }
-        func canSetPosition(on element: Element) -> Bool { element.movable }
-        func canSetSize(on element: Element) -> Bool { element.resizable }
         func frame(of element: Element) -> WindowLayoutFrame? {
             WindowLayoutFrame(origin: element.bounds.origin, size: element.bounds.size)
         }

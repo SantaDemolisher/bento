@@ -213,14 +213,7 @@ enum MenuBarInventory {
 
     /// The app's icons. From a system host, only the ones that open when pressed.
     private static func extraElements(pid: pid_t, bundleID: String?) -> [AXUIElement] {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.15)
-        var extras: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extras) == .success,
-              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return [] }
-        var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-              let elements = children as? [AXUIElement] else { return [] }
+        let elements = AXUIElement.app(pid, timeout: 0.15).axElement(kAXExtrasMenuBarAttribute)?.axChildren ?? []
         guard let bundleID, MenuBarLayoutSupport.systemHosts.contains(bundleID) else { return elements }
         let reader = NotchMenuBarAXReader(primaryTop: 0)
         let icons = elements.flatMap {
@@ -273,8 +266,8 @@ enum MenuBarInventory {
         let label = name == hiddenDividerName ? hiddenDividerLabel
             : name == alwaysHiddenDividerName ? alwaysHiddenDividerLabel : "Show hidden menu bar items"
         for element in extraElements(pid: ProcessInfo.processInfo.processIdentifier, bundleID: nil) {
-            let identifier = string(element, "AXIdentifier") ?? ""
-            let title = string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute) ?? ""
+            let identifier = element.axString("AXIdentifier") ?? ""
+            let title = element.axString(kAXTitleAttribute) ?? element.axString(kAXDescriptionAttribute) ?? ""
             if identifier == name || title == label, let frame = frame(of: element) { return frame }
         }
         return nil
@@ -312,34 +305,22 @@ enum MenuBarInventory {
     }
 
     private static func accessibilityItem(_ element: AXUIElement) -> MenuBarLayoutSupport.AccessibilityItem {
-        .init(identifier: string(element, "AXIdentifier") ?? "",
-              title: string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute) ?? "")
+        .init(identifier: element.axString("AXIdentifier") ?? "",
+              title: element.axString(kAXTitleAttribute) ?? element.axString(kAXDescriptionAttribute) ?? "")
     }
 
-    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
-
+    /// Unlike `axFrame`, a folded item without any width still has its place.
     static func frame(of element: AXUIElement) -> CGRect? {
-        var positionValue: CFTypeRef?
-        var sizeValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
-              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              let positionValue, let sizeValue else { return nil }
-        var point = CGPoint.zero
-        var size = CGSize.zero
-        AXValueGetValue(positionValue as! AXValue, .cgPoint, &point)
-        AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
-        return CGRect(origin: point, size: size)
+        guard let origin = element.axPoint(kAXPositionAttribute), let size = element.axSize(kAXSizeAttribute)
+        else { return nil }
+        return CGRect(origin: origin, size: size)
     }
 
     /// Opens the item's menu. Returns false without Accessibility.
     @discardableResult
     static func press(_ item: MenuBarItemInfo) -> Bool {
         guard let element = element(for: item) else { return false }
-        return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        return element.axPerform(kAXPressAction)
     }
 
     /// Moves an item by Command-dragging it to `targetX` (global, top-left origin coordinates), the

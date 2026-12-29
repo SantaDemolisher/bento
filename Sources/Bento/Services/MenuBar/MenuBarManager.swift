@@ -477,12 +477,7 @@ final class MenuBarManager: NSObject, ObservableObject {
         guard MenuBarInventory.accessibilityTrusted,
               let top = NSScreen.screens.first?.frame.maxY else { return false }
         let point = CGPoint(x: cocoaPoint.x, y: top - cocoaPoint.y)
-        var element: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element) == .success,
-              let element else { return false }
-        var role: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-        return (role as? String) == (kAXMenuBarRole as String)
+        return AXUIElement.under(point)?.axRole == kAXMenuBarRole
     }
 
     /// A menu from the bar is open: its window sits at the pop-up menu level.
