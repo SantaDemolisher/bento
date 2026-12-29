@@ -8,7 +8,8 @@ enum DictationMicrophoneEvent { case level(Double), lost }
 enum DictationAction { case microphoneSettings, download, settings }
 
 enum DictationMessage: Equatable {
-    case listening(level: Double, hint: String), writing, inserted, nothing, hidden
+    /// `unsure`: typed, and nobody can tell whether it arrived.
+    case listening(level: Double, hint: String), writing, inserted, unsure, nothing, hidden
     case copied(String), kept(String), problem(String, DictationAction?)
 }
 
@@ -36,6 +37,8 @@ final class DictationService: ObservableObject {
         let hint: String
         /// Nil until the microphone delivers, so nothing says Listening before it is true.
         var level: Double?, focus: DictationFocus?, missed = 0
+        /// The text while the paste waits for the modifiers to go up.
+        var typing: String?
     }
 
     private let machine: DictationMachine
@@ -85,27 +88,40 @@ final class DictationService: ObservableObject {
             do {
                 try await machine.download(language) { part in if self?.downloading != nil { self?.model = .downloading(part) } }
             } catch { works = false }
-            let found = works ? await machine.model(language) : .downloadFailed
             guard let self, !Task.isCancelled else { return }
             downloading = nil
-            model = found
+            // The language may be another one by now.
+            if works || language != self.language { lookForModel() } else { model = .downloadFailed }
         }
     }
 
     // MARK: The key
 
     func press() {
-        guard state != .writing else { return }
         hint?.cancel()
         switch gesture.press(at: machine.now()) {
-        case .start: begin()
+        case .start: if state == .writing { goBeforeThePaste() } else { begin() }
         case .finish: finish()
         case .none, .tapped: break
         }
     }
 
+    /// The shortcut is down again before the last text went in. `end` starts the next dictation, but the paste waits for
+    /// the very modifiers that are down now. So once this is more than a tap, the text is copied instead.
+    private func goBeforeThePaste() {
+        Task {
+            try? await Task.sleep(for: .seconds(DictationGesture.longestTap))
+            if keyIsDownAgain, let said = run?.typing { copy(said, text.copiedAgain) }
+        }
+    }
+
+    /// The gesture remembers a press that came while writing. A release can get lost, so the key itself is asked too.
+    private var keyIsDownAgain: Bool { gesture.isOn && machine.keyWatch(GlobalShortcutRole.dictation.savedShortcut.keyCode) != nil }
+
     func release() {
-        switch gesture.release(at: machine.now()) {
+        let action = gesture.release(at: machine.now())
+        guard state == .listening else { return }
+        switch action {
         case .finish: finish()
         case .tapped:
             // Keep the gesture: the second press of a double press is still to come.
@@ -148,7 +164,7 @@ final class DictationService: ObservableObject {
     }
 
     private func begin() {
-        guard machine.isOn(), machine.sessionActive(), !ShortcutCapture.isCapturing else { return gesture.stop() }
+        guard machine.isOn(), machine.sessionActive(), !machine.keyboardTaken() else { return gesture.stop() }
         if let refusal {
             gesture.stop()
             lookForModel()
@@ -159,8 +175,8 @@ final class DictationService: ObservableObject {
         guard machine.microphone() == .granted else { gesture.stop(); return machine.askMicrophone() }
 
         let shortcut = GlobalShortcutRole.dictation.savedShortcut
-        let run = Run(ear: machine.ear(language), front: machine.front(), language: language, since: machine.now(),
-                      keyIsDown: gesture.locked ? nil : machine.keyWatch(shortcut.keyCode),
+        let run = Run(ear: machine.ear(language, format), front: machine.front(), language: language, since: machine.now(),
+                      keyIsDown: machine.keyWatch(shortcut.keyCode),
                       hint: gesture.locked ? text.locked(shortcut.displayString) : text.listening)
         self.run = run
         state = .listening
@@ -199,15 +215,17 @@ final class DictationService: ObservableObject {
     /// Ten times a second, only while listening: what no notification reports.
     func check() {
         guard state == .listening, let run else { return }
-        // Again and again, because a silence changes nothing and the island lets go of a notice by itself.
-        if let level = run.level { machine.show(.listening(level: level, hint: run.hint)) }
         if machine.secureInput() { return stop(because: text.stoppedSecure) }
         if !machine.sessionActive() { return stop(because: text.stoppedSession) }
-        if machine.now() - run.since > Self.longest { return finish() }
+        if machine.isMuted() { return stop(because: text.stoppedMuted) }
+        if machine.keyboardTaken() { return stop(because: text.stoppedKeyboard) }
+        if machine.now() - run.since > Self.longest { return stop(because: text.stoppedLong) }
+        // Again and again, because a silence changes nothing and the island lets go of a notice by itself.
+        if let level = run.level { machine.show(.listening(level: level, hint: run.hint)) }
         // Another app can swallow the release. Two readings, so a glitch does not cut anyone off.
         let up = run.keyIsDown?() == false
         self.run?.missed = up ? run.missed + 1 : 0
-        if up, run.missed >= 1 { finish() }
+        if up, run.missed >= 1 { release() }
     }
 
     private func closeMicrophone() {
@@ -230,6 +248,7 @@ final class DictationService: ObservableObject {
         run = nil
         state = .idle
         machine.show(message)
+        if keyIsDownAgain { begin() } else if gesture.isOn { gesture.stop() }
     }
 
     // MARK: The text
@@ -271,11 +290,13 @@ final class DictationService: ObservableObject {
         guard self.run?.id == run.id else { return }
         if let before = run.focus?.window, let now = focus.window, before != now { return copy(said, text.copiedMoved) }
         if focus.isText == false { return copy(said, text.copiedNoField) }
-        machine.paste(said, { [weak self, machine] in
-            self?.run?.id == run.id && machine.front()?.pid == front.pid && !machine.secureInput()
+        self.run?.typing = said
+        if keyIsDownAgain { goBeforeThePaste() }
+        machine.paste(DictationText.typed(said, language: run.language, into: front.bundleID), { [weak self, machine] in
+            self?.run?.id == run.id && machine.front()?.pid == front.pid && !machine.secureInput() && !machine.keyboardTaken()
         }, { [weak self] typed in
             guard let self, self.run?.id == run.id else { return }
-            if typed { end(.inserted) } else { copy(said, text.copiedNoPaste) }
+            if typed { end(focus.isText == true ? .inserted : .unsure) } else { copy(said, text.copiedNoPaste) }
         })
     }
 
