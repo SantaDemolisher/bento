@@ -16,12 +16,8 @@ final class TextSnippetService {
 
     // The tap callback and its mutable text state live off the main thread so demanding foreground
     // apps cannot turn a main-thread stall into queued keyboard input for the whole session.
-    private let tapLifecycleLock = NSLock()
-    private var tap: CFMachPort?
-    private var tapRunLoop: CFRunLoop?
-    private var tapThread: Thread?
-    private var shouldStopTapThread = false
-    private var pendingTapRestart = false
+    private static let thread = InputThread("Bento Text Expansion")
+    private var tap: EventTap?
     private var activationObserver: NSObjectProtocol?
     private let inputLock = NSLock()
     private var buffer = ""
@@ -39,7 +35,7 @@ final class TextSnippetService {
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
     }
 
-    var isRunning: Bool { tapLifecycleLock.withLock { tap != nil } }
+    var isRunning: Bool { tap != nil }
 
     func syncWithPreferences() {
         let enabled = AppFeature.textSnippets.isAvailable
@@ -49,9 +45,7 @@ final class TextSnippetService {
             !(immediateSnippets.isEmpty && delimiterSnippets.isEmpty)
         }
         syncExpansionSound(featureEnabled: enabled)
-        if SessionActivitySupport.tapShouldRun(featureWanted: enabled && hasWork,
-                                               accessibilityGranted: AXIsProcessTrusted(),
-                                               sessionIsActive: SessionActivity.shared.isActive) {
+        if enabled, hasWork, EventTap.mayRun {
             let libraryIsVisible = SnippetLibraryService.shared.isVisible
             let commandBarIsVisible = AppFeature.commandBar.isAvailable
                 && CommandBarService.shared.isVisible
@@ -61,7 +55,7 @@ final class TextSnippetService {
             }
             start()
         } else {
-            stop()
+            suspend()
         }
     }
 
@@ -89,7 +83,15 @@ final class TextSnippetService {
         inputLock.withLock { expansionSound = sound }
     }
 
-    func suspend() { stop() }
+    func suspend() {
+        tap?.stop()
+        tap = nil
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+            self.activationObserver = nil
+        }
+        resetBuffer()
+    }
 
     func setLibraryVisible(_ visible: Bool) {
         inputLock.withLock {
@@ -116,117 +118,10 @@ final class TextSnippetService {
     }
 
     private func start() {
-        let thread = tapLifecycleLock.withLock { () -> Thread? in
-            if tapThread != nil {
-                if shouldStopTapThread { pendingTapRestart = true }
-                return nil
-            }
-            shouldStopTapThread = false
-            pendingTapRestart = false
-            let thread = Thread { [weak self] in self?.runEventTap() }
-            thread.name = "Bento Text Expansion"
-            thread.qualityOfService = .userInteractive
-            tapThread = thread
-            return thread
-        }
-        thread?.start()
-    }
-
-    private func stop() {
-        let snapshot = tapLifecycleLock.withLock {
-            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
-            shouldStopTapThread = true
-            pendingTapRestart = false
-            return (tapRunLoop, tap, tapThread != nil)
-        }
-        if let tap = snapshot.tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoop = snapshot.runLoop {
-            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(runLoop)
-            }
-            CFRunLoopWakeUp(runLoop)
-        } else if !snapshot.threadExists {
-            tapLifecycleLock.withLock {
-                shouldStopTapThread = false
-                tapThread = nil
-            }
-        }
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
-        }
-        resetBuffer()
-    }
-
-    private func runEventTap() {
-        autoreleasepool {
-            let runLoop = CFRunLoopGetCurrent()
-            tapLifecycleLock.withLock { tapRunLoop = runLoop }
-            guard !tapLifecycleLock.withLock({ shouldStopTapThread }) else {
-                if clearEventTapThread() { startOnMain() }
-                return
-            }
-
-            let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
-                | (1 << CGEventType.leftMouseDown.rawValue)
-                | (1 << CGEventType.rightMouseDown.rawValue)
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: { _, type, event, userInfo in
-                    guard let userInfo else { return Unmanaged.passUnretained(event) }
-                    let service = Unmanaged<TextSnippetService>.fromOpaque(userInfo)
-                        .takeUnretainedValue()
-                    return service.handle(type: type, event: event)
-                },
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
-                _ = clearEventTapThread()
-                return
-            }
-
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            tapLifecycleLock.withLock { self.tap = tap }
-            CFRunLoopAddSource(runLoop, source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-            DispatchQueue.main.async { [weak self] in self?.tapDidStart(tap) }
-
-            if tapLifecycleLock.withLock({ shouldStopTapThread }) {
-                CGEvent.tapEnable(tap: tap, enable: false)
-            } else {
-                CFRunLoopRun()
-            }
-
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFRunLoopRemoveSource(runLoop, source, .commonModes)
-            CFMachPortInvalidate(tap)
-            if clearEventTapThread() { startOnMain() }
-        }
-    }
-
-    private func clearEventTapThread() -> Bool {
-        tapLifecycleLock.withLock {
-            let shouldRestart = pendingTapRestart
-            tap = nil
-            tapRunLoop = nil
-            tapThread = nil
-            shouldStopTapThread = false
-            pendingTapRestart = false
-            return shouldRestart
-        }
-    }
-
-    private func startOnMain() {
-        DispatchQueue.main.async { [weak self] in self?.start() }
-    }
-
-    private func tapDidStart(_ startedTap: CFMachPort) {
-        let active = tapLifecycleLock.withLock {
-            tap === startedTap && !shouldStopTapThread
-        }
-        guard active, activationObserver == nil else { return }
+        if let tap { return tap.resume() }
+        tap = EventTap([.keyDown, .leftMouseDown, .rightMouseDown], on: Self.thread,
+                       lost: syncWithPreferences, handler: handle)
+        guard tap != nil, activationObserver == nil else { return }
         // Switching apps invalidates whatever was half-typed there.
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
@@ -253,17 +148,6 @@ final class TextSnippetService {
     // MARK: - Tap
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // stop() switches the tap off itself, and that is reported here like a disable by the
-            // system.
-            let currentTap = tapLifecycleLock.withLock { shouldStopTapThread ? nil : tap }
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let currentTap {
-                CGEvent.tapEnable(tap: currentTap, enable: true)
-            } else if currentTap != nil {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         // Clicks move the caret somewhere unknown; the half-typed trigger is no longer where the
         // deletes would land.
         if type == .leftMouseDown || type == .rightMouseDown {

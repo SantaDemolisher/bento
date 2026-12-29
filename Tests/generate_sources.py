@@ -1002,7 +1002,7 @@ def main():
                     .replace("private func", "func", 1)
                     for prefix in ["    private func beginDockAutohideHold()",
                                    "    private func releaseDockAutohideHold()",
-                                   "    private func handleDockHoldInput(type:",
+                                   "    private func dockHoldInputArrived()",
                                    "    private func handle(type:",
                                    "    func commit("])
           + "}\n")
@@ -1055,11 +1055,10 @@ def main():
                     .replace("AppFeature.mouseButtonShortcuts.isAvailable",
                              "AppFeature.mouseButtonShortcuts.isAvailable(in: UserDefaults.standard)")
                     for prefix in ["    private struct SpacesGesturePress {", "    func setCapturing(",
-                                   "    private func handle(proxy:", "    private func armSpacesGesture(",
+                                   "    private func handle(type:", "    private func armSpacesGesture(",
                                    "    private func advanceSpacesGesture("])
-          + spaces_replay.replace("down.tapPostEvent(proxy)", "recordReplay(down)")
+          + spaces_replay.replace("down.tapPostEvent(proxy)", "recordReplay(down, proxy)")
                          .replace("down.post(tap: .cgSessionEventTap)", "recordReplay(down)")
-                         .replace("if let proxy {", "if proxy != nil {")
           + "}\nextension MouseSpacesGestureTapTests.Navigation {\n"
           + "".join(declaration("Sources/Bento/Services/MouseNavigation/MouseNavigationService.swift", prefix)
                     .replace("private ", "", 1)
@@ -1342,17 +1341,17 @@ def main():
           + declaration(super_key, "enum SuperKeyMappingResult:")
           + "extension SuperKeyTapContract.State {\n"
           + declaration(super_key, "    var keyboardTapForRecording:")
-            .replace("CGEvent.tapIsEnabled(tap: keyboard)", "CFMachPortIsValid(keyboard)")
           + "}\nextension SuperKeyTapContract {\nfinal class SuperKeyService: State {\n"
           + declaration(super_key, "    private func stop(synchronously:")
-            .replace("private func", "func", 1).replace("CGEvent.tapEnable(", "Tap.enable(")
+            .replace("private func", "func", 1)
           + declaration(super_key, "    private func applyMapping(")
             .replace("private func", "func", 1).replace("UserDefaults.standard", "self.defaults")
           + declaration(super_key, "    private func performMapping(")
             .replace("private func", "func", 1).replace("Shell.run(", "runHidutil(")
             .replace("UserDefaults.standard", "defaults").replace("SuperKeyMappingGuard.start(", "MappingGuard.start(")
           + "".join(declaration(super_key, prefix).replace("private func", "func", 1)
-                    for prefix in ["    private func runEventTap()", "    private func tapDidStart(",
+                    for prefix in ["    private func start()", "    private func startMouseTap()",
+                                   "    private func tapMayResume()", "    private func isCurrent(",
                                    "    private func setMappingFailure(",
                                    "    private func confirmMapping(", "    private func mappingDidFinish(",
                                    "    private func waitForKeyboard(", "    private func cancelKeyboardWait()",
@@ -1360,13 +1359,12 @@ def main():
                                    "    private func repairMappingIfStale(", "    private func clearUnmappedCapsLock(",
                                    "    private func performSoloAction(", "    private func toggleCapsLock(",
                                    "    private func finishStart()"])
-            .replace("CGEvent.tapCreate(", "Tap.create(")
           + "}\nfinal class ShortcutRecordingTap: RecordingState {\n"
           + "".join(declaration("Sources/Bento/Services/ShortcutRecordingTap.swift", prefix)
                     .replace("private static func", "static func", 1)
                     for prefix in ["    static func begin(", "    static func end()", "    static func resetSuperKey()",
-                                   "    private static func handle("])
-            .replace("CGEvent.tapCreate(", "Tap.create(")
+                                   "    private static func armDrainWatchdog()", "    private static func tearDown()",
+                                   "    private static func endCapture()", "    private static func handle("])
           + "}\n}\n")
 
     write("CleanerLastRun.swift", "import Foundation\nextension CleanerLastRunContract {\n"
@@ -2786,6 +2784,7 @@ def main():
                     .replace("AXIsProcessTrusted()", "WindowEdgeSnapRuntimeTests.accessibilityGranted")
                     for prefix in [
               "    private func observeEdgeSnapEvent(",
+              "    private func pointerTapHadGap()",
               "    private func handlePointerTapEvent(",
               "    private static func seconds(of event: CGEvent)",
               "    private func handleEdgeSnapInput(",
@@ -2814,6 +2813,7 @@ def main():
               "    private func forwardToEdgeSnap(",
               "    private var gestureState:",
               "    private var trackedGestureButton:",
+              "    private func dropGesture()",
               "    private func handleGestureEvent(",
               "    private func gestureChord(",
               "    private func arm(",
@@ -2850,10 +2850,10 @@ def main():
           + "final class Host: Fixture {\n"
           + "".join(declaration(window_directional, prefix).replace("private ", "", 1)
                     .replace("AXIsProcessTrusted()", "WindowDirectionalModifierRuntimeTests.accessibilityGranted")
-                    .replace("CGEvent.tapEnable(", "tapEnable(")
-                    .replace("CGEvent.tapCreate(", "createTap(")
-                    .replace("Unmanaged<WindowLayoutService>", "Unmanaged<Host>")
                     for prefix in [
+              "    private func startDirectionalModifierTap()",
+              "    private func rereadDirectionalModifiers()",
+              "    private func directionalModifierTapHadGap()",
               "    private func observeDirectionalModifierEvent(",
               "    private func beginDirectionalGesture(",
               "    private func syncPointerTap(for demand:",

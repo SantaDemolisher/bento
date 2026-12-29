@@ -41,18 +41,14 @@ final class ScrollInverter: ObservableObject {
         return turned
     }
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    /// The callback runs on the pointer thread; main arms and tears down.
-    private let tapStateLock = NSLock()
+    private var tap: EventTap?
     /// Tap callback only: last touch-phase timestamp and linear carry.
     private var lastGesturePhaseTimestamp: UInt64?
     private var linearCarryVertical: Double = 0
     private var linearCarryHorizontal: Double = 0
     private let pinchZoomLock = NSLock()
     private var zoomState = ScrollZoomGestureState()
-    private var tapCreationRetryUsed = false
-    private var tapCreationRetryWork: DispatchWorkItem?
+    private let retry = EventTapRetry()
 
     private init() {
         // Fast user switching: no tap while this session is off screen.
@@ -71,11 +67,7 @@ final class ScrollInverter: ObservableObject {
             }
         }
         let speedWanted = Self.scrollSpeedWanted
-        if SessionActivitySupport.tapShouldRun(
-            featureWanted: direction.isEnabled || Self.linearScrollWanted || speedWanted,
-            accessibilityGranted: Permissions.shared.accessibility,
-            sessionIsActive: SessionActivity.shared.isActive
-        ) {
+        if direction.isEnabled || Self.linearScrollWanted || speedWanted, EventTap.mayRun {
             ScrollWheelTarget.shared.setEnabled(
                 direction.horizontalModifier != nil
                     || direction.zoom.isEnabled
@@ -109,58 +101,23 @@ final class ScrollInverter: ObservableObject {
 
     private func start() {
         ScrollWheelHIDStage.shared.setWatching(true, for: .wheelTap)
-        if let port = tapStateLock.withLock({ tap }) {
-            CGEvent.tapEnable(tap: port, enable: true)
-            setSourceTracking(true)
-            pinchZoomLock.withLock { zoomState.start() }
-            isRunning = true
-            return
-        }
+        // Before the tap: its thread may bring the first event at once.
         setSourceTracking(true)
-        guard let tap = CGEvent.tapCreate(
-            tap: ScrollWheelSupport.tapLocation,
-            place: .tailAppendEventTap,
-            options: .defaultTap,
-            eventsOfInterest: (CGEventMask(1 << CGEventType.scrollWheel.rawValue)
-                | CGEventMask(1 << CGEventType.flagsChanged.rawValue)),
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let inverter = Unmanaged<ScrollInverter>.fromOpaque(userInfo).takeUnretainedValue()
-                return inverter.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+        if let tap {
+            tap.resume()
+        } else {
+            tap = EventTap([.scrollWheel, .flagsChanged], at: ScrollWheelSupport.tapLocation,
+                           place: .tailAppendEventTap, on: .pointer, lost: syncWithPreferences, handler: handle)
+        }
+        isRunning = tap != nil
+        guard isRunning else {
             ScrollWheelTarget.shared.setEnabled(false)
             setSourceTracking(false)
             ScrollWheelHIDStage.shared.setWatching(false, for: .wheelTap)
-            isRunning = false
-            // A create failing during a session handoff gets one retry.
-            guard !tapCreationRetryUsed else { return }
-            tapCreationRetryUsed = true
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.tapCreationRetryWork = nil
-                self.syncWithPreferences()
-            }
-            tapCreationRetryWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
-            return
+            return retry.schedule(syncWithPreferences)
         }
-
-        tapCreationRetryUsed = false
-        tapCreationRetryWork?.cancel()
-        tapCreationRetryWork = nil
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        tapStateLock.withLock {
-            self.tap = tap
-            runLoopSource = source
-        }
-        if let source {
-            PointerTapRunLoop.add(source)
-        }
-        CGEvent.tapEnable(tap: tap, enable: true)
+        retry.reset()
         pinchZoomLock.withLock { zoomState.start() }
-        isRunning = true
     }
 
     private func stop() {
@@ -169,37 +126,17 @@ final class ScrollInverter: ObservableObject {
             if zoomState.stop() { postPinch(phase: 4, magnification: 0, at: pinchLocation) }
         }
         ScrollWheelTarget.shared.setEnabled(false)
-        tapCreationRetryWork?.cancel()
-        tapCreationRetryWork = nil
-        tapCreationRetryUsed = false
+        retry.reset()
         setSourceTracking(false)
         ScrollWheelHIDStage.shared.setWatching(false, for: .wheelTap)
-        let (port, source) = tapStateLock.withLock { () -> (CFMachPort?, CFRunLoopSource?) in
-            let current = (tap, runLoopSource)
-            tap = nil
-            runLoopSource = nil
-            return current
-        }
-        if let port {
-            CGEvent.tapEnable(tap: port, enable: false)
-        }
-        // A disabled tap keeps its place in the chain; hand it back.
-        if let source {
-            PointerTapRunLoop.remove(source, invalidating: port)
-        }
+        tap?.stop()
+        tap = nil
         linearCarryVertical = 0
         linearCarryHorizontal = 0
         isRunning = false
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // Re-arm a tap macOS disabled, except in a switched-away session.
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, let port = tapStateLock.withLock({ tap }) {
-                CGEvent.tapEnable(tap: port, enable: true)
-            }
-            return Unmanaged.passUnretained(event)
-        }
         if type == .flagsChanged {
             guard event.getIntegerValueField(.eventSourceUserData) != ScrollWheelSupport.syntheticTag else {
                 return Unmanaged.passUnretained(event)

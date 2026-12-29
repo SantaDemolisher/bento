@@ -5,7 +5,6 @@ import Foundation
 
 /// Only an observed media key can explain an automatic music-app launch.
 enum MusicLaunchSupport {
-    static let systemDefinedEventTypeRawValue: UInt32 = 14
     static let auxiliaryControlButtonsSubtype = 8
     static let keyDownState = 10
     /// Launch Services needs a moment after the key to start the app.

@@ -287,44 +287,6 @@ enum PointerInputFeatureTests {
         ) == ScrollWheelInversionPlan(vertical: false, horizontal: false),
         "a continuous wheel stays vertical because Shift does not redirect that event type")
 
-        // A modifying tap belongs in the chain only while this login session is
-        // the one on screen: fast user switching leaves the process running
-        // behind another account, where the tap still takes every scroll event
-        // and stalls it (issue #1075).
-        suite.expect(SessionActivitySupport.tapShouldRun(featureWanted: true,
-                                                   accessibilityGranted: true,
-                                                   sessionIsActive: true),
-               "a wanted modifying tap runs in the session on screen")
-        suite.expect(!SessionActivitySupport.tapShouldRun(featureWanted: true,
-                                                    accessibilityGranted: true,
-                                                    sessionIsActive: false),
-               "a wanted modifying tap is handed back while its session is switched away")
-        suite.expect(!SessionActivitySupport.tapShouldRun(featureWanted: false,
-                                                    accessibilityGranted: true,
-                                                    sessionIsActive: true),
-               "an unwanted modifying tap stays off in the session on screen")
-        suite.expect(!SessionActivitySupport.tapShouldRun(featureWanted: true,
-                                                    accessibilityGranted: false,
-                                                    sessionIsActive: true),
-               "a modifying tap needs Accessibility even in the session on screen")
-
-        // Switching a tap off is reported to its callback like a disable by
-        // the system. Cleaning Mode suspends the middle click that way, and
-        // the notice used to sync it back from preferences under the hand
-        // wiping the trackpad.
-        suite.expect(SessionActivitySupport.disabledTapRecovery(tapHeld: false, tapShouldRun: true)
-                        == .leaveStopped,
-               "a tap suspended on purpose stays stopped although its feature is still wanted")
-        suite.expect(SessionActivitySupport.disabledTapRecovery(tapHeld: false, tapShouldRun: false)
-                        == .leaveStopped,
-               "a tap already given up has nothing left to tear down")
-        suite.expect(SessionActivitySupport.disabledTapRecovery(tapHeld: true, tapShouldRun: true)
-                        == .rearm,
-               "a tap the system disabled is switched back on while it should still run")
-        suite.expect(SessionActivitySupport.disabledTapRecovery(tapHeld: true, tapShouldRun: false)
-                        == .tearDown,
-               "a disabled tap that may no longer run is torn down instead of re-armed")
-
         // Launching into a session that is already switched away is announced
         // before the tap owners exist to hear it, so the state is read rather
         // than assumed. Anything unreadable counts as on screen because a
@@ -2164,25 +2126,6 @@ enum PointerInputFeatureTests {
                 && !SuperKeySupport.mappingMarkerAfterClear(previous: false,
                                                             readbackConfirmed: false),
                "only confirmed clear readback removes the write-ahead mapping marker")
-        suite.expect(SuperKeySupport.mappingRequestIsAuthorized(
-            requestGeneration: 4,
-            currentGeneration: 4,
-            tapIsCurrent: true,
-            stopping: false
-        )
-                && !SuperKeySupport.mappingRequestIsAuthorized(
-                    requestGeneration: 4,
-                    currentGeneration: 5,
-                    tapIsCurrent: true,
-                    stopping: false
-                )
-                && !SuperKeySupport.mappingRequestIsAuthorized(
-                    requestGeneration: 4,
-                    currentGeneration: 4,
-                    tapIsCurrent: false,
-                    stopping: false
-                ),
-               "a stop or replaced event tap invalidates a queued Super key mapping")
         suite.expect(SuperKeyMappingGuard.cleanupSource(in: [
             "Bento", SuperKeyMappingGuard.cleanupArgument, "capsLock",
         ]) == .capsLock
@@ -3501,12 +3444,6 @@ enum MiddleClickTrackpadContract {
         static func start(_ device: UnsafeMutableRawPointer) {}
         static func stop(_ device: UnsafeMutableRawPointer) {}
     }
-    enum PointerTapRunLoop {
-        static func remove(_ source: CFRunLoopSource, invalidating port: Int?) {}
-    }
-    enum EventTap {
-        static func tapEnable(tap: Int, enable: Bool) {}
-    }
     enum Workspace {
         static let shared = WorkspaceState()
         struct WorkspaceState { let notificationCenter = NotificationCenter() }
@@ -3560,15 +3497,13 @@ enum MiddleClickTrackpadContract {
         }
     }
     class Fixture {
-        typealias CFMachPort = Int
-        typealias CGEvent = EventTap
+        typealias EventTap = EventTapStandIn
         typealias NSWorkspace = Workspace
         typealias MiddleClickService = Service
         var deviceList: CFArray?
         var touchDeviceMissing = false
         var isRunning = false
-        var tap: Int? = 1
-        var runLoopSource: CFRunLoopSource?
+        var tap: EventTap? = EventTap([]) { _, event in Unmanaged.passUnretained(event) }
         var observers: [Any] = []
         var hotplugPort: Int?
         var hotplugIterators: [io_iterator_t] = []

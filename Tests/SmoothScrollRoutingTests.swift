@@ -35,10 +35,6 @@ enum SmoothScrollRoutingTests {
         var isOwn = false
         func contains(_ point: CGPoint) -> Bool { isOwn }
     }
-    final class Session {
-        static let shared = Session()
-        var isActive = true
-    }
     struct Capture {
         typealias UserDefaults = DefaultsStore
         struct Panel { let windowNumber: Int }
@@ -59,11 +55,9 @@ enum SmoothScrollRoutingTests {
         typealias ScrollInverter = Inverter
         typealias AppSwitcher = Switcher
         typealias ScrollWheelTarget = Target
-        typealias SessionActivity = Session
         typealias ScreenshotSelectionController = Capture
         typealias ScrollWheelHIDStage = HIDStage
         static let ownProcessID = Int64(getpid())
-        var tap: CFMachPort?
         var engine = SmoothScrollSupport.Engine()
         var targetLatch = SmoothScrollSupport.TargetLatch()
         var targetEvent: CGEvent?
@@ -469,7 +463,7 @@ enum SmoothScrollRoutingTests {
                      "a glide cannot claim Control speed while the shared target protection is down")
         for path in ["Sources/Bento/Services/SmoothScrollService.swift", "Sources/Bento/Services/ScrollInverter.swift"] {
             let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(source.contains("tap: ScrollWheelSupport.tapLocation"),
+            suite.expect(source.contains("at: ScrollWheelSupport.tapLocation"),
                          "both wheel taps retain their ordering at the stage with window annotations")
         }
         suite.expect(ScrollWheelSupport.tapLocation == .cgAnnotatedSessionEventTap,
@@ -478,7 +472,7 @@ enum SmoothScrollRoutingTests {
         // already reached the wheel taps; an active tap holds it until then.
         let stage = (try? String(contentsOfFile: "Sources/Bento/Services/ScrollWheelHIDStage.swift",
                                  encoding: .utf8)) ?? ""
-        suite.expect(stage.contains("tap: .cghidEventTap") && stage.contains("options: .defaultTap"),
+        suite.expect(stage.contains("at: .cghidEventTap") && !stage.contains("options:"),
                      "the HID stage is watched by an active HID tap, so its note is in before the event moves on")
         let smooth = (try? String(contentsOfFile: "Sources/Bento/Services/SmoothScrollService.swift",
                                   encoding: .utf8)) ?? ""

@@ -15,25 +15,12 @@ import SwiftUI
 final class CleaningModeManager: ObservableObject {
     static let shared = CleaningModeManager()
 
-    private static let systemDefinedEventType = CGEventType(rawValue: CleaningSystemKeyEvent.systemDefinedEventTypeRawValue)!
     private static let gestureEventType = CGEventType(rawValue: UInt32(NSEvent.EventType.gesture.rawValue))!
     private static let escapeKeyCode: Int64 = 53
-    private static let eventMask: CGEventMask = [
-        CGEventType.keyDown,
-        .keyUp,
-        .flagsChanged,
-        .scrollWheel,
-        .leftMouseDown,
-        .leftMouseUp,
-        .rightMouseDown,
-        .rightMouseUp,
-        .otherMouseDown,
-        .otherMouseUp,
-        systemDefinedEventType,
-        gestureEventType,
-    ].reduce(CGEventMask(0)) { mask, type in
-        mask | (CGEventMask(1) << type.rawValue)
-    }
+    private static let events: [CGEventType] = [
+        .keyDown, .keyUp, .flagsChanged, .scrollWheel, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+        .otherMouseDown, .otherMouseUp, .systemDefined, gestureEventType,
+    ]
 
     @Published private(set) var isActive = false
     /// Consecutive Escape presses so far, shown as progress on the overlay.
@@ -42,8 +29,7 @@ final class CleaningModeManager: ObservableObject {
     /// Escape presses needed to unlock; any other key resets the count.
     let unlockThreshold = 5
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var overlays: [NSPanel] = []
     private var screenObserver: NSObjectProtocol?
     private var shouldRestoreSuspendedFeaturesOnSessionReturn = false
@@ -84,7 +70,18 @@ final class CleaningModeManager: ObservableObject {
             return
         }
         mouseReleaseGate.reset()
-        guard installTap() else { return }
+        tap = EventTap(Self.events, at: .cghidEventTap, resumes: { [self] in
+            guard EventTap.mayRun else { return false }
+            // The gap may have hidden a mouse-up, so forget tracked presses
+            // (and finish a pending unlock rather than wait forever).
+            let shouldFinishUserDeactivation = mouseReleaseGate.deactivationPending
+            mouseReleaseGate.invalidateTrackedPresses()
+            if shouldFinishUserDeactivation { scheduleUserDeactivation() }
+            return true
+        }, lost: { [self] in
+            deactivate(restoreSuspendedFeatures: SessionActivity.shared.isActive)
+        }, handler: handle)
+        guard tap != nil else { return }
         // Debounce taps may run ahead of ours and eat the repeated Escape
         // presses the unlock gesture counts on.
         KeyboardDebounceService.shared.suspend()
@@ -150,7 +147,8 @@ final class CleaningModeManager: ObservableObject {
         releaseDeadline?.cancel()
         releaseDeadline = nil
         mouseReleaseGate.reset()
-        removeTap()
+        tap?.stop()
+        tap = nil
         removeScreenObserver()
         hideOverlays()
         unlock.reset()
@@ -176,60 +174,8 @@ final class CleaningModeManager: ObservableObject {
 
     // MARK: - Event tap
 
-    private func installTap() -> Bool {
-        let mask = Self.eventMask
-        guard let tap = CGEvent.tapCreate(
-            tap: .cghidEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask),
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let manager = Unmanaged<CleaningModeManager>.fromOpaque(userInfo).takeUnretainedValue()
-                return manager.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            return false
-        }
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        return true
-    }
-
-    private func removeTap() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
-        if let tap { CFMachPortInvalidate(tap) }
-        tap = nil
-        runLoopSource = nil
-    }
-
     /// The tap callback, on the main run loop.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // Re-arm a disabled tap so the keyboard stays locked.
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
-                // The gap may have hidden a mouse-up, so forget tracked presses
-                // (and finish a pending unlock rather than wait forever).
-                let shouldFinishUserDeactivation = mouseReleaseGate.deactivationPending
-                mouseReleaseGate.invalidateTrackedPresses()
-                CGEvent.tapEnable(tap: tap, enable: true)
-                if shouldFinishUserDeactivation {
-                    scheduleUserDeactivation()
-                }
-                return nil
-            }
-            let restoreSuspendedFeatures = SessionActivity.shared.isActive
-            DispatchQueue.main.async { [weak self] in
-                self?.deactivate(restoreSuspendedFeatures: restoreSuspendedFeatures)
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
         // Clicks pass through; only their boundaries are observed.
         if handleMouseButton(type: type, event: event) {
             return Unmanaged.passUnretained(event)
@@ -245,7 +191,7 @@ final class CleaningModeManager: ObservableObject {
             // too; press and release both reset, so the pair is idempotent.
             registerUnlockKeyDown(code: event.getIntegerValueField(.keyboardEventKeycode),
                                   isRepeat: false)
-        } else if type == Self.systemDefinedEventType,
+        } else if type == .systemDefined,
                   let systemKey = systemKeyEvent(from: event),
                   systemKey.isKeyDown {
             registerUnlockKeyDown(code: systemKey.code, isRepeat: systemKey.isRepeat)

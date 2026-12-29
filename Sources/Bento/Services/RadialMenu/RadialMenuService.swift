@@ -56,8 +56,7 @@ final class RadialMenuService: ObservableObject {
     private var sessionID = 0
     /// The mouse button that summoned this session while it is still down.
     private var holdButton: Int64?
-    private var mouseTap: CFMachPort?
-    private var mouseTapSource: CFRunLoopSource?
+    private var mouseTap: EventTap?
     private var eventMonitors: [Any] = []
     private var activationObserver: NSObjectProtocol?
     private var promptedForAccessibility = false
@@ -185,73 +184,23 @@ final class RadialMenuService: ObservableObject {
     }
 
     private func syncMouseTap(profiles: [RadialMenuProfile]? = nil) {
-        // Asked live: a stale polled grant would reinstall a tap the re-arm stopped.
-        guard SessionActivitySupport.tapShouldRun(
-            featureWanted: mouseTapWanted(profiles: profiles),
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive
-        ) else {
-            tearDownMouseTap()
-            return
-        }
-        // A tap the system disabled never revives on its own.
-        if let mouseTap, !CGEvent.tapIsEnabled(tap: mouseTap) {
-            tearDownMouseTap()
-        }
-        guard mouseTap == nil else { return }
-        let mask = (CGEventMask(1) << CGEventType.otherMouseDown.rawValue)
-            | (CGEventMask(1) << CGEventType.otherMouseUp.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<RadialMenuService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handleMouseTap(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
-        mouseTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        mouseTapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        // Asked live: a stale polled grant would reinstall a tap macOS took away.
+        guard mouseTapWanted(profiles: profiles), EventTap.mayRun else { return tearDownMouseTap() }
+        if let mouseTap { return mouseTap.resume() }
+        mouseTap = EventTap([.otherMouseDown, .otherMouseUp], lost: { [self] in syncMouseTap() },
+                            handler: handleMouseTap)
+        guard mouseTap != nil else { return }
         if !isWatchingMouseButton { isWatchingMouseButton = true }
     }
 
     private func tearDownMouseTap() {
-        if let mouseTap {
-            CGEvent.tapEnable(tap: mouseTap, enable: false)
-            CFMachPortInvalidate(mouseTap)
-        }
-        if let mouseTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), mouseTapSource, .commonModes)
-        }
+        mouseTap?.stop()
         mouseTap = nil
-        mouseTapSource = nil
         consumedExtraButtons.removeAll()
         if isWatchingMouseButton { isWatchingMouseButton = false }
     }
 
     private func handleMouseTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // Re-arm only for the session on screen (#1075) and with a live
-            // Accessibility grant, since this tap swallows clicks.
-            if SessionActivitySupport.tapShouldRun(
-                featureWanted: mouseTapWanted(profiles: nil),
-                accessibilityGranted: AXIsProcessTrusted(),
-                sessionIsActive: SessionActivity.shared.isActive
-            ), let mouseTap {
-                CGEvent.tapEnable(tap: mouseTap, enable: true)
-            } else {
-                // Invalidating the port from its own callback stack is unsafe;
-                // finish this callback fail-open, then release the tap.
-                DispatchQueue.main.async { [weak self] in self?.syncMouseTap() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         let pressed = Int(event.getIntegerValueField(.mouseEventButtonNumber))
         // The mouse button shortcuts capture row owns every press while it listens.
         if MouseButtonShortcutService.isCaptureActive {

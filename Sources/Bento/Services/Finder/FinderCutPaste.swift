@@ -60,12 +60,8 @@ final class FinderCutPaste: ObservableObject {
     // An active keyboard tap makes the window server wait for its callback
     // before delivering the key. Keep that callback on a user-interactive
     // run loop so unrelated typing never queues behind the app's main thread.
-    private let tapLifecycleLock = NSLock()
-    private var tap: CFMachPort?
-    private var tapRunLoop: CFRunLoop?
-    private var tapThread: Thread?
-    private var shouldStopTapThread = false
-    private var pendingTapRestart = false
+    private static let thread = InputThread("Bento File Shortcuts")
+    private var tap: EventTap?
     private var panel: NSPanel?
     private var resultDismiss: DispatchWorkItem?
     private var operationGeneration = 0
@@ -91,7 +87,7 @@ final class FinderCutPaste: ObservableObject {
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
     }
 
-    var isRunning: Bool { tapLifecycleLock.withLock { tap != nil } }
+    var isRunning: Bool { tap != nil }
 
     private var isFinderFrontmost: Bool {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.finderBundleID
@@ -105,10 +101,12 @@ final class FinderCutPaste: ObservableObject {
         showHUD = UserDefaults.standard.object(forKey: DefaultsKey.finderCutPasteShowHUD) as? Bool ?? true
         pasteImageAsFileEnabled = available
             && UserDefaults.standard.bool(forKey: DefaultsKey.finderPasteImageAsFile)
-        if SessionActivitySupport.tapShouldRun(featureWanted: cutPasteEnabled || pasteImageAsFileEnabled,
-                                               accessibilityGranted: AXIsProcessTrusted(),
-                                               sessionIsActive: SessionActivity.shared.isActive) {
-            installTap()
+        if cutPasteEnabled || pasteImageAsFileEnabled, EventTap.mayRun {
+            if let tap {
+                tap.resume()
+            } else {
+                tap = EventTap([.keyDown], on: Self.thread, lost: syncWithPreferences, handler: route)
+            }
         } else {
             removeTap()
         }
@@ -151,116 +149,15 @@ final class FinderCutPaste: ObservableObject {
 
     // MARK: - Event tap
 
-    private func installTap() {
-        let thread = tapLifecycleLock.withLock { () -> Thread? in
-            if tapThread != nil {
-                if shouldStopTapThread { pendingTapRestart = true }
-                return nil
-            }
-            shouldStopTapThread = false
-            pendingTapRestart = false
-            let thread = Thread { [weak self] in self?.runEventTap() }
-            thread.name = "Bento File Shortcuts"
-            thread.qualityOfService = .userInteractive
-            tapThread = thread
-            return thread
-        }
-        thread?.start()
-    }
-
     private func removeTap() {
-        let snapshot = tapLifecycleLock.withLock {
-            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
-            shouldStopTapThread = true
-            pendingTapRestart = false
-            return (tapRunLoop, tap, tapThread != nil)
-        }
-        if let tap = snapshot.tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoop = snapshot.runLoop {
-            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(runLoop)
-            }
-            CFRunLoopWakeUp(runLoop)
-        } else if !snapshot.threadExists {
-            tapLifecycleLock.withLock {
-                shouldStopTapThread = false
-                tapThread = nil
-            }
-        }
-    }
-
-    private func runEventTap() {
-        autoreleasepool {
-            let runLoop = CFRunLoopGetCurrent()
-            tapLifecycleLock.withLock { tapRunLoop = runLoop }
-            guard !tapLifecycleLock.withLock({ shouldStopTapThread }) else {
-                if clearEventTapThread() { installTap() }
-                return
-            }
-
-            let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: { _, type, event, userInfo in
-                    guard let userInfo else { return Unmanaged.passUnretained(event) }
-                    let service = Unmanaged<FinderCutPaste>.fromOpaque(userInfo).takeUnretainedValue()
-                    return service.route(type: type, event: event)
-                },
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
-                _ = clearEventTapThread()
-                return
-            }
-
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            tapLifecycleLock.withLock { self.tap = tap }
-            CFRunLoopAddSource(runLoop, source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-
-            if tapLifecycleLock.withLock({ shouldStopTapThread }) {
-                CGEvent.tapEnable(tap: tap, enable: false)
-            } else {
-                CFRunLoopRun()
-            }
-
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFRunLoopRemoveSource(runLoop, source, .commonModes)
-            CFMachPortInvalidate(tap)
-            if clearEventTapThread() { installTap() }
-        }
-    }
-
-    private func clearEventTapThread() -> Bool {
-        tapLifecycleLock.withLock {
-            let shouldRestart = pendingTapRestart
-            tap = nil
-            tapRunLoop = nil
-            tapThread = nil
-            shouldStopTapThread = false
-            pendingTapRestart = false
-            return shouldRestart
-        }
+        tap?.stop()
+        tap = nil
     }
 
     /// Runs on the tap thread. Every key except plain Command-X/C/V returns
     /// after reading only the event itself; the rare candidate is handed to
     /// the main thread where the service's UI and pasteboard state live.
     private func route(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // removeTap() switches the tap off itself, and that is reported
-            // here like a disable by the system. A stop under way has nothing
-            // to recover: syncing would start the tap again under a suspend().
-            let currentTap = tapLifecycleLock.withLock { shouldStopTapThread ? nil : tap }
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let currentTap {
-                CGEvent.tapEnable(tap: currentTap, enable: true)
-            } else if currentTap != nil {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         guard type == .keyDown,
               event.getIntegerValueField(.eventSourceUserData) != Self.syntheticPasteMarker
         else { return Unmanaged.passUnretained(event) }

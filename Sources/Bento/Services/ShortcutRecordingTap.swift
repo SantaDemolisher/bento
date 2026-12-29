@@ -11,8 +11,7 @@ import Foundation
 /// still held when recording ends. One field records at a time; main thread
 /// only. Without Accessibility the field falls back to view events.
 enum ShortcutRecordingTap {
-    private static var tap: CFMachPort?
-    private static var runLoopSource: CFRunLoopSource?
+    private static var tap: EventTap?
     private static var handler: ((Int64, GlobalShortcutModifiers, CGEventFlags) -> Void)?
     /// Keys whose original Down was swallowed and whose Up is still owed.
     private static var heldKeyCodes: Set<Int64> = []
@@ -20,7 +19,7 @@ enum ShortcutRecordingTap {
     /// This tap runs ahead of the super key's, so F18 arrives bare; reading it
     /// the same way records the combination as it will be pressed later.
     private static var superState = SuperKeySupport.State()
-    private static var superKeyTap: CFMachPort?
+    private static var superKeyTap: EventTap?
     private static var observingSession = false
 
     /// False without Accessibility; the caller keeps its ordinary event path.
@@ -32,31 +31,14 @@ enum ShortcutRecordingTap {
         // Before the Accessibility check: a resign must still end the capture.
         if !observingSession {
             observingSession = true
-            SessionActivity.shared.onChange { if !$0 { tearDown(); ShortcutCapture.end() } }
+            SessionActivity.shared.onChange { if !$0 { endCapture() } }
         }
         // A tap the system disabled behind our back reads as dead; rebuild.
-        if let tap, !CGEvent.tapIsEnabled(tap: tap) {
-            tearDown()
-        }
+        if tap?.isEnabled == false { tearDown() }
         if tap == nil {
             guard AXIsProcessTrusted() else { return false }
-            let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
-                | (CGEventMask(1) << CGEventType.keyUp.rawValue)
-            guard let created = CGEvent.tapCreate(
-                tap: .cghidEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: { _, type, event, _ in
-                    ShortcutRecordingTap.handle(type: type, event: event)
-                },
-                userInfo: nil
-            ) else { return false }
-            tap = created
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
-            runLoopSource = source
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-            CGEvent.tapEnable(tap: created, enable: true)
+            tap = EventTap([.keyDown, .keyUp], at: .cghidEventTap, lost: endCapture, handler: handle)
+            guard tap != nil else { return false }
         }
         handler = newHandler
         return true
@@ -89,15 +71,13 @@ enum ShortcutRecordingTap {
         heldKeyCodes.removeAll()
         handler = nil
         resetSuperKey()
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
+        tap?.stop()
         tap = nil
-        runLoopSource = nil
+    }
+
+    private static func endCapture() {
+        tearDown()
+        ShortcutCapture.end()
     }
 
     /// A keyboard can disappear on wake and return under the same event tap.
@@ -107,14 +87,6 @@ enum ShortcutRecordingTap {
     }
 
     private static func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                DispatchQueue.main.async { tearDown(); ShortcutCapture.end() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         if let handler {

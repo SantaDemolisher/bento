@@ -14,8 +14,7 @@ final class MusicLaunchBlocker: ObservableObject {
     @Published private(set) var isMonitoring = false
 
     private var observers: [NSObjectProtocol] = []
-    private var mediaKeyTap: CFMachPort?
-    private var mediaKeyTapSource: CFRunLoopSource?
+    private var mediaKeyTap: EventTap?
     /// One media key press produces both a will-launch and a did-launch
     /// notification; the replacement should open once, not twice.
     private var lastReplacementLaunch: TimeInterval = 0
@@ -40,11 +39,14 @@ final class MusicLaunchBlocker: ObservableObject {
     }
 
     private func start() {
-        installMediaKeyTap()
-        guard let mediaKeyTap, CGEvent.tapIsEnabled(tap: mediaKeyTap) else {
-            stop()
-            return
+        if mediaKeyTap == nil {
+            mediaKeyTap = EventTap([.systemDefined], options: .listenOnly, resumes: { [self] in
+                // A gap in observation invalidates the pending launch decision.
+                lastMediaKeyAt = nil
+                return isEnabled && AXIsProcessTrusted()
+            }, lost: syncWithPreferences, handler: handleMediaKeyEvent)
         }
+        guard mediaKeyTap?.isEnabled == true else { return stop() }
         isMonitoring = true
         guard observers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
@@ -60,7 +62,8 @@ final class MusicLaunchBlocker: ObservableObject {
 
     func stop() {
         isMonitoring = false
-        removeMediaKeyTap()
+        mediaKeyTap?.stop()
+        mediaKeyTap = nil
         lastMediaKeyAt = nil
         judgedLaunchPID = nil
         guard !observers.isEmpty else { return }
@@ -74,7 +77,7 @@ final class MusicLaunchBlocker: ObservableObject {
             stop()
             return
         }
-        guard let mediaKeyTap, CGEvent.tapIsEnabled(tap: mediaKeyTap) else {
+        guard mediaKeyTap?.isEnabled == true else {
             lastMediaKeyAt = nil
             isMonitoring = false
             return
@@ -135,61 +138,17 @@ final class MusicLaunchBlocker: ObservableObject {
         }
     }
 
-    private func installMediaKeyTap() {
-        guard mediaKeyTap == nil else { return }
-        let systemDefined = CGEventType(rawValue: MusicLaunchSupport.systemDefinedEventTypeRawValue)!
-        let callback: CGEventTapCallBack = { _, type, event, userInfo in
-            guard let userInfo else { return Unmanaged.passUnretained(event) }
-            let blocker = Unmanaged<MusicLaunchBlocker>.fromOpaque(userInfo).takeUnretainedValue()
-            return blocker.handleMediaKeyEvent(type: type, event: event)
-        }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .listenOnly,
-            eventsOfInterest: CGEventMask(1 << systemDefined.rawValue),
-            callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
-        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
-            CFMachPortInvalidate(tap)
-            return
-        }
-        mediaKeyTap = tap
-        mediaKeyTapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-    }
-
-    private func removeMediaKeyTap() {
-        guard let tap = mediaKeyTap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        if let mediaKeyTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), mediaKeyTapSource, .commonModes)
-        }
-        CFMachPortInvalidate(tap)
-        mediaKeyTapSource = nil
-        mediaKeyTap = nil
-    }
-
     private func handleMediaKeyEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        guard isEnabled, AXIsProcessTrusted(), let mediaKeyTap else {
+        guard isEnabled, AXIsProcessTrusted() else {
             stop()
             return Unmanaged.passUnretained(event)
         }
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // A gap in observation invalidates the pending launch decision.
-            lastMediaKeyAt = nil
-            CGEvent.tapEnable(tap: mediaKeyTap, enable: true)
-            isMonitoring = CGEvent.tapIsEnabled(tap: mediaKeyTap)
-            return Unmanaged.passUnretained(event)
-        }
-        guard CGEvent.tapIsEnabled(tap: mediaKeyTap) else {
+        guard mediaKeyTap?.isEnabled == true else {
             lastMediaKeyAt = nil
             isMonitoring = false
             return Unmanaged.passUnretained(event)
         }
-        guard type.rawValue == MusicLaunchSupport.systemDefinedEventTypeRawValue,
+        guard type == .systemDefined,
               let nsEvent = NSEvent(cgEvent: event),
               MusicLaunchSupport.isMusicLaunchTrigger(subtype: Int(nsEvent.subtype.rawValue),
                                                       data1: nsEvent.data1)

@@ -17,8 +17,7 @@ final class MouseNavigationService: ObservableObject {
 
     @Published private(set) var isRunning = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     /// Buttons whose current Down this tap swallowed.
     private var consumedButtons: Set<Int64> = []
     private var keyboardObserver: NSObjectProtocol?
@@ -38,50 +37,21 @@ final class MouseNavigationService: ObservableObject {
     func syncWithPreferences() {
         let wanted = AppFeature.mouseNavigation.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.mouseNavigationEnabled)
-        if SessionActivitySupport.tapShouldRun(
-            featureWanted: wanted,
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive
-        ) {
-            start()
-        } else {
-            stop()
-        }
+        wanted && EventTap.mayRun ? start() : stop()
     }
 
     func suspend() { stop() }
 
     private func start() {
-        guard tap == nil else {
-            isRunning = true
-            return
-        }
+        if let tap { return tap.resume() }
         webURLHandlers = Self.registeredWebURLHandlers()
-        let mask = CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.otherMouseUp.rawValue)
-            | CGEventMask(1 << CGEventType.otherMouseDragged.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cghidEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<MouseNavigationService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+        tap = EventTap([.otherMouseDown, .otherMouseUp, .otherMouseDragged], at: .cghidEventTap,
+                       lost: syncWithPreferences, handler: handleButton)
+        guard tap != nil else {
             webURLHandlers.removeAll()
             isRunning = false
             return
         }
-
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
         observeWebHandlerChanges()
         MouseNavigationKeys.refresh()
         keyboardObserver = DistributedNotificationCenter.default().addObserver(
@@ -93,13 +63,8 @@ final class MouseNavigationService: ObservableObject {
     }
 
     private func stop() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        if let tap {
-            CFMachPortInvalidate(tap)
-        }
+        tap?.stop()
+        tap = nil
         if let keyboardObserver {
             DistributedNotificationCenter.default().removeObserver(keyboardObserver)
         }
@@ -112,8 +77,6 @@ final class MouseNavigationService: ObservableObject {
         webHandlerObservers.removeAll()
         MouseNavigationKeys.reset()
         webURLHandlers.removeAll()
-        tap = nil
-        runLoopSource = nil
         consumedButtons.removeAll()
         isRunning = false
     }
@@ -161,29 +124,6 @@ final class MouseNavigationService: ObservableObject {
         }
         webHandlerRefreshWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
-    }
-
-    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let wanted = AppFeature.mouseNavigation.isAvailable
-                && UserDefaults.standard.bool(forKey: DefaultsKey.mouseNavigationEnabled)
-            let shouldRearm = SessionActivitySupport.tapShouldRun(
-                featureWanted: wanted,
-                accessibilityGranted: AXIsProcessTrusted(),
-                sessionIsActive: SessionActivity.shared.isActive
-            )
-            if shouldRearm, let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                // Never invalidate the port from its own callback.
-                DispatchQueue.main.async { [weak self] in
-                    self?.stop()
-                    self?.syncWithPreferences()
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-        return handleButton(type: type, event: event)
     }
 
     private func handleButton(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {

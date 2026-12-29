@@ -153,20 +153,17 @@ final class BrightnessService: ObservableObject {
     private static let wakeSettleDelay: TimeInterval = 3
     /// Media-key tap, alive while pointer routing, the optional overlay or a finer key step is on
     /// and Accessibility is granted.
-    private var keyTap: CFMachPort?
-    private var keyTapSource: CFRunLoopSource?
+    private var keyTap: EventTap?
     private var keyOwnership = BrightnessSupport.BrightnessKeyOwnership()
     /// Directions whose media-key down was actually consumed. Modifier
     /// eligibility alone cannot pair events across route or visibility changes.
     private var swallowedMediaKeys = Set<Bool>()
     /// Second tap for keyboards that send brightness as an ordinary key press instead of a media
     /// key.
+    private static let functionKeyThread = InputThread("Bento Brightness Keys")
+    private var functionKeyTap: EventTap?
+    /// Guards what that tap's thread reads and writes below.
     private let keyThreadLock = NSLock()
-    private var functionKeyTap: CFMachPort?
-    private var functionKeyRunLoop: CFRunLoop?
-    private var functionKeyThread: Thread?
-    private var shouldStopFunctionKeyThread = false
-    private var pendingFunctionKeyRestart = false
     /// Whether F14 and F15 still mean brightness for the system. Sampled when
     /// the tap goes up, never from the tap thread.
     private var functionKeysAdjustBrightness = true
@@ -323,9 +320,6 @@ final class BrightnessService: ObservableObject {
     private var running = false
     /// Permission reset removes only the two Accessibility event taps.
     private var inputTapsSuspended = false
-    private func tapsAreSuspended() -> Bool {
-        keyThreadLock.withLock { inputTapsSuspended }
-    }
     @Published private(set) var keyboardLightLevel: Float?
     private var keyboardNoticeWork: DispatchWorkItem?
     /// A drag folds into one write of its newest value, like the display
@@ -1304,7 +1298,7 @@ final class BrightnessService: ObservableObject {
     // MARK: - Brightness keys (follow the pointer)
 
     private func syncKeyTap() {
-        guard !tapsAreSuspended() else { return }
+        guard !inputTapsSuspended else { return }
         let defaults = UserDefaults.standard
         let wantsKeyRouting = defaults.bool(forKey: DefaultsKey.brightnessKeysEnabled)
         // An island away in full screen, or set to stay hidden until hover without showing
@@ -1320,12 +1314,15 @@ final class BrightnessService: ObservableObject {
         }
         let keyStep = self.keyStep
         let wantsFinerSteps = keyStep != .standard
-        let wanted = SessionActivitySupport.tapShouldRun(
-            featureWanted: (running && (wantsKeyRouting || wantsBrightnessOSD || wantsFinerSteps))
-                || wantsKeyboardLight,
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive)
-        if wanted { installKeyTap() } else { removeKeyTap() }
+        let wanted = ((running && (wantsKeyRouting || wantsBrightnessOSD || wantsFinerSteps)) || wantsKeyboardLight)
+            && EventTap.mayRun
+        if !wanted {
+            removeKeyTap()
+        } else if let keyTap {
+            keyTap.resume()
+        } else {
+            keyTap = EventTap([.systemDefined], lost: syncKeyTap, handler: handleKeyEvent)
+        }
         // Other keyboards send brightness as plain key presses.
         if wanted, running, BrightnessSupport.answersPlainBrightnessKeys(followsPointer: wantsKeyRouting,
                                                                           overlayReplacesNative: wantsBrightnessOSD,
@@ -1342,7 +1339,12 @@ final class BrightnessService: ObservableObject {
                 functionKeySystemTarget = systemTarget
                 functionKeyStep = keyStep
             }
-            installFunctionKeyTap()
+            if let functionKeyTap {
+                functionKeyTap.resume()
+            } else {
+                functionKeyTap = EventTap([.keyDown, .keyUp], on: Self.functionKeyThread, lost: syncKeyTap,
+                                          handler: routeFunctionKey)
+            }
         } else {
             removeFunctionKeyTap()
         }
@@ -1355,36 +1357,8 @@ final class BrightnessService: ObservableObject {
             ?? displays.first(where: { $0.isActive && $0.method == .system })
     }
 
-    private func installKeyTap() {
-        guard !tapsAreSuspended(), keyTap == nil else { return }
-        let systemDefined = CGEventType(rawValue: CleaningSystemKeyEvent.systemDefinedEventTypeRawValue)!
-        let callback: CGEventTapCallBack = { _, type, event, userInfo in
-            guard let userInfo else { return Unmanaged.passUnretained(event) }
-            let service = Unmanaged<BrightnessService>.fromOpaque(userInfo).takeUnretainedValue()
-            return service.handleKeyEvent(type: type, event: event)
-        }
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap,
-                                          place: .headInsertEventTap,
-                                          options: .defaultTap,
-                                          eventsOfInterest: CGEventMask(1 << systemDefined.rawValue),
-                                          callback: callback,
-                                          userInfo: Unmanaged.passUnretained(self).toOpaque())
-        else { return }
-        keyTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        keyTapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-    }
-
     private func removeKeyTap() {
-        guard let tap = keyTap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        if let keyTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), keyTapSource, .commonModes)
-        }
-        CFMachPortInvalidate(tap)
-        keyTapSource = nil
+        keyTap?.stop()
         keyTap = nil
         keyOwnership = BrightnessSupport.BrightnessKeyOwnership()
         swallowedMediaKeys.removeAll()
@@ -1395,7 +1369,7 @@ final class BrightnessService: ObservableObject {
     /// Stops only the media-key and ordinary-function-key event taps before a permission reset.
     /// MUST run on the main thread.
     func suspendInputTaps() {
-        keyThreadLock.withLock { inputTapsSuspended = true }
+        inputTapsSuspended = true
         removeKeyTap()
         removeFunctionKeyTap()
     }
@@ -1404,131 +1378,18 @@ final class BrightnessService: ObservableObject {
     /// touched), then lets the normal preference and permission checks decide whether to reinstall
     /// the taps. MUST run on the main thread.
     func resumeInputTaps() {
-        keyThreadLock.withLock { inputTapsSuspended = false }
+        inputTapsSuspended = false
         syncKeyTap()
     }
 
-    private func installFunctionKeyTap() {
-        let thread = keyThreadLock.withLock { () -> Thread? in
-            guard !inputTapsSuspended else { return nil }
-            if functionKeyThread != nil {
-                if shouldStopFunctionKeyThread { pendingFunctionKeyRestart = true }
-                return nil
-            }
-            shouldStopFunctionKeyThread = false
-            pendingFunctionKeyRestart = false
-            let thread = Thread { [weak self] in self?.runFunctionKeyTap() }
-            thread.name = "Bento Brightness Keys"
-            thread.qualityOfService = .userInteractive
-            functionKeyThread = thread
-            return thread
-        }
-        thread?.start()
-    }
-
     private func removeFunctionKeyTap() {
-        let snapshot = keyThreadLock.withLock {
-            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
-            shouldStopFunctionKeyThread = true
-            pendingFunctionKeyRestart = false
-            swallowedKeyCodes.removeAll()
-            return (functionKeyRunLoop, functionKeyTap, functionKeyThread != nil)
-        }
-        if let tap = snapshot.tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoop = snapshot.runLoop {
-            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(runLoop)
-            }
-            CFRunLoopWakeUp(runLoop)
-        } else if !snapshot.threadExists {
-            keyThreadLock.withLock {
-                shouldStopFunctionKeyThread = false
-                functionKeyThread = nil
-            }
-        }
-    }
-
-    private func runFunctionKeyTap() {
-        autoreleasepool {
-            let runLoop = CFRunLoopGetCurrent()
-            keyThreadLock.withLock { functionKeyRunLoop = runLoop }
-            let stopBeforeCreating = keyThreadLock.withLock { shouldStopFunctionKeyThread }
-            guard !stopBeforeCreating else {
-                if clearFunctionKeyThread() { installFunctionKeyTap() }
-                return
-            }
-            let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-                | CGEventMask(1 << CGEventType.keyUp.rawValue)
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: { _, type, event, userInfo in
-                    guard let userInfo else { return Unmanaged.passUnretained(event) }
-                    let service = Unmanaged<BrightnessService>.fromOpaque(userInfo)
-                        .takeUnretainedValue()
-                    return service.routeFunctionKey(type: type, event: event)
-                },
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
-                _ = clearFunctionKeyThread()
-                return
-            }
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            keyThreadLock.withLock { functionKeyTap = tap }
-            CFRunLoopAddSource(runLoop, source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-            if keyThreadLock.withLock({ shouldStopFunctionKeyThread }) {
-                CGEvent.tapEnable(tap: tap, enable: false)
-            } else {
-                CFRunLoopRun()
-            }
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFRunLoopRemoveSource(runLoop, source, .commonModes)
-            CFMachPortInvalidate(tap)
-            if clearFunctionKeyThread() { installFunctionKeyTap() }
-        }
-    }
-
-    private func clearFunctionKeyThread() -> Bool {
-        keyThreadLock.withLock {
-            let restart = pendingFunctionKeyRestart
-            functionKeyTap = nil
-            functionKeyRunLoop = nil
-            functionKeyThread = nil
-            shouldStopFunctionKeyThread = false
-            pendingFunctionKeyRestart = false
-            swallowedKeyCodes.removeAll()
-            return restart
-        }
+        functionKeyTap?.stop()
+        functionKeyTap = nil
+        keyThreadLock.withLock { swallowedKeyCodes.removeAll() }
     }
 
     /// Runs on the tap thread.
     private func routeFunctionKey(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let shouldSync = keyThreadLock.withLock { () -> Bool in
-                guard SessionActivity.shared.isActive, AXIsProcessTrusted(),
-                      !shouldStopFunctionKeyThread, let tap = functionKeyTap else {
-                    return true
-                }
-                guard !inputTapsSuspended else { return false }
-                // Keep the lock through the enable so a main-thread suspend
-                // cannot disable the tap and then lose a race to re-enable it.
-                CGEvent.tapEnable(tap: tap, enable: true)
-                return false
-            }
-            if shouldSync {
-                DispatchQueue.main.async { [weak self] in self?.syncKeyTap() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-        guard !tapsAreSuspended() else {
-            return Unmanaged.passUnretained(event)
-        }
-        guard type == .keyDown || type == .keyUp else {
-            return Unmanaged.passUnretained(event)
-        }
         let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
         guard BrightnessSupport.isBrightnessKeyCode(keyCode) else {
             return Unmanaged.passUnretained(event)
@@ -1748,16 +1609,7 @@ final class BrightnessService: ObservableObject {
     /// Routes a handled brightness key press to the pointer display when that option is on,
     /// otherwise replacing only the system target's overlay.
     private func handleKeyEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        guard !tapsAreSuspended() else { return Unmanaged.passUnretained(event) }
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let keyTap {
-                CGEvent.tapEnable(tap: keyTap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in self?.syncKeyTap() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-        guard type.rawValue == CleaningSystemKeyEvent.systemDefinedEventTypeRawValue,
+        guard type == .systemDefined,
               let nsEvent = NSEvent(cgEvent: event) else { return Unmanaged.passUnretained(event) }
         if BrightnessSupport.isKeyboardLightPress(subtype: Int(nsEvent.subtype.rawValue), data1: nsEvent.data1) {
             let modifiers = nsEvent.modifierFlags

@@ -149,10 +149,8 @@ final class AppSwitcher: ObservableObject {
     // MARK: - Lifecycle
 
     private static var isWanted: Bool {
-        SessionActivitySupport.tapShouldRun(
-            featureWanted: SwitcherPreferences.current.isAvailable && SwitcherPreferences.current.isEnabled,
-            accessibilityGranted: AccessibilityPort.current.isTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive)
+        SwitcherPreferences.current.isAvailable && SwitcherPreferences.current.isEnabled
+            && AccessibilityPort.current.isTrusted() && SessionActivity.shared.isActive
     }
 
     /// Applies the persisted preference; safe to call repeatedly.

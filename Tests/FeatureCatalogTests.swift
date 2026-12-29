@@ -227,9 +227,7 @@ enum FeatureCatalogTests {
         // gesture is not reproducible headlessly. Pin the two properties of the
         // tap's handler the counter depends on: modifiers reach it (they arrive
         // as .flagsChanged, never as key-downs, and are the keys nearest
-        // Escape), and every ordinary event is still swallowed. The sole
-        // fail-open return belongs to a disabled tap in an inactive or
-        // untrusted session, where keeping input locked would strand the user.
+        // Escape), and every ordinary event is still swallowed.
         let cleaningLines = cleaningSource.components(separatedBy: "\n")
         let handlerStart = cleaningLines.firstIndex { $0.contains("private func handle(type:") }
         let handlerEnd = handlerStart.flatMap { start in
@@ -259,9 +257,9 @@ enum FeatureCatalogTests {
                "flags-changed events feed the unlock counter, so modifiers reset the Escape count")
         suite.expect(handlerStart != nil
                && leakedEvents.isEmpty
-               && passThroughReturns == 2
+               && passThroughReturns == 1
                && cleaningCode.contains("if handleMouseButton(type: type, event: event)"),
-               "the cleaning tap swallows locked input while mouse events and disabled-session recovery pass through: \(leakedEvents)")
+               "the cleaning tap swallows locked input while mouse events pass through: \(leakedEvents)")
         suite.expect(cleaningCode.contains("self.deactivate(restoreSuspendedFeatures: false)")
                 && cleaningCode.contains("shouldRestoreSuspendedFeaturesOnSessionReturn = true")
                 && cleaningCode.contains("self.resumeSuspendedFeatures()")
@@ -3262,8 +3260,6 @@ enum MusicLaunchBlockerContract {
         static var playReplacement = true
         static var available = true
         static var trusted = true
-        static var createsTap = true
-        static var enablesTap = true
         static var now: TimeInterval = 10
         static var gestureAge: TimeInterval = 3
         static var running: [NSRunningApplication] = []
@@ -3286,31 +3282,7 @@ enum MusicLaunchBlockerContract {
         static let processInfo = Clock()
         struct Clock { var systemUptime: TimeInterval { Environment.now } }
     }
-    final class Tap { var enabled = true }
-    final class CGEvent {
-        let timestamp: TimeInterval
-        let subtype: Int
-        let data1: Int
-        init(at timestamp: TimeInterval, subtype: Int = 8, key: UInt16 = 16,
-             state: Int = 10, repeats: Bool = false) {
-            self.timestamp = timestamp
-            self.subtype = subtype
-            data1 = Int((UInt32(key) << 16) | (UInt32(state) << 8) | (repeats ? 1 : 0))
-        }
-        static func tapIsEnabled(tap: Tap) -> Bool { tap.enabled }
-        static func tapEnable(tap: Tap, enable: Bool) { tap.enabled = enable && Environment.enablesTap }
-    }
-    struct NSEvent {
-        struct Subtype { let rawValue: Int }
-        let subtype: Subtype
-        let data1: Int
-        let timestamp: TimeInterval
-        init?(cgEvent: CGEvent) {
-            subtype = Subtype(rawValue: cgEvent.subtype)
-            data1 = cgEvent.data1
-            timestamp = cgEvent.timestamp
-        }
-    }
+    typealias EventTap = EventTapStandIn
     final class NSRunningApplication {
         let bundleIdentifier: String?
         let processIdentifier: pid_t
@@ -3341,16 +3313,12 @@ enum MusicLaunchBlockerContract {
         var isEnabled: Bool { Environment.enabled && Environment.available }
         var isMonitoring = false
         var observers: [NSObjectProtocol] = []
-        var mediaKeyTap: Tap?
+        var mediaKeyTap: EventTap?
         var lastMediaKeyAt: TimeInterval?
         var lastMediaKeyCode: UInt16?
         var judgedLaunchPID: pid_t?
         var replacementCalls = 0
         var replacementPlays: [Bool] = []
-        func installMediaKeyTap() {
-            if mediaKeyTap == nil, Environment.createsTap { mediaKeyTap = Tap() }
-        }
-        func removeMediaKeyTap() { mediaKeyTap?.enabled = false; mediaKeyTap = nil }
         func openReplacementIfConfigured(startingPlayback: Bool) {
             replacementCalls += 1
             replacementPlays.append(startingPlayback)
@@ -3368,8 +3336,7 @@ enum MusicLaunchBlockerContract {
             Environment.playReplacement = true
             Environment.available = true
             Environment.trusted = true
-            Environment.createsTap = true
-            Environment.enablesTap = true
+            EventTap.reset()
             Environment.now = 10
             Environment.gestureAge = 3
             Environment.running = []
@@ -3379,10 +3346,11 @@ enum MusicLaunchBlockerContract {
                                                 : NSWorkspace.willLaunchApplicationNotification,
                                                userInfo: [NSWorkspace.applicationUserInfoKey: app]))
         }
-        func key(at: TimeInterval = 9.5, code: UInt16 = 16, state: Int = 10, repeats: Bool = false,
-                 type: CGEventType = CGEventType(rawValue: 14)!) {
-            let event = CGEvent(at: at, key: code, state: state, repeats: repeats)
-            let passed = service.handleMediaKeyEvent(type: type, event: event)?.takeUnretainedValue()
+        func key(at: TimeInterval = 9.5, code: UInt16 = 16, state: Int = 10, repeats: Bool = false) {
+            let event = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: at,
+                                           windowNumber: 0, context: nil, subtype: 8,
+                                           data1: Int(code) << 16 | state << 8 | (repeats ? 1 : 0), data2: -1)!.cgEvent!
+            let passed = service.handleMediaKeyEvent(type: event.type, event: event)?.takeUnretainedValue()
             suite.expect(passed === event, "the blocker observes events without swallowing or replacing them")
         }
         reset()
@@ -3392,11 +3360,11 @@ enum MusicLaunchBlockerContract {
                      "without Accessibility the blocker has no tap, observer or claimed protection")
         launch(NSRunningApplication(1))
         Environment.trusted = true
-        Environment.createsTap = false
+        EventTap.refuses = true
         service.syncWithPreferences()
         suite.expect(!service.isMonitoring && service.observers.isEmpty,
                      "a failed tap cannot leave a launch observer making unsupported decisions")
-        Environment.createsTap = true
+        EventTap.refuses = false
         service.syncWithPreferences()
         let installed = service.observers.count
         service.syncWithPreferences()
@@ -3447,25 +3415,18 @@ enum MusicLaunchBlockerContract {
         launch(afterExistingPlayer)
         suite.expect(afterExistingPlayer.forceCalls == 0 && service.lastMediaKeyAt == nil,
                      "a key sent to a running player cannot arm its later deliberate relaunch")
-        for type in [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput] {
-            key()
-            service.mediaKeyTap?.enabled = false
-            key(type: type)
-            let afterGap = NSRunningApplication(type == .tapDisabledByTimeout ? 9 : 10)
-            launch(afterGap)
-            suite.expect(afterGap.forceCalls == 0 && service.lastMediaKeyAt == nil && service.isMonitoring,
-                         "recovering a disabled tap starts with no stale key evidence")
-        }
         key()
-        service.mediaKeyTap?.enabled = false
+        service.mediaKeyTap?.turnOff()
+        let afterGap = NSRunningApplication(9)
+        launch(afterGap)
+        suite.expect(afterGap.forceCalls == 0 && service.lastMediaKeyAt == nil && service.isMonitoring,
+                     "recovering a disabled tap starts with no stale key evidence")
+        key()
+        service.mediaKeyTap?.isEnabled = false
         let disabled = NSRunningApplication(11)
         launch(disabled)
         suite.expect(disabled.forceCalls == 0 && !service.isMonitoring && service.lastMediaKeyAt == nil,
                      "an untrusted gap detected at launch drops the trigger and reports unavailable")
-        Environment.enablesTap = false
-        key(type: .tapDisabledByTimeout)
-        suite.expect(!service.isMonitoring && service.lastMediaKeyAt == nil,
-                     "a failed recovery never advertises active protection")
         for missing in ["preference", "feature", "permission"] {
             reset()
             service.syncWithPreferences()

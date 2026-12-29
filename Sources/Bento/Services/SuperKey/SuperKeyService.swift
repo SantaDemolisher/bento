@@ -37,10 +37,9 @@ final class SuperKeyService: ObservableObject {
     private(set) static var isEngaged = false
 
     /// The recorder sits ahead of our tap and must handle the same F18 events.
-    var keyboardTapForRecording: CFMachPort? {
-        guard stateLock.withLock({ capturesMappedKeys }),
-              let keyboard = lifecycleLock.withLock({ shouldStopTapThread ? nil : tap }),
-              CGEvent.tapIsEnabled(tap: keyboard) else { return nil }
+    var keyboardTapForRecording: EventTap? {
+        guard let keyboard = stateLock.withLock({ capturesMappedKeys ? tap : nil }), keyboard.isEnabled
+        else { return nil }
         return keyboard
     }
 
@@ -51,23 +50,14 @@ final class SuperKeyService: ObservableObject {
     private let hidutilPath = "/usr/bin/hidutil"
     private let keyboardMatch = "keyboard"
 
-    // The tap runs on its own user-interactive thread so a busy main thread
-    // never delays a keystroke.
-    private let lifecycleLock = NSLock()
-    private var tap: CFMachPort?
-    private var mouseTap: CFMachPort?
-    /// Refusals of the mouse tap in a row. Only the first triggers a rebuild,
-    /// since a rebuild also takes the healthy keyboard tap down.
-    private var mouseTapRefusals = 0
+    private static let thread = InputThread("Bento Super Key")
+    /// Protected by stateLock. Mapping work belongs to the tap it was asked
+    /// for, and is dropped once a stop or a new tap has replaced that.
+    private var tap: EventTap?
+    private var mouseTap: EventTap?
     private static let mouseDownTypes: [CGEventType] = [
         .leftMouseDown, .rightMouseDown, .otherMouseDown,
     ]
-    private var tapRunLoop: CFRunLoop?
-    private var tapThread: Thread?
-    private var shouldStopTapThread = false
-    private var pendingTapRestart = false
-    /// Invalidates mapping requests captured before a stop.
-    private var mappingGeneration: UInt = 0
     private let stateLock = NSLock()
     private var state = SuperKeySupport.State()
     /// Protected by stateLock. F18 is ours only once we write the mapping.
@@ -77,7 +67,7 @@ final class SuperKeyService: ObservableObject {
     private var eventSource = SuperKeySource.capsLock
     // Protected by stateLock. Orders Caps Lock events across the hop to main.
     private var rawCapsLockCount: UInt = 0
-    private var soloCapsLockWrite: (generation: UInt, count: UInt, on: Bool)?
+    private var soloCapsLockWrite: (tap: EventTap, count: UInt, on: Bool)?
     private var wakeObserver: NSObjectProtocol?
     private var exceptionObservation: AnyCancellable?
     /// Serial, so an apply and a clear never cross.
@@ -134,15 +124,8 @@ final class SuperKeyService: ObservableObject {
             stop()
             return
         }
-        // A tap the system disabled never revives; rebuild it. A refused mouse
-        // tap counts as dead once only.
-        let deadTap = lifecycleLock.withLock { () -> Bool in
-            let keyboardDead = tap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? false
-            let mouseDead = mouseTap.map { !CGEvent.tapIsEnabled(tap: $0) }
-                ?? (mouseTapRefusals == 1)
-            return keyboardDead || mouseDead
-        }
-        if deadTap || sourceChanged { stop() }
+        // A tap the system disabled may have missed a release; start over.
+        if sourceChanged || tap?.isEnabled == false || mouseTap?.isEnabled == false { stop() }
         start()
     }
 
@@ -172,8 +155,7 @@ final class SuperKeyService: ObservableObject {
     }
 
     private func start() {
-        let tapExists = lifecycleLock.withLock { tap != nil && !shouldStopTapThread }
-        guard !tapExists else { return }
+        guard tap == nil else { return startMouseTap() }
         // Without Accessibility a mapping alone would be a dead key; this
         // also clears one left by a killed run.
         guard AXIsProcessTrusted() else {
@@ -182,45 +164,46 @@ final class SuperKeyService: ObservableObject {
             return
         }
         forgetHeldKey()
-        let thread = lifecycleLock.withLock { () -> Thread? in
-            if tapThread != nil {
-                if shouldStopTapThread { pendingTapRestart = true }
-                return nil
-            }
-            shouldStopTapThread = false
-            pendingTapRestart = false
-            let thread = Thread { [weak self] in self?.runEventTap() }
-            thread.name = "Bento Super Key"
-            thread.qualityOfService = .userInteractive
-            tapThread = thread
-            return thread
+        // The HID tail runs before every session consumer but after raw
+        // filters and shortcut recording.
+        guard let tap = EventTap([.keyDown, .keyUp, .flagsChanged], at: .cghidEventTap, place: .tailAppendEventTap,
+                                 on: Self.thread, resumes: tapMayResume, lost: syncWithPreferences,
+                                 handler: handle) else {
+            clearLeftoverMapping()
+            isRunning = false
+            Self.isEngaged = false
+            setMappingFailure(.keyboardTapRefused)
+            return
         }
-        thread?.start()
+        stateLock.withLock { self.tap = tap }
+        startMouseTap()
+        confirmMapping(for: tap, publishingRunState: true)
+    }
+
+    /// Drag chords read modifiers off the mouse-down, so presses are stamped
+    /// at the HID stage too. Moves and drags stay out of it to avoid per-move
+    /// tap work.
+    private func startMouseTap() {
+        guard mouseTap == nil else { return }
+        mouseTap = EventTap(Self.mouseDownTypes, at: .cghidEventTap, on: Self.thread, resumes: tapMayResume,
+                            lost: syncWithPreferences, handler: handle)
+    }
+
+    private func tapMayResume() -> Bool {
+        forgetHeldKey()
+        return EventTap.mayRun
     }
 
     private func stop(synchronously: Bool = false) {
         cancelKeyboardWait()
-        let snapshot = lifecycleLock.withLock {
-            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, mouseTap: CFMachPort?, threadExists: Bool) in
-            shouldStopTapThread = true
-            pendingTapRestart = false
-            mappingGeneration &+= 1
-            stateLock.withLock { capturesMappedKeys = false }
-            return (tapRunLoop, tap, mouseTap, tapThread != nil)
+        let stopped = stateLock.withLock { () -> EventTap? in
+            defer { tap = nil }
+            capturesMappedKeys = false
+            return tap
         }
-        if let tap = snapshot.tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let mouseTap = snapshot.mouseTap { CGEvent.tapEnable(tap: mouseTap, enable: false) }
-        if let runLoop = snapshot.runLoop {
-            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(runLoop)
-            }
-            CFRunLoopWakeUp(runLoop)
-        } else if !snapshot.threadExists {
-            lifecycleLock.withLock {
-                shouldStopTapThread = false
-                tapThread = nil
-            }
-        }
+        stopped?.stop()
+        mouseTap?.stop()
+        mouseTap = nil
         forgetHeldKey()
         Self.isEngaged = false
         if let wakeObserver {
@@ -230,130 +213,6 @@ final class SuperKeyService: ObservableObject {
         clearLeftoverMapping(synchronously: synchronously)
         isRunning = false
         setMappingFailure(nil)
-    }
-
-    private func runEventTap() {
-        autoreleasepool {
-            let runLoop = CFRunLoopGetCurrent()
-            lifecycleLock.withLock { tapRunLoop = runLoop }
-            guard !lifecycleLock.withLock({ shouldStopTapThread }) else {
-                if clearEventTapThread() { startOnMain() }
-                return
-            }
-
-            let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
-                | (CGEventMask(1) << CGEventType.keyUp.rawValue)
-                | (CGEventMask(1) << CGEventType.flagsChanged.rawValue)
-            // The HID tail runs before every session consumer but after raw
-            // filters and shortcut recording.
-            guard let tap = CGEvent.tapCreate(
-                tap: .cghidEventTap,
-                place: .tailAppendEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: { _, type, event, userInfo in
-                    guard let userInfo else { return Unmanaged.passUnretained(event) }
-                    let service = Unmanaged<SuperKeyService>.fromOpaque(userInfo)
-                        .takeUnretainedValue()
-                    return service.handle(type: type, event: event)
-                },
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
-                _ = clearEventTapThread()
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    let stillStopped = self.lifecycleLock.withLock {
-                        self.tap == nil && self.tapThread == nil
-                    }
-                    guard stillStopped else { return }
-                    self.clearLeftoverMapping()
-                    self.isRunning = false
-                    Self.isEngaged = false
-                    self.setMappingFailure(.keyboardTapRefused)
-                }
-                return
-            }
-
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            lifecycleLock.withLock { self.tap = tap }
-            CFRunLoopAddSource(runLoop, source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-
-            // Drag chords read modifiers off the mouse-down, so presses are
-            // stamped at the HID stage too. Moves and drags stay out of the
-            // mask to avoid per-move tap work.
-            let mouseMask = Self.mouseDownTypes.reduce(CGEventMask(0)) {
-                $0 | (CGEventMask(1) << $1.rawValue)
-            }
-            let mouseTap = CGEvent.tapCreate(
-                tap: .cghidEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mouseMask,
-                callback: { _, type, event, userInfo in
-                    guard let userInfo else { return Unmanaged.passUnretained(event) }
-                    let service = Unmanaged<SuperKeyService>.fromOpaque(userInfo)
-                        .takeUnretainedValue()
-                    return service.handle(type: type, event: event)
-                },
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            )
-            var mouseSource: CFRunLoopSource?
-            lifecycleLock.withLock {
-                self.mouseTap = mouseTap
-                self.mouseTapRefusals = mouseTap == nil ? self.mouseTapRefusals + 1 : 0
-            }
-            if let mouseTap {
-                mouseSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, mouseTap, 0)
-                CFRunLoopAddSource(runLoop, mouseSource, .commonModes)
-                CGEvent.tapEnable(tap: mouseTap, enable: true)
-            }
-
-            DispatchQueue.main.async { [weak self] in self?.tapDidStart(tap) }
-            if lifecycleLock.withLock({ shouldStopTapThread }) {
-                CGEvent.tapEnable(tap: tap, enable: false)
-                if let mouseTap { CGEvent.tapEnable(tap: mouseTap, enable: false) }
-            } else {
-                CFRunLoopRun()
-            }
-
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFRunLoopRemoveSource(runLoop, source, .commonModes)
-            CFMachPortInvalidate(tap)
-            if let mouseTap {
-                CGEvent.tapEnable(tap: mouseTap, enable: false)
-                if let mouseSource { CFRunLoopRemoveSource(runLoop, mouseSource, .commonModes) }
-                CFMachPortInvalidate(mouseTap)
-            }
-            if clearEventTapThread() { startOnMain() }
-        }
-    }
-
-    private func clearEventTapThread() -> Bool {
-        lifecycleLock.withLock {
-            let shouldRestart = pendingTapRestart
-            tap = nil
-            mouseTap = nil
-            // mouseTapRefusals survives teardown so the rebuild happens once.
-            tapRunLoop = nil
-            tapThread = nil
-            shouldStopTapThread = false
-            pendingTapRestart = false
-            return shouldRestart
-        }
-    }
-
-    private func startOnMain() {
-        DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-    }
-
-    private func tapDidStart(_ startedTap: CFMachPort) {
-        let generation = lifecycleLock.withLock { () -> UInt? in
-            guard tap === startedTap, !shouldStopTapThread else { return nil }
-            return mappingGeneration
-        }
-        guard let generation else { return }
-        confirmMapping(for: startedTap, generation: generation, publishingRunState: true)
     }
 
     /// Also clears a mapping left behind by a killed run.
@@ -374,20 +233,15 @@ final class SuperKeyService: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self,
-                  let active = self.lifecycleLock.withLock({
-                      self.shouldStopTapThread ? nil : self.tap.map { ($0, self.mappingGeneration) }
-                  })
-            else { return }
-            self.confirmMapping(for: active.0, generation: active.1, publishingRunState: false)
+            guard let self, let tap = self.tap else { return }
+            self.confirmMapping(for: tap, publishingRunState: false)
         }
     }
 
     // MARK: - The key mapping
 
     private func applyMapping(_ enabled: Bool,
-                              expectedTap: CFMachPort? = nil,
-                              generation: UInt? = nil,
+                              for expectedTap: EventTap? = nil,
                               checkingKeyboardPresence: Bool = false,
                               synchronously: Bool = false,
                               completion: ((SuperKeyMappingResult) -> Void)? = nil) {
@@ -404,16 +258,7 @@ final class SuperKeyService: ObservableObject {
                 }
             }
             if enabled {
-                guard let expectedTap, let generation,
-                      self.lifecycleLock.withLock({
-                          SuperKeySupport.mappingRequestIsAuthorized(
-                              requestGeneration: generation,
-                              currentGeneration: self.mappingGeneration,
-                              tapIsCurrent: self.tap === expectedTap,
-                              stopping: self.shouldStopTapThread
-                          )
-                      })
-                else { return }
+                guard let expectedTap, self.isCurrent(expectedTap) else { return }
             }
             let defaults = UserDefaults.standard
             let previousMarker = defaults.bool(forKey: DefaultsKey.superKeyMappingApplied)
@@ -425,7 +270,7 @@ final class SuperKeyService: ObservableObject {
                 result = .noKeyboard
             } else {
                 result = self.performMapping(enabled, source: source, ownedSource: ownedSource,
-                                             generation: generation)
+                                             for: expectedTap)
             }
             if enabled, result == .noKeyboard {
                 self.stateLock.withLock { self.capturesMappedKeys = false }
@@ -456,7 +301,7 @@ final class SuperKeyService: ObservableObject {
     private func performMapping(_ enabled: Bool,
                                 source: SuperKeySource,
                                 ownedSource: SuperKeySource?,
-                                generation: UInt?) -> SuperKeyMappingResult {
+                                for expectedTap: EventTap?) -> SuperKeyMappingResult {
         let report = Shell.run(
             hidutilPath,
             ["property", "--matching", keyboardMatch,
@@ -527,9 +372,9 @@ final class SuperKeyService: ObservableObject {
             clearUnmappedCapsLock(reportedOn: false)
         }
         if enabled {
-            let armed = lifecycleLock.withLock {
-                guard generation == mappingGeneration, !shouldStopTapThread else { return false }
-                stateLock.withLock { capturesMappedKeys = true }
+            let armed = stateLock.withLock { () -> Bool in
+                guard let tap, tap === expectedTap else { return false }
+                capturesMappedKeys = true
                 return true
             }
             guard armed else { return .failed(.systemRefused) }
@@ -553,26 +398,21 @@ final class SuperKeyService: ObservableObject {
         return mappingConfirmed ? .applied : .failed(.systemRefused)
     }
 
-    private func confirmMapping(for expectedTap: CFMachPort,
-                                generation: UInt,
-                                publishingRunState: Bool,
+    private func isCurrent(_ expectedTap: EventTap) -> Bool {
+        stateLock.withLock { tap === expectedTap }
+    }
+
+    private func confirmMapping(for expectedTap: EventTap, publishingRunState: Bool,
                                 checkingKeyboardPresence: Bool = false) {
-        applyMapping(true, expectedTap: expectedTap, generation: generation,
+        applyMapping(true, for: expectedTap,
                      checkingKeyboardPresence: checkingKeyboardPresence) { [weak self] result in
-            self?.mappingDidFinish(result, for: expectedTap, generation: generation,
-                                   publishingRunState: publishingRunState)
+            self?.mappingDidFinish(result, for: expectedTap, publishingRunState: publishingRunState)
         }
     }
 
-    private func mappingDidFinish(_ result: SuperKeyMappingResult, for expectedTap: CFMachPort,
-                                  generation: UInt, publishingRunState: Bool) {
-        let active = lifecycleLock.withLock {
-            SuperKeySupport.mappingRequestIsAuthorized(
-                requestGeneration: generation, currentGeneration: mappingGeneration,
-                tapIsCurrent: tap === expectedTap, stopping: shouldStopTapThread
-            )
-        }
-        guard active else { return }
+    private func mappingDidFinish(_ result: SuperKeyMappingResult, for expectedTap: EventTap,
+                                  publishingRunState: Bool) {
+        guard isCurrent(expectedTap) else { return }
         switch result {
         case .applied:
             cancelKeyboardWait()
@@ -586,7 +426,7 @@ final class SuperKeyService: ObservableObject {
                 Self.isEngaged = false
             }
             setMappingFailure(nil)
-            waitForKeyboard(for: expectedTap, generation: generation)
+            waitForKeyboard(for: expectedTap)
         case .failed(let failure):
             if publishingRunState || keyboardRetry != nil {
                 stop()
@@ -598,11 +438,10 @@ final class SuperKeyService: ObservableObject {
         }
     }
 
-    private func waitForKeyboard(for expectedTap: CFMachPort, generation: UInt) {
+    private func waitForKeyboard(for expectedTap: EventTap) {
         keyboardRetry?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            self?.confirmMapping(for: expectedTap, generation: generation,
-                                 publishingRunState: true, checkingKeyboardPresence: true)
+            self?.confirmMapping(for: expectedTap, publishingRunState: true, checkingKeyboardPresence: true)
         }
         keyboardRetry = work
         DispatchQueue.main.asyncAfter(deadline: .now() + keyboardRetryDelay, execute: work)
@@ -635,8 +474,8 @@ final class SuperKeyService: ObservableObject {
 
     private func finishStart() {
         // Caps Lock left on would have no way back once the key stops locking.
-        let lastSoloGeneration = stateLock.withLock { soloCapsLockWrite?.generation }
-        if source == .capsLock, lastSoloGeneration != lifecycleLock.withLock({ mappingGeneration }) {
+        let soloTapWrote = stateLock.withLock { soloCapsLockWrite.map { $0.tap === tap } ?? false }
+        if source == .capsLock, !soloTapWrote {
             setCapsLock(false)
         }
         observeWake()
@@ -653,15 +492,11 @@ final class SuperKeyService: ObservableObject {
     /// A raw source press means a keyboard arrived unmapped; remap at most
     /// once per `mappingRepairInterval`.
     private func repairMappingIfStale(rawCapsLockOn: Bool?) {
-        guard let active = lifecycleLock.withLock({
-            shouldStopTapThread ? nil : tap.map { ($0, mappingGeneration) }
-        }) else { return }
+        guard let tap = stateLock.withLock({ self.tap }) else { return }
         if let rawCapsLockOn {
             // Even a throttled repair neutralizes a new keyboard's lock.
             mappingQueue.async { [weak self] in
-                guard let self, self.lifecycleLock.withLock({
-                    self.tap === active.0 && self.mappingGeneration == active.1 && !self.shouldStopTapThread
-                }) else { return }
+                guard let self, self.isCurrent(tap) else { return }
                 self.clearUnmappedCapsLock(reportedOn: rawCapsLockOn)
             }
         }
@@ -670,26 +505,13 @@ final class SuperKeyService: ObservableObject {
             now - lastMappingAt >= mappingRepairInterval
         }
         if shouldRepair {
-            confirmMapping(for: active.0, generation: active.1, publishingRunState: false)
+            confirmMapping(for: tap, publishingRunState: false)
         }
     }
 
     // MARK: - The tap
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let currentTaps = lifecycleLock.withLock {
-                shouldStopTapThread ? (nil, nil) : (tap, mouseTap)
-            }
-            if SessionActivity.shared.isActive, AXIsProcessTrusted() {
-                if let currentTap = currentTaps.0 { CGEvent.tapEnable(tap: currentTap, enable: true) }
-                if let currentMouseTap = currentTaps.1 { CGEvent.tapEnable(tap: currentMouseTap, enable: true) }
-            } else {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            forgetHeldKey()
-            return Unmanaged.passUnretained(event)
-        }
         let source = stateLock.withLock { eventSource }
         let event0 = SuperKeyService.classify(type: type, source: source, event: event)
         guard let decision = stateLock.withLock({ () -> SuperKeySupport.Decision? in
@@ -701,12 +523,7 @@ final class SuperKeyService: ObservableObject {
         switch event0 {
         case .triggerDown:
             DispatchQueue.main.async { [weak self] in
-                guard let self,
-                      self.lifecycleLock.withLock({
-                          self.tap != nil && !self.shouldStopTapThread
-                      }),
-                      self.stateLock.withLock({ self.state.isHeld })
-                else { return }
+                guard let self, self.stateLock.withLock({ self.tap != nil && self.state.isHeld }) else { return }
                 self.armHeldKeyWatchdog()
             }
         case .triggerUp:
@@ -750,13 +567,11 @@ final class SuperKeyService: ObservableObject {
 
     /// Keeps a hold whose key is physically down; otherwise lets go.
     private func reevaluateHold() {
-        guard stateLock.withLock({ state.isHeld }),
-              lifecycleLock.withLock({ tap != nil && !shouldStopTapThread })
-        else { forgetHeldKey(); return }
+        guard stateLock.withLock({ tap != nil && state.isHeld }) else { return forgetHeldKey() }
         readPhysicalKeyDown { [weak self] physicalKeyDown in
             guard let self else { return }
             let stateThinksHeld = self.stateLock.withLock { self.state.isHeld }
-            let tapAlive = self.lifecycleLock.withLock { self.tap != nil && !self.shouldStopTapThread }
+            let tapAlive = self.stateLock.withLock { self.tap != nil }
             switch SuperKeySupport.heldKeyWatchdogOutcome(physicalKeyDown: physicalKeyDown,
                                                           stateThinksHeld: stateThinksHeld,
                                                           tapAlive: tapAlive) {
@@ -889,15 +704,12 @@ final class SuperKeyService: ObservableObject {
     // MARK: - Caps Lock itself
 
     private func toggleCapsLock(flags: CGEventFlags) {
-        let generation = lifecycleLock.withLock { mappingGeneration }
-        let atRelease = stateLock.withLock { (raw: rawCapsLockCount, write: soloCapsLockWrite?.count) }
+        let atRelease = stateLock.withLock { (tap: tap, raw: rawCapsLockCount, write: soloCapsLockWrite?.count) }
         runOnMainIfNeeded {
-            guard self.lifecycleLock.withLock({
-                self.tap != nil && self.mappingGeneration == generation && !self.shouldStopTapThread
-            }) else { return }
+            guard let tap = atRelease.tap, self.isCurrent(tap) else { return }
             let (rawCount, lastWrite) = self.stateLock.withLock { (self.rawCapsLockCount, self.soloCapsLockWrite) }
             let wasOn: Bool
-            if let lastWrite, lastWrite.generation == generation, lastWrite.count != atRelease.write {
+            if let lastWrite, lastWrite.tap === tap, lastWrite.count != atRelease.write {
                 wasOn = lastWrite.on  // An earlier queued solo action just ran.
             } else if rawCount != atRelease.raw {
                 wasOn = flags.contains(.maskAlphaShift)  // The live lock can already reflect a later raw press.
@@ -906,7 +718,7 @@ final class SuperKeyService: ObservableObject {
             }
             if self.setCapsLock(!wasOn) {
                 self.stateLock.withLock {
-                    self.soloCapsLockWrite = (generation, (lastWrite?.count ?? 0) &+ 1, !wasOn)
+                    self.soloCapsLockWrite = (tap, (lastWrite?.count ?? 0) &+ 1, !wasOn)
                 }
             }
         }

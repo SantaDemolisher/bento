@@ -34,6 +34,7 @@ enum DockAutohideHoldTests {
         }
     }
     final class Service {
+        typealias EventTap = EventTapStandIn
         typealias SwitcherItem = Int
         typealias NSWorkspace = Workspace
         typealias DockPreviewFrameRestoration = FrameRestoration
@@ -45,26 +46,21 @@ enum DockAutohideHoldTests {
         var windows = [1]
         var isRunning = true
         var dockHoldObservers: [NSObjectProtocol] = []
-        var acceptsInputTap = true
-        var inputTapActive = false
+        var dockHoldInputTap: EventTap? {
+            didSet {
+                guard dockHoldInputTap == nil else { return }
+                stoppedWhileHolding = stoppedWhileHolding || dockAutohideHold.isHolding
+            }
+        }
         var stoppedWhileHolding = false
         var pendingMove = false
         var pointerEventGeneration = 0
-        var tap: CFMachPort?
         var deliveredMoves = 0
         func discardFarMouseMove(axPoint: CGPoint) -> Bool { false }
         func admitMouseMove(axPoint: CGPoint) -> Bool { true }
         func handleOnMain(type: CGEventType, axPoint: CGPoint) { deliveredMoves += 1 }
         var sessionEnds = 0
         init(_ hold: DockAutohideHold) { dockAutohideHold = hold }
-        func startDockHoldInputTap() -> Bool {
-            inputTapActive = acceptsInputTap
-            return acceptsInputTap
-        }
-        func stopDockHoldInputTap() {
-            stoppedWhileHolding = stoppedWhileHolding || dockAutohideHold.isHolding
-            inputTapActive = false
-        }
         func cancelPendingMove() { pendingMove = false }
         func endSession() {
             activationEvents.append("end")
@@ -139,37 +135,37 @@ enum DockAutohideHoldTests {
         let restarted = makeHold() // Simulate interruption without calling end().
         suite.expect(autohide == true && !restarted.isHolding && !defaults.bool(forKey: marker),
                      "a new process restores the pending preference after an interrupted preview")
+        defer { EventTapStandIn.reset() }
         let service = Service(makeHold())
         autohide = true
-        service.acceptsInputTap = false
+        EventTapStandIn.refuses = true
         let beforeRejectedTap = writes.count
         service.beginDockAutohideHold()
         suite.expect(autohide == true && writes.count == beforeRejectedTap
                      && service.dockHoldObservers.isEmpty,
                      "without input protection the normal preview never changes auto-hide")
-        service.acceptsInputTap = true
+        EventTapStandIn.refuses = false
         autohide = false
         service.beginDockAutohideHold()
-        suite.expect(!service.inputTapActive && service.dockHoldObservers.isEmpty,
+        suite.expect(EventTapStandIn.chain.isEmpty && service.dockHoldObservers.isEmpty,
                      "a Dock already visible leaves no input tap or observers")
         autohide = true
         service.beginDockAutohideHold()
         let generation = service.dockFrameRestorationGeneration
         service.beginDockAutohideHold()
         service.pendingMove = true
-        suite.expect(service.inputTapActive && service.dockHoldObservers.count == 3,
+        suite.expect(EventTapStandIn.chain.count == 1 && service.dockHoldObservers.count == 3,
                      "switching apps keeps exactly one set of hold observers")
         suite.expect(service.dockFrameRestoration != nil && service.dockFrameRestorationGeneration == generation,
                      "switching Dock icons retains the window geometry from before the hold")
-        service.handleDockHoldInput(type: .mouseMoved)
-        suite.expect(autohide == false && service.sessionEnds == 0,
-                     "moving through previews keeps the Dock held")
-        // Model the system receiving the unmodified key after the synchronous
-        // production handler returns. No event is posted to this Mac.
+        let key = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
         let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
                            mouseCursorPosition: .zero, mouseButton: .left)!
+        EventTapStandIn.send(move)
+        suite.expect(autohide == false && service.sessionEnds == 0,
+                     "moving through previews keeps the Dock held")
         _ = service.handle(type: .mouseMoved, event: move)
-        service.handleDockHoldInput(type: .keyDown)
+        suite.expect(EventTapStandIn.send(key) === key, "the key that ends a hold still reaches its app")
         _ = service.handle(type: .mouseMoved, event: move)
         var queueDrained = false
         DispatchQueue.main.async { queueDrained = true }
@@ -182,7 +178,7 @@ enum DockAutohideHoldTests {
         suite.expect(!service.stoppedWhileHolding,
                      "auto-hide is restored before the input tap can release its pending key")
         suite.expect(autohide == true && !service.pendingMove
-                     && !service.inputTapActive && service.dockHoldObservers.isEmpty,
+                     && EventTapStandIn.chain.isEmpty && service.dockHoldObservers.isEmpty,
                      "keyboard input restores before delivery and cancels a queued hover move")
         suite.expect(service.dockFrameRestoration == nil, "ending a hold discards its saved window geometry")
         autohide?.toggle() // Native shortcut chooses a permanently visible Dock.
@@ -195,28 +191,26 @@ enum DockAutohideHoldTests {
         suite.expect(autohide == false,
                      "further Dock changes after keyboard dismissal remain untouched")
         let ended = service.sessionEnds
-        service.handleDockHoldInput(type: .keyDown)
+        service.dockHoldInputArrived()
         suite.expect(service.sessionEnds == ended,
                      "input outside a hold does not dismiss the normal preview")
-        for event in [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput] {
-            autohide = true
-            service.beginDockAutohideHold()
-            service.handleDockHoldInput(type: event)
-            suite.expect(autohide == true && !service.inputTapActive,
-                         "losing input protection immediately releases the hold")
-        }
+        autohide = true
+        service.beginDockAutohideHold()
+        service.dockHoldInputTap?.turnOff()
+        suite.expect(autohide == true && EventTapStandIn.chain.isEmpty,
+                     "losing input protection immediately releases the hold")
         for event in [Workspace.activeSpaceDidChangeNotification, Workspace.willSleepNotification,
                       Workspace.sessionDidResignActiveNotification] {
             autohide = true
             service.beginDockAutohideHold()
             Workspace.shared.notificationCenter.post(name: event, object: nil)
-            suite.expect(autohide == true && !service.inputTapActive && service.dockHoldObservers.isEmpty,
+            suite.expect(autohide == true && EventTapStandIn.chain.isEmpty && service.dockHoldObservers.isEmpty,
                          "leaving the workspace releases both the Dock and input protection")
         }
         autohide = true
         acceptsWrites = false
         service.beginDockAutohideHold()
-        suite.expect(!service.inputTapActive && service.dockHoldObservers.isEmpty,
+        suite.expect(EventTapStandIn.chain.isEmpty && service.dockHoldObservers.isEmpty,
                      "a rejected system write removes input protection immediately")
         acceptsWrites = true
         service.releaseDockAutohideHold()

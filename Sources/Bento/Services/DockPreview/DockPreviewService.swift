@@ -30,15 +30,13 @@ final class DockPreviewService: ObservableObject {
     @Published private(set) var orientation: DockPreviewOrientation = .bottom
     private var isDraggingWindow = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var settingsTimer: Timer?
     private let dockAutohideHold = DockAutohideHold()
     private var dockFrameRestoration: DockPreviewFrameRestoration?
     private var dockFrameRestorationGeneration = 0
     private var dockHoldObservers: [NSObjectProtocol] = []
-    private var dockHoldInputTap: CFMachPort?
-    private var dockHoldInputSource: CFRunLoopSource?
+    private var dockHoldInputTap: EventTap?
     private var pendingHover: PendingHover?
     private var pendingHide: DispatchWorkItem?
     private var previewCaptureTask: Task<Void, Never>?
@@ -348,62 +346,26 @@ final class DockPreviewService: ObservableObject {
     // MARK: - Event tap
 
     private func startTap() {
-        guard tap == nil else {
-            isRunning = true
-            return
+        if let tap {
+            tap.resume()
+        } else {
+            tap = EventTap([.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown],
+                           place: .tailAppendEventTap, options: .listenOnly,
+                           lost: syncWithPreferences, handler: handle)
         }
-
-        let mask = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
-            | CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
-
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .tailAppendEventTap,
-            options: .listenOnly,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<DockPreviewService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            isRunning = false
-            blockedReason = .missingAccessibility
-            return
-        }
-
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        isRunning = true
+        isRunning = tap != nil
+        if !isRunning { blockedReason = .missingAccessibility }
     }
 
     private func stopTap() {
         stopSpaceObservation()
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        if let tap { CFMachPortInvalidate(tap) }
+        tap?.stop()
         tap = nil
-        runLoopSource = nil
         cancelPendingHover()
         cancelPendingMove()
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return Unmanaged.passUnretained(event)
-        }
-
         let point = event.location
         // The tap sees every mouse move on the whole screen, and nearly all of
         // them happen far from the Dock with nothing open — paying a closure
@@ -948,13 +910,19 @@ final class DockPreviewService: ObservableObject {
     }
 
     private func beginDockAutohideHold() {
-        guard dockHoldObservers.isEmpty, startDockHoldInputTap() else { return }
+        guard dockHoldObservers.isEmpty else { return }
+        // An active tap returns the original key only AFTER restoring the Dock.
+        guard let inputTap = EventTap([.keyDown], resumes: { [self] in
+            dockHoldInputArrived()
+            return false
+        }, handler: { [self] _, event in
+            dockHoldInputArrived()
+            return Unmanaged.passUnretained(event)
+        }) else { return }
         dockFrameRestorationGeneration &+= 1
         let frameRestoration = DockPreviewFrameRestoration()
-        guard dockAutohideHold.begin() else {
-            stopDockHoldInputTap()
-            return
-        }
+        guard dockAutohideHold.begin() else { return inputTap.stop() }
+        dockHoldInputTap = inputTap
         dockFrameRestoration = frameRestoration
         let workspace = NSWorkspace.shared.notificationCenter
         let events = [NSWorkspace.activeSpaceDidChangeNotification,
@@ -967,59 +935,22 @@ final class DockPreviewService: ObservableObject {
         }
     }
 
-    // An active tap returns the original key only AFTER restoring the Dock.
-    private func startDockHoldInputTap() -> Bool {
-        guard dockHoldInputTap == nil else { return true }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(1) << CGEventType.keyDown.rawValue,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<DockPreviewService>.fromOpaque(userInfo).takeUnretainedValue()
-                service.handleDockHoldInput(type: type)
-                return Unmanaged.passUnretained(event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
-        dockHoldInputTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        dockHoldInputSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        return true
-    }
-
-    private func handleDockHoldInput(type: CGEventType) {
+    private func dockHoldInputArrived() {
         guard dockAutohideHold.isHolding else { return }
-        if type == .keyDown || type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // Discard a sampled mouse move that predates the key, so it cannot
-            // reopen the hover immediately after keyboard use ended it.
-            pointerEventGeneration &+= 1
-            cancelPendingMove()
-            endSession()
-        }
-    }
-
-    private func stopDockHoldInputTap() {
-        if let tap = dockHoldInputTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let source = dockHoldInputSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        dockHoldInputTap = nil
-        dockHoldInputSource = nil
+        // Discard a sampled mouse move that predates the key, so it cannot
+        // reopen the hover immediately after keyboard use ended it.
+        pointerEventGeneration &+= 1
+        cancelPendingMove()
+        endSession()
     }
 
     private func releaseDockAutohideHold() {
-        // Restore before invalidating an active input callback: detaching the
+        // Restore before stopping an active input tap: detaching the
         // tap must never let its key reach the system ahead of this write.
         dockAutohideHold.end()
         dockFrameRestoration = nil
-        stopDockHoldInputTap()
+        dockHoldInputTap?.stop()
+        dockHoldInputTap = nil
         for observer in dockHoldObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }

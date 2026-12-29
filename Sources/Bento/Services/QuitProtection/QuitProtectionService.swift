@@ -22,8 +22,7 @@ final class QuitProtectionService: ObservableObject {
     }
 
     private static let syntheticMarker = OwnKeyEvent.quitProtectionMarker
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var activationObserver: NSObjectProtocol?
     private var holdTimer: Timer?
     private var pendingExpiry: DispatchWorkItem?
@@ -43,15 +42,7 @@ final class QuitProtectionService: ObservableObject {
     func syncWithPreferences() {
         let enabled = AppFeature.quitWindowProtection.isAvailable
             && isEnabledForAnyShortcut
-        guard SessionActivitySupport.tapShouldRun(
-            featureWanted: enabled,
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive
-        ) else {
-            stop()
-            return
-        }
-        start()
+        enabled && EventTap.mayRun ? start() : stop()
     }
 
     var isEnabledForAnyShortcut: Bool {
@@ -83,8 +74,16 @@ final class QuitProtectionService: ObservableObject {
     // MARK: Lifecycle
 
     private func start() {
-        guard !isRunning else { return }
-        guard installTap() else { return }
+        if let tap { return tap.resume() }
+        tap = EventTap([.keyDown, .keyUp, .flagsChanged], resumes: { [self] in
+            // The key up that ends the swallow, or the release of Command that
+            // closes the native switcher, may be among the events missed.
+            swallowShortcut = nil
+            nativeSwitcherSessionActive = false
+            cancelPending()
+            return EventTap.mayRun
+        }, lost: syncWithPreferences, handler: handle)
+        guard tap != nil else { return }
         isRunning = true
         let frontmost = NSWorkspace.shared.frontmostApplication
         frontmostBundleIdentifier = frontmost?.bundleIdentifier
@@ -121,15 +120,8 @@ final class QuitProtectionService: ObservableObject {
         }
         activationObserver = nil
 
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
+        tap?.stop()
         tap = nil
-        runLoopSource = nil
         isRunning = false
     }
 
@@ -137,60 +129,9 @@ final class QuitProtectionService: ObservableObject {
     /// outside this type.
     func suspend() { stop() }
 
-    private func installTap() -> Bool {
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-            | CGEventMask(1 << CGEventType.keyUp.rawValue)
-            | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<QuitProtectionService>
-                    .fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            return false
-        }
-
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        return true
-    }
-
     // MARK: Event routing
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // The key up that ends the swallow, or the release of Command that
-            // closes the native switcher, may be among the events missed.
-            swallowShortcut = nil
-            nativeSwitcherSessionActive = false
-            cancelPending()
-            let enabled = AppFeature.quitWindowProtection.isAvailable
-                && isEnabledForAnyShortcut
-            let shouldRearm = SessionActivitySupport.tapShouldRun(
-                featureWanted: enabled,
-                accessibilityGranted: AXIsProcessTrusted(),
-                sessionIsActive: SessionActivity.shared.isActive
-            )
-            if shouldRearm, let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in
-                    self?.stop()
-                    self?.syncWithPreferences()
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         guard isRunning, !isSynthetic(event) else {
             return Unmanaged.passUnretained(event)
         }

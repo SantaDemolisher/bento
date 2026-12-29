@@ -24,14 +24,6 @@ enum LinearScrollTapTests {
         func contains(_ point: CGPoint) -> Bool { isOwn }
         func setEnabled(_ enabled: Bool) { self.enabled = enabled }
     }
-    final class Permissions {
-        static let shared = Permissions()
-        var accessibility = false
-    }
-    final class Session {
-        static let shared = Session()
-        let isActive = true
-    }
     /// False stands for a remote screen's scroll, posted below the HID stage.
     final class HIDStage {
         static let shared = HIDStage()
@@ -49,17 +41,15 @@ enum LinearScrollTapTests {
     }
     final class Inverter {
         typealias UserDefaults = StandardDefaults
-        typealias Permissions = LinearScrollTapTests.Permissions
+        typealias EventTap = EventTapStandIn
         typealias MouseAppExceptions = Exceptions
         typealias ScrollWheelTarget = Target
-        typealias SessionActivity = Session
         typealias ScrollWheelHIDStage = HIDStage
         typealias AppSwitcher = Switcher
         // Events built here carry this process's id, which the shipped tap
         // skips as its own glide frames.
         static let ownProcessID: Int64 = -1
         let tapStateLock = NSLock()
-        var tap: CFMachPort?
         var lastGesturePhaseTimestamp: UInt64?
         var linearCarryVertical: Double = 0
         var linearCarryHorizontal: Double = 0
@@ -93,7 +83,7 @@ enum LinearScrollTapTests {
             Switcher.shared.scrollNavigationActive = false
             Target.shared.isOwn = false
             Target.shared.enabled = false
-            Permissions.shared.accessibility = false
+            EventTapStandIn.reset()
         }
         func configure(linear: Bool = true, installed: Bool = true, lines: Int = 3,
                        invert: Bool = false, invertHorizontal: Bool = false, inverterInstalled: Bool = true,
@@ -427,16 +417,17 @@ enum LinearScrollTapTests {
         }
 
         configure(linear: false, installed: false, inverterInstalled: false, speedKey: .option)
+        EventTapStandIn.mayRun = false
         let lifecycle = Inverter()
         lifecycle.syncWithPreferences()
         suite.expect(!lifecycle.isRunning && !Target.shared.enabled, "speed alone waits for Accessibility")
-        Permissions.shared.accessibility = true
+        EventTapStandIn.mayRun = true
         lifecycle.syncWithPreferences()
         suite.expect(lifecycle.isRunning && Target.shared.enabled, "the accessibility grant arms speed and protects own windows")
-        Permissions.shared.accessibility = false
+        EventTapStandIn.mayRun = false
         lifecycle.syncWithPreferences()
         suite.expect(!lifecycle.isRunning && !Target.shared.enabled, "revocation releases the speed-only wheel tap")
-        Permissions.shared.accessibility = true
+        EventTapStandIn.mayRun = true
         defaults.set(false, forKey: AppFeature.scrollSpeed.availabilityKey)
         lifecycle.syncWithPreferences()
         suite.expect(!lifecycle.isRunning && !Target.shared.enabled, "an old enabled switch cannot rearm an uninstalled feature")

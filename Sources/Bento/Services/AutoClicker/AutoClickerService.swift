@@ -20,8 +20,7 @@ final class AutoClickerService: ObservableObject {
 
     private let hotkey = QuickToolHotkey(id: 0x4143_4c4b)
     private var hotkeyHeld = false
-    private var tap: CFMachPort?
-    private var tapSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var clickTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
 
@@ -128,15 +127,13 @@ final class AutoClickerService: ObservableObject {
     private var canContinue: Bool {
         AppFeature.autoClicker.isAvailable && SessionActivity.shared.isActive
             && AXIsProcessTrusted() && !IsSecureEventInputEnabled()
-            && tap.map { CGEvent.tapIsEnabled(tap: $0) } == true
+            && tap?.isEnabled == true
     }
 
     func stop(message: String? = nil) {
         clickTask?.cancel()
         clickTask = nil
-        if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
-        if let tap { CFMachPortInvalidate(tap) }
-        tapSource = nil
+        tap?.stop()
         tap = nil
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observers.removeAll()
@@ -146,33 +143,18 @@ final class AutoClickerService: ObservableObject {
     }
 
     private func installEscapeTap() -> Bool {
-        let callback: CGEventTapCallBack = { _, type, event, _ in
-            let key = type == .keyDown ? event.getIntegerValueField(.keyboardEventKeycode) : 0
-            if let reason = AutoClickerEmergencyStop(event: type, keyCode: key) {
-                // Cancel future clicks here and invalidate the port after its callback returns.
-                MainActor.assumeIsolated { AutoClickerService.shared.handleEmergencyStop(reason) }
-            }
+        func stop(_ reason: AutoClickerEmergencyStop) {
+            MainActor.assumeIsolated { AutoClickerService.shared.stop(message: reason.message) }
+        }
+        tap = EventTap([.keyDown], options: .listenOnly, resumes: {
+            stop(.tapDisabled)
+            return false
+        }, handler: { type, event in
+            let key = event.getIntegerValueField(.keyboardEventKeycode)
+            if let reason = AutoClickerEmergencyStop(event: type, keyCode: key) { stop(reason) }
             return Unmanaged.passUnretained(event)
-        }
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
-                                          options: .listenOnly,
-                                          eventsOfInterest: 1 << CGEventType.keyDown.rawValue,
-                                          callback: callback, userInfo: nil),
-              let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else { return false }
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        self.tapSource = source
-        return CGEvent.tapIsEnabled(tap: tap)
-    }
-
-    private func handleEmergencyStop(_ reason: AutoClickerEmergencyStop) {
-        clickTask?.cancel()
-        guard let tap else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard self?.tap === tap else { return }
-            self?.stop(message: reason.message)
-        }
+        })
+        return tap?.isEnabled == true
     }
 
     private func observeSession() {

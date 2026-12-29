@@ -270,7 +270,7 @@ enum WindowEdgeSnapRuntimeTests {
     class Fixture {
         static let syntheticEventMarker: Int64 = 0x564F5253
         static let ownProcessID: Int64 = 999
-        var pointerTap: CFMachPort?
+        var pointerTap: EventTapStandIn?
         var pointerTapDemand: WindowLayoutPointerDemand = .edgeSnap
         var edgeSnapPressOrigin: CGPoint?
         var edgeSnapPressCandidate: WindowServerWindowCandidate?
@@ -368,7 +368,7 @@ enum WindowEdgeSnapRuntimeTests {
         }
         func pruneWindowState(keeping key: WindowLayoutWindowKey) {}
         func isTrackedButtonDown() -> Bool { false }
-        func flushPending(proxy: CGEventTapProxy?, at point: CGPoint?) {
+        func flushPending(at point: CGPoint?) {
             guard pendingGesture != nil else { return }
             pendingGesture = nil
             replayedClicks += 1
@@ -470,7 +470,7 @@ enum WindowEdgeSnapRuntimeTests {
     /// window before the delayed check that follows it runs.
     private static func releaseOnly(_ host: Host, at point: CGPoint) {
         buttonDown = false
-        _ = host.handlePointerTapEvent(proxy: nil, type: .leftMouseUp, event: event(.leftMouseUp, at: point))
+        _ = host.handlePointerTapEvent(type: .leftMouseUp, event: event(.leftMouseUp, at: point))
         DispatchQueue.main.jobs.removeFirst()()
     }
 
@@ -481,7 +481,7 @@ enum WindowEdgeSnapRuntimeTests {
         if type == .leftMouseDown { buttonDown = true }
         if type == .leftMouseUp { buttonDown = false }
         let input = event(type, at: point, flags: flags)
-        let passed = host.handlePointerTapEvent(proxy: nil, type: type, event: input) != nil
+        let passed = host.handlePointerTapEvent(type: type, event: input) != nil
         if runQueuedJobs { DispatchQueue.main.runDue() }
         return passed
     }
@@ -1035,7 +1035,7 @@ enum WindowEdgeSnapRuntimeTests {
         DispatchQueue.main.drain()
         let previewedOnArrival = resting.previews == 1 && resting.edgeSnapDrag?.isMoving == true
         let topEdge = event(.leftMouseDragged, at: CGPoint(x: 700, y: 0))
-        _ = resting.handlePointerTapEvent(proxy: nil, type: .leftMouseDragged, event: topEdge)
+        _ = resting.handlePointerTapEvent(type: .leftMouseDragged, event: topEdge)
         DispatchQueue.main.drain()
         suite.expect(previewedOnArrival && topEdge.location.y > 0,
                      "a lookup landing while the window rests at an edge shows the preview and protects the next top-edge event")
@@ -1044,7 +1044,7 @@ enum WindowEdgeSnapRuntimeTests {
         let cancelled = Host()
         send(cancelled, .leftMouseDown, pressPoint)
         send(cancelled, .leftMouseDragged, CGPoint(x: 240, y: 200))
-        _ = cancelled.handlePointerTapEvent(proxy: nil, type: .tapDisabledByTimeout, event: CGEvent(source: nil)!)
+        cancelled.pointerTapHadGap()
         DispatchQueue.main.drain()
         DispatchQueue.drainLookups()
         DispatchQueue.main.drain()
@@ -1447,7 +1447,7 @@ enum WindowEdgeSnapRuntimeTests {
         let tapCutOff = Host()
         tapCutOff.pointerTapDemand = [.gesture, .edgeSnap]
         let tapCutOffDrag = chordDrag(tapCutOff)
-        _ = tapCutOff.handlePointerTapEvent(proxy: nil, type: .tapDisabledByTimeout, event: CGEvent(source: nil)!)
+        tapCutOff.pointerTapHadGap()
         DispatchQueue.main.runDue()
         let hiddenOnCutOff = !tapCutOff.previewShown
         hand(tapCutOff, .leftMouseUp, edgePoint, flags: chord)

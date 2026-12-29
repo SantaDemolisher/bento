@@ -18,8 +18,7 @@ final class SmoothScrollService: ObservableObject {
     /// True while the event tap is installed.
     @Published private(set) var isRunning = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var displayLink: CADisplayLink?
     private var frameTimer: Timer?
     private var schedulerDisplayID: CGDirectDisplayID?
@@ -48,8 +47,7 @@ final class SmoothScrollService: ObservableObject {
     private static let ownProcessID = Int64(getpid())
     /// Event-clock ns of the last gesture-phased (touch) event.
     private var lastGesturePhaseTimestamp: UInt64?
-    private var tapCreationRetryUsed = false
-    private var tapCreationRetryWork: DispatchWorkItem?
+    private let retry = EventTapRetry()
 
     private init() {
         // Fast user switching: no tap while this session is off screen.
@@ -62,13 +60,7 @@ final class SmoothScrollService: ObservableObject {
     func syncWithPreferences() {
         let wanted = AppFeature.smoothScroll.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.smoothScrollEnabled)
-        if SessionActivitySupport.tapShouldRun(featureWanted: wanted,
-                                               accessibilityGranted: AXIsProcessTrusted(),
-                                               sessionIsActive: SessionActivity.shared.isActive) {
-            start()
-        } else {
-            stop()
-        }
+        wanted && EventTap.mayRun ? start() : stop()
     }
 
     /// Force-stops the tap, e.g. before the app resets its permissions.
@@ -76,105 +68,40 @@ final class SmoothScrollService: ObservableObject {
 
     private func start() {
         ScrollWheelHIDStage.shared.setWatching(true, for: .smoothScroll)
-        guard tap == nil else {
-            if let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            }
-            installScreenObserver()
-            installSleepObserver()
-            MouseAppExceptions.shared.setSourceTracking(true, for: .smoothScroll)
-            isRunning = true
-            return
+        if let tap {
+            tap.resume()
+        } else {
+            // Its isRunning is read from the tap's handler, so it is built off the event path.
+            _ = ScrollInverter.shared
+            tap = EventTap([.scrollWheel], at: ScrollWheelSupport.tapLocation, resumes: { [self] in
+                stopGlide()
+                return EventTap.mayRun
+            }, lost: syncWithPreferences, handler: handle)
         }
-        MouseAppExceptions.shared.setSourceTracking(true, for: .smoothScroll)
-        guard let tap = CGEvent.tapCreate(
-            tap: ScrollWheelSupport.tapLocation,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(1 << CGEventType.scrollWheel.rawValue),
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<SmoothScrollService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            MouseAppExceptions.shared.setSourceTracking(false, for: .smoothScroll)
+        isRunning = tap != nil
+        MouseAppExceptions.shared.setSourceTracking(isRunning, for: .smoothScroll)
+        guard isRunning else {
             ScrollWheelHIDStage.shared.setWatching(false, for: .smoothScroll)
-            isRunning = false
-            // A create that fails during the session handoff gets one more look once the switch settles.
-            guard !tapCreationRetryUsed else { return }
-            tapCreationRetryUsed = true
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.tapCreationRetryWork = nil
-                self.syncWithPreferences()
-            }
-            tapCreationRetryWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
-            return
+            return retry.schedule(syncWithPreferences)
         }
-
-        tapCreationRetryUsed = false
-        tapCreationRetryWork?.cancel()
-        tapCreationRetryWork = nil
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        // Its isRunning is read from the tap callback, so it is built off the event path.
-        _ = ScrollInverter.shared
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        retry.reset()
         installScreenObserver()
         installSleepObserver()
-        isRunning = true
     }
 
     private func stop() {
-        tapCreationRetryWork?.cancel()
-        tapCreationRetryWork = nil
-        tapCreationRetryUsed = false
+        retry.reset()
         MouseAppExceptions.shared.setSourceTracking(false, for: .smoothScroll)
         ScrollWheelHIDStage.shared.setWatching(false, for: .smoothScroll)
         removeScreenObserver()
         removeSleepObserver()
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        // A disabled tap keeps its place in the chain; hand it back.
-        if let tap {
-            CFMachPortInvalidate(tap)
-        }
+        tap?.stop()
         tap = nil
-        runLoopSource = nil
         stopGlide()
         isRunning = false
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // Re-arm a tap macOS disabled, except in a switched-away session.
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            stopGlide()
-            let wanted = AppFeature.smoothScroll.isAvailable
-                && UserDefaults.standard.bool(forKey: DefaultsKey.smoothScrollEnabled)
-            let shouldRearm = SessionActivitySupport.tapShouldRun(
-                featureWanted: wanted,
-                accessibilityGranted: AXIsProcessTrusted(),
-                sessionIsActive: SessionActivity.shared.isActive
-            )
-            if shouldRearm, let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in
-                    self?.stop()
-                    self?.syncWithPreferences()
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         guard type == .scrollWheel else { return Unmanaged.passUnretained(event) }
         // A remote screen's scroll was already shaped by the controlling Mac.
         guard ScrollWheelHIDStage.shared.passed(event) else {

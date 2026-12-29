@@ -5,24 +5,10 @@ import CoreGraphics
 import Darwin
 import Foundation
 
-/// Captures production tap registrations, then routes in-memory events through
-/// the production handlers in Quartz order. No tap, mapping or input is posted.
+/// Routes in-memory events through the production handlers in Quartz order. No
+/// tap, mapping or input is posted.
 enum SuperKeyTapContract {
-    struct Request {
-        let location: CGEventTapLocation
-        let placement: CGEventTapPlacement
-        let mask: CGEventMask
-    }
-    enum Tap {
-        static var requests: [Request] = []
-        static func enable(tap: CFMachPort, enable: Bool) {}
-        static func create(tap: CGEventTapLocation, place: CGEventTapPlacement, options: CGEventTapOptions,
-                           eventsOfInterest: CGEventMask, callback: CGEventTapCallBack,
-                           userInfo: UnsafeMutableRawPointer?) -> CFMachPort? {
-            requests.append(Request(location: tap, placement: place, mask: eventsOfInterest))
-            return nil
-        }
-    }
+    typealias EventTap = EventTapStandIn
     final class Queue {
         static let main = Queue()
         var pending: [() -> Void] = []
@@ -74,12 +60,13 @@ enum SuperKeyTapContract {
     }
     enum ShortcutCapture { static func end() {} }
     class State {
+        typealias EventTap = EventTapStandIn
         typealias DispatchQueue = Queue
         typealias ProcessInfo = Clock
         static var shared = State()
         static var isEngaged = true
         static let mouseDownTypes: [CGEventType] = [.leftMouseDown]
-        let lifecycleLock = NSLock()
+        static let thread = InputThread.main
         let stateLock = NSLock()
         var state = SuperKeySupport.State()
         var eventSource = SuperKeySource.capsLock
@@ -88,22 +75,16 @@ enum SuperKeyTapContract {
         var eventModifiers = SuperKeySupport.defaultModifiers
         var modifiers: GlobalShortcutModifiers { eventModifiers }
         var onHoldEnded: ((Bool) -> Void)?
-        var tapRunLoop: CFRunLoop?
-        var tapThread: Thread?
-        var shouldStopTapThread = false
-        var pendingTapRestart = false
         var wakeObserver: NSObjectProtocol?
-        var tap: CFMachPort?
-        var mouseTap: CFMachPort?
-        var mouseTapRefusals = 0
+        var tap: EventTap?
+        var mouseTap: EventTap?
         var capturesMappedKeys = true
         var isRunning = true
         var mappingFailure: SuperKeyMappingFailure?
         var clearedMappings = 0
         let mappingQueue = Queue()
-        var mappingGeneration: UInt = 0
         var rawCapsLockCount: UInt = 0
-        var soloCapsLockWrite: (generation: UInt, count: UInt, on: Bool)?
+        var soloCapsLockWrite: (tap: EventTap, count: UInt, on: Bool)?
         var lastMappingAt = Clock.systemUptime
         let mappingRepairInterval: TimeInterval = 3
         let hidutilPath = "/usr/bin/hidutil"
@@ -130,8 +111,6 @@ enum SuperKeyTapContract {
         static var inputSourceChanges = 0
         func AXIsProcessTrusted() -> Bool { true }
         func syncWithPreferences() {}
-        func clearEventTapThread() -> Bool { false }
-        func startOnMain() {}
         func clearLeftoverMapping(synchronously: Bool = false) { clearedMappings += 1 }
         func forgetHeldKey() { state.reset() }
         func armHeldKeyWatchdog() {}
@@ -200,49 +179,15 @@ enum SuperKeyTapContract {
     }
     class RecordingState {
         typealias DispatchQueue = Queue
-        static var tap: CFMachPort?
-        static var runLoopSource: CFRunLoopSource?
+        static var tap: EventTap?
         static var drainWatchdog: DispatchWorkItem?
         static var heldKeyCodes: Set<Int64> = []
         static var superState = SuperKeySupport.State()
-        static var superKeyTap: CFMachPort?
+        static var superKeyTap: EventTap?
         static var observingSession = false
         static var handler: ((Int64, GlobalShortcutModifiers, CGEventFlags) -> Void)?
         static func AXIsProcessTrusted() -> Bool { true }
-        static func tearDown() { tap = nil }
-        static func armDrainWatchdog() {}
     }
-    struct Pipeline {
-        struct Filter {
-            let name: String
-            let request: Request
-            let handle: (CGEvent) -> CGEvent?
-        }
-        var filters: [Filter] = []
-
-        mutating func install(_ name: String, _ request: Request,
-                              handle: @escaping (CGEvent) -> CGEvent?) {
-            filters.removeAll { $0.name == name }
-            // HID precedes session; head insertion precedes older filters only
-            // at the same location. Reinstalling models a daemon restart.
-            let index = filters.firstIndex {
-                $0.request.location.rawValue > request.location.rawValue
-                    || ($0.request.location == request.location && request.placement == .headInsertEventTap)
-            } ?? filters.count
-            filters.insert(Filter(name: name, request: request, handle: handle), at: index)
-        }
-
-        @discardableResult
-        func send(_ event: CGEvent) -> CGEvent? {
-            var current = event
-            for filter in filters where filter.request.mask & (1 << event.type.rawValue) != 0 {
-                guard let next = filter.handle(current) else { return nil }
-                current = next
-            }
-            return current
-        }
-    }
-
     static func key(_ code: Int64, down: Bool = true, flags: CGEventFlags = [],
                     timestamp: UInt64 = mach_absolute_time()) -> CGEvent {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)!
@@ -261,17 +206,16 @@ enum SuperKeyTapContract {
                      && native.deviceWrites == [false] && cleanup.releasedClientAccesses == 0
                      && native.client == nil,
                      "Caps Lock cleanup keeps the HID client alive through keyboard selection, property reads and reset, then releases it")
-        Tap.requests = []
         State.isEngaged = true
         let service = SuperKeyService()
-        service.runEventTap()
-        Queue.main.drain()
-        suite.expect(Tap.requests.count == 1 && !service.isRunning && !State.isEngaged && service.clearedMappings == 1
+        EventTap.refuses = true
+        service.start()
+        suite.expect(EventTap.requests.count == 1 && !service.isRunning && !State.isEngaged && service.clearedMappings == 1
                      && service.mappingFailure == .keyboardTapRefused,
                      "a refused keyboard tap stops the key and reports why, found \(String(describing: service.mappingFailure))")
-        guard let request = Tap.requests.first else { return }
+        EventTap.refuses = false
         defer {
-            Tap.requests = []
+            EventTap.reset()
             Queue.main.pending = []
             Queue.main.delayed = []
             State.shared = State()
@@ -286,43 +230,37 @@ enum SuperKeyTapContract {
             RecordingState.observingSession = false
         }
         let trigger = SuperKeySupport.triggerKeyCode
-        let consumer = Request(location: .cgSessionEventTap, placement: .headInsertEventTap,
-                               mask: (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue))
-        let rawFilter = Request(location: .cghidEventTap, placement: .headInsertEventTap, mask: consumer.mask)
         State.inputSourceChanges = 0
 
         for consumerStartsLast in [false, true] {
+            EventTap.reset()
             let remapper = SuperKeyService()
             remapper.eventModifiers = [.control, .command]
             var seen: [(Int64, CGEventFlags)] = []
             var rawSeen: [(Int64, CGEventFlags)] = []
-            var pipeline = Pipeline()
-            let record: (CGEvent) -> CGEvent? = { event in
-                seen.append((event.getIntegerValueField(.keyboardEventKeycode), event.flags))
-                return event
+            func listen(at location: CGEventTapLocation) -> EventTap? {
+                EventTap([.keyDown, .keyUp], at: location) { _, event in
+                    let key = (event.getIntegerValueField(.keyboardEventKeycode), event.flags)
+                    if location == .cghidEventTap { rawSeen.append(key) } else { seen.append(key) }
+                    return Unmanaged.passUnretained(event)
+                }
             }
-            let recordRaw: (CGEvent) -> CGEvent? = { event in
-                rawSeen.append((event.getIntegerValueField(.keyboardEventKeycode), event.flags))
-                return event
-            }
-            if !consumerStartsLast {
-                pipeline.install("raw", rawFilter, handle: recordRaw)
-                pipeline.install("consumer", consumer, handle: record)
-            }
-            pipeline.install("super", request) { remapper.handle(type: $0.type, event: $0)?.takeUnretainedValue() }
-            if consumerStartsLast {
-                pipeline.install("raw", rawFilter, handle: recordRaw)
-                pipeline.install("consumer", consumer, handle: record)
-            }
+            if consumerStartsLast { remapper.start() }
+            _ = listen(at: .cghidEventTap)
+            let consumer = listen(at: .cgSessionEventTap)
+            if !consumerStartsLast { remapper.start() }
             for restarted in [false, true] {
-                if restarted { pipeline.install("consumer", consumer, handle: record) }
+                if restarted {
+                    consumer?.stop()
+                    _ = listen(at: .cgSessionEventTap)
+                }
                 seen = []
                 rawSeen = []
-                pipeline.send(key(trigger))
-                pipeline.send(key(8, flags: .maskAlternate))
-                pipeline.send(key(8, down: false, flags: .maskAlternate))
-                pipeline.send(key(trigger, down: false))
-                pipeline.send(key(9, flags: .maskShift))
+                EventTap.send(key(trigger))
+                EventTap.send(key(8, flags: .maskAlternate))
+                EventTap.send(key(8, down: false, flags: .maskAlternate))
+                EventTap.send(key(trigger, down: false))
+                EventTap.send(key(9, flags: .maskShift))
                 let expected = remapper.eventModifiers.cgFlags.union(.maskAlternate)
                 suite.expect(seen.map { $0.0 } == [8, 8, 9]
                         && seen.map { $0.1 } == [expected, expected, .maskShift]
@@ -340,37 +278,33 @@ enum SuperKeyTapContract {
         // presses that would otherwise switch layouts or post Escape.
         State.shared = service
         State.isEngaged = true
-        guard let keyboardPort = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil) else {
-            suite.expect(false, "the recorder fixture can allocate a local port")
-            return
+        EventTap.reset()
+        func restart() {
+            service.stop()
+            service.start()
+            service.capturesMappedKeys = true
         }
-        defer { CFMachPortInvalidate(keyboardPort) }
-        service.tap = keyboardPort
+        restart()
         service.eventModifiers = [.control, .option, .command]
         var captured: [(Int64, GlobalShortcutModifiers)] = []
         let capture: (Int64, GlobalShortcutModifiers, CGEventFlags) -> Void = { code, modifiers, _ in
             captured.append((code, modifiers))
         }
-        _ = ShortcutRecordingTap.begin(capture)
-        guard let recordingRequest = Tap.requests.last, Tap.requests.count == 2 else {
-            suite.expect(false, "the recorder requests a keyboard tap")
-            return
-        }
-        ShortcutRecordingTap.handler = capture
-        var recording = Pipeline()
-        recording.install("super", request) { service.handle(type: $0.type, event: $0)?.takeUnretainedValue() }
-        recording.install("recorder", recordingRequest) { ShortcutRecordingTap.handle(type: $0.type, event: $0)?.takeUnretainedValue() }
+        suite.expect(ShortcutRecordingTap.begin(capture), "the recorder starts a keyboard tap")
         var leaked = 0
-        recording.install("consumer", consumer) { event in leaked += 1; return event }
-        recording.install("super", request) { service.handle(type: $0.type, event: $0)?.takeUnretainedValue() }
-        recording.send(key(trigger))
-        recording.send(key(12, flags: .maskShift))
-        recording.send(key(12, down: false, flags: .maskShift))
-        recording.send(key(trigger, down: false))
-        recording.send(key(trigger))
-        recording.send(key(trigger, down: false))
-        recording.send(key(0, flags: .maskCommand))
-        recording.send(key(0, down: false, flags: .maskCommand))
+        _ = EventTap([.keyDown, .keyUp]) { _, event in
+            leaked += 1
+            return Unmanaged.passUnretained(event)
+        }
+        restart()
+        EventTap.send(key(trigger))
+        EventTap.send(key(12, flags: .maskShift))
+        EventTap.send(key(12, down: false, flags: .maskShift))
+        EventTap.send(key(trigger, down: false))
+        EventTap.send(key(trigger))
+        EventTap.send(key(trigger, down: false))
+        EventTap.send(key(0, flags: .maskCommand))
+        EventTap.send(key(0, down: false, flags: .maskCommand))
         suite.expect(captured.map { $0.0 } == [12, 0]
                 && captured.map { $0.1 } == [.validMask, .command]
                 && leaked == 0 && State.inputSourceChanges == 0 && service.soloWrites.isEmpty && !service.state.isHeld,
@@ -380,63 +314,57 @@ enum SuperKeyTapContract {
         // The kernel can already be sending F18 while readback is pending.
         captured = []
         State.isEngaged = false
-        recording.send(key(trigger))
-        recording.send(key(1))
-        recording.send(key(1, down: false))
-        recording.send(key(trigger, down: false))
+        EventTap.send(key(trigger))
+        EventTap.send(key(1))
+        EventTap.send(key(1, down: false))
+        EventTap.send(key(trigger, down: false))
         suite.expect(captured.map { $0.0 } == [1] && captured.first?.1 == service.eventModifiers,
                      "recording a chord before mapping confirmation captures the modifiers and never F18")
 
-        recording.send(key(trigger))
-        guard let replacementPort = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil) else {
-            suite.expect(false, "the recorder fixture can replace a local port")
-            return
-        }
-        defer { CFMachPortInvalidate(replacementPort) }
-        service.tap = replacementPort
-        recording.send(key(2))
-        recording.send(key(2, down: false))
+        EventTap.send(key(trigger))
+        restart()
+        EventTap.send(key(2))
+        EventTap.send(key(2, down: false))
         suite.expect(captured.last?.0 == 2 && captured.last?.1 == [],
                      "a replacement tap cannot inherit a held trigger whose release was lost")
-        service.shouldStopTapThread = true
-        recording.send(key(trigger))
-        recording.send(key(trigger, down: false))
+        service.stop()
+        EventTap.send(key(trigger))
+        EventTap.send(key(trigger, down: false))
         suite.expect(captured.last?.0 == trigger && captured.last?.1 == [],
                      "F18 remains recordable once the Super Key stops")
-        service.shouldStopTapThread = false
-        CFMachPortInvalidate(replacementPort)
+        restart()
+        EventTap.mayRun = false
+        service.tap?.turnOff()
         captured = []
-        recording.send(key(trigger))
-        recording.send(key(trigger, down: false))
+        EventTap.send(key(trigger))
+        EventTap.send(key(trigger, down: false))
         suite.expect(captured.map { $0.0 } == [trigger],
                      "a disabled tap does not reserve F18")
-        service.tap = nil
+        service.stop()
 
-        suite.expect(recording.send(key(3, down: false)) != nil,
+        suite.expect(EventTap.send(key(3, down: false)) != nil,
                      "recording passes the release of a key held before it began")
         captured = []
-        recording.send(key(0))
-        recording.send(key(1))
+        EventTap.send(key(0))
+        EventTap.send(key(1))
         suite.expect(captured.map { $0.0 } == [0, 1],
                      "recording reads a second key while the first is still down")
-        RecordingState.tap = keyboardPort
         ShortcutRecordingTap.end()
         let firstRepeat = key(0)
         firstRepeat.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
-        suite.expect(recording.send(key(1, down: false)) == nil && RecordingState.tap != nil
-                     && recording.send(firstRepeat) == nil
-                     && recording.send(key(0, down: false)) == nil && RecordingState.tap == nil,
+        suite.expect(EventTap.send(key(1, down: false)) == nil && RecordingState.tap != nil
+                     && EventTap.send(firstRepeat) == nil
+                     && EventTap.send(key(0, down: false)) == nil && RecordingState.tap == nil,
                      "the tap drains both keys and tears down after the final release")
 
         // HID hardware carries mach ticks; synthetic events carry nanoseconds.
         // Both must keep the same 500 ms tap/hold boundary on Apple Silicon.
         let timebase = EventTimestamp.machTimebase
         let now = mach_absolute_time()
-        let timestampKinds = request.location == .cghidEventTap ? [true, false] : [false]
-        for hardware in timestampKinds {
+        for hardware in [true, false] {
             for duration in [UInt64(300_000_000), 700_000_000] {
                 let remapper = SuperKeyService()
-                remapper.tap = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil)
+                remapper.start()
                 State.inputSourceChanges = 0
                 let startTicks = now - 1_000_000_000 * timebase.denom / timebase.numer
                 let endTicks = startTicks + duration * timebase.denom / timebase.numer
@@ -451,20 +379,14 @@ enum SuperKeyTapContract {
                              "solo tap/hold timing survives the HID stage (hardware: \(hardware), ns: \(duration))")
             }
         }
-        checkCapsLock(suite, request: request)
+        checkCapsLock(suite)
         checkKeyboardWait(suite)
     }
 
     private static func checkKeyboardWait(_ suite: TestSuite) {
+        EventTap.reset()
+        func otherTap() -> EventTap { EventTap([.keyDown]) { _, event in Unmanaged.passUnretained(event) }! }
         let service = SuperKeyService()
-        guard let port = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil) else {
-            suite.expect(false, "a local port represents the Super key tap waiting for a keyboard")
-            return
-        }
-        defer { CFMachPortInvalidate(port) }
-        service.tap = port
-        service.tapThread = Thread {}
-        service.mappingGeneration = 1
         State.shared = service
         State.isEngaged = false
         service.isRunning = false
@@ -474,9 +396,10 @@ enum SuperKeyTapContract {
             service.mappingQueue.drain()
             Queue.main.drain()
         }
-        service.tapDidStart(port)
+        service.start()
         drainMapping()
-        suite.expect(service.tap === port && !service.shouldStopTapThread && !service.isRunning
+        guard let tap = service.tap else { return suite.expect(false, "the Super key starts a tap") }
+        suite.expect(tap.isEnabled && !service.isRunning
                      && !State.isEngaged && service.mappingFailure == nil,
                      "a launch without a keyboard keeps the tap available and reports no conflict")
 
@@ -497,9 +420,9 @@ enum SuperKeyTapContract {
         suite.expect(keysPassed && chord.flags.isEmpty && !service.state.isHeld
                      && service.keyboardTapForRecording == nil && captured == [trigger],
                      "an unverified keyboard keeps its native modifier and F18, including when recording a shortcut")
-        service.mappingDidFinish(.applied, for: port, generation: 0, publishingRunState: true)
+        service.mappingDidFinish(.applied, for: otherTap(), publishingRunState: true)
         suite.expect(!service.isRunning && !State.isEngaged && service.soloWrites.isEmpty,
-                     "a confirmation from another generation cannot activate the waiting tap")
+                     "a confirmation for another tap cannot activate the waiting tap")
         func fireRetry() {
             Queue.main.advance()
             drainMapping()
@@ -518,7 +441,7 @@ enum SuperKeyTapContract {
             _ = service.handle(type: .keyDown, event: modified)
             _ = service.handle(type: .keyUp, event: up)
             capturedDuringWrite = intercepted && modified.flags == service.eventModifiers.cgFlags
-                && service.keyboardTapForRecording === port && !service.isRunning
+                && service.keyboardTapForRecording === tap && !service.isRunning
         }
         fireRetry()
         service.onMappingWrite = nil
@@ -533,12 +456,12 @@ enum SuperKeyTapContract {
         _ = ShortcutRecordingTap.handle(type: .keyDown, event: down)
         func wakeWithoutKeyboard() {
             service.keyboards = []
-            service.confirmMapping(for: port, generation: service.mappingGeneration, publishingRunState: false)
+            service.confirmMapping(for: tap, publishingRunState: false)
             drainMapping()
         }
         wakeWithoutKeyboard()
         suite.expect(!service.isRunning && !State.isEngaged && service.keyboardTapForRecording == nil
-                     && service.tap === port && service.keyboardRetry != nil,
+                     && service.tap === tap && service.keyboardRetry != nil,
                      "waking before the keyboard clears active status and releases F18 while waiting")
         service.keyboards = [Keyboard(mapped: false)]
         fireRetry()
@@ -576,8 +499,9 @@ enum SuperKeyTapContract {
         for alreadyQueued in [false, true] {
             let disabled = SuperKeyService()
             State.shared = disabled
-            disabled.tap = port
-            disabled.mappingDidFinish(.noKeyboard, for: port, generation: 0, publishingRunState: true)
+            let tap = otherTap()
+            disabled.tap = tap
+            disabled.mappingDidFinish(.noKeyboard, for: tap, publishingRunState: true)
             let scheduled = disabled.keyboardRetry
             if alreadyQueued { Queue.main.advance() }
             disabled.stop()
@@ -589,31 +513,29 @@ enum SuperKeyTapContract {
         }
     }
 
-    private static func checkCapsLock(_ suite: TestSuite, request: Request) {
+    private static func checkCapsLock(_ suite: TestSuite) {
         let service = SuperKeyService()
         service.soloAction = .capsLock
         service.defaults.set(true, forKey: DefaultsKey.superKeyMappingApplied)
         service.defaults.set(SuperKeySource.capsLock.rawValue, forKey: DefaultsKey.superKeyMappedSource)
-        guard let port = CFMachPortCreate(nil, { _, _, _, _ in }, nil, nil) else {
-            suite.expect(false, "a local port represents the live tap in the Caps Lock contract")
-            return
+        EventTap.reset()
+        func restart() {
+            service.tap?.stop()
+            service.tap = EventTap([.keyDown, .keyUp, .flagsChanged], handler: service.handle)
         }
-        defer { CFMachPortInvalidate(port) }
-        service.tap = port
+        restart()
         let first = Keyboard(mapped: true)
         let second = Keyboard(mapped: true)
         service.keyboards = [first, second]
-        var pipeline = Pipeline()
-        pipeline.install("super", request) { service.handle(type: $0.type, event: $0)?.takeUnretainedValue() }
         let trigger = SuperKeySupport.triggerKeyCode
         func flagsChanged(_ source: SuperKeySource, _ flags: CGEventFlags) -> CGEvent? {
             let raw = key(source.keyCode, flags: flags)
             raw.type = .flagsChanged
-            return pipeline.send(raw)
+            return EventTap.send(raw)
         }
         func tapAlone(flags: CGEventFlags = []) {
-            pipeline.send(key(trigger, flags: flags))
-            pipeline.send(key(trigger, down: false, flags: flags))
+            EventTap.send(key(trigger, flags: flags))
+            EventTap.send(key(trigger, down: false, flags: flags))
         }
 
         tapAlone()
@@ -627,10 +549,10 @@ enum SuperKeyTapContract {
                "a delayed lock notification and a late mapping confirmation preserve the solo tap on both keyboards")
 
         // The other ordering: a raw notification runs between F18 down and up.
-        pipeline.send(key(trigger, flags: .maskAlphaShift))
+        EventTap.send(key(trigger, flags: .maskAlphaShift))
         _ = flagsChanged(.capsLock, .maskAlphaShift)
         service.mappingQueue.drain()
-        pipeline.send(key(trigger, down: false, flags: .maskAlphaShift))
+        EventTap.send(key(trigger, down: false, flags: .maskAlphaShift))
         Queue.main.drain()
         _ = flagsChanged(.capsLock, [])
         service.mappingQueue.drain()
@@ -679,7 +601,7 @@ enum SuperKeyTapContract {
         native.lockOn = true
         _ = flagsChanged(.capsLock, .maskAlphaShift)
         tapAlone()
-        service.mappingGeneration += 1
+        restart()
         Queue.main.drain()
         service.mappingQueue.drain()
         suite.expect(native.lockOn && service.soloWrites == [true, false, true, false]
@@ -698,7 +620,7 @@ enum SuperKeyTapContract {
                 && !second.lockOn && !native.lockOn,
                "two queued solo releases toggle in order even if a later native key turns the lock on before main runs")
 
-        service.mappingGeneration += 1
+        restart()
         first.lockOn = true
         service.lockWritable = false
         let previousWrites = service.soloWrites

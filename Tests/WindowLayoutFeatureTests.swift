@@ -36,10 +36,6 @@ enum WindowLayoutFeatureTests {
                 "pointer demand \(demand.rawValue) subscribes only to the events its features use")
             suite.expect(inputTypes.allSatisfy { demand.observes($0) == events.contains($0) },
                 "pointer demand \(demand.rawValue) handles exactly the subscribed input types")
-            for disabled in [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput] {
-                suite.expect(demand.observes(disabled) == !demand.isEmpty,
-                    "pointer demand \(demand.rawValue) receives disable notice \(disabled.rawValue) only while active")
-            }
         }
         let modifierTrigger = WindowDirectionalTrigger(storageValue: "modifiers:control+command")
         suite.expect(modifierTrigger?.displayString == "⌃⌘"

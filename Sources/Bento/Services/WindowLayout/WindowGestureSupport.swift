@@ -915,14 +915,9 @@ extension GlobalShortcutModifiers {
 /// Passive policy for the modifier chord that arms pointer layout.
 enum WindowDirectionalModifierTapSupport {
     static let options: CGEventTapOptions = .listenOnly
-    static let eventMask: CGEventMask = {
-        let events: [CGEventType] = [.flagsChanged, .keyDown, .leftMouseDown, .leftMouseUp,
-                                     .rightMouseDown, .rightMouseUp, .otherMouseDown,
-                                     .otherMouseUp, .scrollWheel]
-        return events.reduce(CGEventMask(0)) { mask, event in
-            mask | (CGEventMask(1) << event.rawValue)
-        }
-    }()
+    static let eventMask = EventTap.mask([
+        .flagsChanged, .keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+        .otherMouseDown, .otherMouseUp, .scrollWheel])
 
     static func afterCallback(_ work: @escaping () -> Void) {
         DispatchQueue.main.async { work() }
@@ -1127,14 +1122,10 @@ struct WindowLayoutPointerDemand: OptionSet {
     static let gesture = Self(rawValue: 1 << 0)
     static let edgeSnap = Self(rawValue: 1 << 1)
 
-    private static let gestureMask: CGEventMask = [
-        CGEventType.leftMouseDown, .leftMouseDragged, .leftMouseUp,
-        .rightMouseDown, .rightMouseDragged, .rightMouseUp,
-    ].reduce(0) { $0 | (CGEventMask(1) << $1.rawValue) }
-
-    private static let edgeSnapMask: CGEventMask = [
-        CGEventType.leftMouseDown, .leftMouseDragged, .leftMouseUp, .flagsChanged,
-    ].reduce(0) { $0 | (CGEventMask(1) << $1.rawValue) }
+    private static let gestureMask = EventTap.mask([
+        .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp])
+    private static let edgeSnapMask = EventTap.mask([
+        .leftMouseDown, .leftMouseDragged, .leftMouseUp, .flagsChanged])
 
     var eventMask: CGEventMask {
         var mask: CGEventMask = 0
@@ -1144,9 +1135,6 @@ struct WindowLayoutPointerDemand: OptionSet {
     }
 
     func observes(_ type: CGEventType) -> Bool {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            return !isEmpty
-        }
-        return eventMask & (CGEventMask(1) << type.rawValue) != 0
+        eventMask & (CGEventMask(1) << type.rawValue) != 0
     }
 }

@@ -10,29 +10,22 @@ enum KeyboardDebounceTapTests {
     // the state it reads is supplied here; no event tap is installed.
     final class Service {
         let eventLock = NSLock()
-        let lifecycleLock = NSLock()
-        var shouldStopTapThread = false
-        var tap: CFMachPort?
         var state = KeyboardDebounceState()
         var config = KeyboardDebounceConfig(enabled: true, globalWindowMs: 50, keyWindows: [:])
-        func syncWithPreferences() {}
     }
 
     final class MouseService {
         typealias UserDefaults = LinearScrollTapTests.StandardDefaults
-        typealias SessionActivity = LinearScrollTapTests.Session
+        typealias EventTap = EventTapStandIn
+        static let events: [CGEventType] = []
+        static let thread = InputThread.main
         static let ownProcessID: Int64 = -1
         let eventLock = NSLock()
-        let lifecycleLock = NSLock()
         var state = MouseClickDebounceState()
         var config = MouseClickDebounceConfig(enabled: false, windowMilliseconds: 25)
-        var tap: CFMachPort?
-        var lifecycleGeneration: UInt = 0
-        var shouldStopTapThread = false
-        func AXIsProcessTrusted() -> Bool { true }
+        var tap: EventTap?
         func installSleepObservers() {}
-        func start() {}
-        func stop() { state.reset() }
+        func suspend() { state.reset() }
     }
 
     static func run(_ suite: TestSuite) {
@@ -93,6 +86,7 @@ enum KeyboardDebounceTapTests {
         defaults.set(true, forKey: AppFeature.mouseClickDebounce.availabilityKey)
         defaults.set(true, forKey: DefaultsKey.mouseClickDebounceEnabled)
         defaults.set(25, forKey: DefaultsKey.mouseClickDebounceWindowMs)
+        defer { EventTapStandIn.reset() }
         let mouse = MouseService()
         mouse.syncWithPreferences()
         func mousePasses(_ type: CGEventType, after milliseconds: UInt64) -> Bool {

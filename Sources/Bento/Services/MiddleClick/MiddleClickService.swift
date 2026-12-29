@@ -21,9 +21,8 @@ final class MiddleClickService: ObservableObject {
     @Published private(set) var systemDragGestureConflict = false
     @Published private(set) var touchDeviceMissing = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    /// Guards the tap port and press state: the callback runs on the pointer thread.
+    private var tap: EventTap?
+    /// Guards the press state: the handler runs on the pointer thread.
     private let tapStateLock = NSLock()
     private let dragLock = NSLock()
     private var dragGestureRefreshScheduled = false
@@ -100,15 +99,7 @@ final class MiddleClickService: ObservableObject {
         resetTapCandidateLocked()
         stateLock.unlock()
         refreshDragGestureConflict()
-        if SessionActivitySupport.tapShouldRun(
-            featureWanted: enabled || radialMenuTap > 0 || radialSwipeEnabled,
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive
-        ) {
-            start()
-        } else {
-            stop()
-        }
+        (enabled || radialMenuTap > 0 || radialSwipeEnabled) && EventTap.mayRun ? start() : stop()
     }
 
     func refreshDragGestureConflict() {
@@ -157,40 +148,18 @@ final class MiddleClickService: ObservableObject {
     // MARK: - Lifecycle
 
     private func start() {
-        guard tapStateLock.withLock({ tap }) == nil else { return }
+        if let tap { return tap.resume() }
         guard Multitouch.available else {
             touchDeviceMissing = true
             return
         }
 
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-                | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
-                | CGEventMask(1 << CGEventType.leftMouseDragged.rawValue)
-                | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
-                | CGEventMask(1 << CGEventType.rightMouseUp.rawValue)
-                | CGEventMask(1 << CGEventType.rightMouseDragged.rawValue),
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<MiddleClickService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
-
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        tapStateLock.withLock {
-            self.tap = tap
-            runLoopSource = source
-        }
-        if let source {
-            PointerTapRunLoop.add(source)
-        }
-        CGEvent.tapEnable(tap: tap, enable: true)
-
+        tap = EventTap([.leftMouseDown, .leftMouseUp, .leftMouseDragged,
+                        .rightMouseDown, .rightMouseUp, .rightMouseDragged], on: .pointer, resumes: { [self] in
+            releaseHeldMiddleButton()
+            return EventTap.mayRun
+        }, lost: syncWithPreferences, handler: handle)
+        guard tap != nil else { return }
         startMultitouch()
         installObservers()
         isRunning = true
@@ -198,18 +167,8 @@ final class MiddleClickService: ObservableObject {
 
     private func stop() {
         releaseHeldMiddleButton()
-        let (port, source) = tapStateLock.withLock { () -> (CFMachPort?, CFRunLoopSource?) in
-            let current = (tap, runLoopSource)
-            tap = nil
-            runLoopSource = nil
-            return current
-        }
-        if let port {
-            CGEvent.tapEnable(tap: port, enable: false)
-        }
-        if let source {
-            PointerTapRunLoop.remove(source, invalidating: port)
-        }
+        tap?.stop()
+        tap = nil
         stopMultitouch()
         removeObservers()
         tapStateLock.withLock {
@@ -229,7 +188,7 @@ final class MiddleClickService: ObservableObject {
 
     /// Trackpads come and go across sleep and Bluetooth.
     private func restartMultitouch() {
-        guard tapStateLock.withLock({ tap }) != nil else { return }
+        guard tap != nil else { return }
         stopMultitouch()
         startMultitouch()
     }
@@ -427,7 +386,7 @@ final class MiddleClickService: ObservableObject {
     /// system click right behind the tap is not transformed into a second one.
     private func postMiddleTap() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.tapStateLock.withLock({ self.tap }) != nil else { return }
+            guard let self, self.tap != nil else { return }
             let position = CGEvent(source: nil)?.location ?? .zero
             guard !MouseAppExceptions.shared.excludesPointerTarget(.middleClick, at: position) else { return }
             let source = CGEventSource(stateID: .hidSystemState)
@@ -452,33 +411,6 @@ final class MiddleClickService: ObservableObject {
     // MARK: - Event tap (pointer thread)
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            releaseHeldMiddleButton()
-            let enabled = AppFeature.middleClick.isAvailable
-                && UserDefaults.standard.bool(forKey: DefaultsKey.middleClickEnabled)
-                || stateLock.withLock { radialMenuTapFingers > 0 }
-            let shouldRearm = SessionActivitySupport.tapShouldRun(
-                featureWanted: enabled,
-                accessibilityGranted: AXIsProcessTrusted(),
-                sessionIsActive: SessionActivity.shared.isActive
-            )
-            // stop() releases the port before disabling the tap, so only a held tap recovers.
-            let port = tapStateLock.withLock { tap }
-            switch SessionActivitySupport.disabledTapRecovery(tapHeld: port != nil,
-                                                              tapShouldRun: shouldRearm) {
-            case .rearm:
-                if let port { CGEvent.tapEnable(tap: port, enable: true) }
-            case .tearDown:
-                DispatchQueue.main.async { [weak self] in
-                    self?.stop()
-                    self?.syncWithPreferences()
-                }
-            case .leaveStopped:
-                break
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
         let now = ProcessInfo.processInfo.systemUptime
         switch type {
         case .leftMouseDown, .rightMouseDown:

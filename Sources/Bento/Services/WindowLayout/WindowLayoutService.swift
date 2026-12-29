@@ -49,13 +49,10 @@ final class WindowLayoutService: ObservableObject {
     private var directionalSession: WindowDirectionalSession?
     private var directionalTimer: Timer?
     private var directionalIndicatorPanel: NSPanel?
-    private var directionalModifierTap: CFMachPort?
-    private var directionalModifierTapSource: CFRunLoopSource?
+    private var directionalModifierTap: EventTap?
     // A key-triggered layout takes priority over other session taps until release.
-    private var directionalTap: CFMachPort?
-    private var directionalTapSource: CFRunLoopSource?
-    private var pointerTap: CFMachPort?
-    private var pointerTapSource: CFRunLoopSource?
+    private var directionalTap: EventTap?
+    private var pointerTap: EventTap?
     private var registeredPointerDemand: WindowLayoutPointerDemand = []
     private var pointerTapDemand: WindowLayoutPointerDemand = []
     private var activeGesture: WindowPointerGesture?
@@ -114,20 +111,11 @@ final class WindowLayoutService: ObservableObject {
     func syncWithPreferences() {
         WindowLayoutIgnoredApps.shared.reload()
         let available = AppFeature.windowLayout.isAvailable
-        let trusted = SessionActivitySupport.tapShouldRun(
-            featureWanted: available,
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive)
-        let shortcutsEnabled = available
-            && UserDefaults.standard.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled)
-            && trusted
-        let directionalEnabled = available
-            && UserDefaults.standard.bool(forKey: DefaultsKey.windowDirectionalEnabled)
-            && trusted
-        let gestureEnabled = available
-            && UserDefaults.standard.bool(forKey: DefaultsKey.windowGestureEnabled)
-            && trusted
-        let edgeSnapEnabled = edgeSnapCanTrack && trusted
+        let mayTap = available && EventTap.mayRun
+        let shortcutsEnabled = mayTap && UserDefaults.standard.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled)
+        let directionalEnabled = mayTap && UserDefaults.standard.bool(forKey: DefaultsKey.windowDirectionalEnabled)
+        let gestureEnabled = mayTap && UserDefaults.standard.bool(forKey: DefaultsKey.windowGestureEnabled)
+        let edgeSnapEnabled = mayTap && edgeSnapCanTrack
         // The pointer shortcut needs no Accessibility, so it counts on its own.
         let pointerEnabled = available
             && UserDefaults.standard.bool(forKey: DefaultsKey.pointerDisplayEnabled)
@@ -998,18 +986,10 @@ final class WindowLayoutService: ObservableObject {
             pointerTapDemand = demand
             return
         }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: demand.eventMask,
-            callback: { proxy, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<WindowLayoutService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handlePointerTapEvent(proxy: proxy, type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ), let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+        guard let tap = EventTap(demand.eventMask, resumes: { [unowned self] in
+            pointerTapHadGap()
+            return EventTap.mayRun
+        }, lost: syncWithPreferences, handler: handlePointerTapEvent) else {
             // Keep an existing gesture alive when its replacement cannot be installed.
             pointerTapDemand = registeredPointerDemand.intersection(demand)
             if pointerTapDemand.isEmpty { stopPointerTap() }
@@ -1020,43 +1000,37 @@ final class WindowLayoutService: ObservableObject {
         registeredPointerDemand = demand
         pointerTapDemand = demand
         pointerTap = tap
-        pointerTapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
     }
 
     private func stopPointerTap() {
-        if let pointerTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), pointerTapSource, .commonModes)
-        }
-        pointerTapSource = nil
-        if let pointerTap {
-            CGEvent.tapEnable(tap: pointerTap, enable: false)
-            CFMachPortInvalidate(pointerTap)
-        }
+        pointerTap?.stop()
         pointerTap = nil
         registeredPointerDemand = []
         pointerTapDemand = []
     }
 
-    private func handlePointerTapEvent(proxy: CGEventTapProxy?,
-                                       type: CGEventType,
-                                       event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let pointerTap {
-                CGEvent.tapEnable(tap: pointerTap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
+    /// Releases may have gone by unseen while macOS had the tap turned off.
+    private func pointerTapHadGap() {
+        if pointerTapDemand.contains(.edgeSnap) {
+            DispatchQueue.main.async { [weak self] in self?.cancelEdgeSnapTracking() }
         }
+        guard pointerTapDemand.contains(.gesture) else { return }
+        switch WindowGestureSupport.decide(
+            state: gestureState, input: .tapDisabled(buttonStillDown: isTrackedButtonDown())) {
+        case .flushThenPass: flushPending(at: nil)
+        case .dropState: dropGesture()
+        default: break
+        }
+    }
 
+    private func handlePointerTapEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // Edge snapping observes the press and release even when the gesture takes
         // custody. They cancel the previous drag and delimit macOS Option tiling.
         if pointerTapDemand.contains(.edgeSnap), WindowLayoutPointerDemand.edgeSnap.observes(type) {
             observeEdgeSnapEvent(type: type, event: event)
         }
         if pointerTapDemand.contains(.gesture), WindowLayoutPointerDemand.gesture.observes(type) {
-            return handleGestureEvent(proxy: proxy, type: type, event: event)
+            return handleGestureEvent(type: type, event: event)
         }
         return Unmanaged.passUnretained(event)
     }
@@ -1065,68 +1039,41 @@ final class WindowLayoutService: ObservableObject {
     @discardableResult
     private func startDirectionalModifierTap() -> Bool {
         guard directionalModifierTap == nil else { return true }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: WindowDirectionalModifierTapSupport.options,
-            eventsOfInterest: WindowDirectionalModifierTapSupport.eventMask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<WindowLayoutService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.observeDirectionalModifierEvent(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
-
-        directionalModifierTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        directionalModifierTapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        return true
+        directionalModifierTap = EventTap(
+            WindowDirectionalModifierTapSupport.eventMask, options: WindowDirectionalModifierTapSupport.options,
+            resumes: { [unowned self] in
+                // Work queued before the gap must not act on the hold it was about.
+                directionalModifierHold?.cancel()
+                rereadDirectionalModifiers()
+                return false
+            }, lost: directionalModifierTapHadGap, handler: observeDirectionalModifierEvent)
+        return directionalModifierTap != nil
     }
 
     private func stopDirectionalModifierTap() {
-        if let directionalModifierTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), directionalModifierTapSource, .commonModes)
-        }
-        directionalModifierTapSource = nil
-        if let directionalModifierTap {
-            CGEvent.tapEnable(tap: directionalModifierTap, enable: false)
-            CFMachPortInvalidate(directionalModifierTap)
-        }
+        directionalModifierTap?.stop()
         directionalModifierTap = nil
+    }
+
+    private func rereadDirectionalModifiers() {
+        _ = directionalModifierHold?.update(
+            GlobalShortcutModifiers(cgFlags: CGEventSource.flagsState(.combinedSessionState)))
+    }
+
+    private func directionalModifierTapHadGap() {
+        guard EventTap.mayRun, !ShortcutCapture.isCapturing else { return unregisterDirectionalHotkey() }
+        if directionalSession != nil {
+            cancelDirectionalGesture(modifierCancellation: .preserveHold)
+        }
+        directionalModifierButtons = .current()
+        rereadDirectionalModifiers()
+        directionalModifierTap?.resume()
     }
 
     private func observeDirectionalModifierEvent(type: CGEventType,
                                                   event: CGEvent) -> Unmanaged<CGEvent>? {
         guard var hold = directionalModifierHold else { return Unmanaged.passUnretained(event) }
         let previousOwnership = hold.ownership
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let sessionOwnership = directionalSession?.modifierOwnership
-            hold.cancel()
-            _ = hold.update(GlobalShortcutModifiers(cgFlags: CGEventSource.flagsState(.combinedSessionState)))
-            directionalModifierHold = hold
-            WindowDirectionalModifierTapSupport.afterCallback { [weak self] in
-                guard let self,
-                      self.directionalModifierHold?.ownership.registrationID == previousOwnership.registrationID
-                else { return }
-                if let sessionOwnership, self.directionalSession?.modifierOwnership == sessionOwnership {
-                    self.cancelDirectionalGesture(modifierCancellation: .preserveHold)
-                }
-                if SessionActivity.shared.isActive, AXIsProcessTrusted(), !ShortcutCapture.isCapturing,
-                   let directionalModifierTap = self.directionalModifierTap {
-                    self.directionalModifierButtons = .current()
-                    _ = self.directionalModifierHold?.update(GlobalShortcutModifiers(
-                        cgFlags: CGEventSource.flagsState(.combinedSessionState)))
-                    CGEvent.tapEnable(tap: directionalModifierTap, enable: true)
-                } else {
-                    self.unregisterDirectionalHotkey()
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
         directionalModifierButtons.observe(type,
             buttonNumber: event.getIntegerValueField(.mouseEventButtonNumber))
         if WindowDirectionalModifierInputPolicy.cancelsAndPassesThrough(type) {
@@ -1187,42 +1134,17 @@ final class WindowLayoutService: ObservableObject {
     @discardableResult
     private func startDirectionalTap() -> Bool {
         guard directionalTap == nil else { return true }
-        let mask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
-            | CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.keyDown.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<WindowLayoutService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.observeDirectionalEvent(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
-
-        directionalTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        directionalTapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        return true
+        directionalTap = EventTap(
+            [.scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown],
+            resumes: { [unowned self] in
+                EventTap.mayRun && !ShortcutCapture.isCapturing
+                    ? cancelDirectionalGesture() : unregisterDirectionalHotkey()
+                return false
+            }, handler: observeDirectionalEvent)
+        return directionalTap != nil
     }
 
     private func observeDirectionalEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let cancellation: WindowDirectionalModifierCancellation = directionalModifierHold == nil
-                ? .cancelHold : .preserveHold
-            cancelDirectionalGesture(modifierCancellation: cancellation)
-            if !SessionActivity.shared.isActive || !AXIsProcessTrusted() || ShortcutCapture.isCapturing {
-                unregisterDirectionalHotkey()
-            }
-            return Unmanaged.passUnretained(event)
-        }
         guard !ShortcutCapture.isCapturing, SessionActivity.shared.isActive, AXIsProcessTrusted() else {
             unregisterDirectionalHotkey()
             return Unmanaged.passUnretained(event)
@@ -1385,14 +1307,7 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func stopDirectionalTap() {
-        if let directionalTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), directionalTapSource, .commonModes)
-        }
-        directionalTapSource = nil
-        if let directionalTap {
-            CGEvent.tapEnable(tap: directionalTap, enable: false)
-            CFMachPortInvalidate(directionalTap)
-        }
+        directionalTap?.stop()
         directionalTap = nil
     }
 
@@ -1476,10 +1391,6 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func observeEdgeSnapEvent(type: CGEventType, event: CGEvent) {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            DispatchQueue.main.async { [weak self] in self?.cancelEdgeSnapTracking() }
-            return
-        }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.syntheticEventMarker,
               event.getIntegerValueField(.eventSourceUnixProcessID) != Self.ownProcessID
         else { return }
@@ -2128,7 +2039,11 @@ final class WindowLayoutService: ObservableObject {
     private func stopGestureTracking() {
         // Restoring the AX state can enter a nested run loop.
         pointerTapDemand.remove(.gesture)
-        flushPending(proxy: nil, at: nil)
+        flushPending(at: nil)
+        dropGesture()
+    }
+
+    private func dropGesture() {
         if let activeGesture { forwardToEdgeSnap(activeGesture, .moveGestureDropped) }
         activeGesture = nil
         pendingGesture = nil
@@ -2154,22 +2069,16 @@ final class WindowLayoutService: ObservableObject {
 
     /// A press that carries the chord is held back, not taken: the app only
     /// loses it once the pointer moves far enough to mean a window gesture.
-    private func handleGestureEvent(proxy: CGEventTapProxy?,
-                                    type: CGEventType,
-                                    event: CGEvent) -> Unmanaged<CGEvent>? {
+    private func handleGestureEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // The press this service gave back to the system.
         if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticEventMarker
             || event.getIntegerValueField(.eventSourceUnixProcessID) == Self.ownProcessID {
             return Unmanaged.passUnretained(event)
         }
 
-        let tapDisabled = type == .tapDisabledByTimeout || type == .tapDisabledByUserInput
-
         var chord: (button: WindowPointerGesture.Button, wantsResize: Bool)?
         let input: WindowGestureInput
-        if tapDisabled {
-            input = .tapDisabled(buttonStillDown: isTrackedButtonDown())
-        } else if !AXIsProcessTrusted() {
+        if !AXIsProcessTrusted() {
             // Never enter Accessibility from a live tap after the grant is
             // revoked. A blocked AX call here would stall system input.
             input = .accessibilityLost
@@ -2203,7 +2112,7 @@ final class WindowLayoutService: ObservableObject {
             pendingGesture = nil
             decision = WindowGestureSupport.decide(state: .idle, input: input)
         case .flushThenRestart:
-            flushPending(proxy: proxy, at: event.location)
+            flushPending(at: event.location)
             decision = WindowGestureSupport.decide(state: .idle, input: input)
         default:
             break
@@ -2262,24 +2171,14 @@ final class WindowLayoutService: ObservableObject {
             }
             return nil
 
-        case .replayThenPass:
-            // The held press goes back first and this release closes the pair,
-            // so the app sees one ordinary click and never half of one.
-            flushPending(proxy: proxy, at: event.location)
-            return Unmanaged.passUnretained(event)
-
-        case .flushThenPass:
-            // A disabled tap carries no position, and its proxy is no longer a
-            // dependable way back into the stream.
-            flushPending(proxy: tapDisabled ? nil : proxy,
-                         at: tapDisabled ? nil : event.location)
+        case .replayThenPass, .flushThenPass:
+            // The held press goes back first, so a release closes the pair and
+            // the app sees one ordinary click and never half of one.
+            flushPending(at: event.location)
             return Unmanaged.passUnretained(event)
 
         case .dropState:
-            if let activeGesture { forwardToEdgeSnap(activeGesture, .moveGestureDropped) }
-            activeGesture = nil
-            pendingGesture = nil
-            endGestureAssistiveMode()
+            dropGesture()
             return Unmanaged.passUnretained(event)
         }
     }
@@ -2403,14 +2302,14 @@ final class WindowLayoutService: ObservableObject {
     }
 
     /// Puts a held press back into the stream.
-    private func flushPending(proxy: CGEventTapProxy?, at point: CGPoint?) {
+    private func flushPending(at point: CGPoint?) {
         guard let pending = pendingGesture else { return }
         pendingGesture = nil
         let down = pending.down
         down.location = point ?? pending.origin
         down.timestamp = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         down.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventMarker)
-        if let proxy {
+        if let proxy = pointerTap?.proxy {
             // Posted through the tap it is leaving, which places it ahead of
             // the event this callback is about to return.
             down.tapPostEvent(proxy)

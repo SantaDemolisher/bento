@@ -25,7 +25,7 @@ enum MouseSpacesGestureTapTests {
         var isDraining = false
         var restartAfterDrain = false
         var isRunning = true
-        var tap: CFMachPort?
+        var tap: EventTapStandIn?
         var mappings: [Int64: GlobalShortcut] = [:]
         var consumedButtons: Set<Int64> = []
         var sideWheelGesture = MouseButtonShortcutSupport.SideWheelGestureGate()
@@ -46,11 +46,11 @@ enum MouseSpacesGestureTapTests {
             spacesButton = MouseButtonShortcutSupport.spacesGestureButton(UserDefaults.standard)
         }
         func tearDownTap(replayPendingSpacesPress: Bool = true) {}
-        func flushSpacesPress(proxy: CGEventTapProxy?, at point: CGPoint?) {}
+        func flushSpacesPress() {}
         func handleSideWheel(_ event: CGEvent) -> Unmanaged<CGEvent>? { Unmanaged.passUnretained(event) }
         func post(_ shortcut: GlobalShortcut) {}
         func perform(_ action: MouseSpacesGestureSupport.Action) { actions.append(action) }
-        func recordReplay(_ event: CGEvent) { replayed.append(event) }
+        func recordReplay(_ event: CGEvent, _ proxy: CGEventTapProxy? = nil) { replayed.append(event) }
     }
 
     final class Navigation {
@@ -115,7 +115,7 @@ enum MouseSpacesGestureTapTests {
         }
         func passes(_ type: CGEventType, through service: Service,
                     button: Int64 = 2, point: CGPoint = .zero) -> Bool {
-            service.handle(proxy: nil, type: type, event: event(type, button: button, point: point)) != nil
+            service.handle(type: type, event: event(type, button: button, point: point)) != nil
         }
 
         suite.expect(MouseButtonShortcutSupport.claimsButton(2, defaults: defaults),
@@ -128,7 +128,7 @@ enum MouseSpacesGestureTapTests {
                 && tap.actions.isEmpty,
                      "a short middle click returns one middle down without switching Spaces")
         if let replayed = tap.replayed.first {
-            suite.expect(tap.handle(proxy: nil, type: replayed.type, event: replayed) != nil
+            suite.expect(tap.handle(type: replayed.type, event: replayed) != nil
                     && tap.spacesGesture == nil,
                          "the returned middle down is not captured again")
         }

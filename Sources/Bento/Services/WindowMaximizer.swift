@@ -13,8 +13,7 @@ final class WindowMaximizer: ObservableObject {
 
     @Published private(set) var isRunning = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var pendingClick: ClickTarget?
     private var originalFrames: [CGWindowID: AXFrame] = [:]
     private var maximizedFrames: [CGWindowID: AXFrame] = [:]
@@ -33,23 +32,12 @@ final class WindowMaximizer: ObservableObject {
     func syncWithPreferences() {
         let wanted = AppFeature.windowMaximizer.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.windowMaximizeEnabled)
-        if SessionActivitySupport.tapShouldRun(featureWanted: wanted,
-                                               accessibilityGranted: AXIsProcessTrusted(),
-                                               sessionIsActive: SessionActivity.shared.isActive) {
-            start()
-        } else {
-            stop()
-        }
+        wanted && EventTap.mayRun ? start() : stop()
     }
 
     func stop() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        if let tap { CFMachPortInvalidate(tap) }
+        tap?.stop()
         tap = nil
-        runLoopSource = nil
         pendingClick = nil
         for timer in frameAnimations.values { timer.invalidate() }
         frameAnimations.removeAll()
@@ -62,47 +50,12 @@ final class WindowMaximizer: ObservableObject {
     }
 
     private func start() {
-        guard tap == nil else {
-            isRunning = true
-            return
-        }
-
-        let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<WindowMaximizer>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            isRunning = false
-            return
-        }
-
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        isRunning = true
+        if let tap { return tap.resume() }
+        tap = EventTap([.leftMouseDown, .leftMouseUp], lost: syncWithPreferences, handler: handle)
+        isRunning = tap != nil
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
         // Never touch Accessibility from inside the tap when it is not granted:
         // a revoked permission (System Settings, or the app's own "Clear all
         // permissions") would make the AX hit-test below hang and freeze input.

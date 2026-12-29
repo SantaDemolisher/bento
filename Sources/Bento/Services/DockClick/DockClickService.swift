@@ -31,8 +31,7 @@ final class DockClickService {
         let priorRecord: ActionRecord?
     }
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
+    private var tap: EventTap?
     private var dockPIDCache: pid_t?
     private var pendingClick: PendingClick?
     /// Last handled click per app: follow-up clicks toggle from this record
@@ -55,54 +54,21 @@ final class DockClickService {
         let minimizeEnabled = UserDefaults.standard.bool(forKey: DefaultsKey.dockClickMinimize)
         let hideEnabled = UserDefaults.standard.bool(forKey: DefaultsKey.dockClickHide)
         let cycleEnabled = UserDefaults.standard.bool(forKey: DefaultsKey.dockClickCycleWindows)
-        if SessionActivitySupport.tapShouldRun(
-            featureWanted: AppFeature.dockClick.isAvailable
-                && (minimizeEnabled || hideEnabled || cycleEnabled),
-            accessibilityGranted: AXIsProcessTrusted(),
-            sessionIsActive: SessionActivity.shared.isActive) {
-            start()
-        } else {
-            stop()
-        }
+        let wanted = AppFeature.dockClick.isAvailable && (minimizeEnabled || hideEnabled || cycleEnabled)
+        wanted && EventTap.mayRun ? start() : stop()
     }
 
     /// Force-stops the tap, e.g. before the app resets its own permissions.
     func suspend() { stop() }
 
     private func start() {
-        guard tap == nil else { return }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-                | CGEventMask(1 << CGEventType.leftMouseDragged.rawValue)
-                | CGEventMask(1 << CGEventType.leftMouseUp.rawValue),
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<DockClickService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
-
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        if let tap { return tap.resume() }
+        tap = EventTap([.leftMouseDown, .leftMouseDragged, .leftMouseUp], lost: syncWithPreferences, handler: handle)
     }
 
     private func stop() {
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        if let tap { CFMachPortInvalidate(tap) }
+        tap?.stop()
         tap = nil
-        runLoopSource = nil
         for (_, sweep) in pendingSweeps { sweep.cancel() }
         pendingSweeps = [:]
         lastAction = [:]
@@ -111,14 +77,6 @@ final class DockClickService {
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
         // The replayed down of a press that became a drag: the Dock must
         // receive it untouched.
         if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticEventMarker {

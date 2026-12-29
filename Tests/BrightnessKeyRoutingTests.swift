@@ -28,7 +28,6 @@ enum BrightnessKeyRoutingTests {
             default: return marker
             }
         }
-        static func tapEnable(tap: Int, enable: Bool) {}
     }
     struct NSEvent {
         struct Subtype { let rawValue = 8 }
@@ -61,10 +60,6 @@ enum BrightnessKeyRoutingTests {
         static let shared = NotchService()
         let showsSystemFeedback = false
     }
-    final class SessionActivity {
-        static let shared = SessionActivity()
-        let isActive = true
-    }
     enum BrightnessBridge {
         static let setBrightness: ((UInt32, Float) -> Int32)? = { _, _ in 0 }
     }
@@ -78,10 +73,6 @@ enum BrightnessKeyRoutingTests {
         static let log = Logger(subsystem: "bento.tests", category: "brightness-keys")
         static var forwardedSteps = 0
         var running = true
-        var keyTap: Int?
-        var functionKeyTap: Int?
-        var shouldStopFunctionKeyThread = false
-        var inputTapsSuspended = false
         var keyOwnership = BrightnessSupport.BrightnessKeyOwnership()
         var swallowedMediaKeys = Set<Bool>()
         var swallowedKeyCodes = Set<Int>()
@@ -101,9 +92,6 @@ enum BrightnessKeyRoutingTests {
         var steps = 0
         var focusedDisplayID: UInt32?
         func focusKeyDisplay(_ id: UInt32) { focusedDisplayID = id }
-        func AXIsProcessTrusted() -> Bool { true }
-        func tapsAreSuspended() -> Bool { inputTapsSuspended }
-        func syncKeyTap() {}
         func scheduleKeyboardLightNotice() {}
         static func postSystemQuarterSteps(increase: Bool, count: Int) { forwardedSteps += count }
         func currentSystemBrightness(for id: UInt32, fallback: Double?) -> Double? { fallback }

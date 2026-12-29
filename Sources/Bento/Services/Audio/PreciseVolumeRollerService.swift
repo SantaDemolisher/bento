@@ -11,8 +11,7 @@ final class PreciseVolumeRollerService: ObservableObject {
 
     @Published private(set) var tapFailed = false
 
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    private var tap: EventTap?
     private var gate = PreciseVolumeRollerGate()
     private var keyOwnership = PreciseVolumeKeyOwnership()
     private var notchKeyGate = NotchVolumeKeyGate()
@@ -49,13 +48,7 @@ final class PreciseVolumeRollerService: ObservableObject {
             nativeDrainWork?.cancel()
             nativeDrainWork = nil
         }
-        if SessionActivitySupport.tapShouldRun(featureWanted: wanted || drainingNativeKeys,
-                                               accessibilityGranted: AXIsProcessTrusted(),
-                                               sessionIsActive: SessionActivity.shared.isActive) {
-            start()
-        } else {
-            stop()
-        }
+        (wanted || drainingNativeKeys) && EventTap.mayRun ? start() : stop()
     }
 
     func suspend() {
@@ -87,13 +80,8 @@ final class PreciseVolumeRollerService: ObservableObject {
     }
 
     private func removeTap() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let source {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        if let tap { CFMachPortInvalidate(tap) }
+        tap?.stop()
         tap = nil
-        source = nil
         gate.reset()
         notchKeyGate = NotchVolumeKeyGate()
         feedback = nil
@@ -106,59 +94,18 @@ final class PreciseVolumeRollerService: ObservableObject {
     }
 
     private func start() {
-        guard AXIsProcessTrusted() else {
-            removeTap()
-            tapFailed = false
-            return
-        }
-        if let tap, !CGEvent.tapIsEnabled(tap: tap) {
-            CGEvent.tapEnable(tap: tap, enable: true)
-        }
-        guard tap == nil else { return }
-
-        let systemDefined = CGEventType(rawValue: CleaningSystemKeyEvent.systemDefinedEventTypeRawValue)!
-        let callback: CGEventTapCallBack = { _, type, event, userInfo in
-            guard let userInfo else { return Unmanaged.passUnretained(event) }
-            let service = Unmanaged<PreciseVolumeRollerService>
-                .fromOpaque(userInfo)
-                .takeUnretainedValue()
-            return service.handle(type: type, event: event)
-        }
-        guard let created = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(1 << systemDefined.rawValue),
-            callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            tapFailed = true
-            return
-        }
-
-        tap = created
-        source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
-        if let source {
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        }
-        CGEvent.tapEnable(tap: created, enable: true)
-        tapFailed = false
+        if let tap { return tap.resume() }
+        tap = EventTap([.systemDefined], resumes: { [self] in
+            guard drainingNativeKeys else { return EventTap.mayRun }
+            // A release may have passed while the tap was disabled.
+            nativeOutputKeysHeld.removeAll()
+            return false
+        }, lost: syncWithPreferences, handler: handle)
+        tapFailed = tap == nil
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if drainingNativeKeys {
-                // A release may have passed while the tap was disabled.
-                nativeOutputKeysHeld.removeAll()
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            } else if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-        guard type.rawValue == CleaningSystemKeyEvent.systemDefinedEventTypeRawValue,
+        guard type == .systemDefined,
               let nsEvent = NSEvent(cgEvent: event),
               nsEvent.subtype.rawValue == 8 else { return Unmanaged.passUnretained(event) }
         if PreciseVolumeKeyEvents.isPosted(event) {

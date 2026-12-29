@@ -50,8 +50,7 @@ final class AutoQuitService: ObservableObject {
     private var terminateToken: NSObjectProtocol?
     private var activateToken: NSObjectProtocol?
     private var spaceChangeToken: NSObjectProtocol?
-    private var closeRequestTap: CFMachPort?
-    private var closeRequestRunLoopSource: CFRunLoopSource?
+    private var closeRequestTap: EventTap?
     private var recentCloseButtonRequests: [pid_t: ContinuousClock.Instant] = [:]
     private var lastScheduledChecks: [pid_t: ContinuousClock.Instant] = [:]
     /// Apps whose attach is waiting on a retry, so a second round never starts.
@@ -121,7 +120,8 @@ final class AutoQuitService: ObservableObject {
         for app in NSWorkspace.shared.runningApplications {
             attach(app)
         }
-        startCloseRequestMonitor()
+        closeRequestTap = EventTap([.leftMouseDown, .keyDown], place: .tailAppendEventTap, options: .listenOnly,
+                                   resumes: { true }, handler: handleCloseRequestEvent)
     }
 
     /// Force-stops all observers and the close-request tap, e.g. before the
@@ -140,7 +140,8 @@ final class AutoQuitService: ObservableObject {
         terminateToken = nil
         activateToken = nil
         spaceChangeToken = nil
-        stopCloseRequestMonitor()
+        closeRequestTap?.stop()
+        closeRequestTap = nil
         // Snapshot the keys — detach(pid:) mutates the dictionary.
         for pid in Array(observers.keys) { detach(pid: pid) }
         observers.removeAll()
@@ -556,48 +557,7 @@ final class AutoQuitService: ObservableObject {
 
     // MARK: - Close-request monitor
 
-    private func startCloseRequestMonitor() {
-        guard closeRequestTap == nil else { return }
-        let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
-            | CGEventMask(1 << CGEventType.keyDown.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .tailAppendEventTap,
-            options: .listenOnly,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let service = Unmanaged<AutoQuitService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handleCloseRequestEvent(type: type, event: event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
-
-        closeRequestTap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        closeRequestRunLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-    }
-
-    private func stopCloseRequestMonitor() {
-        if let closeRequestTap {
-            CGEvent.tapEnable(tap: closeRequestTap, enable: false)
-        }
-        if let closeRequestRunLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), closeRequestRunLoopSource, .commonModes)
-        }
-        if let closeRequestTap { CFMachPortInvalidate(closeRequestTap) }
-        closeRequestTap = nil
-        closeRequestRunLoopSource = nil
-    }
-
     private func handleCloseRequestEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let closeRequestTap { CGEvent.tapEnable(tap: closeRequestTap, enable: true) }
-            return Unmanaged.passUnretained(event)
-        }
-
         if type == .keyDown {
             handleCloseRequestKeyDown(event: event)
             return Unmanaged.passUnretained(event)

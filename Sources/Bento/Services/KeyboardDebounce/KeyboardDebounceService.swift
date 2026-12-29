@@ -14,12 +14,8 @@ final class KeyboardDebounceService: ObservableObject {
     @Published private(set) var isRunning = false
 
     private let eventLock = NSLock()
-    private let lifecycleLock = NSLock()
-    private var tap: CFMachPort?
-    private var tapRunLoop: CFRunLoop?
-    private var tapThread: Thread?
-    private var shouldStopTapThread = false
-    private var pendingStartAfterStop = false
+    private static let thread = InputThread("Bento Keyboard Debounce")
+    private var tap: EventTap?
     private var state = KeyboardDebounceState()
     private var config = KeyboardDebounceConfig(enabled: false,
                                                 globalWindowMs: Defaults.defaultKeyboardDebounceWindowMs,
@@ -44,197 +40,35 @@ final class KeyboardDebounceService: ObservableObject {
             config = nextConfig
         }
 
-        if SessionActivitySupport.tapShouldRun(featureWanted: nextConfig.enabled,
-                                               accessibilityGranted: AXIsProcessTrusted(),
-                                               sessionIsActive: SessionActivity.shared.isActive) {
-            start()
+        guard nextConfig.enabled, EventTap.mayRun else { return suspend() }
+        forgetPresses()
+        if let tap {
+            tap.resume()
         } else {
-            stop()
-        }
-    }
-
-    func suspend() {
-        stop()
-    }
-
-    private func start() {
-        eventLock.withLock {
-            state.reset()
-        }
-
-        // Decide and assign tapThread in one critical section, so a stop()
-        // never sees a committed start as no thread at all.
-        let thread = lifecycleLock.withLock { () -> Thread? in
-            if tapThread != nil {
-                if shouldStopTapThread { pendingStartAfterStop = true }
-                return nil
-            }
-            shouldStopTapThread = false
-            pendingStartAfterStop = false
-            let thread = Thread { [weak self] in
-                self?.runEventTap()
-            }
-            thread.name = "Bento Keyboard Debounce"
-            thread.qualityOfService = .userInteractive
-            tapThread = thread
-            return thread
-        }
-
-        if let thread {
-            thread.start()
-        } else {
-            publishRunning()
-        }
-    }
-
-    private func stop() {
-        eventLock.withLock {
-            state.reset()
-        }
-
-        let snapshot = lifecycleLock.withLock {
-            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
-            shouldStopTapThread = true
-            pendingStartAfterStop = false
-            return (tapRunLoop, tap, tapThread != nil)
-        }
-
-        if let tap = snapshot.tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let runLoop = snapshot.runLoop {
-            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
-                CFRunLoopStop(runLoop)
-            }
-            CFRunLoopWakeUp(runLoop)
-        } else if !snapshot.threadExists {
-            lifecycleLock.withLock {
-                shouldStopTapThread = false
-                tapThread = nil
-            }
+            tap = EventTap([.keyDown, .keyUp], at: .cghidEventTap, on: Self.thread, resumes: { [self] in
+                forgetPresses()
+                return EventTap.mayRun
+            }, lost: syncWithPreferences, handler: handle)
         }
         publishRunning()
     }
 
-    private func runEventTap() {
-        autoreleasepool {
-            let runLoop = CFRunLoopGetCurrent()
-            lifecycleLock.withLock {
-                tapRunLoop = runLoop
-            }
-
-            let shouldStopBeforeCreatingTap = lifecycleLock.withLock {
-                shouldStopTapThread
-            }
-            guard !shouldStopBeforeCreatingTap else {
-                let shouldRestart = clearEventTapThread()
-                if shouldRestart {
-                    start()
-                } else {
-                    publishRunning()
-                }
-                return
-            }
-
-            let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
-                | CGEventMask(1 << CGEventType.keyUp.rawValue)
-            guard let tap = CGEvent.tapCreate(
-                tap: .cghidEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: mask,
-                callback: { _, type, event, userInfo in
-                    guard let userInfo else { return Unmanaged.passUnretained(event) }
-                    let service = Unmanaged<KeyboardDebounceService>.fromOpaque(userInfo).takeUnretainedValue()
-                    return service.handle(type: type, event: event)
-                },
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
-                _ = clearEventTapThread()
-                publishRunning()
-                return
-            }
-
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            lifecycleLock.withLock {
-                self.tap = tap
-            }
-            CFRunLoopAddSource(runLoop, source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-            eventLock.withLock {
-                state.reset()
-            }
-
-            let shouldStop = lifecycleLock.withLock {
-                shouldStopTapThread
-            }
-            if shouldStop {
-                CGEvent.tapEnable(tap: tap, enable: false)
-            } else {
-                publishRunning()
-                CFRunLoopRun()
-            }
-
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFRunLoopRemoveSource(runLoop, source, .commonModes)
-            CFMachPortInvalidate(tap)
-            eventLock.withLock {
-                state.reset()
-            }
-            let shouldRestart = clearEventTapThread()
-            if shouldRestart {
-                start()
-            } else {
-                publishRunning()
-            }
-        }
+    func suspend() {
+        tap?.stop()
+        tap = nil
+        forgetPresses()
+        publishRunning()
     }
 
-    private func clearEventTapThread() -> Bool {
-        lifecycleLock.withLock {
-            let shouldRestart = pendingStartAfterStop
-            tap = nil
-            tapRunLoop = nil
-            tapThread = nil
-            shouldStopTapThread = false
-            pendingStartAfterStop = false
-            return shouldRestart
-        }
+    private func forgetPresses() {
+        eventLock.withLock { state.reset() }
     }
 
-    /// Publishes the live state when it lands on main, so a late update from
-    /// an exiting thread can never overwrite a newer one.
     private func publishRunning() {
-        let update = { [weak self] in
-            guard let self else { return }
-            let running = self.lifecycleLock.withLock {
-                self.tap != nil && !self.shouldStopTapThread
-            }
-            if self.isRunning != running { self.isRunning = running }
-        }
-
-        if Thread.isMainThread {
-            update()
-        } else {
-            DispatchQueue.main.async(execute: update)
-        }
+        if isRunning != (tap != nil) { isRunning = tap != nil }
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            eventLock.withLock { state.reset() }
-            // A disable caused by stop() must not restart the tap: Cleaning
-            // Mode relies on suspend() sticking.
-            let currentTap = lifecycleLock.withLock { shouldStopTapThread ? nil : tap }
-            if SessionActivity.shared.isActive, AXIsProcessTrusted(), let currentTap {
-                CGEvent.tapEnable(tap: currentTap, enable: true)
-            } else if currentTap != nil {
-                DispatchQueue.main.async { [weak self] in self?.syncWithPreferences() }
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
         // Keys this app posts follow a real press on purpose.
         guard type == .keyDown || type == .keyUp, !OwnKeyEvent.isPosted(event) else {
             return Unmanaged.passUnretained(event)

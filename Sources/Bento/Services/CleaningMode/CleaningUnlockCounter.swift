@@ -46,7 +46,6 @@ struct CleaningUnlockCounter {
 }
 
 struct CleaningSystemKeyEvent: Equatable {
-    static let systemDefinedEventTypeRawValue: UInt32 = 14
     static let powerKeySubtype = 1
     static let auxiliaryControlButtonsSubtype = 8
     static let keyDownState = 10

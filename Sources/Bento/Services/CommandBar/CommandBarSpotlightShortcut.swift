@@ -17,44 +17,26 @@ final class CommandBarSpotlightShortcut {
             && SystemShortcutTakeover.isTakenOver(DefaultsKey.commandBarShortcut)
     }
 
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    private var tap: EventTap?
     private var swallowedSpace = false
     var onPress: () -> Bool = { false }
 
     func sync(enabled: Bool) {
-        guard enabled, AXIsProcessTrusted() else { stop(); return }
-        guard tap == nil else { return }
-        let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
-            | (CGEventMask(1) << CGEventType.keyUp.rawValue)
-        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap,
-                                          options: .defaultTap, eventsOfInterest: mask,
-                                          callback: { _, type, event, context in
-            guard let context else { return Unmanaged.passUnretained(event) }
-            let shortcut = Unmanaged<CommandBarSpotlightShortcut>.fromOpaque(context).takeUnretainedValue()
-            return shortcut.handle(type, event: event)
-        }, userInfo: Unmanaged.passUnretained(self).toOpaque()),
-              let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) else { return }
-        tap = port
-        source = runLoopSource
-        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        guard enabled, AXIsProcessTrusted() else { return stop() }
+        if let tap { return tap.resume() }
+        tap = EventTap([.keyDown, .keyUp], at: .cghidEventTap, resumes: { [self] in
+            swallowedSpace = false
+            return true
+        }, handler: handle)
     }
 
     func stop() {
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        if let tap { CFMachPortInvalidate(tap) }
-        source = nil
+        tap?.stop()
         tap = nil
         swallowedSpace = false
     }
 
-    private func handle(_ type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            swallowedSpace = false
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return Unmanaged.passUnretained(event)
-        }
+    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         guard event.getIntegerValueField(.keyboardEventKeycode) == Self.combination.keyCode else {
             return Unmanaged.passUnretained(event)
         }
