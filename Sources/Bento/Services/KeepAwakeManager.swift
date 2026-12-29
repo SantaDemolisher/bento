@@ -1030,10 +1030,7 @@ final class KeepAwakeManager: ObservableObject {
 
     private func startBatteryWatch() {
         stopBatteryWatch()
-        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.checkBattery() }
-        timer.tolerance = 5
-        RunLoop.main.add(timer, forMode: .common)
-        batteryTimer = timer
+        batteryTimer = .common(every: 30, tolerance: 5) { [weak self] _ in self?.checkBattery() }
         checkBattery()
     }
 
@@ -1091,10 +1088,8 @@ final class KeepAwakeManager: ObservableObject {
             defaults.integer(forKey: DefaultsKey.keepAwakeMouseJiggleInterval)) * 60)
         guard mouseJiggleTimer?.timeInterval != interval else { return }
         stopMouseJiggleTimer()
-        let timer = Timer(timeInterval: interval, repeats: true) { _ in Self.jiggleMousePointer() }
-        timer.tolerance = min(10, interval * 0.1)
-        RunLoop.main.add(timer, forMode: .common)
-        mouseJiggleTimer = timer
+        mouseJiggleTimer = .common(every: interval,
+                                   tolerance: min(10, interval * 0.1)) { _ in Self.jiggleMousePointer() }
     }
 
     private func stopMouseJiggleTimer() {

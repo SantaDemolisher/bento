@@ -641,18 +641,12 @@ final class ClipboardHistoryService: ObservableObject {
             isRunning = true
             return
         }
-        let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
+        self.timer = .common(every: 0.8, tolerance: 0.25) { [weak self] _ in
             self?.captureIfChanged()
         }
-        timer.tolerance = 0.25
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-        let retentionTimer = Timer(timeInterval: 3_600, repeats: true) { [weak self] _ in
+        self.retentionTimer = .common(every: 3_600, tolerance: 600) { [weak self] _ in
             self?.trimToLimit()
         }
-        retentionTimer.tolerance = 600
-        RunLoop.main.add(retentionTimer, forMode: .common)
-        self.retentionTimer = retentionTimer
         isRunning = true
         ClipboardIgnoredApps.shared.setHistoryRunning(true)
         captureState.restart()

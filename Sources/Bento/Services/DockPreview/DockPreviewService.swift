@@ -182,20 +182,10 @@ class DockPreviewWindows: ObservableObject {
     // MARK: - Panel
 
     fileprivate func makePanel(_ content: DockPreviewPanelView, transient: Bool) -> NSPanel {
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
+        let panel = OverlayPanel(floating: .zero, spaces: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle])
         panel.isMovable = true
-        panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
-        panel.isReleasedWhenClosed = false
         panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         if transient { panel.collectionBehavior.insert(.transient) }
         panel.contentViewController = NSHostingController(rootView: content)
         return panel
@@ -1118,7 +1108,7 @@ final class DockPreviewService: DockPreviewWindows {
         guard settingsTimer == nil else { return }
         // This only tracks the user editing the Dock itself (position, size,
         // autohide, magnification) — rare events with no notification API.
-        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
+        settingsTimer = .common(every: 10, tolerance: 2.5) { [weak self] _ in
             guard let self else { return }
             let fresh = self.readDockPreferences()
             // Resync on a real change — or while blocked, so a Dock that was
@@ -1127,9 +1117,6 @@ final class DockPreviewService: DockPreviewWindows {
                 self.syncWithPreferences()
             }
         }
-        timer.tolerance = 2.5
-        RunLoop.main.add(timer, forMode: .common)
-        settingsTimer = timer
     }
 
     private func stopSettingsTimer() {
@@ -1280,11 +1267,9 @@ final class DockPreviewPinnedPanel: DockPreviewWindows, Identifiable {
     }
 
     private func startRefreshTimer() {
-        let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
+        refreshTimer = .common(every: Self.refreshInterval) { [weak self] _ in
             self?.refreshWindows()
         }
-        RunLoop.main.add(timer, forMode: .common)
-        refreshTimer = timer
     }
 
     private func refreshWindows() {

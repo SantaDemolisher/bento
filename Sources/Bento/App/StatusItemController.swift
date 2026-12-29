@@ -249,12 +249,9 @@ final class StatusItemController {
             return
         }
         guard titleTimer == nil else { return }
-        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+        titleTimer = .common(every: 30, tolerance: 5) { [weak self] _ in
             self?.refresh()
         }
-        timer.tolerance = 5
-        RunLoop.main.add(timer, forMode: .common)
-        titleTimer = timer
     }
 
     private var currentMicBadgeActive: Bool {

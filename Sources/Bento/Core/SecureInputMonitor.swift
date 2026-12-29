@@ -87,12 +87,9 @@ final class SecureInputMonitor: ObservableObject {
             timer = nil
             return
         }
-        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+        self.timer = .common(every: Self.pollInterval, tolerance: Self.pollInterval * 0.4) { [weak self] _ in
             self?.refresh()
         }
-        timer.tolerance = Self.pollInterval * 0.4
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
     private func refresh() {

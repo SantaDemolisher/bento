@@ -119,10 +119,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         focusText(requiresKeyWindow: false)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.13
-            panel.animator().alphaValue = 1
-        }
+        panel.fade(to: 1, 0.13)
     }
 
     /// The island edits the same document in place: load it (or the current

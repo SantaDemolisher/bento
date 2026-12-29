@@ -59,21 +59,10 @@ final class QuitAppsPanelController {
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize
 
-        let panel = QuitAppsPanel(
-            contentRect: CGRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
+        let panel = QuitAppsPanel(floating: CGRect(origin: .zero, size: size),
+                                  level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2))
         panel.contentViewController = host
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
         // The originating island can stay pinned above the status bar.
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .transient, .ignoresCycle]
 
         // Centered a little above the middle of the screen under the pointer,
         // where a launcher's confirmation sits.
@@ -90,13 +79,7 @@ final class QuitAppsPanelController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.fitToContent() }
 
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.12, asKey: true)
     }
 
     func close() {

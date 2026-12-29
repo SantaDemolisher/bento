@@ -62,13 +62,7 @@ final class RecentCaptureService: ObservableObject {
         (panel.contentViewController as? NSHostingController<AnyView>)?.rootView = historyView()
         position(panel, over: anchor)
         installPanelMonitors(for: panel)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.12, asKey: true)
     }
 
     func hideHistoryWindow() {

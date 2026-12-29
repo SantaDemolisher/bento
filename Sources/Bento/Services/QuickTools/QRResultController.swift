@@ -36,20 +36,8 @@ final class QRResultController {
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize
 
-        let panel = QRResultPanel(
-            contentRect: CGRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
+        let panel = QRResultPanel(floating: CGRect(origin: .zero, size: size))
         panel.contentViewController = host
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .transient, .ignoresCycle]
 
         let visible = NSScreen.pointerVisibleFrame
         let pointer = NSEvent.mouseLocation
@@ -61,13 +49,7 @@ final class QRResultController {
         self.panel = panel
 
         installMonitors(for: panel)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.12, asKey: true)
     }
 
     func close() {

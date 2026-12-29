@@ -121,20 +121,8 @@ final class ScreenshotQuickPreviewController {
         }
         let host = NSHostingController(rootView: content)
         let size = Self.size
-        let panel = ScreenshotQuickPreviewPanel(
-            contentRect: CGRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
+        let panel = ScreenshotQuickPreviewPanel(floating: CGRect(origin: .zero, size: size))
         panel.contentViewController = host
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .transient, .ignoresCycle]
 
         let frame = previewFrame(for: size)
         panel.setFrame(frame, display: false)

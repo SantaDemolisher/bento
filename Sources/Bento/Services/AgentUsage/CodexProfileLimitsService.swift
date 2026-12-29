@@ -230,10 +230,7 @@ final class CodexProfileLimitsService: ObservableObject {
             return
         }
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.refresh() }
-        timer.tolerance = 5
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        self.timer = .common(every: 30, tolerance: 5) { [weak self] _ in self?.refresh() }
     }
 
     private static func reader(apps: [URL]) -> Reader {

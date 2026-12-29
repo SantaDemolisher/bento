@@ -199,18 +199,10 @@ final class CommandBarDroplet {
 
     private func ensurePanel() -> OverlayPanel {
         if let panel { return panel }
-        let panel = OverlayPanel(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10),
-                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
+        let panel = OverlayPanel(floating: CGRect(x: 0, y: 0, width: 10, height: 10), level: NotchPanel.normalLevel,
+                                 shadow: false, clickable: false, spaces: NotchPanel.overlayCollectionBehavior)
         panel.animationBehavior = .none
         // Level with the island, so the drop grows out of its edge.
-        panel.level = NotchPanel.normalLevel
-        panel.collectionBehavior = NotchPanel.overlayCollectionBehavior
         let view = NSView(frame: panel.contentLayoutRect)
         let root = CALayer()
         root.actions = ["sublayers": NSNull(), "bounds": NSNull(), "position": NSNull()]

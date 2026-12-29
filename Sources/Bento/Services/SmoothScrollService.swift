@@ -316,11 +316,9 @@ final class SmoothScrollService: ObservableObject {
         }
 
         lastFrameTimestamp = ProcessInfo.processInfo.systemUptime - SmoothScrollSupport.frameInterval
-        let timer = Timer(timeInterval: SmoothScrollSupport.frameInterval, repeats: true) { [weak self] _ in
+        frameTimer = .common(every: SmoothScrollSupport.frameInterval) { [weak self] _ in
             self?.emitTimerFrame()
         }
-        RunLoop.main.add(timer, forMode: .common)
-        frameTimer = timer
         emitTimerFrame()
     }
 

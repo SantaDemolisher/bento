@@ -64,10 +64,7 @@ final class SwitcherExclusiveFullscreenWatch {
             }
             return (center, token)
         }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
-        timer.tolerance = 0.3
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        self.timer = .common(every: 1, tolerance: 0.3) { [weak self] _ in self?.refresh() }
         refresh(environmentChanged: true)
     }
 

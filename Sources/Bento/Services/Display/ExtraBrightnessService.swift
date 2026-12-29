@@ -120,12 +120,9 @@ final class ExtraBrightnessService: ObservableObject {
         // Four presents a second: the headroom grant follows recent extended range presents and
         // macOS revokes it about a second after they stop, so this heartbeat keeps a comfortable
         // margin while costing nothing.
-        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+        pollTimer = .common(every: 0.25, tolerance: 0.05) { [weak self] _ in
             self?.renderIfNeeded()
         }
-        timer.tolerance = 0.05
-        RunLoop.main.add(timer, forMode: .common)
-        pollTimer = timer
         renderIfNeeded()
     }
 

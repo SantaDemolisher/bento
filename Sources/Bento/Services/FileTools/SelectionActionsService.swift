@@ -154,16 +154,9 @@ final class SelectionActionsService {
         let frame = screen.visibleFrame
         let x = min(max(frame.minX + 8, anchor.x - size.width / 2), frame.maxX - size.width - 8)
         let y = anchor.y + size.height + 14 <= frame.maxY ? anchor.y + 12 : anchor.y - size.height - 12
-        let panel = NSPanel(contentRect: CGRect(x: x, y: max(frame.minY + 8, y), width: size.width, height: size.height),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(floating: CGRect(x: x, y: max(frame.minY + 8, y), width: size.width, height: size.height),
+                            level: .floating, spaces: [.moveToActiveSpace, .fullScreenAuxiliary])
         panel.contentView = host
-        panel.level = .floating
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
         panel.orderFrontRegardless()
         self.panel = panel
     }

@@ -54,19 +54,11 @@ enum BrightnessOSD {
 
         generation += 1
         if !panel.isVisible {
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.10
-                panel.animator().alphaValue = 1
-            }
+            panel.fadeIn(0.10)
         } else {
             // A dismiss fade may be mid-flight; replacing the animation on the same key is the only
             // way to stop it from dragging the fresh show back to zero.
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0
-                panel.animator().alphaValue = 1
-            }
+            panel.fade(to: 1, 0)
             panel.orderFrontRegardless()
         }
 
@@ -109,22 +101,11 @@ enum BrightnessOSD {
 
     private static func ensurePanel() -> NSPanel {
         if let panel { return panel }
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered, defer: false)
-        panel.level = .screenSaver
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
+        let panel = OverlayPanel(floating: .zero, level: .screenSaver, clickable: false,
+                                 spaces: [.canJoinAllSpaces, .fullScreenAuxiliary, .canJoinAllApplications,
+                                          .transient, .ignoresCycle])
         panel.animationBehavior = .none
         panel.sharingType = .none
-        panel.collectionBehavior = [
-            .canJoinAllSpaces, .fullScreenAuxiliary, .canJoinAllApplications,
-            .transient, .ignoresCycle,
-        ]
         self.panel = panel
         return panel
     }

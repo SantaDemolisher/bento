@@ -50,28 +50,13 @@ final class RecorderIndicator {
         pill.onPause = { [weak self] in self?.onPause() }
         pill.onStop = { [weak self] in self?.onStop() }
 
-        let panel = OverlayPanel(contentRect: CGRect(origin: .zero, size: PillView.size),
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
+        let panel = OverlayPanel(floating: CGRect(origin: .zero, size: PillView.size),
+                                 spaces: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle])
         panel.contentView = pill
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .stationary, .ignoresCycle]
         let frame = host.visibleFrame
         panel.setFrameOrigin(CGPoint(x: (frame.midX - PillView.size.width / 2).rounded(),
                                      y: (frame.maxY - PillView.size.height - 10).rounded()))
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.18)
 
         self.panel = panel
         self.pill = pill

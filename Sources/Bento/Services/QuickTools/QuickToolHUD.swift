@@ -213,12 +213,7 @@ enum QuickToolHUD {
                               height: size.height),
                        display: true)
         generation += 1
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.12)
 
         dismissWork?.cancel()
         let work = DispatchWorkItem { dismiss() }

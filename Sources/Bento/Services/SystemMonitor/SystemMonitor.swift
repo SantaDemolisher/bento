@@ -732,12 +732,9 @@ final class SystemMonitor: ObservableObject {
 
     private func startTimer() {
         let cadenceSeconds = TimeInterval(intervalSeconds * scheduledWakeTicks)
-        let t = Timer(timeInterval: cadenceSeconds, repeats: true) { [weak self] _ in
+        timer = .common(every: cadenceSeconds, tolerance: cadenceSeconds * 0.15) { [weak self] _ in
             self?.refresh()
         }
-        t.tolerance = cadenceSeconds * 0.15
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
     }
 
     private func restartTimer() {

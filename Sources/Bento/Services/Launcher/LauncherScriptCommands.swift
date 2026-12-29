@@ -90,13 +90,10 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     /// Inline commands keep their own refresh interval while the bar stays open.
     private func startInlineRefreshTimer() {
         guard inlineRefreshTimer == nil else { return }
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+        inlineRefreshTimer = .common(every: 5, tolerance: 1) { [weak self] _ in
             guard let self, !self.scanning else { return }
             self.refreshInline()
         }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        inlineRefreshTimer = timer
     }
 
     static func scan(_ folders: [String]) -> [LauncherScriptCommand] {

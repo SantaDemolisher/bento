@@ -226,10 +226,7 @@ final class MenuBarManager: NSObject, ObservableObject {
         rehideTimer = nil
         guard state.showsHidden,
               MenuBarRevealPolicy.sanitizedRehideDelay(defaults.integer(forKey: DefaultsKey.menuBarAutoRehideSeconds)) > 0 else { return }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.rehideTick() }
-        timer.tolerance = 0.3
-        RunLoop.main.add(timer, forMode: .common)
-        rehideTimer = timer
+        rehideTimer = .common(every: 1, tolerance: 0.3) { [weak self] _ in self?.rehideTick() }
     }
 
     private func rehideTick() {

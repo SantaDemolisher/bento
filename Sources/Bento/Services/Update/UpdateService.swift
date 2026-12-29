@@ -94,12 +94,9 @@ final class UpdateService: ObservableObject {
         refreshTimer?.invalidate()
         refreshTimer = nil
         guard autoCheckEnabled else { return }
-        let timer = Timer(timeInterval: 60 * 60, repeats: true) { [weak self] _ in
+        refreshTimer = .common(every: 60 * 60, tolerance: 60 * 5) { [weak self] _ in
             self?.check(manual: false)
         }
-        timer.tolerance = 60 * 5
-        RunLoop.main.add(timer, forMode: .common)
-        refreshTimer = timer
     }
 
     // MARK: - Check

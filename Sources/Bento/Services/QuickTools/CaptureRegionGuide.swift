@@ -25,20 +25,11 @@ final class CaptureRegionGuide {
 
         let guide = RegionGuideView(frame: CGRect(origin: .zero, size: screen.frame.size),
                                     selection: selection)
-        let panel = OverlayPanel(contentRect: screen.frame,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
+        let panel = OverlayPanel(floating: screen.frame,
+                                 level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1),
+                                 shadow: false, clickable: false,
+                                 spaces: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle])
         panel.contentView = guide
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1)
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .stationary, .ignoresCycle]
         panel.orderFrontRegardless()
         self.panel = panel
     }

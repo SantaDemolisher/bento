@@ -883,19 +883,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             return true
         }
-        let panel = OverlayPanel(contentRect: anchorRect,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.level = window.level
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .stationary, .ignoresCycle]
+        let panel = OverlayPanel(floating: anchorRect, level: window.level, shadow: false, clickable: false,
+                                 spaces: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle])
         let positioningView = NSView(frame: CGRect(origin: .zero, size: anchorRect.size))
         panel.contentView = positioningView
         popoverPositioningPanel = panel

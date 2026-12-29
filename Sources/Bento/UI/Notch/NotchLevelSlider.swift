@@ -110,9 +110,7 @@ struct NotchLevelSlider: NSViewRepresentable {
             easing = NotchSliderEasing(from: from, to: to, start: CACurrentMediaTime())
             (slider?.cell as? NotchLevelCell)?.drawnValue = from
             guard timer == nil else { return }
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
+            self.timer = .common(every: 1.0 / 60) { [weak self] _ in self?.tick() }
         }
 
         func stopEasing() {

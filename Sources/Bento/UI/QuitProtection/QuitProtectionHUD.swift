@@ -23,20 +23,10 @@ final class QuitProtectionHUD {
     func show(title: String, detail: String, on screen: NSScreen? = nil,
               holdDeadline: Date? = nil) {
         if panel == nil {
-            let panel = OverlayPanel(contentRect: CGRect(origin: .zero, size: size),
-                                     styleMask: [.borderless, .nonactivatingPanel],
-                                     backing: .buffered,
-                                     defer: false)
+            let panel = OverlayPanel(floating: CGRect(origin: .zero, size: size), spaces: [.canJoinAllSpaces,
+                                     .fullScreenAuxiliary, .stationary, .ignoresCycle])
             panel.contentView = ContentView(frame: CGRect(origin: .zero, size: size))
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = true
-            panel.level = .statusBar
-            panel.isReleasedWhenClosed = false
-            panel.hidesOnDeactivate = false
             panel.becomesKeyOnlyIfNeeded = true
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                        .stationary, .ignoresCycle]
             self.panel = panel
         }
 

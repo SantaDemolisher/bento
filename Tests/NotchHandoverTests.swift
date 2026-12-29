@@ -10,9 +10,9 @@ enum NotchHandoverTests {
         var isVisible = false
         var alphaValue: CGFloat = 1
         func orderFrontRegardless() { isVisible = true }
-        func orderOut(_ sender: Any?) { isVisible = false }
         func makeKey() {}
-        func animator() -> Panel { self }
+        func fadeIn(_ duration: TimeInterval, asKey: Bool) { isVisible = true }
+        func orderOut(_ sender: Any?) { isVisible = false }
     }
     final class Island {
         /// Whether the pointer is on the island's display.

@@ -296,10 +296,7 @@ final class AgentUsageService: ObservableObject {
     // MARK: Reading
 
     private func startTimer() {
-        let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in self?.tickTimer() }
-        timer.tolerance = 10
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        self.timer = .common(every: Self.tick, tolerance: 10) { [weak self] _ in self?.tickTimer() }
     }
 
     private func start(session: Int, providers: Set<AgentProvider>, cancellation: Cancellation,

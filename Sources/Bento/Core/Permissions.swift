@@ -116,12 +116,9 @@ final class Permissions: ObservableObject {
         activePermissionTimer?.invalidate()
         activePermissionTimer = nil
         guard let interval else { return }
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        activePermissionTimer = .common(every: interval, tolerance: interval * 0.4) { [weak self] _ in
             self?.refreshActivePermissions()
         }
-        timer.tolerance = interval * 0.4
-        RunLoop.main.add(timer, forMode: .common)
-        activePermissionTimer = timer
     }
 
     /// Visible permission UI owns a stable demand identifier so repeated

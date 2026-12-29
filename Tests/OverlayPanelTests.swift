@@ -6,7 +6,7 @@ import AppKit
 /// AppKit describes a non-activating panel as a system dialog, which tiling
 /// window managers track and list on whichever space is current. The shared
 /// panel class is compiled here and created deferred, so no window is shown;
-/// each floating surface's own file is read for the class it builds.
+/// the app's source is read for panels built any other way.
 enum OverlayPanelTests {
     static func run(_ suite: TestSuite) {
         // The Clipboard History window keeps a title bar strip to drag it by.
@@ -20,43 +20,28 @@ enum OverlayPanelTests {
                          "a floating overlay stays an accessible window for assistive technology")
         }
 
+        let hud = OverlayPanel(floating: CGRect(x: 0, y: 0, width: 20, height: 10))
+        suite.expect(hud.styleMask == [.borderless, .nonactivatingPanel] && !hud.isOpaque && hud.backgroundColor == .clear
+                     && !hud.hidesOnDeactivate && !hud.isReleasedWhenClosed && hud.level == .statusBar && hud.hasShadow
+                     && hud.collectionBehavior == [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle],
+                     "a HUD draws its own shape and stays on every space, over full-screen apps too, until it is told to go")
+        let picture = OverlayPanel(floating: .zero, level: .screenSaver, shadow: false, clickable: false, spaces: .stationary)
+        suite.expect(!hud.ignoresMouseEvents && picture.ignoresMouseEvents && !picture.hasShadow
+                     && picture.level == .screenSaver && picture.collectionBehavior == .stationary,
+                     "one that only shows something lets clicks through to what is under it")
+
         // HUDs, previews, pickers and the menu's positioning helper: none is a
-        // document window, and each floats over other apps' windows.
-        let surfaces = [
-            "Sources/Bento/App/AppDelegate.swift",
-            "Sources/Bento/UI/PermissionGuideOverlay.swift",
-            "Sources/Bento/UI/QuitProtection/QuitProtectionHUD.swift",
-            "Sources/Bento/Services/QuickTools/QuickToolHUD.swift",
-            "Sources/Bento/Services/QuickTools/CaptureRegionGuide.swift",
-            "Sources/Bento/Services/QuickTools/QuickLauncherService.swift",
-            "Sources/Bento/Services/QuickTools/CameraPreviewService.swift",
-            "Sources/Bento/Services/QuickTools/RecentCaptureService.swift",
-            "Sources/Bento/Services/QuickTools/ScreenshotSelectionController.swift",
-            "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift",
-            "Sources/Bento/Services/QuickTools/ScreenshotPinController.swift",
-            "Sources/Bento/Services/QuickTools/QRResultController.swift",
-            "Sources/Bento/Services/QuickTools/ScratchpadService.swift",
-            "Sources/Bento/Services/Snippets/SnippetLibraryService.swift",
-            "Sources/Bento/Services/Clipboard/ClipboardHistoryService.swift",
-            "Sources/Bento/Services/CommandBar/CommandBarService.swift",
-            "Sources/Bento/Services/Switcher/SwitcherPanel.swift",
-            "Sources/Bento/Services/RadialMenu/RadialMenuService.swift",
-            "Sources/Bento/Services/RadialMenu/RadialNowPlayingService.swift",
-            "Sources/Bento/Services/DockPreview/DockPreviewService.swift",
-            "Sources/Bento/Services/WindowLayout/WindowLayoutService.swift",
-            "Sources/Bento/Services/DiskImageInstaller/DiskImageInstallerService.swift",
-            "Sources/Bento/Services/Finder/FinderCutPaste.swift",
-            "Sources/Bento/Services/Display/BrightnessOSD.swift",
-            "Sources/Bento/Services/CleaningMode/CleaningModeManager.swift",
-            "Sources/Bento/Services/Recorder/RecorderIndicator.swift",
-        ]
-        for path in surfaces {
-            let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(source.range(of: #"\bOverlayPanel\(contentRect|:\s*OverlayPanel\b|\bFloatingPanel\(width"#,
-                                      options: .regularExpression) != nil
-                         && !source.contains("NSPanel(contentRect")
-                         && source.range(of: #"class \w+:\s*NSPanel\b"#, options: .regularExpression) == nil,
-                         "\(path) builds its floating panels as overlays, which window managers do not list")
+        // document window, and each floats over other apps' windows. These few
+        // have a plain panel for a reason of their own.
+        let own: Set = ["BentoBarView", "QuitAppsPanelController", "NotchLockScreenService", "NotchWindowHost",
+                        "SelectionActionsService", "LauncherBench", "OverlayPanel"]
+        let files = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources/Bento"), includingPropertiesForKeys: nil)
+        for case let file as URL in files ?? .init() where file.pathExtension == "swift" {
+            guard !own.contains(file.deletingPathExtension().lastPathComponent),
+                  let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            suite.expect(source.range(of: #"\bNSPanel\((contentRect|floating)|class \w+:\s*NSPanel\b"#,
+                                      options: .regularExpression) == nil,
+                         "\(file.lastPathComponent) builds its floating panels as overlays, which window managers do not list")
         }
     }
 }

@@ -136,12 +136,7 @@ final class NotchLockScreenService {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
         }
         for panel in panels {
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.35
-                panel.animator().alphaValue = 1
-            }
+            panel.fadeIn(0.35)
         }
         playbackSubscription = NotchMusicService.shared.$playback
             .receive(on: DispatchQueue.main)
@@ -232,17 +227,10 @@ final class NotchLockScreenService {
 
     private static func makePanel<Content: View>(frame: CGRect, interactive: Bool = false,
                                                  content: Content) -> NotchLockScreenPanel {
-        let panel = NotchLockScreenPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
-                                         backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
+        let panel = NotchLockScreenPanel(floating: frame, level: NotchPanel.normalLevel, shadow: false,
+                                         spaces: NotchPanel.overlayCollectionBehavior)
         panel.animationBehavior = .none
         panel.appearance = NSAppearance(named: .darkAqua)
-        panel.level = NotchPanel.normalLevel
-        panel.collectionBehavior = NotchPanel.overlayCollectionBehavior
         // Only the player's pane takes clicks, where it draws.
         if !interactive { panel.ignoresMouseEvents = true }
         let host = NotchLockScreenHostingView(rootView: AnyView(content))

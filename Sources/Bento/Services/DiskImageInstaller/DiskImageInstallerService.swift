@@ -270,12 +270,7 @@ final class DiskImageInstallerService {
                               width: size.width,
                               height: size.height),
                        display: true)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.12)
     }
 
     private func hideProgress() {
@@ -284,18 +279,7 @@ final class DiskImageInstallerService {
     }
 
     private static func makeProgressPanel() -> NSPanel {
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        let panel = OverlayPanel(floating: .zero, clickable: false)
         return panel
     }
 

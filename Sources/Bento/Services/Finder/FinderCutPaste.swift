@@ -612,16 +612,8 @@ final class FinderCutPaste: ObservableObject {
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let panel = OverlayPanel(floating: .zero, shadow: false,
+                                 spaces: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle])
         let host = NSHostingController(rootView: CutFeedbackView().environmentObject(self))
         host.sizingOptions = .preferredContentSize
         panel.contentViewController = host

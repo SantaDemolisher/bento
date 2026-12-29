@@ -1318,32 +1318,14 @@ final class WindowLayoutService: ObservableObject {
         if let directionalIndicatorPanel {
             panel = directionalIndicatorPanel
         } else {
-            panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-            panel.backgroundColor = .clear
-            panel.isOpaque = false
-            panel.hasShadow = true
-            panel.ignoresMouseEvents = true
-            panel.hidesOnDeactivate = false
-            panel.isReleasedWhenClosed = false
-            panel.level = .statusBar
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                        .transient, .ignoresCycle]
+            panel = OverlayPanel(floating: .zero, clickable: false)
             panel.animationBehavior = .none
             panel.contentView = WindowDirectionalIndicatorView(frame: CGRect(origin: .zero, size: size))
             directionalIndicatorPanel = panel
         }
         panel.setFrame(CGRect(origin: origin, size: size), display: true)
         updateDirectionalIndicator(action: action)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.08
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.08, .easeOut)
     }
 
     private func updateDirectionalIndicator(action: WindowDirectionalAction?) {
@@ -1965,11 +1947,7 @@ final class WindowLayoutService: ObservableObject {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
         }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.09
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().alphaValue = 1
-        }
+        panel.fade(to: 1, 0.09, .easeOut)
     }
 
     private func hideEdgeSnapPreview(immediately: Bool) {
@@ -1993,19 +1971,7 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func makeEdgeSnapPreviewPanel() -> NSPanel {
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
-                                    .transient, .ignoresCycle]
+        let panel = OverlayPanel(floating: .zero, shadow: false, clickable: false)
         panel.animationBehavior = .none
         panel.contentView = WindowEdgeSnapPreviewView(frame: .zero)
         return panel

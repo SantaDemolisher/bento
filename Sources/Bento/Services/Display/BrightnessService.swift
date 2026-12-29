@@ -564,12 +564,9 @@ final class BrightnessService: ObservableObject {
             return
         }
         guard brightnessLinkTimer == nil else { return }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        brightnessLinkTimer = .common(every: 1, tolerance: 0.25) { [weak self] _ in
             self?.updateLinkedBrightness()
         }
-        timer.tolerance = 0.25
-        brightnessLinkTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
         updateLinkedBrightness()
     }
 

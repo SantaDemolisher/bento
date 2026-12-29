@@ -305,10 +305,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         if isWanted {
             refresh()
             if timer == nil {
-                let timer = Timer(timeInterval: WeatherSupport.freshFor, repeats: true) { [weak self] _ in self?.refresh() }
-                timer.tolerance = 120
-                RunLoop.main.add(timer, forMode: .common)
-                self.timer = timer
+                self.timer = .common(every: WeatherSupport.freshFor,
+                                     tolerance: 120) { [weak self] _ in self?.refresh() }
                 let network = NWPathMonitor()
                 network.pathUpdateHandler = { [weak self] in if $0.status == .satisfied { self?.networkReturned() } }
                 network.start(queue: .main)

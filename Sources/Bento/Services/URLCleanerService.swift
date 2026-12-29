@@ -86,12 +86,9 @@ final class URLCleanerService: ObservableObject {
             isRunning = true
             return
         }
-        let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
+        self.timer = .common(every: 0.8, tolerance: 0.25) { [weak self] _ in
             self?.cleanClipboardIfNeeded()
         }
-        timer.tolerance = 0.25
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         isRunning = true
         baselinePasteboard()
     }

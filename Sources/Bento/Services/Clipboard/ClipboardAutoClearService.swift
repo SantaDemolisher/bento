@@ -83,12 +83,9 @@ final class ClipboardAutoClearService {
     private func startTimer() {
         guard timer == nil else { return }
         baseline()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        self.timer = .common(every: 1, tolerance: 0.2) { [weak self] _ in
             self?.tick()
         }
-        timer.tolerance = 0.2
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
     private func stopTimer() {

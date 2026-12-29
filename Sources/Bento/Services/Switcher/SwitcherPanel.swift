@@ -20,15 +20,7 @@ final class SwitcherPanel: SwitcherSurface {
     /// Building the SwiftUI tree here keeps the first render, which costs
     /// hundreds of milliseconds, off the first ⌘Tab.
     init(_ switcher: AppSwitcher) {
-        panel = OverlayPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                             backing: .buffered, defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        panel = OverlayPanel(floating: .zero)
         panel.contentViewController = NSHostingController(rootView: SwitcherView().environmentObject(switcher))
         panel.contentViewController?.view.layoutSubtreeIfNeeded()
     }

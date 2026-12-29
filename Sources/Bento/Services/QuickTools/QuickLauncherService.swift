@@ -151,13 +151,7 @@ final class QuickLauncherService: ObservableObject {
         prepareForPresentation()
         position(panel)
         installMonitors(for: panel)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.13
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.13, asKey: true)
     }
 
     /// Both destinations start with usable keyboard navigation.

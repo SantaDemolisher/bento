@@ -80,26 +80,14 @@ enum PointerDisplayLookupContract {
         typealias OverlayPanel = Panel
         final class Panel {
             var frame = CGRect.zero
-            var backgroundColor = NSColor.clear
-            var isOpaque = false
-            var hasShadow = true
-            var ignoresMouseEvents = true
-            var hidesOnDeactivate = false
-            var isReleasedWhenClosed = false
-            var level = NSWindow.Level.statusBar
-            var collectionBehavior: NSWindow.CollectionBehavior = []
             var animationBehavior = NSWindow.AnimationBehavior.none
             var contentView: AnyObject?
-            var alphaValue: CGFloat = 0
-            init(contentRect: CGRect, styleMask: NSWindow.StyleMask,
-                 backing: NSWindow.BackingStoreType, defer flag: Bool) {}
+            init(floating frame: CGRect, clickable: Bool = true) {}
             func setFrame(_ frame: CGRect, display: Bool) { self.frame = frame }
-            func orderFrontRegardless() {}
-            func animator() -> Panel { self }
+            func fadeIn(_ duration: TimeInterval, _ curve: CAMediaTimingFunctionName) {}
         }
         final class WindowDirectionalIndicatorView { init(frame: CGRect) {} }
-        var directionalIndicatorPanel: Panel? = Panel(contentRect: .zero, styleMask: [],
-                                                      backing: .buffered, defer: false)
+        var directionalIndicatorPanel: Panel? = Panel(floating: .zero)
         func updateDirectionalIndicator(action: WindowDirectionalAction?) {}
     }
 

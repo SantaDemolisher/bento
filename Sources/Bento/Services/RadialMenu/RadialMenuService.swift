@@ -900,14 +900,7 @@ private enum WheelMotion {
             panel.makeKey()
             return
         }
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.18, asKey: true, .easeOut)
     }
 
     /// Fades out, then lets the caller order the panel away. Key status is

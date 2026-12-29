@@ -91,10 +91,7 @@ final class FocusFollowsMouseService {
 
     private func startEvaluationTimerIfNeeded() {
         guard isRunning, timer == nil, state.hasPendingEvaluation else { return }
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.evaluateIfSettled() }
-        timer.tolerance = 0.01
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        self.timer = .common(every: 0.05, tolerance: 0.01) { [weak self] _ in self?.evaluateIfSettled() }
     }
 
     private func finishEvaluation(_ evaluation: FocusFollowsMouseEvaluation, succeeded: Bool) {

@@ -214,10 +214,7 @@ final class AgentSessionCenter: ObservableObject {
 
     private func scheduleTimer() {
         guard timer == nil, !tracker.sessions.isEmpty else { return }
-        let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in self?.tickTimer() }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        self.timer = .common(every: Self.tick, tolerance: 1) { [weak self] _ in self?.tickTimer() }
     }
 
     private func tickTimer() {

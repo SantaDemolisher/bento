@@ -106,13 +106,7 @@ final class CameraPreviewService: ObservableObject {
         let panel = ensurePanel()
         installMonitors(for: panel)
         position(panel)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        panel.makeKey()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.13
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.13, asKey: true)
         beginCapture()
     }
 

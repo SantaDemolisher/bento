@@ -80,14 +80,11 @@ final class AgentUsageDashboard: ObservableObject {
         if (windowVisible && !providers.isEmpty) || !pinned.isEmpty {
             refreshIfStale()
             if timer == nil {
-                let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+                self.timer = .common(every: 30, tolerance: 10) { [weak self] _ in
                     guard let self else { return }
                     self.refreshIfStale()
                     self.updateMenuItem(providers: self.pinnedProviders)
                 }
-                timer.tolerance = 10
-                RunLoop.main.add(timer, forMode: .common)
-                self.timer = timer
             }
         } else {
             timer?.invalidate()

@@ -79,29 +79,14 @@ final class RadialNowPlayingService {
         let y = min(max(anchor.y - size.height / 2, visibleFrame.minY + 12),
                     visibleFrame.maxY - size.height - 12)
         panel.setFrame(NSRect(origin: CGPoint(x: x, y: y), size: size), display: true)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
-            panel.animator().alphaValue = 1
-        }
+        panel.fadeIn(0.12)
         installMonitors(for: panel)
     }
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
+        let panel = OverlayPanel(floating: .zero)
         panel.title = "Now Playing"
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         self.panel = panel
         return panel
     }
