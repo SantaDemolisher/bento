@@ -34,8 +34,6 @@ struct KillProcessFeatureStrings {
     let confirmForceKillFormat = "Force Kill %@?"
     let confirmKillAllFormat = "Kill all “%@” processes?"
     let confirmKillTreeFormat = "Kill %@ and all its child processes?"
-    let killFailedTitle = "Couldn’t Kill Process"
-    let killFailedMessage = "The process may have already exited or require additional privileges."
     let adminPromptFormat = "Bento needs administrator access to end “%@”."
 }
 

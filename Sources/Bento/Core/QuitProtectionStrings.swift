@@ -32,7 +32,6 @@ struct QuitProtectionStrings {
     let extraQuitHUDFormat = "Use %@ to quit"
     let extraCloseHUDFormat = "Use %@ to close"
     let cancelHint = "Esc cancels"
-    let releaseHint = "Release to confirm"
     let shiftKey = "Shift"
     let optionKey = "Option"
     let controlKey = "Control"

@@ -46,7 +46,6 @@ struct RadialMenuFeatureStrings {
     let permissionCaption = "Key actions and the side mouse button trigger need the Accessibility permission."
     let manageButton = "Manage the menu"
     let panelCaption = "Your favorite actions on a wheel"
-    let mouseTriggerLabel = "Mouse button"
     let mouseTriggerOff = "Off"
     let mouseTriggerBack = "Back side button"
     let mouseTriggerForward = "Forward side button"

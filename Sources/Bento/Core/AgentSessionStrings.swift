@@ -23,8 +23,6 @@ struct AgentSessionStrings {
     let muteProject = "Mute Alerts for This Project"
     let unmuteProject = "Unmute Alerts for This Project"
     let subagentNeedsYou = "A subagent needs you"
-    let sessionsCard = "Sessions"
-    let noSessions = "No sessions right now"
 
     let settingsTitle = "Claude Code Sessions"
     let hooks = "Claude Code hooks"
