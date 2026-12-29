@@ -83,6 +83,8 @@ struct DeskGuard {
     private var changedAt: TimeInterval?
     private var asleep: Set<Sleeper> = []
     private var disturbed = false
+    /// Displays came or went since saving last stopped, so macOS may have moved windows.
+    private(set) var rearranged = false
     private var mayGrow = false
 
     init(displays: [DeskDisplay], at now: TimeInterval) {
@@ -94,9 +96,11 @@ struct DeskGuard {
     var isFrozen: Bool { changedAt != nil }
 
     mutating func note(_ event: Event, at now: TimeInterval) {
+        if changedAt == nil { rearranged = false }
         switch event {
         case .displays(let current):
             disturbed = true
+            rearranged = true
             if current.contains(where: { new in !seen.contains { $0.id == new.id } }) { mayGrow = true }
             seen = current
         case .sleep(let part):
@@ -123,10 +127,18 @@ struct DeskGuard {
         guard left <= 0 else { return .wait(left) }
         guard !isDragging else { return .wait(0.5) }
         let result = Decision.finished(restore: disturbed, before: displays)
+        let rearranged = rearranged
         self = DeskGuard(displays: current, at: now)
         self.changedAt = nil
+        self.rearranged = rearranged
         return result
     }
+}
+
+/// A window as the window server lists it.
+struct DeskShown {
+    let id: CGWindowID, pid: pid_t
+    var frame: CGRect
 }
 
 enum DeskRules {
@@ -195,8 +207,7 @@ enum DeskRules {
 
     /// The window someone dragged between a press and its release. macOS may
     /// have moved others meanwhile, so only the one under the pointer counts.
-    static func dragged(at point: CGPoint, down: [(id: CGWindowID, frame: CGRect)],
-                        up: [(id: CGWindowID, frame: CGRect)]) -> CGWindowID? {
+    static func dragged(at point: CGPoint, down: [DeskShown], up: [DeskShown]) -> CGWindowID? {
         guard let pressed = down.first(where: { $0.frame.insetBy(dx: -6, dy: -6).contains(point) }),
               let now = up.first(where: { $0.id == pressed.id }), now.frame != pressed.frame else { return nil }
         return pressed.id
@@ -204,16 +215,24 @@ enum DeskRules {
 
     // MARK: Windows
 
-    /// Pairs by window, then by title, then by order, each within one app.
-    static func pairs(_ saved: [DeskWindow], _ live: [DeskWindow]) -> [Int: Int] {
+    static func owners(_ windows: [DeskWindow]) -> [CGWindowID: pid_t] {
+        Dictionary(windows.map { ($0.key.windowID, $0.key.processID) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Pairs by window, then by title, then by order, each within one app. A
+    /// window that still exists but isn't in view gives its place to no other.
+    static func pairs(_ saved: [DeskWindow], _ live: [DeskWindow], alive: [CGWindowID: pid_t]) -> [Int: Int] {
         var result: [Int: Int] = [:]
         var free = live.indices.sorted { live[$0].key.windowID < live[$1].key.windowID }
         let order = saved.indices.sorted { saved[$0].key.windowID < saved[$1].key.windowID }
         let rules: [(DeskWindow, DeskWindow) -> Bool] = [
             { $0.key == $1.key }, { !$0.title.isEmpty && $0.title == $1.title }, { _, _ in true },
         ]
+        let elsewhere = Set(saved.map(\.key).filter { key in
+            alive[key.windowID] == key.processID && !live.contains { $0.key.windowID == key.windowID }
+        })
         for rule in rules {
-            for index in order where result[index] == nil {
+            for index in order where result[index] == nil && !elsewhere.contains(saved[index].key) {
                 guard let match = free.firstIndex(where: { live[$0].app == saved[index].app && rule(saved[index], live[$0]) })
                 else { continue }
                 result[index] = free.remove(at: match)
@@ -223,9 +242,9 @@ enum DeskRules {
     }
 
     /// What to move, and the arrangement to remember once that is done.
-    static func plan(_ layout: DeskLayout, live: [DeskWindow], on displays: [DeskDisplay],
-                     claimed: Set<CGWindowID>) -> (moves: [DeskMove], layout: DeskLayout) {
-        let pairs = pairs(layout.windows, live)
+    static func plan(_ layout: DeskLayout, live: [DeskWindow], alive: [CGWindowID: pid_t],
+                     on displays: [DeskDisplay], claimed: Set<CGWindowID>) -> (moves: [DeskMove], layout: DeskLayout) {
+        let pairs = pairs(layout.windows, live, alive: alive)
         var result = layout
         var moves: [DeskMove] = []
         result.displays = displays
@@ -244,12 +263,12 @@ enum DeskRules {
     /// What was saved, brought up to date. `live` is only what is in view, so
     /// a window that exists elsewhere, and any window of an app that isn't
     /// running, keeps its place.
-    static func merged(_ old: [DeskWindow], live: [DeskWindow], alive: Set<CGWindowID>, running: Set<String>,
+    static func merged(_ old: [DeskWindow], live: [DeskWindow], alive: [CGWindowID: pid_t], running: Set<String>,
                        held: inout [CGWindowID: DeskHold]) -> [DeskWindow] {
-        held = held.filter { alive.contains($0.key) }
+        held = held.filter { alive[$0.key] != nil }
         let seen = Set(live.map(\.key.windowID))
         let unseen = old.filter {
-            running.contains($0.app) ? alive.contains($0.key.windowID) && !seen.contains($0.key.windowID)
+            running.contains($0.app) ? alive[$0.key.windowID] == $0.key.processID && !seen.contains($0.key.windowID)
                 : !live.contains($0.app)
         }
         return live.map { window in

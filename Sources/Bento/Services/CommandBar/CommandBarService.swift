@@ -2531,7 +2531,8 @@ final class CommandBarService: ObservableObject {
         let reminder = activeCategory == nil && isEnabled(.calendar) && !hiddenCache.contains(ReminderCommands.addRowID)
             ? ReminderCommands.addEntry(for: trimmed) : nil
         // Bento: desks — "save desk School"
-        let desk = activeCategory == nil && isEnabled(.actions) ? DeskCommands.saveEntry(for: trimmed) : nil
+        let desk = activeCategory == nil && isEnabled(.actions) && !hiddenCache.contains(DeskCommands.saveID)
+            ? DeskCommands.saveEntry(for: trimmed) : nil
         var timer: CommandBarEntry?
         if reminder == nil, (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
            !hiddenCache.contains("action.launcher.timer"),

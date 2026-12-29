@@ -224,9 +224,11 @@ final class WindowMaximizer: ObservableObject {
         assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
         assistiveModeSuspensions[target.windowID] = EnhancedUserInterfaceSuspension.suspend(forAppOf: target.window)
         pendingFrames[target.windowID] = frame
+        DeskService.shared.personMoved(target.windowID) // Bento: desks
         animateFrame(frame, from: start, on: target.window, windowID: target.windowID) { [weak self] success in
             self?.pendingFrames.removeValue(forKey: target.windowID)
             self?.assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
+            DeskService.shared.personMoved(target.windowID) // Bento: desks
             completion(success)
         }
         return true

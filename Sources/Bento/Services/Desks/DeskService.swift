@@ -25,9 +25,10 @@ final class DeskService: ObservableObject {
         var isDragging: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
         var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
         var displays: () -> [DeskDisplay] = DeskService.currentDisplays
-        /// Ordinary windows in view, front to back.
-        var inView: () -> [(id: CGWindowID, frame: CGRect)] = { DeskService.windowList(.optionOnScreenOnly) }
-        var alive: () -> Set<CGWindowID> = { Set(DeskService.windowList(.optionAll).map(\.id)) }
+        /// Windows in view, full-screen ones too, front to back.
+        var inView: () -> [DeskShown] = { DeskService.windowList(.optionOnScreenOnly) }
+        /// Every window there is, and the process it belongs to.
+        var alive: () -> [CGWindowID: pid_t] = { DeskService.owners(DeskService.windowList(.optionAll)) }
         var running: () -> Set<String> = {
             Set(NSWorkspace.shared.runningApplications.compactMap(\.deskIdentity))
         }
@@ -56,14 +57,17 @@ final class DeskService: ObservableObject {
     private var state: DeskGuard?
     private var mouse: Any?
     private var look: Timer?
-    private var saveSoon: Timer?
+    private(set) var saveSoon: Timer?
+    private var saveBy: TimeInterval?
     /// Goes up whenever things change under a read or a move, which then counts for nothing.
     private var generation = 0 { didSet { claims.stop() } }
     private var moving = false
     private var held: [CGWindowID: DeskHold] = [:]
-    private var pressed: (point: CGPoint, windows: [(id: CGWindowID, frame: CGRect)])?
+    private var pressed: (point: CGPoint, windows: [DeskShown])?
     private var lastSeen: (windows: [CGWindowID: CGRect], at: TimeInterval)?
     private let claims = DeskClaims()
+    /// What a desk, a restore by hand or Undo placed while things settled. The restore to come leaves it.
+    private var answered: Set<CGWindowID> = []
 
     private static let setupLimit = 12, windowLimit = 200
     static let nameLimit = 60
@@ -79,16 +83,14 @@ final class DeskService: ObservableObject {
         let available = outside.isAvailable()
         let wanted = available && outside.defaults.bool(forKey: DefaultsKey.desksRemember)
         if !wanted || !outside.isTrusted() { stop() }
-        // Titles are private: they go with the switch that needed them.
-        var kept = saved
-        if !wanted { kept.remembered = [] }
-        if !available {
-            undoable = []
-            for desk in kept.desks.indices {
-                for window in kept.desks[desk].windows.indices { kept.desks[desk].windows[window].title = "" }
-            }
+        if !available { undoable = [] }
+        // Titles are private: they go with the switch that needed them. Without
+        // Window Layout everything waits for its return.
+        if !outside.defaults.bool(forKey: DefaultsKey.desksRemember) {
+            var kept = saved
+            kept.remembered = []
+            store(kept)
         }
-        store(kept)
         if wanted, outside.isTrusted(), !isRunning { start() }
     }
 
@@ -129,10 +131,15 @@ final class DeskService: ObservableObject {
         mouse = nil
         look?.invalidate()
         saveSoon?.invalidate()
-        (look, saveSoon, pressed, lastSeen) = (nil, nil, nil, nil)
+        (look, saveSoon, saveBy, pressed, lastSeen) = (nil, nil, nil, nil, nil)
         generation += 1
         held = [:]
+        forgetMoves()
+    }
+
+    private func forgetMoves() {
         claims.clear()
+        answered = []
     }
 
     /// Comes before macOS moves the first window, and once more after each change.
@@ -148,6 +155,7 @@ final class DeskService: ObservableObject {
             if case .displays = event {} else if !state.isFrozen { catchUp(state) }
             generation += 1
             undoable = []
+            answered = []
         }
         state.note(event, at: outside.now())
         self.state = state
@@ -170,30 +178,34 @@ final class DeskService: ObservableObject {
             look = Timer.scheduledTimer(withTimeInterval: time + 0.05, repeats: false) { [weak self] _ in self?.check() }
         case let .finished(restore, before):
             guard restore else {
-                claims.clear()
+                forgetMoves()
                 return scheduleSave()
             }
-            held = [:]
-            guard let layout = DeskRules.pick(saved.remembered, for: displays, before: before) else { return claims.clear() }
+            if state.rearranged { held = [:] }
+            guard let layout = DeskRules.pick(saved.remembered, for: displays, before: before) else { return forgetMoves() }
             put(layout, on: displays, byHand: false)
         }
     }
 
     /// Sleep and lock leave the windows alone, so a move made a moment ago
-    /// still counts. Titles wait for the next full look.
+    /// still counts. Titles wait for the next full look, and so does a new
+    /// size: it may be full screen or Stage Manager's strip.
     private func catchUp(_ state: DeskGuard) {
         guard !moving, let index = currentIndex(state.displays) else { return }
-        let frames = Dictionary(outside.inView().map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        let shown = Dictionary(outside.inView().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard DeskRules.sameArrangement(outside.displays(), state.displays) else { return }
         var layouts = saved
         let old = layouts.remembered[index].windows
         let live = old.compactMap { window -> DeskWindow? in
-            guard let frame = frames[window.key.windowID] else { return nil }
+            // Ids are used again after a restart, so the process has to match too.
+            guard let now = shown[window.key.windowID], now.pid == window.key.processID,
+                  DeskRules.isClose(CGRect(origin: window.frame.origin, size: now.frame.size), window.frame) else { return nil }
             var window = window
-            window.frame = frame
+            window.frame = now.frame
             return window
         }
-        layouts.remembered[index].windows = DeskRules.merged(old, live: live, alive: Set(old.map(\.key.windowID)),
+        layouts.remembered[index].windows = DeskRules.merged(old, live: live,
+                                                             alive: DeskRules.owners(old),
                                                              running: Set(old.map(\.app)), held: &held)
         store(layouts)
     }
@@ -204,11 +216,11 @@ final class DeskService: ObservableObject {
         guard let state else { return }
         if isDown {
             pressed = nil
-            if state.isFrozen || moving { pressed = (point: point, windows: outside.inView()) }
+            if state.isFrozen || moving || !held.isEmpty { pressed = (point: point, windows: outside.inView()) }
             return
         }
         if let pressed, let id = DeskRules.dragged(at: pressed.point, down: pressed.windows, up: outside.inView()) {
-            claims.insert(id)
+            claim(id)
         }
         pressed = nil
         guard state.isFrozen else { return scheduleSave() }
@@ -218,15 +230,28 @@ final class DeskService: ObservableObject {
     /// Called when Bento itself moved a window for the person.
     func personMoved(_ window: @autoclosure () -> CGWindowID?) {
         guard let state else { return }
-        if state.isFrozen || moving, let id = window() { claims.insert(id) }
+        if state.isFrozen || moving || !held.isEmpty, let id = window() { claim(id) }
         scheduleSave()
     }
 
-    private func scheduleSave(after delay: TimeInterval = 2) {
-        guard let state, !state.isFrozen, saveSoon == nil else { return }
+    /// The person chose this window's place, so no older one is held for it.
+    private func claim(_ id: CGWindowID) {
+        held[id] = nil
+        if state?.isFrozen == true || moving { claims.insert(id) }
+    }
+
+    /// Saves once nothing has happened for a moment, so no window is caught
+    /// halfway. Someone who never pauses is saved now and then, and again after.
+    private func scheduleSave(after quiet: TimeInterval = 2) {
+        guard let state, !state.isFrozen else { return }
+        saveSoon?.invalidate()
+        let now = outside.now(), latest = saveBy ?? now + 10, delay = min(quiet, max(0, latest - now))
+        saveBy = latest
         saveSoon = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-            self?.saveSoon = nil
-            self?.save()
+            guard let self else { return }
+            (self.saveSoon, self.saveBy) = (nil, nil)
+            self.save()
+            if delay < quiet { self.scheduleSave() }
         }
     }
 
@@ -266,18 +291,28 @@ final class DeskService: ObservableObject {
         guard outside.isTrusted() else { return outside.notify(text.needsAccess, nil) }
         guard !moving else { return }
         moving = true
-        if byHand { claims.clear() }
+        if byHand {
+            answered.formUnion(claims.all)
+            claims.clear()
+        }
         let started = generation, claims = claims
         claims.start()
         outside.read { [weak self] live in
             guard let self else { return }
             guard self.generation == started else { return self.finishMoving(started) }
-            let plan = DeskRules.plan(layout, live: live, on: displays, claimed: claims.all)
+            let alive = self.outside.alive()
+            let plan = DeskRules.plan(layout, live: live, alive: alive, on: displays,
+                                      claimed: byHand ? [] : claims.all.union(self.answered))
             self.outside.place(plan.moves, false, claims.leaves) { placed in
                 defer { self.finishMoving(started) }
                 // Displays changed again meanwhile. What was saved still stands, and the next look starts over.
                 guard self.generation == started else { return }
-                if layout.name == nil { self.settle(plan.layout, live: live, placed: placed) }
+                if layout.name == nil { self.settle(plan.layout, live: live, alive: alive, placed: placed) }
+                if byHand {
+                    for result in placed where result.outcome == .landed { self.held[result.window.key.windowID] = nil }
+                    let here = Set(live.map(\.key))
+                    self.answer(plan.layout.windows.map(\.key).filter(here.contains))
+                }
                 self.report(placed, name: layout.name, byHand: byHand)
             }
         }
@@ -285,15 +320,20 @@ final class DeskService: ObservableObject {
 
     private func finishMoving(_ started: Int) {
         moving = false
-        if generation == started { claims.clear() }
+        if generation == started, state?.isFrozen != true { forgetMoves() }
         lastSeen = nil
         check()
         scheduleSave()
     }
 
+    /// A later restore keeps its hands off these, until displays change again.
+    private func answer(_ keys: [WindowLayoutWindowKey]) {
+        for key in keys where state?.isFrozen == true { answered.insert(key.windowID) }
+    }
+
     /// Remembers what was put back, and holds the good place of every window that wasn't.
-    private func settle(_ layout: DeskLayout, live: [DeskWindow], placed: [DeskPlaced]) {
-        guard isRunning else { return }
+    private func settle(_ layout: DeskLayout, live: [DeskWindow], alive: [CGWindowID: pid_t], placed: [DeskPlaced]) {
+        guard let state else { return }
         var layout = layout
         let seen = Set(live.map(\.key.windowID))
         for index in layout.windows.indices {
@@ -301,10 +341,13 @@ final class DeskService: ObservableObject {
             if let result = placed.first(where: { $0.window.key == window.key }) {
                 switch result.outcome {
                 case .refused: held[id] = DeskHold(wanted: window.frame, left: result.frame)
-                case .left: layout.windows[index].frame = result.frame
+                case .left:
+                    layout.windows[index].frame = result.frame
+                    held[id] = nil
                 case .landed: held[id] = nil
                 }
-            } else if !seen.contains(id) {
+            } else if state.rearranged, !seen.contains(id), alive[id] == window.key.processID {
+                // Sleep alone moves nothing, so what turns up elsewhere then was moved by the person.
                 held[id] = DeskHold(wanted: window.frame, left: nil)
             }
         }
@@ -314,8 +357,8 @@ final class DeskService: ObservableObject {
     private func report(_ placed: [DeskPlaced], name: String?, byHand: Bool) {
         let landed = placed.filter { $0.outcome == .landed }
         let refused = placed.filter { $0.outcome == .refused }
-        undoable = landed
         guard byHand || !landed.isEmpty else { return }
+        undoable = landed
         let message = text.restored(landed.count, name: name, refused: refused.map(\.appName))
         outside.notify(message, landed.isEmpty ? nil : { [weak self] in self?.undo() })
     }
@@ -331,7 +374,11 @@ final class DeskService: ObservableObject {
         }
         undoable = []
         claims.start()
-        outside.place(moves, true, claims.leaves) { [weak self] _ in self?.finishMoving(started) }
+        outside.place(moves, true, claims.leaves) { [weak self] _ in
+            guard let self else { return }
+            if self.generation == started { self.answer(moves.map(\.window.key)) }
+            self.finishMoving(started)
+        }
     }
 
     // MARK: Desks
@@ -438,14 +485,19 @@ final class DeskService: ObservableObject {
         }
     }
 
-    static func windowList(_ option: CGWindowListOption) -> [(id: CGWindowID, frame: CGRect)] {
+    static func owners(_ windows: [DeskShown]) -> [CGWindowID: pid_t] {
+        Dictionary(windows.map { ($0.id, $0.pid) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static func windowList(_ option: CGWindowListOption) -> [DeskShown] {
         let list = CGWindowListCopyWindowInfo([option, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { window in
             guard (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
                   let id = (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                  let pid = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
-            return (id, frame)
+            return DeskShown(id: id, pid: pid, frame: frame)
         }
     }
 }

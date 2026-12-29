@@ -20,6 +20,7 @@ enum DesksTests {
         saving(suite)
         storage(suite)
         service(suite)
+        reviewed(suite)
     }
 
     static func display(_ id: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat,
@@ -167,15 +168,15 @@ enum DesksTests {
             ("nothing saved", [], [now(3, "notes", "Mail")], [:]),
         ]
         for (name, saved, live, expected) in table {
-            let plan = DeskRules.plan(DeskLayout(displays: dock, windows: saved), live: live, on: dock, claimed: [])
+            let plan = DeskRules.plan(DeskLayout(displays: dock, windows: saved), live: live, alive: [:], on: dock, claimed: [])
             let moves = Dictionary(uniqueKeysWithValues: plan.moves.map { ($0.window.key.windowID, $0.target.minX) })
             suite.expect(moves == expected, "matching: \(name): \(moves)")
         }
         let layout = DeskLayout(displays: dock, windows: [saved(1, "web", "Mail", 100), saved(2, "web", "News", 900)])
-        let claimed = DeskRules.plan(layout, live: [now(1, "web", "Mail"), now(5, "web", "Maps")], on: dock, claimed: [1])
+        let claimed = DeskRules.plan(layout, live: [now(1, "web", "Mail"), now(5, "web", "Maps")], alive: [:], on: dock, claimed: [1])
         suite.expect(claimed.moves.map(\.window.key.windowID) == [5], "a window the person moved is theirs, and its place isn't given away")
         suite.expect(claimed.layout.windows.first?.frame.minY == 300, "and where they put it is what is remembered")
-        let still = DeskRules.plan(layout, live: layout.windows, on: dock, claimed: [])
+        let still = DeskRules.plan(layout, live: layout.windows, alive: [:], on: dock, claimed: [])
         suite.expect(still.moves.isEmpty, "windows already in place are not touched")
     }
 
@@ -213,7 +214,7 @@ enum DesksTests {
         suite.expect(DeskRules.landed(rect(101, 99, 640, 480), at: target), "one that refuses to resize has still gone back to its place")
         suite.expect(!DeskRules.landed(rect(400, 100, 800, 600), at: target), "one that refuses to move has not")
         let list = [window(7, "a", "", 0, 0, 300, 300), window(8, "b", "", 0, 0, 900, 900)]
-        func bounds(_ windows: [DeskWindow]) -> [(id: CGWindowID, frame: CGRect)] { windows.map { ($0.key.windowID, $0.frame) } }
+        func bounds(_ windows: [DeskWindow]) -> [DeskShown] { windows.map(\.shown) }
         var after = list
         after[0].frame.origin.x = 50
         after[1].frame.origin.x = 70
@@ -226,9 +227,10 @@ enum DesksTests {
 
     private static func saving(_ suite: TestSuite) {
         let old = [window(1, "web", "Mail", 100), window(2, "notes", "List", 900)]
-        func save(_ live: [DeskWindow], alive: Set<CGWindowID>, running: Set<String>,
+        func save(_ live: [DeskWindow], alive ids: Set<CGWindowID>, running: Set<String>,
                   _ held: inout [CGWindowID: DeskHold]) -> [CGWindowID: CGFloat] {
-            Dictionary(uniqueKeysWithValues: DeskRules.merged(old, live: live, alive: alive, running: running, held: &held)
+            let alive = Dictionary(uniqueKeysWithValues: ids.map { ($0, pid_t(100)) })
+            return Dictionary(uniqueKeysWithValues: DeskRules.merged(old, live: live, alive: alive, running: running, held: &held)
                 .map { ($0.key.windowID, $0.frame.minX) })
         }
         var none: [CGWindowID: DeskHold] = [:]
@@ -268,7 +270,7 @@ enum DesksTests {
     private final class FakeMac {
         var displays = dock, windows: [DeskWindow] = [], time: TimeInterval = 0
         var stubborn: Set<CGWindowID> = [], away = false, notices: [String] = [], undo: (() -> Void)?
-        var hidden: [DeskWindow] = []
+        var hidden: [DeskWindow] = [], fullScreen: Set<CGWindowID> = []
         var beforePlacing: (() -> Void)?
         var trusted = true, available = true, reads = 0
         let defaults = UserDefaults(suiteName: "com.sachinmitra.bento.tests.desks-\(UUID())")!
@@ -285,10 +287,10 @@ enum DesksTests {
             outside.isDragging = { false }
             outside.now = { [unowned self] in time }
             outside.displays = { [unowned self] in displays }
-            outside.inView = { [unowned self] in windows.map { ($0.key.windowID, $0.frame) } }
-            outside.alive = { [unowned self] in Set((windows + hidden).map(\.key.windowID)) }
+            outside.inView = { [unowned self] in windows.map(\.shown) }
+            outside.alive = { [unowned self] in DeskRules.owners(windows + hidden) }
             outside.running = { [unowned self] in Set((windows + hidden).map(\.app)) }
-            outside.read = { [unowned self] done in reads += 1; done(windows) }
+            outside.read = { [unowned self] done in reads += 1; done(windows.filter { !fullScreen.contains($0.key.windowID) }) }
             outside.place = { [unowned self] moves, _, leave, done in
                 beforePlacing?()
                 done(moves.map { move in
@@ -326,13 +328,138 @@ enum DesksTests {
         }
     }
 
-    private static func service(_ suite: TestSuite) {
-        func mac() -> FakeMac {
-            let mac = FakeMac()
-            mac.windows = [window(1, "web", "Secret plan", 100), window(2, "notes", "List", 2700)]
-            mac.start()
-            return mac
+    private static func mac() -> FakeMac {
+        let mac = FakeMac()
+        mac.windows = [window(1, "web", "Secret plan", 100), window(2, "notes", "List", 2700)]
+        mac.start()
+        return mac
+    }
+
+    /// What two reviewers found by reading.
+    private static func reviewed(_ suite: TestSuite) {
+        let full = big.frame
+        for (name, frame) in [("full screen", full), ("in Stage Manager's strip", CGRect(x: 0, y: 300, width: 120, height: 90))] {
+            let m = mac(), good = m.windows[0].frame
+            m.windows[0].frame = frame
+            m.fullScreen = [1]
+            m.service.note(.away)
+            suite.expect(m.service.saved.remembered.last?.windows.first { $0.key.windowID == 1 }?.frame == good,
+                         "locking with a window \(name) keeps its good place")
         }
+
+        // Window 1 is on another Space, or minimized, when a new one of its app is in view.
+        var m = mac()
+        m.change(to: [laptop])
+        m.hidden = [m.windows[0]]
+        m.windows[0] = window(9, "web", "New", 40)
+        m.change(to: dock, scrambling: false)
+        m.wait(5)
+        suite.expect(m.windows[0].frame.minX == 40, "a new window doesn't take the place of one that still exists")
+        suite.expect(m.service.saved.remembered.last?.windows.first { $0.key.windowID == 1 }?.frame.minX == 100, "which stays remembered")
+        m = mac()
+        m.change(to: [laptop])
+        m.windows[0] = window(9, "web", "New", 40)
+        m.change(to: dock)
+        m.wait(5)
+        suite.expect(m.places == [100, 2700], "a closed window's place is free for the next one")
+
+        // A desk opened while things settle, and Undo.
+        m = mac()
+        m.service.saveDesk(named: "School")
+        m.windows[0].frame.origin.x = 300
+        m.saveNow()
+        m.windows.append(window(3, "music", "Songs", 1500))
+        m.saveNow()
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.wait(2)
+        m.service.open(m.service.saved.desks[0])
+        suite.expect(m.places == [100, 2700, 5], "the desk opens at once")
+        m.wait(5)
+        suite.expect(m.places == [100, 2700, 1500], "the restore leaves the desk alone and still puts the rest back")
+        m = mac()
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.wait(2)
+        m.service.putBack()
+        m.service.undo()
+        m.wait(5)
+        suite.expect(m.places == [5, 5], "what was undone while things settled stays undone")
+        m = mac()
+        m.service.saveDesk(named: "School")
+        m.change(to: [big])
+        m.wait(2)
+        m.service.open(m.service.saved.desks[0])
+        m.change(to: dock)
+        m.wait(5)
+        suite.expect(m.places == [100, 2700], "displays changing after that are a new question")
+
+        // Out of view through a plain sleep, and moved by the person before it is seen again.
+        m = mac()
+        m.hidden = [m.windows.removeLast()]
+        m.service.note(.sleep(.computer))
+        m.service.note(.wake(.computer))
+        m.wait(5)
+        m.windows += m.hidden
+        m.windows[1].frame.origin.x = 700
+        m.saveNow()
+        suite.expect(m.remembered(dock)?.sorted() == [100, 700], "sleep alone holds no old place")
+        for bySnap in [false, true] {
+            m = mac()
+            m.change(to: [laptop])
+            m.change(to: dock)
+            m.hidden = [m.windows.removeLast()]
+            m.wait(5)
+            m.windows = m.hidden + m.windows
+            m.service.clicked(isDown: true, at: CGPoint(x: 10, y: 35))
+            m.windows[0].frame.origin.x = 700
+            if bySnap { m.service.personMoved(2) } else { m.service.clicked(isDown: false, at: .zero) }
+            m.saveNow()
+            suite.expect(m.remembered(dock)?.sorted() == [100, 700], "a window the person moved is no longer held, by snap: \(bySnap)")
+        }
+        m = mac()
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.hidden = [m.windows.removeLast()]
+        m.wait(5)
+        m.service.note(.sleep(.computer))
+        m.service.note(.wake(.computer))
+        m.wait(5)
+        m.windows += m.hidden
+        m.saveNow()
+        suite.expect(m.remembered(dock)?.sorted() == [100, 2700], "a sleep in between doesn't forget what docking scrambled")
+
+        // Saving waits for a quiet moment.
+        m = FakeMac()
+        m.defaults.set(true, forKey: DefaultsKey.desksRemember)
+        m.service.syncWithPreferences()
+        m.wait(5)
+        let first = m.service.saveSoon
+        m.time += 1.9
+        m.service.personMoved(1)
+        suite.expect(first?.isValid == false && (m.service.saveSoon?.fireDate.timeIntervalSinceNow ?? 0) > 1.5, "another move starts the wait again")
+        m.time += 8
+        m.service.personMoved(1)
+        suite.expect((m.service.saveSoon?.fireDate.timeIntervalSinceNow ?? 9) < 0.5, "but not for ever")
+
+        // After a restart another app's window has Mail's old id.
+        m = mac()
+        m.windows[0] = DeskWindow(key: .init(processID: 200, processLaunchTime: 9, windowID: 1), app: "files", title: "",
+                                  frame: m.windows[0].frame.offsetBy(dx: 900, dy: 0))
+        m.service.note(.away)
+        suite.expect(m.remembered(dock)?.sorted() == [100, 2700], "a reused window id says nothing about the old window")
+
+        func source(_ path: String) -> String { (try? String(contentsOfFile: "Sources/Bento/Services/" + path, encoding: .utf8)) ?? "" }
+        suite.expect(source("WindowMaximizer.swift").components(separatedBy: "DeskService.shared.personMoved(target.windowID)").count == 3,
+                     "Bento's green button tells Desks when it starts and when it is done")
+        suite.expect(source("CommandBar/CommandBarService.swift").contains("!hiddenCache.contains(DeskCommands.saveID)"),
+                     "hiding Save Desk hides the typed row too")
+        let defaults = UserDefaults(suiteName: "com.sachinmitra.bento.tests.desks-\(UUID())")!
+        AppFeature.windowLayout.enableOnFirstInstall(in: defaults, savedValues: [DefaultsKey.desksRemember: true])
+        suite.expect(defaults.object(forKey: DefaultsKey.windowLayoutShortcutsEnabled) as? Bool != true, "Desks counts as a choice already made")
+    }
+
+    private static func service(_ suite: TestSuite) {
         // The owner's case: unplugged, then the two displays return eight seconds apart.
         var m = mac()
         suite.expect(m.remembered(dock) == [100, 2700], "windows are remembered")
@@ -443,10 +570,13 @@ enum DesksTests {
         m.wait(60)
         suite.expect(!m.service.isRunning && m.service.observers.isEmpty && m.reads == reads, "off means no watching")
         suite.expect(m.service.saved.remembered.isEmpty && m.service.saved.desks.count == 1, "off deletes what was remembered, not desks")
+
+        m = mac()
+        m.service.saveDesk(named: "School")
+        let kept = m.service.saved
         m.available = false
         m.service.syncWithPreferences()
-        m.service.finishWriting()
-        suite.expect(!onDisk().contains("Secret plan") && onDisk().contains("School"), "with Window Layout off, no titles are left at all")
+        suite.expect(!m.service.isRunning && m.service.saved == kept, "without Window Layout nothing runs, and everything waits for its return")
 
         // Named desks work with remembering off.
         m = FakeMac()
@@ -468,4 +598,8 @@ enum DesksTests {
         reopened.service.syncWithPreferences()
         suite.expect(reopened.service.saved == m.service.saved, "desks survive a restart")
     }
+}
+
+private extension DeskWindow {
+    var shown: DeskShown { DeskShown(id: key.windowID, pid: key.processID, frame: frame) }
 }

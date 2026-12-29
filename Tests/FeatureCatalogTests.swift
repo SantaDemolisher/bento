@@ -1570,6 +1570,7 @@ enum FeatureCatalogTests {
             DefaultsKey.windowLayoutShortcutsEnabled,
             DefaultsKey.windowGestureEnabled,
             DefaultsKey.windowEdgeSnapEnabled,
+            DefaultsKey.desksRemember,
         ]
         suite.expect(!AppFeature.windowLayout.monitorsPermissionChanges(boolFor: { _ in false })
                && !AppFeature.windowLayout.monitorsPermissionChanges {
