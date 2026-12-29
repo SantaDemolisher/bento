@@ -310,7 +310,7 @@ final class DeskService: ObservableObject {
                 if layout.name == nil { self.settle(plan.layout, live: live, alive: alive, placed: placed) }
                 if byHand {
                     for result in placed where result.outcome == .landed { self.held[result.window.key.windowID] = nil }
-                    let here = Set(live.map(\.key))
+                    let here = Set(live.map(\.key)).subtracting(placed.filter { $0.outcome == .refused }.map(\.window.key))
                     self.answer(plan.layout.windows.map(\.key).filter(here.contains))
                 }
                 self.report(placed, name: layout.name, byHand: byHand)

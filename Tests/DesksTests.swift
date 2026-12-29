@@ -394,6 +394,16 @@ enum DesksTests {
         m.wait(5)
         suite.expect(m.places == [100, 2700], "displays changing after that are a new question")
 
+        m = mac()
+        m.stubborn = [2]
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.wait(2)
+        m.service.putBack()
+        m.wait(5)
+        m.saveNow()
+        suite.expect(m.remembered(dock)?.sorted() == [100, 2700], "one that refuses while things settle keeps its good place")
+
         // Out of view through a plain sleep, and moved by the person before it is seen again.
         m = mac()
         m.hidden = [m.windows.removeLast()]
