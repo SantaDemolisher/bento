@@ -49,7 +49,7 @@ enum NotchHandoverTests {
         static let standard = Preferences()
         struct Preferences { func bool(forKey key: String) -> Bool { true } }
     }
-    struct Monitors { func install(for panel: Panel, _ action: @escaping () -> Void) {} }
+    struct Monitors { func install(for panel: Panel, dismiss: @escaping (PanelDismissMonitors.Cause) -> Void) {} }
 
     class Window {
         var panel: Panel?

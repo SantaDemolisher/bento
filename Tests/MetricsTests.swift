@@ -88,7 +88,7 @@ struct MetricsTests {
             }),
             ("audio-priority", { AudioPriorityTests.run(suite) }),
             ("shelf", { ShelfFeatureTests.run(suite) }),
-            ("overlays", { OverlayPanelTests.run(suite) }),
+            ("overlays", { OverlayPanelTests.run(suite); FloatingPanelTests.run(suite) }),
             ("updates", {
                 UpdateFeatureTests.run(suite)
                 LaunchAtLoginSettingsTests.run(suite)

@@ -4,12 +4,14 @@
 import Foundation
 import Carbon.HIToolbox
 
-/// The production dismissal methods run against plain doubles.
+/// The production dismissal methods, and the monitors every small panel shares, run against plain doubles.
 enum RecentCapturePanelTests {
     static var calls: [String] = []
 
     final class NSPanel {
         var isVisible = true
+        let windowNumber = 7
+        let frame = NSRect(x: 100, y: 100, width: 200, height: 100)
         weak var sheetParent: NSPanel?
         var attachedSheet: NSPanel?
         func endSheet(_ sheet: NSPanel) {
@@ -25,15 +27,18 @@ enum RecentCapturePanelTests {
             static let keyDown = Self(rawValue: 1)
             static let leftMouseDown = Self(rawValue: 2)
             static let rightMouseDown = Self(rawValue: 4)
+            static let otherMouseDown = Self(rawValue: 8)
         }
         static var local: [Int: (EventTypeMask, (NSEvent) -> NSEvent?)] = [:]
         static var global: [Int: (EventTypeMask, (NSEvent) -> Void)] = [:]
         static var nextToken = 0
+        static var mouseLocation = NSPoint.zero
         let type: EventTypeMask
         let window: NSPanel?
         let keyCode: UInt16
-        init(_ type: EventTypeMask, window: NSPanel?, keyCode: UInt16 = 0) {
-            self.type = type; self.window = window; self.keyCode = keyCode
+        let windowNumber: Int
+        init(_ type: EventTypeMask, window: NSPanel?, keyCode: UInt16 = 0, windowNumber: Int = 0) {
+            self.type = type; self.window = window; self.keyCode = keyCode; self.windowNumber = windowNumber
         }
         static func addLocalMonitorForEvents(matching mask: EventTypeMask,
                                             handler: @escaping (NSEvent) -> NSEvent?) -> Any? {
@@ -59,7 +64,11 @@ enum RecentCapturePanelTests {
 
     struct NSRunningApplication { let bundleIdentifier: String? }
     enum Bundle { static let main = NSRunningApplication(bundleIdentifier: "com.sachinmitra.bento.tests.captures") }
-    enum AssistiveKeyboard { static let bundleID = "com.apple.accessibility.Keyboard" }
+    enum AssistiveKeyboard {
+        static let bundleID = "com.apple.accessibility.Keyboard"
+        static var isUnderPointer = false
+        static func ownsCocoaPoint(_ point: NSPoint) -> Bool { isUnderPointer }
+    }
     enum NSWorkspace {
         static let shared = Workspace()
         static let didActivateApplicationNotification = Notification.Name("didActivateApplication")
@@ -91,12 +100,9 @@ enum RecentCapturePanelTests {
     class Fixture {
         var panel: NSPanel?
         var panelKeyMonitor: Any?
-        var panelLocalClickMonitor: Any?
-        var panelGlobalClickMonitor: Any?
-        var panelActivationObserver: NSObjectProtocol?
+        let dismissMonitors = PanelDismissMonitors()
         var monitorsRemoved: Bool {
-            panelKeyMonitor == nil && panelLocalClickMonitor == nil && panelGlobalClickMonitor == nil
-                && panelActivationObserver == nil && NSEvent.local.isEmpty && NSEvent.global.isEmpty
+            panelKeyMonitor == nil && NSEvent.local.isEmpty && NSEvent.global.isEmpty
                 && NSWorkspace.shared.notificationCenter.handler == nil
         }
     }
@@ -105,6 +111,8 @@ enum RecentCapturePanelTests {
         NSEvent.local = [:]; NSEvent.global = [:]; NSEvent.nextToken = 0
         NSWorkspace.shared.notificationCenter.handler = nil
         NSWorkspace.shared.notificationCenter.token = nil
+        NSEvent.mouseLocation = .zero
+        AssistiveKeyboard.isUnderPointer = false
         calls = []
     }
 
@@ -120,7 +128,7 @@ enum RecentCapturePanelTests {
     static func run(_ suite: TestSuite) {
         defer { reset() }
         let dismissal = ["removeMonitor", "removeMonitor", "removeMonitor", "removeObserver", "endSheet", "orderOut"]
-        for button: NSEvent.EventTypeMask in [.leftMouseDown, .rightMouseDown] {
+        for button: NSEvent.EventTypeMask in [.leftMouseDown, .rightMouseDown, .otherMouseDown] {
             for destination in ["palette", "own sheet", "another window", "another sheet", "no window"] {
                 let (service, panel, sheet) = open()
                 let other = NSPanel(), otherSheet = NSPanel()
@@ -159,7 +167,7 @@ enum RecentCapturePanelTests {
                      && !keyPanel.isVisible && keys.monitorsRemoved && calls == Array(dismissal.prefix(4)) + ["orderOut"],
                      "Escape closes the palette and consumes the key after the confirmation has ended")
 
-        for button: NSEvent.EventTypeMask in [.leftMouseDown, .rightMouseDown] {
+        for button: NSEvent.EventTypeMask in [.leftMouseDown, .rightMouseDown, .otherMouseDown] {
             let (service, panel, _) = open()
             NSEvent.sendGlobal(NSEvent(button, window: nil))
             suite.expect(!panel.isVisible && service.monitorsRemoved && calls == dismissal,
@@ -181,5 +189,55 @@ enum RecentCapturePanelTests {
                      && NSWorkspace.shared.notificationCenter.handler != nil,
                      "reusing the palette installs fresh monitors without carrying its old confirmation")
         service.hideHistoryWindow()
+        checkSharedMonitors(suite)
+    }
+
+    /// Every way a click or another app can reach a panel, and what each tells it.
+    private static func checkSharedMonitors(_ suite: TestSuite) {
+        let panel = NSPanel(), other = NSPanel()
+        let edge = NSPoint(x: 99, y: 99), outside = NSPoint(x: 97, y: 97)
+        struct Click {
+            let at: NSPoint
+            let window: NSPanel?
+            let number: Int
+            var keyboard = false
+            let local, global: Bool
+        }
+        let clicks = [
+            Click(at: outside, window: other, number: 0, local: true, global: true),
+            Click(at: outside, window: panel, number: 7, local: false, global: false),
+            // The resize border sits just outside the frame.
+            Click(at: edge, window: other, number: 0, local: false, global: false),
+            Click(at: outside, window: other, number: 0, keyboard: true, local: true, global: false),
+        ]
+        for allowed in [true, false] {
+            for shown in [true, false] {
+                for (index, click) in clicks.enumerated() {
+                    reset()
+                    var causes: [PanelDismissMonitors.Cause] = []
+                    let monitors = PanelDismissMonitors()
+                    monitors.install(for: panel, while: { allowed }, dismiss: { causes.append($0) })
+                    panel.isVisible = shown
+                    NSEvent.mouseLocation = click.at
+                    AssistiveKeyboard.isUnderPointer = click.keyboard
+                    let event = NSEvent(.leftMouseDown, window: click.window, windowNumber: click.number)
+                    let forwarded = NSEvent.sendLocal(event) === event
+                    suite.expect(forwarded && causes == (click.local && allowed && shown ? [.click] : []),
+                                 "click \(index) in Bento closes only a shown panel it is outside of")
+                    causes = []
+                    NSEvent.sendGlobal(event)
+                    suite.expect(causes == (click.global && allowed && shown ? [.click] : []),
+                                 "click \(index) elsewhere does too, unless it is the Accessibility Keyboard")
+                    causes = []
+                    NSWorkspace.shared.notificationCenter.activate("com.example.other-app")
+                    suite.expect(causes == (allowed ? [.activation] : []),
+                                 "another app coming forward says so, while the panel is free to close")
+                    monitors.remove()
+                    suite.expect(NSEvent.local.isEmpty && NSEvent.global.isEmpty
+                                 && NSWorkspace.shared.notificationCenter.handler == nil,
+                                 "removing the monitors leaves none behind")
+                }
+            }
+        }
     }
 }

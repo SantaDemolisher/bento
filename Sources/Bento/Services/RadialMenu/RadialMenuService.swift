@@ -46,7 +46,7 @@ final class RadialMenuService: ObservableObject {
     private var scopedShortcutObserver: NSObjectProtocol?
     private var consumedExtraButtons = Set<Int64>()
     private var runningActions: [UUID: Task<Void, Never>] = [:]
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var wheelCenter: CGPoint = .zero
     private var openPointerLocation: CGPoint = .zero
     private var pointerActivated = false
@@ -925,28 +925,13 @@ final class RadialMenuService: ObservableObject {
 
     // MARK: - Panel
 
-    /// The wheel needs key status for Esc, arrows and digits.
-    private final class KeyableWheelPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let size = RadialMenuLayout.panelSize
-        let panel = KeyableWheelPanel(contentRect: NSRect(x: 0, y: 0, width: size, height: size),
-                                      styleMask: [.borderless, .nonactivatingPanel],
-                                      backing: .buffered,
-                                      defer: false)
-        panel.title = "Bento"
-        panel.isReleasedWhenClosed = false
-        panel.isMovableByWindowBackground = false
-        panel.hidesOnDeactivate = false
+        let panel = FloatingPanel(width: RadialMenuLayout.panelSize, height: RadialMenuLayout.panelSize)
         panel.level = .statusBar
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
         panel.hasShadow = false
         panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        panel.collectionBehavior.insert(.transient)
         panel.contentViewController = NSHostingController(rootView: RadialMenuView())
         self.panel = panel
         return panel
