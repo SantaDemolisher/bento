@@ -26,9 +26,6 @@ enum MixerHeadphonesDisconnectContract {
         let outputRestoration = DispatchGroup()
         var loweredOutputState = LoweredOutputState()
 
-        static func deviceID(forUID uid: String) -> AudioObjectID? {
-            uid == "speakers" ? 2 : nil
-        }
         static func outputVolume(for device: AudioObjectID) -> Float32? { volumes[device] }
         static func setOutputVolume(_ volume: Float32, for device: AudioObjectID) -> Bool {
             guard volumes[device] != nil else { return false }
@@ -46,6 +43,13 @@ enum MixerHeadphonesDisconnectContract {
     }
 
     static func run(_ suite: TestSuite) {
+        SoundServer.use { server in
+            server.values[AudioProperty(2, kAudioDevicePropertyDeviceUID)] = "speakers"
+            checks(suite)
+        }
+    }
+
+    private static func checks(_ suite: TestSuite) {
         let headphones = MixerOutputDevice(uid: "headphones", isHeadphones: true, audioObjectID: 1)
         let speakers = MixerOutputDevice(uid: "speakers", isHeadphones: false, audioObjectID: 2)
         func reset(speakerVolume: Float32 = 0.6, speakerMuted: Bool? = false) {

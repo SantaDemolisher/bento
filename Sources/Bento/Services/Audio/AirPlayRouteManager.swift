@@ -729,8 +729,11 @@ final class AudioRingBuffer: @unchecked Sendable {
     /// (producer), [2] = the bits of the current sample rate.
     private let positions: UnsafeMutablePointer<Int64>
 
+    /// For a clock that does not say how fast it runs.
+    static let usualRate: Double = 44_100
+
     /// `startingFramePosition` exists for tests that exercise long-running streams.
-    init(sampleRate: Double = 44_100, capacityFrames: Int = 1 << 16, startingFramePosition: Int64 = 0,
+    init(sampleRate: Double = usualRate, capacityFrames: Int = 1 << 16, startingFramePosition: Int64 = 0,
          equalizerPreset: (() -> MixerEqualizerPreset)? = nil) {
         self.equalizerPreset = equalizerPreset
         var cap = 1
@@ -740,7 +743,7 @@ final class AudioRingBuffer: @unchecked Sendable {
         storage.initialize(repeating: 0, count: cap * 2)
         positions = .allocate(capacity: 3)
         positions.initialize(repeating: startingFramePosition, count: 2)
-        (positions + 2).initialize(to: Int64(bitPattern: (sampleRate > 0 ? sampleRate : 44_100).bitPattern))
+        (positions + 2).initialize(to: Int64(bitPattern: (sampleRate > 0 ? sampleRate : Self.usualRate).bitPattern))
     }
 
     /// The rate the producer writes at.

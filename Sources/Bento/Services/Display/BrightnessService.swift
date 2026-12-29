@@ -240,7 +240,7 @@ final class BrightnessService: ObservableObject {
     private let audioOutputQueue = DispatchQueue(label: "com.sachinmitra.bento.display-audio")
     private var audioOutputGeneration = 0
     private var selectedAudioOutput: (id: AudioObjectID, monitorName: String?, uid: String?)?
-    private var audioOutputListener: AudioObjectPropertyListenerBlock?
+    private var audioOutputListener: AudioListeners?
     private var writeSequence: UInt64 = 0
     /// Keeps fast system-key repeats based on the newest requested value while
     /// DisplayServices is still applying the previous asynchronous write.
@@ -3132,8 +3132,7 @@ final class BrightnessService: ObservableObject {
     /// Sample once at the start of a panel edit. The default can change before
     /// its notification arrives or before a queued read gets to run.
     var sliderFeedbackOutput: SpeakerSliderFeedback.Output? {
-        guard let device = AppVolumeMixer.defaultOutputDeviceID(),
-              let uid = AppVolumeMixer.outputDeviceUID(for: device), !uid.isEmpty else { return nil }
+        guard let device = AudioProperty.defaultDevice(), let uid = AudioProperty.uid(of: device) else { return nil }
         return (device, uid)
     }
 
@@ -3167,29 +3166,21 @@ final class BrightnessService: ObservableObject {
 
     // MARK: - Which monitor the sound leaves through
 
-    /// The default output's address, shared by the listener and its removal.
-    private static let defaultOutputAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain)
-
     /// Watches which device the Mac plays through, so the volume keys know
     /// whether they are aimed at a monitor before one is pressed.
     private func installAudioOutputObserver() {
         guard audioOutputListener == nil else { return }
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.readSelectedAudioOutput() }
-        var address = Self.defaultOutputAddress
-        guard AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
-                                                  DispatchQueue.main, listener) == noErr else { return }
-        audioOutputListener = listener
+        let listeners = AudioListeners { [weak self] _, _ in
+            DispatchQueue.main.async { self?.readSelectedAudioOutput() }
+        }
+        guard listeners.follow([AudioProperty(AudioProperty.server, kAudioHardwarePropertyDefaultOutputDevice)])
+        else { return }
+        audioOutputListener = listeners
         readSelectedAudioOutput()
     }
 
     private func removeAudioOutputObserver() {
-        guard let listener = audioOutputListener else { return }
-        var address = Self.defaultOutputAddress
-        AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
-                                               DispatchQueue.main, listener)
+        guard audioOutputListener != nil else { return }
         audioOutputListener = nil
         invalidateSelectedAudioOutput()
     }
@@ -3206,7 +3197,7 @@ final class BrightnessService: ObservableObject {
         let generation = audioOutputGeneration
         audioOutputQueue.async {
             let selected = Self.defaultOutputDevice().map { output in
-                (id: output.id, monitorName: output.monitorName, uid: AppVolumeMixer.outputDeviceUID(for: output.id))
+                (id: output.id, monitorName: output.monitorName, uid: AudioProperty.uid(of: output.id))
             }
             DispatchQueue.main.async {
                 guard self.audioOutputListener != nil, self.audioOutputGeneration == generation else { return }
@@ -3227,8 +3218,8 @@ final class BrightnessService: ObservableObject {
     private func confirmOutputUID(_ expectedUID: String, for device: AudioObjectID, requiresDefault: Bool,
                                   completion: @escaping (String?) -> Void) {
         audioOutputQueue.async {
-            let uid = AppVolumeMixer.outputDeviceUID(for: device)
-            let available = requiresDefault ? AppVolumeMixer.defaultOutputDeviceID() == device
+            let uid = AudioProperty.uid(of: device)
+            let available = requiresDefault ? AudioProperty.defaultDevice() == device
                                             : AppVolumeMixer.isOutputDeviceAlive(device)
             let confirmedUID = available && uid == expectedUID ? uid : nil
             DispatchQueue.main.async { completion(confirmedUID) }
@@ -3238,26 +3229,11 @@ final class BrightnessService: ObservableObject {
     /// Only a display output controlled through DDC needs a name. An empty
     /// name keeps it eligible for a rescan without identifying a monitor.
     private static func defaultOutputDevice() -> (id: AudioObjectID, monitorName: String?)? {
-        guard let deviceID = AppVolumeMixer.defaultOutputDeviceID() else { return nil }
-        var transport: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyTransportType,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &transport) == noErr,
+        guard let deviceID = AudioProperty.defaultDevice() else { return nil }
+        guard let transport = AudioProperty.transport(of: deviceID),
               BrightnessSupport.isDisplayAudioTransport(transport),
-              !AppVolumeMixer.hasSettableOutputVolume(for: deviceID) else {
-            return (deviceID, nil)
-        }
-        // CoreAudio hands the name over already retained, so it is taken as
-        // such rather than read into a bridged CFString and leaked.
-        var name: Unmanaged<CFString>?
-        size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        address.mSelector = kAudioObjectPropertyName
-        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &name) == noErr,
-              let name else { return (deviceID, "") }
-        return (deviceID, name.takeRetainedValue() as String)
+              !AppVolumeMixer.hasSettableOutputVolume(for: deviceID) else { return (deviceID, nil) }
+        return (deviceID, AudioProperty(deviceID, kAudioObjectPropertyName).text ?? "")
     }
 
     // MARK: - Speaker probing (work queue)

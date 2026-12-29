@@ -5,38 +5,10 @@ import CoreAudio
 import CoreAudioTapCompat
 import Foundation
 
-/// The production configuration watch is extracted whole. These queues and
-/// property reads exercise its lifecycle without opening an audio device.
+/// The real watch over what one IO callback was built for, asking a made-up
+/// sound server.
 enum MixerTapConfigurationTests {
-    final class DispatchQueue {
-        private var jobs: [() -> Void] = []
-        var count: Int { jobs.count }
-        init(label: String, qos: DispatchQoS) {}
-        func async(execute work: @escaping () -> Void) { jobs.append(work) }
-        func runNext() {
-            guard !jobs.isEmpty else { return }
-            jobs.removeFirst()()
-        }
-        func run() {
-            while !jobs.isEmpty { runNext() }
-        }
-    }
-
-    final class OperationQueue {
-        private var jobs: [() -> Void] = []
-        func addOperation(_ work: @escaping () -> Void) { jobs.append(work) }
-        func run() {
-            while !jobs.isEmpty { jobs.removeFirst()() }
-        }
-    }
-
-    final class AtomicFloatBox {
-        var value: Float
-        init(_ value: Float) { self.value = value }
-    }
-
     final class Counter { var value = 0 }
-    enum TapGainEngine { static let teardownQueue = OperationQueue() }
 
     final class Recovery {
         final class Engine {
@@ -72,99 +44,20 @@ enum MixerTapConfigurationTests {
     static let stream: AudioObjectID = 31
     static let process: AudioObjectID = 40
 
-    enum HAL {
-        struct Key: Hashable {
-            let object: AudioObjectID
-            let selector: AudioObjectPropertySelector
-        }
+    private static let tapFormat = AudioProperty(tap, kAudioTapPropertyFormat)
+    private static let rate = AudioProperty(aggregate, kAudioDevicePropertyNominalSampleRate)
+    private static let layout = AudioProperty(aggregate, kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput)
+    private static let streams = AudioProperty(aggregate, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput)
+    private static let outputFormat = AudioProperty(outputStream, kAudioStreamPropertyVirtualFormat)
+    private static let sourceFormat = AudioProperty(stream, kAudioStreamPropertyVirtualFormat)
+    private static let outputs = AudioProperty(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput)
 
-        struct Registration {
-            let object: AudioObjectID
-            let address: AudioObjectPropertyAddress
-            let callback: AudioObjectPropertyListenerProc
-            let client: UnsafeMutableRawPointer?
-        }
-
-        static var values: [Key: Any] = [:]
-        static var outputChannels = [8]
-        static var outputStreams: [AudioObjectID] = [outputStream]
-        static var processDevices: [AudioObjectID] = [device]
-        static var registrations: [Registration] = []
-        static var additionStatus: OSStatus = noErr
-        static var failedAddition: Key?
-        static var removalStatus: OSStatus = noErr
-        static var readCount = 0
-        static var removalCount = 0
-        static var duringRead: ((Key) -> Void)?
-
-        static func reset() {
-            values = [
-                Key(object: tap, selector: kAudioTapPropertyFormat): asbd(),
-                Key(object: aggregate, selector: kAudioDevicePropertyNominalSampleRate): Double(48_000),
-                Key(object: outputStream, selector: kAudioStreamPropertyVirtualFormat): asbd(),
-                Key(object: stream, selector: kAudioStreamPropertyVirtualFormat): asbd(),
-            ]
-            outputChannels = [8]
-            outputStreams = [outputStream]
-            processDevices = [device]
-            registrations = []
-            additionStatus = noErr
-            failedAddition = nil
-            removalStatus = noErr
-            readCount = 0
-            removalCount = 0
-            duringRead = nil
-        }
-
-        static func AddPropertyListener(_ object: AudioObjectID,
-                                        _ address: UnsafePointer<AudioObjectPropertyAddress>,
-                                        _ callback: @escaping AudioObjectPropertyListenerProc,
-                                        _ client: UnsafeMutableRawPointer?) -> OSStatus {
-            guard additionStatus == noErr else { return additionStatus }
-            guard failedAddition != Key(object: object, selector: address.pointee.mSelector) else {
-                return kAudioHardwareUnspecifiedError
-            }
-            registrations.append(Registration(object: object, address: address.pointee,
-                                              callback: callback, client: client))
-            return noErr
-        }
-
-        static func RemovePropertyListener(_ object: AudioObjectID,
-                                           _ address: UnsafePointer<AudioObjectPropertyAddress>,
-                                           _ callback: AudioObjectPropertyListenerProc,
-                                           _ client: UnsafeMutableRawPointer?) -> OSStatus {
-            removalCount += 1
-            if removalStatus == noErr || removalStatus == kAudioHardwareBadObjectError {
-                registrations.removeAll {
-                    $0.object == object && $0.address.mSelector == address.pointee.mSelector
-                        && $0.address.mScope == address.pointee.mScope && $0.client == client
-                }
-            }
-            return removalStatus
-        }
-
-        static func announce(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) {
-            for registration in registrations.filter({ $0.object == object && $0.address.mSelector == selector }) {
-                var address = registration.address
-                _ = registration.callback(object, 1, &address, registration.client)
-            }
-        }
-    }
-
-    enum AppVolumeMixer {
-        static func outputStreamChannels(of object: AudioObjectID) -> [Int] { HAL.outputChannels }
-        static func outputStreams(_ object: AudioObjectID) -> [AudioObjectID] { HAL.outputStreams }
-        static func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                               scope: AudioObjectPropertyScope) -> [AudioObjectID] { HAL.processDevices }
-        static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                            _ value: inout T) -> Bool {
-            let key = HAL.Key(object: object, selector: selector)
-            let snapshot = HAL.values[key] as? T
-            HAL.readCount += 1
-            HAL.duringRead?(key)
-            guard let snapshot else { return false }
-            value = snapshot
-            return true
+    /// A server on which an engine for an 8-channel app was just built.
+    private static func serve(_ body: (SoundServer) -> Void) {
+        SoundServer.use { server in
+            server.values = [tapFormat: asbd(), outputFormat: asbd(), sourceFormat: asbd(), rate: Double(48_000),
+                             layout: SoundServer.Channels(counts: [8]), streams: [outputStream], outputs: [device]]
+            body(server)
         }
     }
 
@@ -177,7 +70,17 @@ enum MixerTapConfigurationTests {
                                    mBitsPerChannel: 32, mReserved: 0)
     }
 
-    @available(macOS 14.4, *)
+    static func run(_ suite: TestSuite) {
+        guard #available(macOS 14.4, *) else { return }
+        checkAll(suite)
+    }
+}
+
+@available(macOS 14.4, *)
+extension MixerTapConfigurationTests {
+    /// One validation can ask for another.
+    private static func settle(_ watch: MixerTapConfiguration?) { for _ in 0..<3 { watch?.queue.sync {} } }
+
     private static func tapDescriptions(_ suite: TestSuite) {
         let objects: [NSNumber] = [41, 42]
         let mix = BentoPrivateTapDescription(.stereoMixdown, objects, nil, "Levels", .unmuted)
@@ -200,8 +103,7 @@ enum MixerTapConfigurationTests {
                      "a missing output UID cannot become a device tap")
     }
 
-    static func run(_ suite: TestSuite) {
-        guard #available(macOS 14.4, *) else { return }
+    private static func checkAll(_ suite: TestSuite) {
         tapDescriptions(suite)
         formats(suite)
         selection(suite)
@@ -297,277 +199,241 @@ enum MixerTapConfigurationTests {
         }
     }
 
-    private static func makeWatch(format: MixerTapFormat, direct: Bool = true,
-                                  counter: Counter) -> MixerTapConfiguration {
-        let source = direct ? MixerTapConfiguration.Source(device: device, stream: stream, format: format) : nil
-        return MixerTapConfiguration(tap: tap, aggregate: aggregate, objects: [process], source: source,
-                                     format: format, sampleRate: 48_000, outputChannels: [8],
-                                     outputFormats: [outputStream: format]) {
-            counter.value += 1
-        }
+    private static func makeWatch(format: MixerTapFormat, direct: Bool = true, source: AudioObjectID = stream,
+                                  output: MixerTapFormat? = nil, counter: Counter) -> MixerTapConfiguration {
+        MixerTapConfiguration(tap: tap, aggregate: aggregate, objects: [process],
+                              source: direct ? .init(device: device, stream: source, format: format) : nil,
+                              format: format, sampleRate: 48_000, outputChannels: [8],
+                              outputFormats: [outputStream: output ?? format]) { counter.value += 1 }
     }
 
-    private static func finish(_ watch: MixerTapConfiguration, _ suite: TestSuite) {
+    private static func finish(_ watch: MixerTapConfiguration, _ server: SoundServer, _ suite: TestSuite) {
         watch.stop()
-        TapGainEngine.teardownQueue.run()
-        watch.queue.run()
-        suite.expect(HAL.registrations.isEmpty, "configuration fixtures remove every installed callback")
+        settle(watch)
+        SoundServer.settle()
+        suite.expect(server.listened.isEmpty, "a stopped watch leaves no listener behind")
     }
 
     private static func notifications(_ suite: TestSuite, format: MixerTapFormat) {
-        HAL.reset()
-        let counter = Counter()
-        let watch = makeWatch(format: format, counter: counter)
-        watch.start()
-        defer { finish(watch, suite) }
-        suite.expect(!watch.canRender && HAL.readCount == 0,
-                     "registration suspends audio before the first asynchronous validation")
-        watch.queue.run()
-        suite.expect(watch.canRender && !watch.requiresRebuild && counter.value == 0,
-                     "an unchanged initial configuration enables the callback")
-        let listeners: [(AudioObjectID, AudioObjectPropertySelector)] = [
-            (tap, kAudioTapPropertyFormat),
-            (aggregate, kAudioDevicePropertyNominalSampleRate),
-            (aggregate, kAudioDevicePropertyStreamConfiguration),
-            (aggregate, kAudioDevicePropertyStreams),
-            (outputStream, kAudioStreamPropertyVirtualFormat),
-            (stream, kAudioStreamPropertyVirtualFormat),
-            (process, kAudioProcessPropertyDevices),
-        ]
-        for (object, selector) in listeners {
-            let reads = HAL.readCount
-            HAL.announce(object, selector)
-            HAL.announce(object, selector)
-            suite.expect(!watch.canRender && HAL.readCount == reads && watch.queue.count == 1,
-                         "HAL notification \(selector) suspends immediately and coalesces reads off its callback")
-            watch.queue.run()
+        serve { server in
+            let counter = Counter()
+            let watch = makeWatch(format: format, counter: counter)
+            watch.queue.suspend()
+            suite.expect(watch.start() && !watch.canRender && server.readCount() == 0,
+                         "registration suspends audio before the first asynchronous validation")
+            watch.queue.resume()
+            settle(watch)
             suite.expect(watch.canRender && !watch.requiresRebuild && counter.value == 0,
-                         "unchanged notification \(selector) resumes only after validation")
+                         "an unchanged initial configuration enables the callback")
+            for property in [tapFormat, rate, layout, streams, outputFormat, sourceFormat, outputs] {
+                let reads = server.readCount(tapFormat)
+                watch.queue.suspend()
+                server.announce(property)
+                server.announce(property)
+                suite.expect(!watch.canRender && server.readCount(tapFormat) == reads,
+                             "notification \(property.selector) suspends immediately and reads nothing on its callback")
+                watch.queue.resume()
+                settle(watch)
+                suite.expect(watch.canRender && !watch.requiresRebuild && counter.value == 0
+                    && server.readCount(tapFormat) == reads + 1,
+                    "unchanged notifications \(property.selector) share one validation and resume only after it")
+            }
+            server.values[outputs] = [AudioObjectID]()
+            server.announce(outputs)
+            settle(watch)
+            suite.expect(watch.canRender && counter.value == 0, "silence alone does not invalidate a stream's source device")
+            finish(watch, server, suite)
         }
-        HAL.processDevices = []
-        HAL.announce(process, kAudioProcessPropertyDevices)
-        watch.queue.run()
-        suite.expect(watch.canRender && counter.value == 0,
-                     "silence alone does not invalidate a stream's source device")
     }
 
     private static func changes(_ suite: TestSuite, format: MixerTapFormat) {
-        let cases: [(String, () -> Void)] = [
-            ("tap sample rate", { HAL.values[HAL.Key(object: tap, selector: kAudioTapPropertyFormat)] = asbd(rate: 96_000) }),
-            ("tap channel count", { HAL.values[HAL.Key(object: tap, selector: kAudioTapPropertyFormat)] = asbd(channels: 32) }),
-            ("unreadable tap", { HAL.values[HAL.Key(object: tap, selector: kAudioTapPropertyFormat)] = nil }),
-            ("output sample rate", { HAL.values[HAL.Key(object: aggregate, selector: kAudioDevicePropertyNominalSampleRate)] = Double(44_100) }),
-            ("output stream shape", { HAL.outputChannels = [2, 6] }),
-            ("output stream identity", { HAL.outputStreams = [outputStream + 1] }),
-            ("output stream format", { HAL.values[HAL.Key(object: outputStream, selector: kAudioStreamPropertyVirtualFormat)] = asbd(rate: 96_000) }),
-            ("unreadable output stream", { HAL.values[HAL.Key(object: outputStream, selector: kAudioStreamPropertyVirtualFormat)] = nil }),
-            ("source format", { HAL.values[HAL.Key(object: stream, selector: kAudioStreamPropertyVirtualFormat)] = asbd(rate: 44_100) }),
-            ("source device", { HAL.processDevices = [device + 1] }),
-            ("additional source device", { HAL.processDevices = [device, device + 1] }),
+        let cases: [(String, AudioProperty, Any?)] = [
+            ("tap sample rate", tapFormat, asbd(rate: 96_000)),
+            ("tap channel count", tapFormat, asbd(channels: 32)),
+            ("unreadable tap", tapFormat, nil),
+            ("output sample rate", rate, Double(44_100)),
+            ("output stream shape", layout, SoundServer.Channels(counts: [2, 6])),
+            ("output stream identity", streams, [outputStream + 1]),
+            ("output stream format", outputFormat, asbd(rate: 96_000)),
+            ("unreadable output stream", outputFormat, nil),
+            ("source format", sourceFormat, asbd(rate: 44_100)),
+            ("source device", outputs, [device + 1]),
+            ("additional source device", outputs, [device, device + 1]),
         ]
-        for (name, change) in cases {
-            HAL.reset()
-            let counter = Counter()
-            let watch = makeWatch(format: format, counter: counter)
-            watch.start()
-            watch.queue.run()
-            change()
-            HAL.announce(tap, kAudioTapPropertyFormat)
-            watch.queue.run()
-            suite.expect(!watch.canRender && watch.requiresRebuild && counter.value == 1,
-                         "a changed \(name) leaves the old callback silent and requests one replacement")
-            HAL.announce(tap, kAudioTapPropertyFormat)
-            watch.refresh(immediately: true)
-            watch.queue.run()
-            suite.expect(!watch.canRender && counter.value == 1,
-                         "an invalid \(name) cannot resume or request duplicate replacements")
-            finish(watch, suite)
+        for (name, property, value) in cases {
+            serve { server in
+                let counter = Counter()
+                let watch = makeWatch(format: format, counter: counter)
+                watch.start()
+                settle(watch)
+                server.values[property] = value
+                server.announce(tapFormat)
+                settle(watch)
+                suite.expect(!watch.canRender && watch.requiresRebuild && counter.value == 1,
+                             "a changed \(name) leaves the old callback silent and requests one replacement")
+                server.announce(tapFormat)
+                watch.refresh(immediately: true)
+                settle(watch)
+                suite.expect(!watch.canRender && counter.value == 1,
+                             "an invalid \(name) cannot resume or request duplicate replacements")
+                finish(watch, server, suite)
+            }
         }
     }
 
     private static func pollDuringValidation(_ suite: TestSuite, format: MixerTapFormat) {
-        HAL.reset()
-        let counter = Counter()
-        let watch = makeWatch(format: format, counter: counter)
-        watch.start()
-        defer { finish(watch, suite) }
+        serve { server in
+            let counter = Counter()
+            let watch = makeWatch(format: format, counter: counter)
+            let renderer = MixerRenderContinuityTests.Renderer(tapChannels: format.channels)
+            renderer.box.value = MixerRoutingSupport.gain(forVolume: 0)
+            let samples = Array(repeating: Float(0.25), count: 512 * format.channels)
 
-        let renderer = MixerRenderContinuityTests.Renderer(tapChannels: format.channels)
-        renderer.box.value = MixerRoutingSupport.gain(forVolume: 0)
-        let samples = Array(repeating: Float(0.25), count: 512 * format.channels)
-
-        func checkMutedCapture() {
-            HAL.duringRead = { _ in
-                HAL.duringRead = nil
-                watch.refresh(immediately: false)
+            func checkMutedCapture(_ validate: () -> Void) {
+                var polled = false
+                server.onRead = { _ in
+                    if !polled { watch.refresh(immediately: false) }
+                    polled = true
+                }
+                validate()
+                settle(watch)
+                server.onRead = nil
+                suite.expect(polled && watch.canRender && !watch.requiresRebuild && counter.value == 0,
+                             "a routine poll that arrives during a validation does not keep a valid format suspended")
+                let cycles = renderer.cycles.value
+                renderer.configuration.canRender = watch.canRender
+                let output = renderer.render(samples, frames: 512, layout: [UInt32(format.channels)])
+                suite.expect(output.allSatisfy { $0 == 0 } && renderer.cycles.value == cycles + 1,
+                             "a playing app at zero gain stays silent and its tap still makes render progress")
             }
-            watch.queue.runNext()
-            suite.expect(watch.canRender && watch.queue.count == 1,
-                         "a valid format resumes while a routine poll waits")
-            let cycles = renderer.cycles.value
-            renderer.configuration.canRender = watch.canRender
-            let output = renderer.render(samples, frames: 512, layout: [UInt32(format.channels)])
-            suite.expect(output.allSatisfy { $0 == 0 } && renderer.cycles.value == cycles + 1,
-                         "a playing app at zero gain stays silent and its tap still makes render progress")
-            watch.queue.run()
-            suite.expect(watch.canRender && !watch.requiresRebuild && counter.value == 0,
-                         "draining the periodic poll keeps the validated capture active")
-        }
 
-        checkMutedCapture()
-        HAL.announce(tap, kAudioTapPropertyFormat)
-        checkMutedCapture()
+            checkMutedCapture { watch.start() }
+            checkMutedCapture { server.announce(tapFormat) }
+            finish(watch, server, suite)
+        }
     }
 
     private static func notificationDuringRead(_ suite: TestSuite, format: MixerTapFormat) {
-        HAL.reset()
-        let counter = Counter()
-        let watch = makeWatch(format: format, counter: counter)
-        watch.start()
-        watch.queue.run()
-        defer { finish(watch, suite) }
-        HAL.duringRead = { key in
-            guard key.object == tap else { return }
-            HAL.duringRead = nil
-            // The read already captured the old value. The notification owns
-            // a newer pass, so this result must not re-enable the callback.
-            HAL.values[key] = asbd(rate: 96_000)
-            watch.refresh(immediately: false)
-            HAL.announce(tap, kAudioTapPropertyFormat)
+        serve { server in
+            let counter = Counter()
+            let watch = makeWatch(format: format, counter: counter)
+            watch.start()
+            settle(watch)
+            var readings = 0, suspendedBetween = false
+            server.onRead = { property in
+                guard property == tapFormat else { return }
+                readings += 1
+                if readings == 1 {
+                    // The read already captured the old value. The notification owns
+                    // a newer pass, so this result must not re-enable the callback.
+                    server.values[tapFormat] = asbd(rate: 96_000)
+                    watch.refresh(immediately: false)
+                    server.announce(tapFormat)
+                } else {
+                    suspendedBetween = !watch.canRender && !watch.requiresRebuild && counter.value == 0
+                }
+            }
+            server.announce(tapFormat)
+            settle(watch)
+            suite.expect(suspendedBetween, "a notification during a read keeps its older snapshot suspended")
+            suite.expect(readings == 2 && !watch.canRender && watch.requiresRebuild && counter.value == 1,
+                         "the subsequent read invalidates the new sample rate exactly once")
+            finish(watch, server, suite)
         }
-        HAL.announce(tap, kAudioTapPropertyFormat)
-        watch.queue.runNext()
-        suite.expect(!watch.canRender && !watch.requiresRebuild && counter.value == 0 && watch.queue.count == 1,
-                     "a notification during a read keeps its older snapshot suspended")
-        watch.queue.run()
-        suite.expect(!watch.canRender && watch.requiresRebuild && counter.value == 1,
-                     "the subsequent read invalidates the new sample rate exactly once")
     }
 
     private static func fallbackOutputFormat(_ suite: TestSuite, format: MixerTapFormat) {
-        HAL.reset()
-        var planar = asbd()
-        planar.mFormatFlags |= kAudioFormatFlagIsNonInterleaved
-        planar.mBytesPerFrame = 4
-        planar.mBytesPerPacket = 4
-        guard let outputFormat = MixerTapFormat(planar, allowNonInterleaved: true) else {
-            suite.expect(false, "a planar output fixture has a supported Float32 format")
-            return
+        serve { server in
+            var planar = asbd()
+            planar.mFormatFlags |= kAudioFormatFlagIsNonInterleaved
+            planar.mBytesPerFrame = 4
+            planar.mBytesPerPacket = 4
+            guard let planarFormat = MixerTapFormat(planar, allowNonInterleaved: true) else {
+                suite.expect(false, "a planar output fixture has a supported Float32 format")
+                return
+            }
+            server.values[outputFormat] = planar
+            let counter = Counter()
+            let watch = makeWatch(format: format, direct: false, output: planarFormat, counter: counter)
+            watch.start()
+            settle(watch)
+            suite.expect(watch.canRender && !watch.requiresRebuild,
+                         "the mixdown fallback also validates planar Float32 output streams")
+            var integer = asbd()
+            integer.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked
+            integer.mBitsPerChannel = 16
+            integer.mBytesPerFrame = 16
+            integer.mBytesPerPacket = 16
+            server.values[outputFormat] = integer
+            server.announce(outputFormat)
+            suite.expect(!watch.canRender, "a fallback output format notification suspends before any sample interpretation")
+            settle(watch)
+            suite.expect(!watch.canRender && watch.requiresRebuild && counter.value == 1,
+                         "an integer output format invalidates the mixdown fallback even without a direct source")
+            finish(watch, server, suite)
         }
-        HAL.values[HAL.Key(object: outputStream, selector: kAudioStreamPropertyVirtualFormat)] = planar
-        let counter = Counter()
-        let watch = MixerTapConfiguration(tap: tap, aggregate: aggregate, objects: [process], source: nil,
-                                          format: format, sampleRate: 48_000, outputChannels: [8],
-                                          outputFormats: [outputStream: outputFormat]) {
-            counter.value += 1
-        }
-        watch.start()
-        watch.queue.run()
-        defer { finish(watch, suite) }
-        suite.expect(watch.canRender && !watch.requiresRebuild,
-                     "the mixdown fallback also validates planar Float32 output streams")
-        var integer = asbd()
-        integer.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked
-        integer.mBitsPerChannel = 16
-        integer.mBytesPerFrame = 16
-        integer.mBytesPerPacket = 16
-        HAL.values[HAL.Key(object: outputStream, selector: kAudioStreamPropertyVirtualFormat)] = integer
-        HAL.announce(outputStream, kAudioStreamPropertyVirtualFormat)
-        suite.expect(!watch.canRender, "a fallback output format notification suspends before any sample interpretation")
-        watch.queue.run()
-        suite.expect(!watch.canRender && watch.requiresRebuild && counter.value == 1,
-                     "an integer output format invalidates the mixdown fallback even without a direct source")
     }
 
     private static func removal(_ suite: TestSuite, format: MixerTapFormat, status: OSStatus) {
-        HAL.reset()
-        let counter = Counter()
-        var watch: MixerTapConfiguration? = makeWatch(format: format, counter: counter)
-        weak var weakWatch = watch
-        watch?.start()
-        watch?.queue.run()
-        let client = HAL.registrations.first?.client
-        let count = HAL.registrations.count
-        HAL.announce(tap, kAudioTapPropertyFormat)
-        let reads = HAL.readCount
-        HAL.removalStatus = status
-        watch?.stop()
-        watch?.stop()
-        TapGainEngine.teardownQueue.run()
-        watch?.queue.run()
-        suite.expect(watch?.canRender == false && HAL.readCount == reads && counter.value == 0,
-                     "stop prevents a pending read from resuming or replacing the configuration")
-        suite.expect(HAL.removalCount == count, "repeated stop removes each registration only once")
-        watch = nil
-        let remainsInstalled = status != noErr && status != kAudioHardwareBadObjectError
-        suite.expect((weakWatch != nil) == remainsInstalled,
-                     "listener client retention matches HAL removal status \(status)")
-        if remainsInstalled {
-            if let surviving = weakWatch {
-                HAL.announce(tap, kAudioTapPropertyFormat)
-                surviving.queue.run()
-                suite.expect(!surviving.canRender && HAL.readCount == reads && counter.value == 0,
-                             "a callback after refused removal has a live but inert client")
-            }
-            // Only the fixture may discard fake registrations. Release the
-            // deliberately retained failure case after none can call it.
-            HAL.registrations = []
-            if weakWatch != nil, let client {
-                Unmanaged<MixerTapConfiguration>.fromOpaque(client).release()
-            }
+        serve { server in
+            let counter = Counter()
+            var watch: MixerTapConfiguration? = makeWatch(format: format, counter: counter)
+            weak let weakWatch = watch
+            watch?.start()
+            settle(watch)
+            let installed = server.listened
+            let reads = server.readCount()
+            server.removalStatus = { _ in status }
+            watch?.queue.suspend()
+            server.announce(tapFormat)
+            watch?.stop()
+            watch?.stop()
+            watch?.queue.resume()
+            settle(watch)
+            SoundServer.settle()
+            suite.expect(watch?.canRender == false && server.readCount() == reads && counter.value == 0,
+                         "stop prevents a pending read from resuming or replacing the configuration")
+            suite.expect(Set(server.removalAttempts) == Set(installed) && server.removalAttempts.count == installed.count,
+                         "repeated stop removes each registration only once")
+            watch = nil
+            suite.expect(weakWatch == nil, "a listener the server will not give back does not keep the watch")
+            server.announce(tapFormat)
+            suite.expect(server.readCount() == reads && counter.value == 0, "a callback after refused removal finds nobody")
         }
-        suite.expect(weakWatch == nil && HAL.registrations.isEmpty,
-                     "teardown fixtures leave no retained watch or fake callback")
     }
 
     private static func failedRegistration(_ suite: TestSuite, format: MixerTapFormat) {
         for partial in [false, true] {
-            HAL.reset()
-            if partial {
-                HAL.failedAddition = HAL.Key(object: aggregate, selector: kAudioDevicePropertyStreams)
-            } else {
-                HAL.additionStatus = kAudioHardwareUnspecifiedError
+            serve { server in
+                server.refusesListening = { !partial || $0 == streams }
+                let counter = Counter()
+                var watch: MixerTapConfiguration? = makeWatch(format: format, direct: false, counter: counter)
+                weak let weakWatch = watch
+                suite.expect(watch?.start() == false && watch?.canRender == false && server.readCount() == 0,
+                             "\(partial ? "partial" : "total") registration failure refuses to render without every format listener")
+                server.announce(tapFormat)
+                watch?.refresh(immediately: true)
+                settle(watch)
+                watch?.stop()
+                SoundServer.settle()
+                suite.expect(server.readCount() == 0 && counter.value == 0, "a refused configuration remains inert")
+                suite.expect(server.listened.isEmpty && server.removalAttempts.count == (partial ? 4 : 0),
+                             "failed startup removes every listener it managed to install exactly once")
+                watch = nil
+                suite.expect(weakWatch == nil, "failed registration leaves no watch behind")
             }
-            let counter = Counter()
-            var watch: MixerTapConfiguration? = makeWatch(format: format, direct: false, counter: counter)
-            weak var weakWatch = watch
-            let started = watch?.start()
-            let installed = HAL.registrations.count
-            suite.expect(started == false && watch?.canRender == false && HAL.readCount == 0,
-                         "\(partial ? "partial" : "total") registration failure refuses to render without every format listener")
-            suite.expect(partial ? installed > 0 : installed == 0,
-                         "registration failure fixtures cover both partial and empty installations")
-            HAL.announce(tap, kAudioTapPropertyFormat)
-            watch?.refresh(immediately: true)
-            watch?.queue.run()
-            suite.expect(HAL.readCount == 0 && counter.value == 0,
-                         "a refused configuration remains inert while partial registrations await removal")
-            watch?.stop()
-            TapGainEngine.teardownQueue.run()
-            watch?.queue.run()
-            suite.expect(HAL.registrations.isEmpty && HAL.removalCount == installed,
-                         "failed startup removes every listener it managed to install exactly once")
-            watch = nil
-            suite.expect(weakWatch == nil, "failed registration releases its listener retain after cleanup")
         }
     }
 
     private static func sharedStreamRegistration(_ suite: TestSuite, format: MixerTapFormat) {
-        HAL.reset()
-        let counter = Counter()
-        let source = MixerTapConfiguration.Source(device: device, stream: outputStream, format: format)
-        let watch = MixerTapConfiguration(tap: tap, aggregate: aggregate, objects: [process], source: source,
-                                          format: format, sampleRate: 48_000, outputChannels: [8],
-                                          outputFormats: [outputStream: format]) {
-            counter.value += 1
+        serve { server in
+            let watch = makeWatch(format: format, source: outputStream, counter: Counter())
+            suite.expect(watch.start(), "an engine whose capture and output share a stream starts")
+            settle(watch)
+            suite.expect(watch.canRender && server.listened.filter { $0 == outputFormat }.count == 1,
+                         "a shared capture/output stream has one format listener and remains valid")
+            finish(watch, server, suite)
         }
-        let started = watch.start()
-        watch.queue.run()
-        defer { finish(watch, suite) }
-        suite.expect(started && watch.canRender && HAL.registrations.filter {
-            $0.object == outputStream && $0.address.mSelector == kAudioStreamPropertyVirtualFormat
-        }.count == 1,
-                     "a shared capture/output stream has one format listener and remains valid")
     }
 
     private static func recovery(_ suite: TestSuite) {

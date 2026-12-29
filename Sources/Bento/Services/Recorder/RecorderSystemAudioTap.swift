@@ -111,11 +111,9 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     private var ioProc: AudioDeviceIOProcID?
     private var hostDeviceUID: String?
     private var sampleRate: Double = 0
-    /// Name the default output, sample rate and process list listeners. See
-    /// `AudioListenerClients`.
-    private var deviceListenerClient: UnsafeMutableRawPointer?
-    private var rateListenerClient: UnsafeMutableRawPointer?
-    private var processListenerClient: UnsafeMutableRawPointer?
+    /// For the default output and the process list, and for the aggregate's rate.
+    private var systemListeners: AudioListeners?
+    private var rateListeners: AudioListeners?
     private var stopped = false
     /// What the mixdown took from the sound, given back to every sample.
     private let levelCompensation = AtomicFloatBox(1)
@@ -124,10 +122,6 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     /// Destroying a device or a tap can park inside a broken audio path, so it never happens on a
     /// queue anything waits for.
     private static let teardownQueue = DispatchQueue(label: "com.sachinmitra.bento.recorder.systemaudio.teardown",
-                                                     qos: .utility)
-    /// The global listener must not wait behind a device destruction that
-    /// can remain stuck for the rest of the session.
-    private static let listenerQueue = DispatchQueue(label: "com.sachinmitra.bento.recorder.systemaudio.listeners",
                                                      qos: .utility)
 
     /// The tap, or nothing when the audio system refuses one. A `pid` narrows
@@ -147,11 +141,11 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     private init?(queue: DispatchQueue, pid: pid_t?) {
         self.queue = queue
         self.pid = pid
-        guard let ownProcess = Self.processObject(for: ProcessInfo.processInfo.processIdentifier)
+        guard let ownProcess = AudioProperty.process(pid: ProcessInfo.processInfo.processIdentifier)
         else { return nil }
         self.ownProcess = ownProcess
         // Listed once, so the tap is built from the processes just checked.
-        let gathered = pid.map { Self.processObjects(for: $0, excluding: ownProcess) }
+        let gathered = pid.map { Self.processes(of: $0, excluding: ownProcess) }
         if gathered?.isEmpty == true {
             // Nothing of the app reaches the audio system yet, so it is
             // silent until one of its processes connects.
@@ -167,7 +161,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     private func buildTap(around gathered: [AudioObjectID]? = nil) -> Bool {
         let objects: [AudioObjectID]
         if let pid {
-            objects = gathered ?? Self.processObjects(for: pid, excluding: ownProcess)
+            objects = gathered ?? Self.processes(of: pid, excluding: ownProcess)
             guard !objects.isEmpty else { return false }
             tapped = objects
         } else {
@@ -180,10 +174,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         else { return false }
         self.tapID = tapID
         tapUID = uuid.uuidString
-        var format = AudioStreamBasicDescription()
-        tapChannels = Self.read(tapID, kAudioTapPropertyFormat, &format) && format.mChannelsPerFrame > 0
-            ? Int(format.mChannelsPerFrame)
-            : 2
+        tapChannels = AudioProperty.tapChannels(of: tapID)
         return true
     }
 
@@ -193,11 +184,6 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         let aggregateID = self.aggregateID
         let ioProc = self.ioProc
         levelWatch?.stop()
-        Self.removeListener(deviceListenerClient, from: AudioObjectID(kAudioObjectSystemObject),
-                            kAudioHardwarePropertyDefaultOutputDevice)
-        Self.removeListener(processListenerClient, from: AudioObjectID(kAudioObjectSystemObject),
-                            kAudioHardwarePropertyProcessObjectList)
-        Self.removeListener(rateListenerClient, from: aggregateID, kAudioDevicePropertyNominalSampleRate)
         Self.destroy(aggregateID: aggregateID, ioProc: ioProc, tapID: tapID)
     }
 
@@ -216,8 +202,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
                         followProcesses()
                         buildPipeline()
                     }
-                    watchDefaultOutputDevice()
-                    watchProcessList()
+                    followChanges()
                 }
                 continuation.resume(returning: aggregateID != 0 || awaitingApp)
             }
@@ -231,12 +216,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
                 // session finishes. The HAL may already have reused its ID.
                 guard !stopped else { continuation.resume(); return }
                 stopped = true
-                Self.removeListener(deviceListenerClient, from: AudioObjectID(kAudioObjectSystemObject),
-                                    kAudioHardwarePropertyDefaultOutputDevice)
-                deviceListenerClient = nil
-                Self.removeListener(processListenerClient, from: AudioObjectID(kAudioObjectSystemObject),
-                                    kAudioHardwarePropertyProcessObjectList)
-                processListenerClient = nil
+                systemListeners = nil
                 levelWatch?.stop()
                 levelWatch = nil
                 teardownPipeline()
@@ -252,23 +232,10 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     /// beneath it for its clock: the default output, as the volume mixer does.
     private func buildPipeline() {
         guard aggregateID == 0, let clock,
-              let hostUID = Self.hostDeviceUID() else { return }
-        let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Bento Recorder",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceMainSubDeviceKey: hostUID,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: hostUID]],
-            kAudioAggregateDeviceTapListKey: [[
-                kAudioSubTapUIDKey: tapUID,
-                kAudioSubTapDriftCompensationKey: true,
-            ]],
-            kAudioAggregateDeviceTapAutoStartKey: true,
-        ]
-        var aggregateID = AudioObjectID(0)
-        guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID) == noErr,
-              aggregateID != 0 else { return }
-        let sampleRate = Self.nominalSampleRate(of: aggregateID)
+              let hostUID = Self.hostDeviceUID(),
+              let aggregateID = PrivateAudioDevice.make(name: "Bento Recorder", clock: hostUID, tap: tapUID)
+        else { return }
+        let sampleRate = Self.sampleRate(of: aggregateID)
         guard let format = Self.format(sampleRate: sampleRate, channels: tapChannels) else {
             Self.destroy(aggregateID: aggregateID, ioProc: nil, tapID: 0)
             return
@@ -330,23 +297,23 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         self.sampleRate = sampleRate
         pipelineStarted.value = mach_absolute_time()
         ran.raise()
-        watchSampleRate(of: aggregateID)
+        let listeners = changeListeners()
+        listeners.follow([AudioProperty(aggregateID, kAudioDevicePropertyNominalSampleRate)])
+        rateListeners = listeners
     }
 
     private func teardownPipeline() {
         let aggregateID = self.aggregateID
         let ioProc = self.ioProc
-        let rateListenerClient = self.rateListenerClient
         self.aggregateID = 0
         self.ioProc = nil
-        self.rateListenerClient = nil
+        rateListeners = nil
         hostDeviceUID = nil
         pipelineStarted.value = 0
         guard aggregateID != 0 else { return }
         if let ioProc {
             AudioDeviceStop(aggregateID, ioProc)
         }
-        Self.removeListener(rateListenerClient, from: aggregateID, kAudioDevicePropertyNominalSampleRate)
         Self.destroy(aggregateID: aggregateID, ioProc: ioProc, tapID: 0)
     }
 
@@ -355,7 +322,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     private func rebuildPipelineIfChanged() {
         guard !stopped, aggregateID != 0 else { return }
         let hostChanged = Self.hostDeviceUID() != hostDeviceUID
-        let rateChanged = Self.nominalSampleRate(of: aggregateID) != sampleRate
+        let rateChanged = Self.sampleRate(of: aggregateID) != sampleRate
         guard hostChanged || rateChanged else { return }
         teardownPipeline()
         buildPipeline()
@@ -369,7 +336,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     /// processes as they are now, and its level is read from them.
     private func rebuildTapIfProcessesChanged() {
         guard !stopped, let pid, #available(macOS 14.4, *) else { return }
-        let current = Self.processObjects(for: pid, excluding: ownProcess)
+        let current = Self.processes(of: pid, excluding: ownProcess)
         if awaitingApp {
             guard !current.isEmpty, clock != nil else { return }
             awaitingApp = false
@@ -395,63 +362,25 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         if aggregateID == 0 { onReaderLost?() }
     }
 
-    private func watchProcessList() {
-        guard pid != nil, processListenerClient == nil else { return }
-        processListenerClient = listen(to: AudioObjectID(kAudioObjectSystemObject),
-                                       kAudioHardwarePropertyProcessObjectList)
+    private func followChanges() {
+        guard systemListeners == nil else { return }
+        let listeners = changeListeners()
+        systemListeners = listeners
+        var changes: Set = [AudioProperty(AudioProperty.server, kAudioHardwarePropertyDefaultOutputDevice)]
+        if pid != nil { changes.insert(AudioProperty(AudioProperty.server, kAudioHardwarePropertyProcessObjectList)) }
+        listeners.follow(changes)
         // The app may have opened a helper since the tap was made.
         rebuildTapIfProcessesChanged()
     }
 
-    private func watchDefaultOutputDevice() {
-        guard deviceListenerClient == nil else { return }
-        deviceListenerClient = listen(to: AudioObjectID(kAudioObjectSystemObject),
-                                      kAudioHardwarePropertyDefaultOutputDevice)
-    }
-
-    private func watchSampleRate(of aggregateID: AudioObjectID) {
-        rateListenerClient = listen(to: aggregateID, kAudioDevicePropertyNominalSampleRate)
-    }
-
-    /// Registers `pipelineDeviceChanged` for one property under a client
-    /// number, or nothing when the HAL refuses.
-    private func listen(to object: AudioObjectID,
-                        _ selector: AudioObjectPropertySelector) -> UnsafeMutableRawPointer? {
-        let client = AudioListenerClients.reserve(for: self)
-        var address = Self.address(selector)
-        guard AudioObjectAddPropertyListener(object, &address, Self.pipelineDeviceChanged,
-                                             client) == noErr else {
-            AudioListenerClients.forget(client)
-            return nil
-        }
-        return client
-    }
-
     /// The default output and the aggregate's rate ask the same question: is the tap still read
     /// through the device the sound plays on.
-    private static let pipelineDeviceChanged: AudioObjectPropertyListenerProc = { _, _, _, client in
-        guard let tap = AudioListenerClients.owner(of: client) as? RecorderSystemAudioTap else {
-            return noErr
-        }
-        tap.queue.async { [weak tap] in
-            tap?.rebuildPipelineIfChanged()
-            tap?.rebuildTapIfProcessesChanged()
-        }
-        return noErr
-    }
-
-    /// Forgets the client at once, so a callback on its way finds nothing, and gives the global
-    /// registration back independently of device destruction.
-    private static func removeListener(_ client: UnsafeMutableRawPointer?, from object: AudioObjectID,
-                                       _ selector: AudioObjectPropertySelector) {
-        guard let client else { return }
-        AudioListenerClients.forget(client)
-        let removalQueue = object == AudioObjectID(kAudioObjectSystemObject)
-            ? listenerQueue
-            : teardownQueue
-        removalQueue.async {
-            var address = Self.address(selector)
-            AudioObjectRemovePropertyListener(object, &address, Self.pipelineDeviceChanged, client)
+    private func changeListeners() -> AudioListeners {
+        AudioListeners { [weak self] _, _ in
+            self?.queue.async { [weak self] in
+                self?.rebuildPipelineIfChanged()
+                self?.rebuildTapIfProcessesChanged()
+            }
         }
     }
 
@@ -478,17 +407,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
                                 ioProc: AudioDeviceIOProcID?,
                                 tapID: AudioObjectID) {
         guard aggregateID != 0 || tapID != 0 else { return }
-        teardownQueue.async {
-            if aggregateID != 0 {
-                if let ioProc {
-                    AudioDeviceDestroyIOProcID(aggregateID, ioProc)
-                }
-                AudioHardwareDestroyAggregateDevice(aggregateID)
-            }
-            if tapID != 0, #available(macOS 14.4, *) {
-                AudioHardwareDestroyProcessTap(tapID)
-            }
-        }
+        teardownQueue.async { PrivateAudioDevice.destroy(aggregateID, ioProc: ioProc, tap: tapID) }
     }
 
     // MARK: - Samples
@@ -583,70 +502,14 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
 
     // MARK: - Audio system
 
-    private static func address(_ selector: AudioObjectPropertySelector,
-                                scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal)
-        -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector,
-                                   mScope: scope,
-                                   mElement: kAudioObjectPropertyElementMain)
-    }
-
-    private static func read<T>(_ object: AudioObjectID,
-                                _ selector: AudioObjectPropertySelector,
-                                _ value: inout T,
-                                scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> Bool {
-        var address = address(selector, scope: scope)
-        var size = UInt32(MemoryLayout<T>.size)
-        return withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size,
-                                       UnsafeMutableRawPointer(pointer)) == noErr
-        }
-    }
-
     /// Every audio process the app answers for.
-    @available(macOS 14.4, *)
-    private static func processObjects(for pid: pid_t, excluding own: AudioObjectID) -> [AudioObjectID] {
-        var objects: [AudioObjectID] = []
-        for object in AppVolumeMixer.audioProcessObjects() where object != own {
-            var owner: pid_t = -1
-            guard read(object, kAudioProcessPropertyPID, &owner), owner > 0,
-                  owner == pid || ResponsibleProcess.regularAppOwnerPid(of: owner) == pid
-            else { continue }
-            objects.append(object)
-        }
-        return objects
+    private static func processes(of pid: pid_t, excluding own: AudioObjectID) -> [AudioObjectID] {
+        AudioProperty.processes(of: pid).filter { $0 != own }
     }
 
-    private static func processObject(for pid: pid_t) -> AudioObjectID? {
-        var pid = pid
-        var object = AudioObjectID(0)
-        var address = address(kAudioHardwarePropertyTranslatePIDToProcessObject)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = withUnsafePointer(to: &pid) { pidPointer in
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
-                                       UInt32(MemoryLayout<pid_t>.size), pidPointer,
-                                       &size, &object)
-        }
-        guard status == noErr, object != 0 else { return nil }
-        return object
-    }
-
-    private static func nominalSampleRate(of deviceID: AudioObjectID) -> Double {
-        var sampleRate: Float64 = 0
-        guard read(deviceID, kAudioDevicePropertyNominalSampleRate, &sampleRate), sampleRate > 0
-        else { return 48_000 }
-        return sampleRate
-    }
+    private static func sampleRate(of device: AudioObjectID) -> Double { AudioProperty.sampleRate(of: device) ?? 48_000 }
 
     /// The device that clocks the aggregate: the current default output, the same choice the volume
     /// mixer makes.
-    private static func hostDeviceUID() -> String? {
-        var defaultDevice = AudioObjectID(0)
-        guard read(AudioObjectID(kAudioObjectSystemObject),
-                   kAudioHardwarePropertyDefaultOutputDevice, &defaultDevice),
-              defaultDevice != 0 else { return nil }
-        var uid: CFString = "" as CFString
-        guard read(defaultDevice, kAudioDevicePropertyDeviceUID, &uid) else { return nil }
-        return uid as String
-    }
+    private static func hostDeviceUID() -> String? { AudioProperty.defaultDevice().flatMap(AudioProperty.uid(of:)) }
 }

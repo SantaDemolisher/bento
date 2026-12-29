@@ -150,18 +150,20 @@ final class AppVolumeMixer: ObservableObject {
     private var processMonitoringEnabled = false
     /// Whether this mixer started AirPlay tracking.
     private var airPlayActive = false
-    /// The global HAL listeners (devices, default output, process list), kept
-    /// so stop() can remove each one again when the mixer leaves the hub.
-    private var globalListeners: [AudioObjectPropertySelector] = []
-    /// Running-state listeners per live process object, kept so every
-    /// registration can be removed when the process disappears.
-    private var runningListeners: [AudioObjectID: Set<AudioObjectPropertySelector>] = [:]
+    /// The devices, the default outputs and the process list.
+    private lazy var systemListeners = AudioListeners { [weak self] _, selectors in self?.audioChanged(selectors) }
+    /// The running state of every live process object.
+    private lazy var runningListeners = AudioListeners { [weak self] _, selectors in self?.audioChanged(selectors) }
+    private lazy var outputControlListeners = AudioListeners { [weak self] device, _ in
+        DispatchQueue.main.async { self?.scheduleOutputControlRefresh(for: device) }
+    }
     /// The default in the last accepted snapshot, even when subscriptions failed.
     private var outputControlDeviceID: AudioObjectID?
-    private var outputControlListenerAddresses: [AudioObjectPropertyAddress] = []
-    private var outputControlListenerDevice: AudioObjectID? {
-        outputControlListenerAddresses.isEmpty ? nil : outputControlDeviceID
+    /// The controls that announce their changes. One of an output that is gone may never have been given back.
+    private var heardOutputControls: Set<AudioProperty> {
+        outputControlListeners.properties.filter { $0.object == outputControlDeviceID }
     }
+    private var outputControlListenerDevice: AudioObjectID? { heardOutputControls.first?.object }
     private var outputControlRefreshGeneration = 0
     private var nativeKeyReadGeneration: Int?
     private var stopped = false
@@ -270,13 +272,10 @@ final class AppVolumeMixer: ObservableObject {
             return
         }
         listenerInstalled = true
-        installListener(selector: kAudioHardwarePropertyServiceRestarted)
-        installListener(selector: kAudioHardwarePropertyDevices)
-        installListener(selector: kAudioHardwarePropertyDefaultOutputDevice)
-        installListener(selector: kAudioHardwarePropertyDefaultSystemOutputDevice)
-        if processMonitoringEnabled, Self.isSupported {
-            installListener(selector: kAudioHardwarePropertyProcessObjectList)
-        }
+        var changes = [kAudioHardwarePropertyServiceRestarted, kAudioHardwarePropertyDevices,
+                       kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultSystemOutputDevice]
+        if processMonitoringEnabled, Self.isSupported { changes.append(kAudioHardwarePropertyProcessObjectList) }
+        systemListeners.follow(Set(changes.map { AudioProperty(AudioProperty.server, $0) }))
         if wakeObserver == nil {
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification,
@@ -328,7 +327,7 @@ final class AppVolumeMixer: ObservableObject {
         // A refresh already reading the HAL must not publish into a mixer that
         // is no longer watching, nor re-register the listeners just removed.
         refresh.discardInFlight()
-        pruneRunningListeners(keeping: [])
+        runningListeners.follow([])
         removeGlobalListeners()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
@@ -358,27 +357,18 @@ final class AppVolumeMixer: ObservableObject {
     /// and it is not always the same one, so all it does is ask the main thread for a refresh and
     /// return. Everything the refresh then reads from the audio system happens away from the main
     /// thread.
-    ///
-    /// This is the plain callback rather than the closure form on purpose.
-    private static let listenerCallback: AudioObjectPropertyListenerProc = { _, count, addresses, client in
-        guard let client else { return noErr }
-        let mixer = Unmanaged<AppVolumeMixer>.fromOpaque(client).takeUnretainedValue()
-        let restarted = UnsafeBufferPointer(start: addresses, count: Int(count)).contains {
-            $0.mSelector == kAudioHardwarePropertyServiceRestarted
-        }
-        DispatchQueue.main.async {
-            if restarted { mixer.audioServiceRestarted() }
-            else { mixer.scheduleListenerRefresh() }
-        }
-        return noErr
+    private func audioChanged(_ selectors: [AudioObjectPropertySelector]) {
+        let restarted = selectors.contains(kAudioHardwarePropertyServiceRestarted)
+        DispatchQueue.main.async { restarted ? self.audioServiceRestarted() : self.scheduleListenerRefresh() }
     }
 
     private func audioServiceRestarted() {
         guard listenerInstalled, !stopped else { return }
         refresh.discardInFlight()
         stopEngines()
-        pruneRunningListeners(keeping: [])
+        runningListeners.follow([])
         removeGlobalListeners()
+        for listeners in [runningListeners, systemListeners, outputControlListeners] { listeners.serverRestarted() }
         // Even identical object IDs now belong to a new HAL session.
         apps = []
         backgroundEqualizerApps = []
@@ -386,75 +376,24 @@ final class AppVolumeMixer: ObservableObject {
         start()
     }
 
-    private static let outputControlListenerCallback: AudioObjectPropertyListenerProc = {
-        device, _, _, client in
-        guard let client else { return noErr }
-        let mixer = Unmanaged<AppVolumeMixer>.fromOpaque(client).takeUnretainedValue()
-        DispatchQueue.main.async { mixer.scheduleOutputControlRefresh(for: device) }
-        return noErr
-    }
-
-    /// Identifies these registrations as ours. Unretained is safe here and
-    /// only here: the mixer is a single instance that lives as long as the app.
-    private var listenerClient: UnsafeMutableRawPointer {
-        Unmanaged.passUnretained(self).toOpaque()
-    }
-
-    private func installListener(selector: AudioObjectPropertySelector) {
-        var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject),
-                                             &address,
-                                             Self.listenerCallback,
-                                             listenerClient) == noErr else { return }
-        globalListeners.append(selector)
-    }
-
     private func removeGlobalListeners() {
         guard listenerInstalled else { return }
         listenerInstalled = false
         removeOutputControlListeners()
-        for selector in globalListeners {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                     mScope: kAudioObjectPropertyScopeGlobal,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject),
-                                              &address,
-                                              Self.listenerCallback,
-                                              listenerClient)
-        }
-        globalListeners.removeAll()
+        systemListeners.follow([])
     }
 
     private func subscribeToOutputControls(of device: AudioObjectID?) {
         guard let device, outputControlListenerDevice == nil else { return }
-
-        let selectors = Self.outputVolumeSelectors + [kAudioDevicePropertyMute]
-        for selector in selectors {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectHasProperty(device, &address) else { continue }
-            if AudioObjectAddPropertyListener(device, &address,
-                                              Self.outputControlListenerCallback,
-                                              listenerClient) == noErr {
-                outputControlListenerAddresses.append(address)
-            }
-        }
+        outputControlListeners.follow(Set((Self.outputVolumeSelectors + [kAudioDevicePropertyMute]).map {
+            AudioProperty(device, $0, kAudioObjectPropertyScopeOutput)
+        }.filter(\.exists)))
     }
 
     private func removeOutputControlListeners() {
-        if let device = outputControlListenerDevice {
-            for var address in outputControlListenerAddresses {
-                AudioObjectRemovePropertyListener(device, &address,
-                                                  Self.outputControlListenerCallback,
-                                                  listenerClient)
-            }
-        }
+        outputControlListeners.follow([])
         outputControlDeviceID = nil
         volumeStepsNeedNativeKeys = false
-        outputControlListenerAddresses.removeAll()
         outputControlRefreshGeneration &+= 1
         outputControlLock.withLock { outputControlLifetime = UUID() }
         let pending = pendingOutputAdjustment
@@ -509,40 +448,12 @@ final class AppVolumeMixer: ObservableObject {
         }
     }
 
-    private func subscribeToRunningChanges(of object: AudioObjectID) {
-        for selector in Self.runningListenerSelectors
-        where runningListeners[object]?.contains(selector) != true {
-            var address = Self.runningAddress(selector)
-            if AudioObjectAddPropertyListener(object, &address,
-                                              Self.listenerCallback, listenerClient) == noErr {
-                runningListeners[object, default: []].insert(selector)
-            }
-        }
-    }
-
-    /// Drops the listeners of process objects that no longer exist.
-    private func pruneRunningListeners(keeping current: Set<AudioObjectID>) {
-        for object in runningListeners.keys.filter({ !current.contains($0) }) {
-            guard let selectors = runningListeners.removeValue(forKey: object) else { continue }
-            for selector in selectors {
-                var address = Self.runningAddress(selector)
-                AudioObjectRemovePropertyListener(object, &address,
-                                                  Self.listenerCallback, listenerClient)
-            }
-        }
-    }
-
-    /// Some HAL versions change IsRunningOutput without sending its listener notification.
-    private static let runningListenerSelectors: [AudioObjectPropertySelector] = [
-        kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyIsRunning,
-        kAudioProcessPropertyDevices,
-    ]
-
-    private static func runningAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector,
-                                   mScope: selector == kAudioProcessPropertyDevices
-                                       ? kAudioObjectPropertyScopeOutput : kAudioObjectPropertyScopeGlobal,
-                                   mElement: kAudioObjectPropertyElementMain)
+    /// What tells that a process started, stopped or moved its sound. Some HAL versions change
+    /// IsRunningOutput without sending its listener notification.
+    private static func runningProperties(of process: AudioObjectID) -> [AudioProperty] {
+        [AudioProperty(process, kAudioProcessPropertyIsRunningOutput),
+         AudioProperty(process, kAudioProcessPropertyIsRunning),
+         AudioProperty(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput)]
     }
 
     /// One hardware event fires several of the listeners above back-to-back (device list, default
@@ -589,12 +500,12 @@ final class AppVolumeMixer: ObservableObject {
     /// If this control has no listener, collect its actual level after the press.
     func refreshNativeKeyLevelIfUnobserved(_ key: PreciseVolumeMediaKey) {
         guard key != .play, let device = outputControlDeviceID else { return }
-        let observed = outputControlListenerAddresses.contains { address in
-            if key == .mute { return address.mSelector == kAudioDevicePropertyMute }
+        let observed = heardOutputControls.contains { property in
+            if key == .mute { return property.selector == kAudioDevicePropertyMute }
             if volumeStepsNeedNativeKeys {
-                return address.mSelector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume
+                return property.selector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume
             }
-            return Self.outputVolumeSelectors.contains(address.mSelector)
+            return Self.outputVolumeSelectors.contains(property.selector)
         }
         if observed { cancelUnobservedNativeKeyRead() }
         else { scheduleOutputControlRefresh(for: device, unobservedKey: true) }
@@ -1101,9 +1012,7 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     private static func requiresQuantizedOutputKeys(for device: AudioObjectID, ifTransportUnknown: Bool = true) -> Bool {
-        var transport: UInt32 = 0
-        guard read(device, kAudioDevicePropertyTransportType, &transport) else { return ifTransportUnknown }
-        return transport == kAudioDeviceTransportTypeUSB
+        AudioProperty.transport(of: device).map { $0 == kAudioDeviceTransportTypeUSB } ?? ifTransportUnknown
     }
 
     private static func volumeStepsNeedNativeKeys(for device: AudioObjectID?) -> Bool {
@@ -1112,43 +1021,33 @@ final class AppVolumeMixer: ObservableObject {
             && !hasSettableMainOutputScalar(for: device)
     }
 
+    private static func outputScalar(of device: AudioObjectID) -> AudioProperty {
+        AudioProperty(device, kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput)
+    }
+
     private static func hasSettableMainOutputScalar(for device: AudioObjectID) -> Bool {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
-                                                 mScope: kAudioObjectPropertyScopeOutput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var settable = DarwinBoolean(false)
-        return AudioObjectHasProperty(device, &address)
-            && AudioObjectIsPropertySettable(device, &address, &settable) == noErr && settable.boolValue
+        outputScalar(of: device).canSet
     }
 
     /// Virtual main volume can aggregate channels while preserving balance.
     private static func hasSettableScalarOutput(for device: AudioObjectID, matching volume: Double) -> Bool {
-        var actual: Float32 = 0
-        return hasSettableMainOutputScalar(for: device)
-            && read(device, kAudioDevicePropertyVolumeScalar, &actual, scope: kAudioObjectPropertyScopeOutput)
-            && actual.isFinite && abs(Double(actual) - volume) < 0.0001
+        guard hasSettableMainOutputScalar(for: device),
+              let actual = outputScalar(of: device).value(Float32(0)) else { return false }
+        return actual.isFinite && abs(Double(actual) - volume) < 0.0001
     }
 
     private static func quantizedOutputVolume(_ volume: Double, for device: AudioObjectID) -> Double? {
         var value = Float32(volume)
         for selector in [kAudioDevicePropertyVolumeScalarToDecibels, kAudioDevicePropertyVolumeDecibelsToScalar] {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            var size = UInt32(MemoryLayout<Float32>.size)
-            guard AudioObjectHasProperty(device, &address),
-                  AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
-                  size == UInt32(MemoryLayout<Float32>.size), value.isFinite else { return nil }
+            let conversion = AudioProperty(device, selector, kAudioObjectPropertyScopeOutput)
+            guard conversion.exists, conversion.read(into: &value) == MemoryLayout<Float32>.size,
+                  value.isFinite else { return nil }
         }
         return Double(value)
     }
 
     private static func setOutputScalarVolume(_ volume: Double, for device: AudioObjectID) -> Bool {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
-                                                 mScope: kAudioObjectPropertyScopeOutput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var value = Float32(volume)
-        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
+        outputScalar(of: device).set(Float32(volume)) == noErr
     }
 
     /// A value the UI would round to 100% counts as unity.
@@ -1803,12 +1702,9 @@ final class AppVolumeMixer: ObservableObject {
             return
         }
 
-        pruneRunningListeners(keeping: Set(snapshot.processObjects))
-        for object in snapshot.processObjects {
-            // Audio starting/stopping can leave the process object list
-            // unchanged — subscribe to its running-state properties.
-            subscribeToRunningChanges(of: object)
-        }
+        // Audio starting/stopping can leave the process object list
+        // unchanged — subscribe to its running-state properties.
+        runningListeners.follow(Set(snapshot.processObjects.flatMap(Self.runningProperties)))
 
         // The pass resolved volumes from a copy captured when it was requested,
         // and a write made while it read the HAL is newer than that copy.
@@ -1887,9 +1783,9 @@ final class AppVolumeMixer: ObservableObject {
         let defaultDevices = followsUniversalOutput ? defaultDevice.map {
             MixerRoutingSupport.outputDevices(of: $0.audioObjectID,
                                                subDeviceUIDs: subDeviceUIDs(of:),
-                                               deviceForUID: deviceID(forUID:))
+                                               deviceForUID: AudioProperty.device(uid:))
         } ?? [] : Set<AudioObjectID>()
-        let processObjects = audioProcessObjects()
+        let processObjects = AudioProperty.processes
         var next = processRows(for: processObjects, request: request,
                                availableUIDs: availableUIDs, defaultUID: defaultUID, known: &known)
         if MixerRoutingSupport.needsPersistentFinderRow(
@@ -1930,13 +1826,11 @@ final class AppVolumeMixer: ObservableObject {
             // Use only public, unambiguous hardware destinations for equalizer-
             // only taps. A process with multiple native streams retains them.
             let outputs = Dictionary(nextOutputDevices.filter {
-                $0.audioObjectID != 0 && !$0.isAirPlay && outputStreams($0.audioObjectID).count == 1
+                $0.audioObjectID != 0 && !$0.isAirPlay && outputStreams(of: $0.audioObjectID).count == 1
             }
                 .map { ($0.audioObjectID, $0.uid) }, uniquingKeysWith: { first, _ in first })
             func nativeOutput(for app: MixerApp) -> String? {
-                let devices = Set(app.audioObjects.flatMap {
-                    objectList($0, kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput)
-                })
+                let devices = Set(app.audioObjects.flatMap(AudioProperty.outputs(of:)))
                 let previous = request.previousEqualizerRoutes[app.id]
                 return MixerRoutingSupport.equalizerOutputUID(
                     processDevices: devices, listedOutputs: outputs,
@@ -1968,12 +1862,9 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     private static func backgroundEqualizerRow(for object: AudioObjectID, request: RefreshRequest) -> MixerApp? {
-        var running: UInt32 = 0
-        var pid: pid_t = -1
-        guard read(object, kAudioProcessPropertyPID, &pid), pid > 0, pid != request.ownPid else { return nil }
+        guard let pid = AudioProperty.pid(of: object), pid != request.ownPid else { return nil }
         let id = "background-audio:\(pid):\(object)"
-        _ = read(object, kAudioProcessPropertyIsRunningOutput, &running)
-        let isPlaying = running != 0
+        let isPlaying = AudioProperty(object, kAudioProcessPropertyIsRunningOutput).isOn
         guard isPlaying || request.previousEqualizerRoutes[id] != nil else { return nil }
         // A hidden regular app still opts out. Never pick it up as a
         // background process, or loop Bento's own rendered audio into a tap.
@@ -2000,8 +1891,7 @@ final class AppVolumeMixer: ObservableObject {
         var bypassed: Set<pid_t> = []
         var bundleHints: [pid_t: String] = [:]
         for object in processObjects {
-            var pid: pid_t = -1
-            guard Self.read(object, kAudioProcessPropertyPID, &pid), pid > 0, pid != request.ownPid else { continue }
+            guard let pid = AudioProperty.pid(of: object), pid != request.ownPid else { continue }
 
             // Show every regular app that holds an audio connection, not only the ones making sound
             // this instant, so apps are adjustable before they play and stay put between sounds.
@@ -2029,9 +1919,7 @@ final class AppVolumeMixer: ObservableObject {
                 bypassed.insert(owner)
             }
 
-            var running: UInt32 = 0
-            _ = Self.read(object, kAudioProcessPropertyIsRunningOutput, &running)
-            if running != 0 { playing.insert(owner) }
+            if AudioProperty(object, kAudioProcessPropertyIsRunningOutput).isOn { playing.insert(owner) }
 
             groups[owner, default: []].append(object)
             if bundleHints[owner] == nil { bundleHints[owner] = app.bundleHint }
@@ -2090,10 +1978,7 @@ final class AppVolumeMixer: ObservableObject {
             app.universalOutputRouteUID = nil
             guard let requestedUID, requestedUID == defaultUID,
                   !app.isBypassed, app.selectedOutputDeviceUID == nil else { return app }
-            let devices = app.audioObjects.reduce(into: Set<AudioObjectID>()) { devices, object in
-                devices.formUnion(objectList(object, kAudioProcessPropertyDevices,
-                                             scope: kAudioObjectPropertyScopeOutput))
-            }
+            let devices = Set(app.audioObjects.flatMap(AudioProperty.outputs(of:)))
             if MixerRoutingSupport.requiresUniversalOutputRouting(
                 requestedUID: requestedUID,
                 defaultUID: defaultUID,
@@ -2242,7 +2127,7 @@ final class AppVolumeMixer: ObservableObject {
     private func restoreLoweredOutputVolume() {
         halQueue.async(group: outputRestoration) {
             self.loweredOutputState.loweredOutput = Self.restoringLoweredOutputVolume(
-                self.loweredOutputState.loweredOutput, deviceID: Self.deviceID(forUID:))
+                self.loweredOutputState.loweredOutput, deviceID: AudioProperty.device(uid:))
         }
     }
 
@@ -2627,19 +2512,10 @@ final class AppVolumeMixer: ObservableObject {
 
     // MARK: - CoreAudio plumbing
 
-    /// Every process object the audio HAL knows about. The island's level
-    /// reader groups them by responsible app the same way this mixer does.
-    static func audioProcessObjects() -> [AudioObjectID] {
-        objectList(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
-    }
-
     /// The bundle id the audio HAL itself reports for a process object.
     private static func processBundleIdentifier(of object: AudioObjectID) -> String? {
         guard #available(macOS 14.4, *) else { return nil }
-        var bundleRef: CFString = "" as CFString
-        guard read(object, kAudioProcessPropertyBundleID, &bundleRef) else { return nil }
-        let bundleID = bundleRef as String
-        return bundleID.isEmpty ? nil : bundleID
+        return AudioProperty(object, kAudioProcessPropertyBundleID).text.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private static let outputVolumeSelectors: [AudioObjectPropertySelector] = [
@@ -2647,80 +2523,30 @@ final class AppVolumeMixer: ObservableObject {
         kAudioDevicePropertyVolumeScalar,
     ]
 
+    /// The level controls an output can have, the preferred one first.
+    private static func outputVolumeControls(of device: AudioObjectID) -> [AudioProperty] {
+        outputVolumeSelectors.map { AudioProperty(device, $0, kAudioObjectPropertyScopeOutput) }
+    }
+
     private static func outputVolume(for deviceID: AudioObjectID) -> Float32? {
-        for selector in outputVolumeSelectors {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectHasProperty(deviceID, &address) else { continue }
-            var volume: Float32 = 0
-            if read(deviceID, selector, &volume, scope: kAudioObjectPropertyScopeOutput) {
-                return volume
-            }
-        }
-        return nil
+        AudioProperty.first(of: outputVolumeControls(of: deviceID), Float32(0))
     }
 
     static func hasSettableOutputVolume(for deviceID: AudioObjectID) -> Bool {
-        for selector in outputVolumeSelectors {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectHasProperty(deviceID, &address) else { continue }
-            var isSettable = DarwinBoolean(false)
-            if AudioObjectIsPropertySettable(deviceID, &address, &isSettable) == noErr,
-               isSettable.boolValue {
-                return true
-            }
-        }
-        return false
+        outputVolumeControls(of: deviceID).contains(where: \.canSet)
     }
 
     private static func outputDevices(defaultUID: String?) -> [MixerOutputDevice] {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject),
-                                             &address, 0, nil, &size) == noErr else { return [] }
-        var deviceIDs = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),
-                                         &address, 0, nil, &size, &deviceIDs) == noErr else { return [] }
-
         var devices: [MixerOutputDevice] = []
-        for deviceID in deviceIDs {
-            let streams = outputStreams(deviceID)
-            guard !streams.isEmpty else { continue }
-
-            var isAlive: UInt32 = 1
-            if read(deviceID, kAudioDevicePropertyDeviceIsAlive, &isAlive), isAlive == 0 {
-                continue
+        for (deviceID, uid, name) in AudioProperty.devices(kAudioObjectPropertyScopeOutput)
+        where !AudioProperty(deviceID, kAudioDevicePropertyIsHidden).isOn {
+            func canBeDefault(_ selector: AudioObjectPropertySelector) -> Bool {
+                AudioProperty(deviceID, selector, kAudioObjectPropertyScopeOutput).isOn
             }
-            var isHidden: UInt32 = 0
-            if read(deviceID, kAudioDevicePropertyIsHidden, &isHidden), isHidden != 0 {
-                continue
+            let transportType = AudioProperty.transport(of: deviceID) ?? 0
+            let terminalTypes = outputStreams(of: deviceID).compactMap {
+                AudioProperty($0, kAudioStreamPropertyTerminalType).value(UInt32(kAudioStreamTerminalTypeUnknown))
             }
-            let canBeDefaultOutput = canBeDefault(deviceID,
-                                                  selector: kAudioDevicePropertyDeviceCanBeDefaultDevice)
-            let canBeDefaultSystemOutput = canBeDefault(
-                deviceID,
-                selector: kAudioDevicePropertyDeviceCanBeDefaultSystemDevice)
-
-            guard let uid = outputDeviceUID(for: deviceID), !uid.isEmpty else { continue }
-
-            var nameRef: CFString = "" as CFString
-            let name = read(deviceID, kAudioObjectPropertyName, &nameRef)
-                ? nameRef as String
-                : uid
-            guard !MicMuteSupport.isOwnDevice(name: name) else { continue }
-            let dataSourceName = outputDataSourceName(for: deviceID)
-            let terminalTypes: [UInt32] = streams.compactMap { stream in
-                var terminal: UInt32 = kAudioStreamTerminalTypeUnknown
-                return read(stream, kAudioStreamPropertyTerminalType, &terminal) ? terminal : nil
-            }
-            var transportType: UInt32 = 0
-            _ = read(deviceID, kAudioDevicePropertyTransportType, &transportType)
-
             devices.append(MixerOutputDevice(id: uid,
                                              uid: uid,
                                              name: name,
@@ -2728,11 +2554,12 @@ final class AppVolumeMixer: ObservableObject {
                                              isHeadphones: MixerRoutingSupport.outputLooksLikeHeadphones(
                                                 name: name,
                                                 uid: uid,
-                                                dataSourceName: dataSourceName,
+                                                dataSourceName: outputDataSourceName(for: deviceID),
                                                 terminalTypes: terminalTypes),
                                              isAirPlay: transportType == kAudioDeviceTransportTypeAirPlay,
-                                             canBeDefaultOutput: canBeDefaultOutput,
-                                             canBeDefaultSystemOutput: canBeDefaultSystemOutput,
+                                             canBeDefaultOutput: canBeDefault(kAudioDevicePropertyDeviceCanBeDefaultDevice),
+                                             canBeDefaultSystemOutput: canBeDefault(
+                                                kAudioDevicePropertyDeviceCanBeDefaultSystemDevice),
                                              priorityTier: MixerRoutingSupport.PriorityTier(
                                                 transportType: transportType),
                                              audioObjectID: deviceID))
@@ -2767,131 +2594,52 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     private static func outputDataSourceName(for deviceID: AudioObjectID) -> String? {
-        var dataSourceID: UInt32 = 0
-        guard read(deviceID,
-                   kAudioDevicePropertyDataSource,
-                   &dataSourceID,
-                   scope: kAudioObjectPropertyScopeOutput) else { return nil }
-
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDataSourceNameForIDCFString,
-            mScope: kAudioObjectPropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain)
-        var nameRef: CFString = "" as CFString
-        let status = withUnsafeMutablePointer(to: &dataSourceID) { dataSourcePointer in
-            withUnsafeMutablePointer(to: &nameRef) { namePointer in
-                var translation = AudioValueTranslation(
-                    mInputData: UnsafeMutableRawPointer(dataSourcePointer),
-                    mInputDataSize: UInt32(MemoryLayout<UInt32>.size),
-                    mOutputData: UnsafeMutableRawPointer(namePointer),
-                    mOutputDataSize: UInt32(MemoryLayout<CFString>.size))
-                var size = UInt32(MemoryLayout<AudioValueTranslation>.size)
-                return AudioObjectGetPropertyData(
-                    deviceID,
-                    &address,
-                    0,
-                    nil,
-                    &size,
-                    &translation)
+        let output = kAudioObjectPropertyScopeOutput
+        guard var source = AudioProperty(deviceID, kAudioDevicePropertyDataSource, output).value(UInt32(0))
+        else { return nil }
+        var name: Unmanaged<CFString>?
+        let translated = withUnsafeMutablePointer(to: &source) { source in
+            withUnsafeMutablePointer(to: &name) { name in
+                AudioProperty(deviceID, kAudioDevicePropertyDataSourceNameForIDCFString, output)
+                    .value(AudioValueTranslation(mInputData: source,
+                                                 mInputDataSize: UInt32(MemoryLayout<UInt32>.size),
+                                                 mOutputData: name,
+                                                 mOutputDataSize: UInt32(MemoryLayout<CFString>.size))) != nil
             }
         }
-        guard status == noErr else { return nil }
-        return nameRef as String
+        return translated ? name?.takeRetainedValue() as String? : nil
     }
 
     /// How many channels each output stream of a device carries, in order,
     /// empty when the device cannot say.
     fileprivate static func outputStreamChannels(of deviceID: AudioObjectID) -> [Int] {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
-                                                 mScope: kAudioDevicePropertyScopeOutput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size) == noErr,
-              size >= UInt32(MemoryLayout<AudioBufferList>.size) else { return [] }
-        let storage = UnsafeMutableRawPointer.allocate(
-            byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
-        defer { storage.deallocate() }
-        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, storage) == noErr else {
-            return []
-        }
-        return UnsafeMutableAudioBufferListPointer(
-            storage.assumingMemoryBound(to: AudioBufferList.self)).map { Int($0.mNumberChannels) }
+        AudioProperty(deviceID, kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyScopeOutput).channels ?? []
     }
 
-    fileprivate static func outputStreams(_ deviceID: AudioObjectID) -> [AudioStreamID] {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
-                                                 mScope: kAudioObjectPropertyScopeOutput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size) == noErr,
-              size >= MemoryLayout<AudioStreamID>.size else { return [] }
-        var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.size)
-        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &streams) == noErr else { return [] }
-        return Array(streams.prefix(Int(size) / MemoryLayout<AudioStreamID>.size))
-    }
-
-    private static func canBeDefault(_ deviceID: AudioObjectID,
-                                     selector: AudioObjectPropertySelector) -> Bool {
-        var value: UInt32 = 0
-        return read(deviceID, selector, &value, scope: kAudioObjectPropertyScopeOutput) && value != 0
+    fileprivate static func outputStreams(of deviceID: AudioObjectID) -> [AudioStreamID] {
+        AudioProperty(deviceID, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput).objects
     }
 
     private static func defaultOutputDeviceUID(
         selector: AudioObjectPropertySelector = kAudioHardwarePropertyDefaultOutputDevice
     ) -> String? {
-        var defaultDevice = AudioObjectID(0)
-        guard read(AudioObjectID(kAudioObjectSystemObject),
-                   selector, &defaultDevice),
-              defaultDevice != 0 else { return nil }
-        return outputDeviceUID(for: defaultDevice)
-    }
-
-    static func outputDeviceUID(for device: AudioObjectID) -> String? {
-        var uidRef: CFString = "" as CFString
-        guard read(device, kAudioDevicePropertyDeviceUID, &uidRef) else { return nil }
-        return uidRef as String
+        AudioProperty.defaultDevice(selector).flatMap(AudioProperty.uid(of:))
     }
 
     static func isOutputDeviceAlive(_ device: AudioObjectID) -> Bool {
-        var alive: UInt32 = 0
-        return read(device, kAudioDevicePropertyDeviceIsAlive, &alive) && alive == 1
+        AudioProperty(device, kAudioDevicePropertyDeviceIsAlive).value(UInt32(0)) == 1
     }
 
     private static func setDefaultDevice(_ deviceID: AudioObjectID,
                                          selector: AudioObjectPropertySelector) -> OSStatus {
-        var nextDeviceID = deviceID
-        var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject),
-                                          &address,
-                                          0,
-                                          nil,
-                                          UInt32(MemoryLayout<AudioObjectID>.size),
-                                          &nextDeviceID)
+        AudioProperty(AudioProperty.server, selector).set(deviceID)
     }
 
     private static func setOutputVolume(_ volume: Float32, for deviceID: AudioObjectID,
                                         permitsFallback: Bool = true) -> Bool {
         let clamped = min(max(volume, 0), 1)
-        for selector in outputVolumeSelectors {
-            var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            guard AudioObjectHasProperty(deviceID, &address) else { continue }
-
-            var isSettable = DarwinBoolean(false)
-            guard AudioObjectIsPropertySettable(deviceID, &address, &isSettable) == noErr,
-                  isSettable.boolValue else { continue }
-
-            var nextVolume = clamped
-            let status = AudioObjectSetPropertyData(deviceID,
-                                                    &address,
-                                                    0,
-                                                    nil,
-                                                    UInt32(MemoryLayout<Float32>.size),
-                                                    &nextVolume)
-            if status == noErr { return true }
+        for control in outputVolumeControls(of: deviceID) where control.canSet {
+            if control.set(clamped) == noErr { return true }
             if !permitsFallback { return false }
         }
         return false
@@ -2924,114 +2672,34 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     static func defaultOutputDeviceID() -> AudioObjectID? {
-        var device = AudioObjectID(0)
-        guard read(AudioObjectID(kAudioObjectSystemObject),
-                   kAudioHardwarePropertyDefaultOutputDevice, &device),
-              device != 0 else { return nil }
-        return device
+        AudioProperty.defaultDevice()
     }
 
     /// The mute switch can sit on the device as a whole or on each channel,
     /// depending on the driver, so both are tried before giving up.
-    private static func muteElements(for deviceID: AudioObjectID) -> [AudioObjectPropertyElement] {
-        [kAudioObjectPropertyElementMain, 1, 2]
+    private static func muteSwitches(of deviceID: AudioObjectID) -> [AudioProperty] {
+        [kAudioObjectPropertyElementMain, 1, 2].map {
+            AudioProperty(deviceID, kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, element: $0)
+        }
     }
 
     private static func outputMuted(for deviceID: AudioObjectID) -> Bool? {
-        for element in muteElements(for: deviceID) {
-            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: element)
-            guard AudioObjectHasProperty(deviceID, &address) else { continue }
-            var value: UInt32 = 0
-            var size = UInt32(MemoryLayout<UInt32>.size)
-            guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value) == noErr
-            else { continue }
-            return value != 0
-        }
-        return nil
+        AudioProperty.first(of: muteSwitches(of: deviceID), UInt32(0)).map { $0 != 0 }
     }
 
     @discardableResult
     private static func setOutputMuted(_ muted: Bool, for deviceID: AudioObjectID) -> Bool {
         var changed = false
-        for element in muteElements(for: deviceID) {
-            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
-                                                     mScope: kAudioObjectPropertyScopeOutput,
-                                                     mElement: element)
-            guard AudioObjectHasProperty(deviceID, &address) else { continue }
-            var settable = DarwinBoolean(false)
-            guard AudioObjectIsPropertySettable(deviceID, &address, &settable) == noErr,
-                  settable.boolValue else { continue }
-            var value: UInt32 = muted ? 1 : 0
-            if AudioObjectSetPropertyData(deviceID, &address, 0, nil,
-                                          UInt32(MemoryLayout<UInt32>.size), &value) == noErr {
-                changed = true
-            }
+        for control in muteSwitches(of: deviceID) where control.canSet {
+            if control.set(UInt32(muted ? 1 : 0)) == noErr { changed = true }
         }
         return changed
     }
 
-    /// A property holding a list of objects, empty when it cannot be read.
-    /// Only what the HAL actually returned counts, and never a zero ID.
-    fileprivate static func objectList(_ object: AudioObjectID,
-                                       _ selector: AudioObjectPropertySelector,
-                                       scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
-        var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                 mScope: scope,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr,
-              size >= UInt32(MemoryLayout<AudioObjectID>.size) else { return [] }
-        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &objects) == noErr else {
-            return []
-        }
-        return objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).filter { $0 != 0 }
-    }
-
     /// The UIDs of every device inside an aggregate, empty for any other
-    /// device. The list arrives retained, and is released here.
+    /// device.
     fileprivate static func subDeviceUIDs(of device: AudioObjectID) -> [String] {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioAggregateDevicePropertyFullSubDeviceList,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var list: Unmanaged<CFArray>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &list) == noErr,
-              size == UInt32(MemoryLayout<Unmanaged<CFArray>?>.size),
-              let list else { return [] }
-        return (list.takeRetainedValue() as? [String]) ?? []
-    }
-
-    /// The device the HAL knows by this UID, nil when none is connected.
-    fileprivate static func deviceID(forUID uid: String) -> AudioObjectID? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var qualifier = uid as CFString
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = withUnsafePointer(to: &qualifier) { pointer in
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
-                                       UInt32(MemoryLayout<CFString>.size), pointer, &size, &device)
-        }
-        return status == noErr && device != kAudioObjectUnknown ? device : nil
-    }
-
-    @discardableResult
-    fileprivate static func read<T>(_ object: AudioObjectID,
-                                    _ selector: AudioObjectPropertySelector,
-                                    _ value: inout T,
-                                    scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> Bool {
-        var address = AudioObjectPropertyAddress(mSelector: selector,
-                                                 mScope: scope,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size = UInt32(MemoryLayout<T>.size)
-        return withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size,
-                                       UnsafeMutableRawPointer(pointer)) == noErr
-        }
+        AudioProperty(device, kAudioAggregateDevicePropertyFullSubDeviceList).reference(CFArray.self) as? [String] ?? []
     }
 }
 
@@ -3075,12 +2743,8 @@ final class LevelCompensationWatch {
     /// Set when the watch follows every process but these.
     private let excluded: Set<AudioObjectID>?
     private let store: (Float) -> Void
-    /// Guards the listener bookkeeping, which a followed process list
-    /// changes on `queue` while `stopListening` may run on a teardown queue.
-    private let listenLock = NSLock()
-    private var listenedObjects: [AudioObjectID] = []
-    private var listensToProcessList = false
-    private var client: UnsafeMutableRawPointer?
+    /// Touched only on `queue`, once the watch has started.
+    private var listeners: AudioListeners?
     /// One read waits at most, however often a slider drag or a burst of announcements asks for
     /// one.
     private let pendingLock = NSLock()
@@ -3089,7 +2753,7 @@ final class LevelCompensationWatch {
     /// Serial, so two reads in a row cannot land out of order, and one per engine, so a read
     /// waiting on an output that is being reconfigured never holds back another engine's
     /// correction. The two values below are touched only on it.
-    private let queue = DispatchQueue(label: "com.sachinmitra.bento.mixer.level",
+    let queue = DispatchQueue(label: "com.sachinmitra.bento.mixer.level",
                                       qos: .userInitiated)
     private var lastDevices = Set<AudioObjectID>()
     private var lastReadAt: CFAbsoluteTime = 0
@@ -3110,18 +2774,7 @@ final class LevelCompensationWatch {
     static func started(objects: [AudioObjectID],
                         store: @escaping (Float) -> Void) -> LevelCompensationWatch {
         let watch = LevelCompensationWatch(objects: objects, store: store)
-        let client = Unmanaged.passRetained(watch).toOpaque()
-        for object in objects {
-            var address = Self.address
-            if AudioObjectAddPropertyListener(object, &address, Self.listener, client) == noErr {
-                watch.listenedObjects.append(object)
-            }
-        }
-        if watch.listenedObjects.isEmpty {
-            Unmanaged<LevelCompensationWatch>.fromOpaque(client).release()
-        } else {
-            watch.client = client
-        }
+        watch.listen()
         watch.queue.async {
             watch.read()
             watch.firstRead.signal()
@@ -3133,11 +2786,7 @@ final class LevelCompensationWatch {
     static func started(everyProcessExcept excluded: [AudioObjectID],
                         store: @escaping (Float) -> Void) -> LevelCompensationWatch {
         let watch = LevelCompensationWatch(objects: [], excluded: Set(excluded), store: store)
-        let client = Unmanaged.passRetained(watch).toOpaque()
-        watch.client = client
-        var address = Self.processListAddress
-        watch.listensToProcessList = AudioObjectAddPropertyListener(
-            AudioObjectID(kAudioObjectSystemObject), &address, Self.listener, client) == noErr
+        watch.listen()
         watch.queue.async {
             _ = watch.followProcessList()
             watch.read()
@@ -3175,78 +2824,40 @@ final class LevelCompensationWatch {
         }
     }
 
-    /// Removes the listeners on the engines' teardown queue, since a wedged HAL can park the
-    /// removal.
     func stop() {
-        // No tap, and so no watch, exists before macOS 14.4.
-        guard #available(macOS 14.4, *) else { return }
-        TapGainEngine.teardownQueue.addOperation { [weak self] in self?.stopListening() }
+        queue.async { [self] in listeners = nil }
     }
 
-    /// A removal the HAL refuses keeps this small object alive: a late callback is safer than one
-    /// into released memory.
-    private func stopListening() {
-        let (client, listened, processList) = listenLock.withLock {
-            defer {
-                self.client = nil
-                listenedObjects.removeAll()
-                listensToProcessList = false
-            }
-            return (self.client, listenedObjects, listensToProcessList)
-        }
-        guard let client else { return }
-        var removedAll = true
-        for object in listened {
-            var address = Self.address
-            let status = AudioObjectRemovePropertyListener(object, &address, Self.listener, client)
-            if status != noErr && status != kAudioHardwareBadObjectError {
-                removedAll = false
-            }
-        }
-        if processList {
-            var address = Self.processListAddress
-            if AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &address,
-                                                 Self.listener, client) != noErr {
-                removedAll = false
-            }
-        }
-        if removedAll { Unmanaged<LevelCompensationWatch>.fromOpaque(client).release() }
+    /// Before `queue` first runs.
+    private func listen() {
+        let listeners = AudioListeners { [weak self] object, _ in self?.changed(object) }
+        listeners.follow(followed)
+        self.listeners = listeners
+    }
+
+    /// The device list of a process announces changes only on the output scope.
+    private var followed: Set<AudioProperty> {
+        var followed = Set(objects.map { AudioProperty($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput) })
+        if excluded != nil { followed.insert(AudioProperty(AudioProperty.server, kAudioHardwarePropertyProcessObjectList)) }
+        return followed
     }
 
     /// Picks up the processes that arrived and lets go of those that left,
     /// answering whether anything changed. Runs on `queue` only.
     private func followProcessList() -> Bool {
         guard let excluded else { return false }
-        let current = AppVolumeMixer.audioProcessObjects().filter { $0 != 0 && !excluded.contains($0) }
+        let current = AudioProperty.processes.filter { !excluded.contains($0) }
         guard Set(current) != Set(objects) else { return false }
         objects = current
-        listenLock.withLock {
-            // Stopped: nothing may be added that no one would remove.
-            guard let client else { return }
-            let changes = MixerRoutingSupport.listenerChanges(listened: Set(listenedObjects),
-                                                              wanted: Set(current))
-            listenedObjects.removeAll { object in
-                guard changes.remove.contains(object) else { return false }
-                var address = Self.address
-                let status = AudioObjectRemovePropertyListener(object, &address, Self.listener, client)
-                // A process that quit took its listener with it.
-                return status == noErr || status == kAudioHardwareBadObjectError
-            }
-            for object in changes.add {
-                var address = Self.address
-                if AudioObjectAddPropertyListener(object, &address, Self.listener, client) == noErr {
-                    listenedObjects.append(object)
-                }
-            }
-        }
+        // Nil once stopped: nothing may be added that no one would remove.
+        listeners?.follow(followed)
         return true
     }
 
     /// Runs on `queue` only.
     private func read() {
         lastReadAt = CFAbsoluteTimeGetCurrent()
-        var devices = Set<AudioObjectID>()
-        for object in objects { devices.formUnion(Self.processOutputDevices(of: object)) }
+        let devices = Set(objects.flatMap(AudioProperty.outputs(of:)))
         if let first = MixerRoutingSupport.tapLevelBeforeReading(
             devices: devices,
             lastDevices: lastDevices,
@@ -3259,18 +2870,12 @@ final class LevelCompensationWatch {
             streamChannels: devices.map { Self.stereoStreamChannels(of: $0) })))
     }
 
-    /// The outputs a process plays to right now, empty while it plays nothing.
-    /// A process on an aggregate lists the devices inside it.
-    private static func processOutputDevices(of process: AudioObjectID) -> [AudioObjectID] {
-        AppVolumeMixer.objectList(process, address.mSelector, scope: address.mScope)
-    }
-
     /// The default output as an app's own outputs would list it.
     private static func defaultOutputDevices() -> Set<AudioObjectID> {
-        guard let output = AppVolumeMixer.defaultOutputDeviceID() else { return [] }
+        guard let output = AudioProperty.defaultDevice() else { return [] }
         return MixerRoutingSupport.outputDevices(of: output,
                                                  subDeviceUIDs: AppVolumeMixer.subDeviceUIDs(of:),
-                                                 deviceForUID: AppVolumeMixer.deviceID(forUID:))
+                                                 deviceForUID: AudioProperty.device(uid:))
     }
 
     /// Channels of the output stream a stereo app plays into on this device,
@@ -3278,34 +2883,20 @@ final class LevelCompensationWatch {
     private static func stereoStreamChannels(of deviceID: AudioObjectID) -> Int? {
         let streams = AppVolumeMixer.outputStreamChannels(of: deviceID)
         guard !streams.isEmpty else { return nil }
-        var stereoPair: (UInt32, UInt32) = (1, 2)
-        _ = AppVolumeMixer.read(deviceID, kAudioDevicePropertyPreferredChannelsForStereo, &stereoPair,
-                                scope: kAudioObjectPropertyScopeOutput)
+        let stereoPair = AudioProperty(deviceID, kAudioDevicePropertyPreferredChannelsForStereo,
+                                       kAudioObjectPropertyScopeOutput).value((UInt32(1), UInt32(2)))
         return MixerRoutingSupport.stereoStreamChannels(streamChannels: streams,
-                                                        preferredLeftChannel: Int(stereoPair.0))
+                                                        preferredLeftChannel: Int(stereoPair?.0 ?? 1))
     }
 
-    /// The device list announces changes only on the output scope.
-    private static let address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyDevices,
-                                                            mScope: kAudioObjectPropertyScopeOutput,
-                                                            mElement: kAudioObjectPropertyElementMain)
-
-    private static let processListAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyProcessObjectList,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain)
-
-    private static let listener: AudioObjectPropertyListenerProc = { object, _, _, client in
-        guard let client else { return noErr }
-        let watch = Unmanaged<LevelCompensationWatch>.fromOpaque(client).takeUnretainedValue()
-        if object == AudioObjectID(kAudioObjectSystemObject) {
-            watch.queue.async {
-                if watch.followProcessList() { watch.refresh(immediately: true) }
-            }
-        } else {
-            watch.refresh(immediately: true)
+    private func changed(_ object: AudioObjectID) {
+        guard object == AudioProperty.server else {
+            refresh(immediately: true)
+            return
         }
-        return noErr
+        queue.async { [self] in
+            if followProcessList() { refresh(immediately: true) }
+        }
     }
 }
 
@@ -3335,7 +2926,7 @@ final class AtomicFloatBox {
 /// Observes the contract captured by one IO callback. A format notification suspends rendering
 /// immediately; HAL reads happen on a separate queue.
 @available(macOS 14.4, *)
-private final class MixerTapConfiguration {
+final class MixerTapConfiguration {
     struct Source {
         let device: AudioObjectID
         let stream: AudioObjectID
@@ -3356,14 +2947,13 @@ private final class MixerTapConfiguration {
     var canRender: Bool { rendering.value != 0 }
     var requiresRebuild: Bool { invalidated.value != 0 }
 
-    private let queue = DispatchQueue(label: "com.sachinmitra.bento.mixer.format", qos: .userInitiated)
+    let queue = DispatchQueue(label: "com.sachinmitra.bento.mixer.format", qos: .userInitiated)
     private let lock = NSLock()
     private var pending = false
     private var immediatePending = false
     private var stopped = false
     private var lastReadAt: CFAbsoluteTime = 0
-    private var registrations: [(AudioObjectID, AudioObjectPropertyAddress)] = []
-    private var client: UnsafeMutableRawPointer?
+    private var listeners: AudioListeners?
 
     init(tap: AudioObjectID, aggregate: AudioObjectID, objects: [AudioObjectID],
          source: Source?, format: MixerTapFormat, sampleRate: Double, outputChannels: [Int],
@@ -3382,35 +2972,22 @@ private final class MixerTapConfiguration {
 
     @discardableResult
     func start() -> Bool {
-        let client = Unmanaged.passRetained(self).toOpaque()
-        self.client = client
-        var properties: [(AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope)] = [
-            (tap, kAudioTapPropertyFormat, kAudioObjectPropertyScopeGlobal),
-            (aggregate, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal),
-            (aggregate, kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput),
-            (aggregate, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput),
+        var properties: Set = [
+            AudioProperty(tap, kAudioTapPropertyFormat),
+            AudioProperty(aggregate, kAudioDevicePropertyNominalSampleRate),
+            AudioProperty(aggregate, kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput),
+            AudioProperty(aggregate, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput),
         ]
-        properties += outputFormats.keys.map {
-            ($0, kAudioStreamPropertyVirtualFormat, kAudioObjectPropertyScopeGlobal)
-        }
+        properties.formUnion(outputFormats.keys.map(Self.format))
         if let source {
-            if outputFormats[source.stream] == nil {
-                properties.append((source.stream, kAudioStreamPropertyVirtualFormat, kAudioObjectPropertyScopeGlobal))
-            }
-            properties += objects.map { ($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput) }
+            properties.insert(Self.format(of: source.stream))
+            properties.formUnion(objects.map {
+                AudioProperty($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput)
+            })
         }
-        for (object, selector, scope) in properties {
-            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
-                                                     mElement: kAudioObjectPropertyElementMain)
-            if AudioObjectAddPropertyListener(object, &address, Self.listener, client) == noErr {
-                registrations.append((object, address))
-            }
-        }
-        if registrations.isEmpty {
-            self.client = nil
-            Unmanaged<MixerTapConfiguration>.fromOpaque(client).release()
-        }
-        guard registrations.count == properties.count else {
+        let listeners = AudioListeners { [weak self] _, _ in self?.refresh(immediately: true, suspend: true) }
+        self.listeners = listeners
+        guard listeners.follow(properties) else {
             stop()
             return false
         }
@@ -3457,24 +3034,16 @@ private final class MixerTapConfiguration {
     }
 
     private func isCurrent() -> Bool {
-        var currentFormat = AudioStreamBasicDescription()
-        var currentRate: Float64 = 0
-        guard AppVolumeMixer.read(tap, kAudioTapPropertyFormat, &currentFormat),
-              MixerTapFormat(currentFormat) == format,
-              AppVolumeMixer.read(aggregate, kAudioDevicePropertyNominalSampleRate, &currentRate),
-              currentRate == sampleRate,
+        guard Self.read(AudioProperty(tap, kAudioTapPropertyFormat)) == format,
+              AudioProperty(aggregate, kAudioDevicePropertyNominalSampleRate).value(Float64(0)) == sampleRate,
               AppVolumeMixer.outputStreamChannels(of: aggregate) == outputChannels,
-              Set(AppVolumeMixer.outputStreams(aggregate)) == Set(outputFormats.keys) else { return false }
+              Set(AppVolumeMixer.outputStreams(of: aggregate)) == Set(outputFormats.keys) else { return false }
         for (stream, expected) in outputFormats {
-            guard AppVolumeMixer.read(stream, kAudioStreamPropertyVirtualFormat, &currentFormat),
-                  MixerTapFormat(currentFormat, allowNonInterleaved: true) == expected else { return false }
+            guard Self.read(Self.format(of: stream), allowNonInterleaved: true) == expected else { return false }
         }
         if let source {
-            guard AppVolumeMixer.read(source.stream, kAudioStreamPropertyVirtualFormat, &currentFormat),
-                  MixerTapFormat(currentFormat) == source.format else { return false }
-            let devices = Set(objects.flatMap {
-                AppVolumeMixer.objectList($0, kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput)
-            })
+            guard Self.read(Self.format(of: source.stream)) == source.format else { return false }
+            let devices = Set(objects.flatMap(AudioProperty.outputs(of:)))
             // Silence alone does not move the app. A resumed process on a
             // different output needs a new capture even if its target stayed.
             guard devices.isEmpty || devices == [source.device] else { return false }
@@ -3483,30 +3052,20 @@ private final class MixerTapConfiguration {
     }
 
     func stop() {
-        let client = lock.withLock {
+        lock.withLock {
             stopped = true
             rendering.value = 0
-            defer { self.client = nil }
-            return self.client
-        }
-        guard let client else { return }
-        let registrations = self.registrations
-        TapGainEngine.teardownQueue.addOperation {
-            var removedAll = true
-            for (object, storedAddress) in registrations {
-                var address = storedAddress
-                let status = AudioObjectRemovePropertyListener(object, &address, Self.listener, client)
-                if status != noErr && status != kAudioHardwareBadObjectError { removedAll = false }
-            }
-            if removedAll { Unmanaged<MixerTapConfiguration>.fromOpaque(client).release() }
+            listeners = nil
         }
     }
 
-    private static let listener: AudioObjectPropertyListenerProc = { _, _, _, client in
-        guard let client else { return noErr }
-        let watch = Unmanaged<MixerTapConfiguration>.fromOpaque(client).takeUnretainedValue()
-        watch.refresh(immediately: true, suspend: true)
-        return noErr
+    static func format(of stream: AudioStreamID) -> AudioProperty {
+        AudioProperty(stream, kAudioStreamPropertyVirtualFormat)
+    }
+
+    static func read(_ property: AudioProperty, allowNonInterleaved: Bool = false) -> MixerTapFormat? {
+        property.value(AudioStreamBasicDescription())
+            .flatMap { MixerTapFormat($0, allowNonInterleaved: allowNonInterleaved) }
     }
 }
 
@@ -3584,29 +3143,16 @@ private final class TapGainEngine: GainEngine {
             levelWatch = LevelCompensationWatch.started(objects: objects) { compensation.value = $0 }
         }
 
-        let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Bento Mixer",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceMainSubDeviceKey: outputDeviceUID,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputDeviceUID]],
-            kAudioAggregateDeviceTapListKey: [[
-                kAudioSubTapUIDKey: capture.uid,
-                kAudioSubTapDriftCompensationKey: true,
-            ]],
-            kAudioAggregateDeviceTapAutoStartKey: true,
-        ]
-        guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID) == noErr,
-              aggregateID != 0 else {
+        guard let aggregate = PrivateAudioDevice.make(name: "Bento Mixer", clock: outputDeviceUID, tap: capture.uid) else {
             // Fully initialized from here, so deinit calls stop() too. One
             // stop() tears down once and leaves nothing for the second.
-            aggregateID = 0
             stop()
             return nil
         }
+        aggregateID = aggregate
 
         let box = gainBox
-        guard let sampleRate = Self.nominalSampleRate(of: aggregateID) else {
+        guard let sampleRate = AudioProperty.sampleRate(of: aggregateID) else {
             stop()
             return nil
         }
@@ -3724,12 +3270,6 @@ private final class TapGainEngine: GainEngine {
         return queue
     }()
 
-    fileprivate static func nominalSampleRateAddress() -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
-                                   mScope: kAudioObjectPropertyScopeGlobal,
-                                   mElement: kAudioObjectPropertyElementMain)
-    }
-
     private struct Capture {
         let id: AudioObjectID
         let uid: String
@@ -3751,9 +3291,7 @@ private final class TapGainEngine: GainEngine {
         guard let uuid = createPrivateAudioTap(deviceUID == nil ? .stereoMixdown : .deviceStream,
                                                processes: objects as [NSNumber], deviceUID: deviceUID,
                                                name: nil, muteBehavior: .mutedWhenTapped, id: &tap) else { return nil }
-        var asbd = AudioStreamBasicDescription()
-        guard AppVolumeMixer.read(tap, kAudioTapPropertyFormat, &asbd),
-              let format = MixerTapFormat(asbd),
+        guard let format = MixerTapConfiguration.read(AudioProperty(tap, kAudioTapPropertyFormat)),
               source == nil || format == source?.format else {
             AudioHardwareDestroyProcessTap(tap)
             return nil
@@ -3763,38 +3301,25 @@ private final class TapGainEngine: GainEngine {
 
     private static func deviceStreamSource(objects: [AudioObjectID], outputDeviceUID: String)
         -> MixerTapConfiguration.Source? {
-        guard let device = AppVolumeMixer.deviceID(forUID: outputDeviceUID) else { return nil }
-        let streams = AppVolumeMixer.outputStreams(device)
+        guard let device = AudioProperty.device(uid: outputDeviceUID) else { return nil }
+        let streams = AppVolumeMixer.outputStreams(of: device)
         guard streams.count == 1, let stream = streams.first else { return nil }
-        var asbd = AudioStreamBasicDescription()
-        var startingChannel: UInt32 = 0
-        guard AppVolumeMixer.read(stream, kAudioStreamPropertyVirtualFormat, &asbd),
-              AppVolumeMixer.read(stream, kAudioStreamPropertyStartingChannel, &startingChannel),
-              let format = MixerTapFormat(asbd) else { return nil }
-        let devices = objects.map {
-            AppVolumeMixer.objectList($0, kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput)
-        }
-        guard MixerTapFormat.usesDeviceStream(processDevices: devices, outputDevice: device,
+        guard let format = MixerTapConfiguration.read(MixerTapConfiguration.format(of: stream)),
+              let startingChannel = AudioProperty(stream, kAudioStreamPropertyStartingChannel).value(UInt32(0))
+        else { return nil }
+        guard MixerTapFormat.usesDeviceStream(processDevices: objects.map(AudioProperty.outputs(of:)), outputDevice: device,
                                               streamCount: streams.count, startingChannel: startingChannel,
                                               format: format) else { return nil }
         return MixerTapConfiguration.Source(device: device, stream: stream, format: format)
     }
 
-    private static func nominalSampleRate(of deviceID: AudioObjectID) -> Double? {
-        var sampleRate: Float64 = 0
-        guard AppVolumeMixer.read(deviceID, kAudioDevicePropertyNominalSampleRate, &sampleRate),
-              sampleRate.isFinite, sampleRate > 0 else { return nil }
-        return sampleRate
-    }
-
     private static func outputFormats(of deviceID: AudioObjectID) -> [AudioObjectID: MixerTapFormat]? {
-        let streams = AppVolumeMixer.outputStreams(deviceID)
+        let streams = AppVolumeMixer.outputStreams(of: deviceID)
         guard !streams.isEmpty else { return nil }
         var formats: [AudioObjectID: MixerTapFormat] = [:]
         for stream in streams {
-            var asbd = AudioStreamBasicDescription()
-            guard AppVolumeMixer.read(stream, kAudioStreamPropertyVirtualFormat, &asbd),
-                  let format = MixerTapFormat(asbd, allowNonInterleaved: true) else { return nil }
+            guard let format = MixerTapConfiguration.read(MixerTapConfiguration.format(of: stream),
+                                                          allowNonInterleaved: true) else { return nil }
             formats[stream] = format
         }
         return formats
@@ -3821,17 +3346,7 @@ private final class TapGainEngine: GainEngine {
             AudioDeviceStop(aggregateID, ioProc)
         }
 
-        Self.teardownQueue.addOperation {
-            if let ioProc, aggregateID != 0 {
-                AudioDeviceDestroyIOProcID(aggregateID, ioProc)
-            }
-            if aggregateID != 0 {
-                AudioHardwareDestroyAggregateDevice(aggregateID)
-            }
-            if tapID != 0 {
-                AudioHardwareDestroyProcessTap(tapID)
-            }
-        }
+        Self.teardownQueue.addOperation { PrivateAudioDevice.destroy(aggregateID, ioProc: ioProc, tap: tapID) }
     }
 
     deinit { stop() }
@@ -3869,8 +3384,7 @@ private final class AirPlayGainEngine: GainEngine {
     private let ringBuffer: AudioRingBuffer
     /// This engine's own lane in the AirPlay mix; ended once, by this engine.
     private var registration: AirPlayStreamRegistration?
-    /// The ring, retained for the sample-rate listener while it is installed.
-    private var rateListenerClient: UnsafeMutableRawPointer?
+    private var rateListeners: AudioListeners?
 
     init?(appID: String, objects: [AudioObjectID], gain: Float, clockDeviceUID: String,
           equalizerPreset: AtomicFloatBox?, playback: AtomicFloatBox) {
@@ -3890,30 +3404,16 @@ private final class AirPlayGainEngine: GainEngine {
         let compensation = compensationBox
         levelWatch = LevelCompensationWatch.started(objects: objects) { compensation.value = $0 }
 
-        let aggregate: [String: Any] = [
-            // A fixed name, listed in MicMuteSupport.ownDeviceNames, so no
-            // device list ever offers this private aggregate as an output.
-            kAudioAggregateDeviceNameKey: "Bento AirPlay",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceMainSubDeviceKey: clockDeviceUID,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: clockDeviceUID]],
-            kAudioAggregateDeviceTapListKey: [[
-                kAudioSubTapUIDKey: uuid.uuidString,
-                kAudioSubTapDriftCompensationKey: true,
-            ]],
-            kAudioAggregateDeviceTapAutoStartKey: true,
-        ]
-        guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID) == noErr,
-              aggregateID != 0 else {
+        guard let aggregate = PrivateAudioDevice.make(name: "Bento AirPlay", clock: clockDeviceUID, tap: uuid.uuidString) else {
             // Not fully initialized yet, so no deinit follows: clean up here.
             levelWatch?.stop()
             AudioHardwareDestroyProcessTap(tapID)
             return nil
         }
+        aggregateID = aggregate
 
-        let tapChannels = Self.tapChannels(of: tapID)
-        let sampleRate = Self.nominalSampleRate(of: aggregateID)
+        let tapChannels = AudioProperty.tapChannels(of: tapID)
+        let sampleRate = AudioProperty.sampleRate(of: aggregateID) ?? AudioRingBuffer.usualRate
         self.ringBuffer = AudioRingBuffer(sampleRate: sampleRate, equalizerPreset: equalizerPreset.map { setting in
             { MixerEqualizerPreset(rawValue: Int(setting.value)) ?? .off }
         })
@@ -3971,23 +3471,11 @@ private final class AirPlayGainEngine: GainEngine {
     /// Keeps the ring's rate current when the clock device renegotiates it under the running tap,
     /// the same way the device engines follow it for their limiter.
     private func startWatchingSampleRate() {
-        var address = TapGainEngine.nominalSampleRateAddress()
-        let client = Unmanaged.passRetained(ringBuffer).toOpaque()
-        guard AudioObjectAddPropertyListener(aggregateID, &address,
-                                             Self.sampleRateListener, client) == noErr else {
-            Unmanaged<AudioRingBuffer>.fromOpaque(client).release()
-            return
+        let listeners = AudioListeners { [weak ringBuffer] device, _ in
+            TapGainEngine.rateQueue.async { ringBuffer?.sampleRate = AudioProperty.sampleRate(of: device) ?? AudioRingBuffer.usualRate }
         }
-        rateListenerClient = client
-    }
-
-    private static let sampleRateListener: AudioObjectPropertyListenerProc = { deviceID, _, _, client in
-        guard let client else { return noErr }
-        let ring = Unmanaged<AudioRingBuffer>.fromOpaque(client).takeUnretainedValue()
-        TapGainEngine.rateQueue.async {
-            ring.sampleRate = nominalSampleRate(of: deviceID)
-        }
-        return noErr
+        listeners.follow([AudioProperty(aggregateID, kAudioDevicePropertyNominalSampleRate)])
+        rateListeners = listeners
     }
 
     func stop() {
@@ -3996,11 +3484,10 @@ private final class AirPlayGainEngine: GainEngine {
         let aggregate = aggregateID
         let tap = tapID
         let proc = ioProc
-        let listenerClient = rateListenerClient
         self.aggregateID = 0
         self.tapID = 0
         self.ioProc = nil
-        rateListenerClient = nil
+        rateListeners = nil
         levelWatch?.stop()
         levelWatch = nil
 
@@ -4010,46 +3497,10 @@ private final class AirPlayGainEngine: GainEngine {
 
         // The same bounded queue as the device engines: a teardown parked in a
         // wedged HAL must not take the shared thread pool with it (issue #971).
-        TapGainEngine.teardownQueue.addOperation {
-            if let listenerClient {
-                var mayRelease = aggregate == 0
-                if aggregate != 0 {
-                    var address = TapGainEngine.nominalSampleRateAddress()
-                    let status = AudioObjectRemovePropertyListener(
-                        aggregate, &address, Self.sampleRateListener, listenerClient)
-                    mayRelease = status == noErr || status == kAudioHardwareBadObjectError
-                }
-                // A late callback is safer than reading a released ring.
-                if mayRelease {
-                    Unmanaged<AudioRingBuffer>.fromOpaque(listenerClient).release()
-                }
-            }
-            if let proc, aggregate != 0 {
-                AudioDeviceDestroyIOProcID(aggregate, proc)
-            }
-            if aggregate != 0 {
-                AudioHardwareDestroyAggregateDevice(aggregate)
-            }
-            if tap != 0 {
-                AudioHardwareDestroyProcessTap(tap)
-            }
-        }
+        TapGainEngine.teardownQueue.addOperation { PrivateAudioDevice.destroy(aggregate, ioProc: proc, tap: tap) }
     }
 
     deinit { stop() }
-
-    private static func tapChannels(of tapID: AudioObjectID) -> Int {
-        var format = AudioStreamBasicDescription()
-        guard AppVolumeMixer.read(tapID, kAudioTapPropertyFormat, &format),
-              format.mChannelsPerFrame > 0 else { return 2 }
-        return Int(format.mChannelsPerFrame)
-    }
-
-    private static func nominalSampleRate(of deviceID: AudioObjectID) -> Double {
-        var rate: Double = 44_100
-        _ = AppVolumeMixer.read(deviceID, kAudioDevicePropertyNominalSampleRate, &rate)
-        return rate > 0 ? rate : 44_100
-    }
 }
 
 #if BENTO_DEVELOPMENT

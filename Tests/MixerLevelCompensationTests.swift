@@ -4,142 +4,140 @@
 import CoreAudio
 import Foundation
 
-/// The complete production watch is extracted on every test build. Only its
-/// queues and HAL transport are replaced, so no audio device is touched.
+/// The real watch and the real listeners, asking a made-up sound server.
 enum MixerLevelCompensationContract {
-    final class DispatchQueue {
-        private var jobs: [() -> Void] = []
-        init(label: String, qos: DispatchQoS) {}
-        func async(execute work: @escaping () -> Void) { jobs.append(work) }
-        func run() {
-            while !jobs.isEmpty { jobs.removeFirst()() }
-        }
-    }
+    private static let process: AudioObjectID = 41
+    private static let processList = AudioProperty(AudioProperty.server, kAudioHardwarePropertyProcessObjectList)
 
-    final class OperationQueue {
-        private var jobs: [() -> Void] = []
-        func addOperation(_ work: @escaping () -> Void) { jobs.append(work) }
-        func run() {
-            while !jobs.isEmpty { jobs.removeFirst()() }
-        }
-    }
-
-    enum TapGainEngine { static let teardownQueue = OperationQueue() }
-
-    enum HAL {
-        struct Registration {
-            let object: AudioObjectID
-            let address: AudioObjectPropertyAddress
-            let callback: AudioObjectPropertyListenerProc
-            let client: UnsafeMutableRawPointer?
-        }
-
-        static var processes: [AudioObjectID] = []
-        static var registrations: [Registration] = []
-        static var removalStatus: OSStatus = noErr
-        static var removalAttempts: [AudioObjectID] = []
-
-        static func AddPropertyListener(_ object: AudioObjectID,
-                                        _ address: UnsafePointer<AudioObjectPropertyAddress>,
-                                        _ callback: @escaping AudioObjectPropertyListenerProc,
-                                        _ client: UnsafeMutableRawPointer?) -> OSStatus {
-            registrations.append(Registration(object: object, address: address.pointee,
-                                              callback: callback, client: client))
-            return noErr
-        }
-
-        static func RemovePropertyListener(_ object: AudioObjectID,
-                                           _ address: UnsafePointer<AudioObjectPropertyAddress>,
-                                           _ callback: AudioObjectPropertyListenerProc,
-                                           _ client: UnsafeMutableRawPointer?) -> OSStatus {
-            removalAttempts.append(object)
-            let status = object == AudioObjectID(kAudioObjectSystemObject) ? noErr : removalStatus
-            if status == noErr || status == kAudioHardwareBadObjectError {
-                registrations.removeAll { $0.object == object && $0.client == client }
-            }
-            return status
-        }
-
-        static func announce(_ object: AudioObjectID) {
-            for registration in registrations.filter({ $0.object == object }) {
-                var address = registration.address
-                _ = registration.callback(object, 1, &address, registration.client)
-            }
-        }
-    }
-
-    enum AppVolumeMixer {
-        static func audioProcessObjects() -> [AudioObjectID] { HAL.processes }
-        static func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                               scope: AudioObjectPropertyScope) -> [AudioObjectID] { [] }
-        static func defaultOutputDeviceID() -> AudioObjectID? { nil }
-        static func subDeviceUIDs(of device: AudioObjectID) -> [String] { [] }
-        static func deviceID(forUID uid: String) -> AudioObjectID? { nil }
-        static func outputStreamChannels(of device: AudioObjectID) -> [Int] { [] }
-        static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                            _ value: inout T, scope: AudioObjectPropertyScope) -> Bool { false }
+    private static func outputs(_ process: AudioObjectID) -> AudioProperty {
+        AudioProperty(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput)
     }
 
     static func run(_ suite: TestSuite) {
-        guard #available(macOS 14.4, *) else { return }
-        removalContract(suite, initial: noErr, final: noErr, name: "successful removal")
-        removalContract(suite, initial: kAudioHardwareBadObjectError, final: kAudioHardwareBadObjectError,
-                        name: "vanished process")
-        removalContract(suite, initial: kAudioHardwareUnspecifiedError, final: noErr,
-                        name: "removal that succeeds during stop")
-        removalContract(suite, initial: kAudioHardwareUnspecifiedError, final: kAudioHardwareUnspecifiedError,
-                        name: "removal still refused during stop")
+        listeners(suite)
+        followedProcesses(suite)
+        level(suite)
     }
 
-    private static func removalContract(_ suite: TestSuite, initial: OSStatus, final: OSStatus, name: String) {
-        let process: AudioObjectID = 41
-        HAL.processes = [process]
-        HAL.registrations = []
-        HAL.removalAttempts = []
-        HAL.removalStatus = initial
-        var watch: LevelCompensationWatch? = LevelCompensationWatch.started(everyProcessExcept: [99]) { _ in }
-        watch?.queue.run()
-        weak var weakWatch: LevelCompensationWatch?
-        weakWatch = watch
-        let client = HAL.registrations.first { $0.object == process }?.client
-
-        // An unreadable process list also appears empty; it does not prove
-        // that the previous process objects and their listeners are gone.
-        HAL.processes = []
-        HAL.announce(AudioObjectID(kAudioObjectSystemObject))
-        watch?.queue.run()
-        let removalFailed = initial != noErr && initial != kAudioHardwareBadObjectError
-        suite.expect(watch?.listenedObjects.contains(process) == removalFailed,
-                     "\(name) tracks an incremental removal until success or a vanished object")
-        suite.expect(HAL.registrations.contains { $0.object == process } == removalFailed,
-                     "\(name) keeps bookkeeping consistent with the installed callbacks")
-
-        HAL.removalStatus = final
-        watch?.stop()
-        TapGainEngine.teardownQueue.run()
-        watch?.queue.run()
-        watch = nil
-        let remainsInstalled = removalFailed && final != noErr && final != kAudioHardwareBadObjectError
-        suite.expect((weakWatch != nil) == remainsInstalled,
-                     "\(name) retains the watch exactly while a callback can still use its client")
-        suite.expect(HAL.removalAttempts.filter { $0 == process }.count == (removalFailed ? 2 : 1),
-                     "\(name) retries a refused incremental removal during stop")
-        if remainsInstalled {
-            // Do not invoke a pointer if a regression has released it.
-            if let surviving = weakWatch {
-                HAL.announce(process)
-                surviving.queue.run()
-                suite.expect(weakWatch != nil,
-                             "a late callback after refused teardown still has a live watch")
+    private static func listeners(_ suite: TestSuite) {
+        let first = AudioProperty(1, kAudioDevicePropertyMute), second = AudioProperty(2, kAudioDevicePropertyMute)
+        let third = AudioProperty(3, kAudioDevicePropertyMute)
+        SoundServer.use { server in
+            var heard: [AudioObjectID] = []
+            var listeners: AudioListeners? = AudioListeners { object, selectors in
+                heard.append(object)
+                suite.expect(selectors == [kAudioDevicePropertyMute], "a change says what changed")
             }
-            // Dispose only the fixture's intentionally retained failure case
-            // after removing every fake registration that could call it.
-            HAL.registrations = []
-            if weakWatch != nil, let client {
-                Unmanaged<LevelCompensationWatch>.fromOpaque(client).release()
+            suite.expect(listeners?.follow([first, second]) == true && listeners?.follow([second, third]) == true
+                && Set(server.listened) == [second, third] && server.removalAttempts == [first],
+                "following others touches only the ones that arrived or left")
+            server.announce(first)
+            server.announce(third)
+            suite.expect(heard == [3], "only what is followed is heard")
+
+            // The server refuses one property and will not give back another.
+            server.refusesListening = { $0 == first }
+            server.removalStatus = { $0 == third ? kAudioHardwareUnspecifiedError : kAudioHardwareBadObjectError }
+            suite.expect(listeners?.follow([first]) == false && listeners?.properties == [third],
+                "a refused listener is not there, one that would not go still is, and a vanished object took its own")
+            listeners?.serverRestarted()
+            suite.expect(listeners?.properties.isEmpty == true && server.removalAttempts.count == 3,
+                "a restarted server forgot them all, so nothing is asked of it")
+
+            server.refusesListening = { _ in false }
+            listeners?.follow([first])
+            listeners = nil
+            SoundServer.settle()
+            server.announce(third)
+            suite.expect(heard == [3] && server.listened == [third] && server.removalAttempts.last == first,
+                "dropped listeners are taken out, and a call that still comes finds nobody")
+        }
+    }
+
+    private static func followedProcesses(_ suite: TestSuite) {
+        let refused = kAudioHardwareUnspecifiedError, vanished = kAudioHardwareBadObjectError
+        for (initial, final, name) in [(noErr, noErr, "successful removal"), (vanished, vanished, "vanished process"),
+                                       (refused, noErr, "removal that succeeds during stop"),
+                                       (refused, refused, "removal still refused during stop")] {
+            SoundServer.use { server in
+                var status = initial
+                server.removalStatus = { $0 == outputs(process) ? status : noErr }
+                server.values[processList] = [process, 99]
+                var watch: LevelCompensationWatch? = .started(everyProcessExcept: [99]) { _ in }
+                watch?.queue.sync {}
+                weak let weakWatch = watch
+                suite.expect(Set(server.listened) == [processList, outputs(process)], "\(name) starts by following every other process")
+
+                server.values[processList] = nil
+                server.announce(processList)
+                watch?.queue.sync {}
+                suite.expect(server.listened.contains(outputs(process)) == (initial == refused),
+                             "\(name) lets go of a process that left")
+
+                status = final
+                watch?.stop()
+                watch?.queue.sync {}
+                SoundServer.settle()
+                suite.expect(server.removalAttempts.filter { $0 == outputs(process) }.count == (initial == refused ? 2 : 1),
+                             "\(name) retries a refused removal during stop")
+                server.values[processList] = [process]
+                server.announce(processList)
+                watch?.queue.sync {}
+                suite.expect(server.listened == (final == refused ? [outputs(process)] : []), "\(name) adds nothing once stopped")
+                watch = nil
+                suite.expect(weakWatch == nil, "\(name) leaves no watch behind")
+                server.announce(outputs(process))
             }
         }
-        suite.expect(weakWatch == nil && HAL.registrations.isEmpty,
-                     "\(name) leaves the fixture without callbacks or retained watches")
+    }
+
+    /// The gain given back for the outputs a process plays to, as they change.
+    private static func level(_ suite: TestSuite) {
+        SoundServer.use { server in
+            func add(_ device: AudioObjectID, uid: String, channels: [Int], left: UInt32? = nil) {
+                server.values[AudioProperty(device, kAudioDevicePropertyDeviceUID)] = uid
+                server.values[AudioProperty(device, kAudioDevicePropertyStreamConfiguration,
+                                            kAudioDevicePropertyScopeOutput)] = SoundServer.Channels(counts: channels)
+                if let left {
+                    server.values[AudioProperty(device, kAudioDevicePropertyPreferredChannelsForStereo,
+                                                kAudioObjectPropertyScopeOutput)] = [left, left + 1]
+                }
+            }
+            add(7, uid: "speakers", channels: [2])
+            add(8, uid: "tv", channels: [8])
+            add(9, uid: "interface", channels: [2, 4], left: 3)
+            server.values[outputs(process)] = [AudioObjectID(8)]
+            var stored: [Float] = []
+            let watch = LevelCompensationWatch.started(objects: [process]) { stored.append($0) }
+            func settle() -> Float? {
+                watch.queue.sync {}
+                watch.queue.sync {}
+                return stored.last
+            }
+            func expected(_ channels: [Int?]) -> Float { Float(MixerRoutingSupport.tapLevelCompensation(streamChannels: channels)) }
+            watch.waitForFirstRead()
+            suite.expect(settle() == expected([8]) && expected([8]) > 1, "a wide output's level is read before the engine starts")
+            server.values[outputs(process)] = [AudioObjectID(9)]
+            server.announce(outputs(process))
+            suite.expect(settle() == expected([4]), "the stream with the output's stereo pair decides")
+            server.values[outputs(process)] = [AudioObjectID(7), 8]
+            server.announce(outputs(process))
+            suite.expect(settle() == expected([2]), "the narrowest of several outputs decides")
+
+            // A paused app has no output of its own. The default counts for
+            // it when that is one of the outputs it played to, named by UID.
+            server.values[AudioProperty(AudioProperty.server, kAudioHardwarePropertyDefaultOutputDevice)] = AudioObjectID(50)
+            add(50, uid: "aggregate", channels: [10])
+            server.values[AudioProperty(50, kAudioAggregateDevicePropertyFullSubDeviceList)] = ["speakers", "tv", "gone"]
+            server.values[outputs(process)] = [AudioObjectID]()
+            let before = stored.count
+            server.announce(outputs(process))
+            _ = settle()
+            suite.expect(stored.count == before, "an app that pauses on the same outputs keeps its level")
+            server.values[AudioProperty(50, kAudioAggregateDevicePropertyFullSubDeviceList)] = ["interface"]
+            server.announce(outputs(process))
+            suite.expect(settle() == 1 && stored.count == before + 1, "and starts at its own level when the default moved elsewhere")
+            watch.stop()
+        }
     }
 }

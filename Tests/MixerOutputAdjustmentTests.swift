@@ -156,6 +156,23 @@ enum MixerOutputAdjustmentContract {
         suite.expect(Hardware.writes.compactMap(\.volume) == [Float(0.25)],
                      "reusing a device ID after stop cannot revive a previous lifetime's volume")
 
+        // An output that vanished may never give its listeners back.
+        mixer = make()
+        mixer.controlRemovalStatus = kAudioHardwareBadDeviceError
+        mixer.acceptsControlListener = { _ in false }
+        Hardware.device = 2
+        mixer.selectOutput(2, volume: 0.1, muted: true)
+        var unheard: Bool?
+        mixer.requestOutputAdjustment(volume: 0.4) { unheard = $0 }
+        finish(mixer)
+        suite.expect(unheard == false && Hardware.writes.isEmpty,
+                     "listeners left on the previous output do not stand in for the new one's")
+        mixer.acceptsControlListener = { _ in true }
+        mixer.selectOutput(2, volume: 0.1, muted: true)
+        mixer.requestOutputAdjustment(volume: 0.4)
+        finish(mixer)
+        suite.expect(Hardware.writes.compactMap(\.volume) == [Float(0.4)], "and the new output is listened to as soon as it allows it")
+
         mixer = make()
         var failed: Bool?
         Hardware.succeeds = false

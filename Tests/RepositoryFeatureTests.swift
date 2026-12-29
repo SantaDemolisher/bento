@@ -1600,6 +1600,17 @@ enum RepositoryFeatureTests {
         suite.expect(!appSources.isEmpty && strayQuestions.isEmpty,
                "other apps are only asked through the Accessibility port: \(strayQuestions)")
 
+        // The same for the sound server. A listener outside `AudioListeners`
+        // can call an owner that is gone, and one added as a block keeps
+        // firing after it was given back.
+        let audioPath = "Services/Audio/AudioPort.swift"
+        let strayAudio = appSources.filter { path in
+            path != appPrefix + audioPath && repository.lines(at: path).contains {
+                $0.range(of: "AudioObject(Get|Set|Has|Is|Add|Remove)", options: .regularExpression) != nil
+            }
+        }
+        suite.expect(strayAudio.isEmpty, "the sound server is only asked through the audio port: \(strayAudio)")
+
         // Availability is only ever written by the runtime that gates it, so a
         // new install surface cannot walk around the hardware check.
         var availabilityWriters: Set<String> = []

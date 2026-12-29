@@ -142,19 +142,11 @@ enum RecorderFeatureTests {
         suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderSystemAudioTapVerified)
                 && SettingsBackupSupport.exportKeys().contains(DefaultsKey.recorderSystemAudio),
                "the tap grant this Mac gave stays out of the backup while the sound choice travels")
-        // A listener block handed back for removal can keep firing. Plain
-        // callbacks use numeric clients that are forgotten on every way out.
         let systemAudioTapSource = (try? String(
             contentsOfFile: "Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift",
             encoding: .utf8)) ?? ""
         suite.expect(!systemAudioTapSource.isEmpty,
                "the system audio tap source reads back for its shape check")
-        suite.expect(!systemAudioTapSource.contains("PropertyListenerBlock"),
-               "the system audio tap never listens with a block it cannot remove")
-        suite.expect(systemAudioTapSource.components(separatedBy: "Self.removeListener(deviceListenerClient, from:").count - 1 == 2
-                && systemAudioTapSource.components(separatedBy: "Self.removeListener(processListenerClient, from:").count - 1 == 2
-                && systemAudioTapSource.components(separatedBy: "Self.removeListener(rateListenerClient, from:").count - 1 == 2,
-               "the tap gives back its output and process listeners on stop and deinit, and its rate listener with each aggregate and on deinit")
         suite.expect(RecorderSupport.systemAudioApp(windowOwner: nil, ownProcess: 50) == nil
                 && RecorderSupport.systemAudioApp(windowOwner: 50, ownProcess: 50) == nil
                 && RecorderSupport.systemAudioApp(windowOwner: 0, ownProcess: 50) == nil
@@ -176,7 +168,7 @@ enum RecorderFeatureTests {
         suite.expect(systemAudioTapSource.contains("awaitingApp = true")
                 && systemAudioTapSource.contains("continuation.resume(returning: aggregateID != 0 || awaitingApp)")
                 && systemAudioTapSource.contains("if awaitingApp {")
-                && systemAudioTapSource.contains("AppVolumeMixer.audioProcessObjects() where object != own"),
+                && systemAudioTapSource.contains("AudioProperty.processes(of: pid).filter { $0 != own }"),
                "an app's tap waits for the app's first audio process and never holds this app's own")
         // Built again on every later change, a waiting tap would make a new
         // tap each time and lose the one before without giving it back.

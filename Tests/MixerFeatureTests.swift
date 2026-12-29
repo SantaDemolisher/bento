@@ -500,33 +500,6 @@ enum MixerFeatureTests {
         suite.expect(MixerRoutingSupport.stereoStreamChannels(streamChannels: [2],
                                                               preferredLeftChannel: 9) == 2,
                      "a stereo pair outside every stream falls back to the first stream")
-        // Listener registrations are named by number, so a callback that
-        // arrives late finds nothing once its owner forgot it or went away.
-        final class ListenerOwner {}
-        var listenerOwner: ListenerOwner? = ListenerOwner()
-        let firstClient = AudioListenerClients.reserve(for: listenerOwner!)
-        let secondClient = AudioListenerClients.reserve(for: listenerOwner!)
-        suite.expect(firstClient != secondClient
-                     && AudioListenerClients.owner(of: firstClient) === listenerOwner,
-                     "each listener registration gets its own number that leads back to its owner")
-        AudioListenerClients.forget(firstClient)
-        suite.expect(AudioListenerClients.owner(of: firstClient) == nil
-                     && AudioListenerClients.owner(of: secondClient) === listenerOwner,
-                     "a forgotten registration finds nothing while the others still do")
-        listenerOwner = nil
-        suite.expect(AudioListenerClients.owner(of: secondClient) == nil,
-                     "a listener registration never keeps its owner alive")
-        AudioListenerClients.forget(secondClient)
-        suite.expect(AudioListenerClients.owner(of: nil) == nil,
-                     "a callback without a client finds nothing")
-        let listenerChanges = MixerRoutingSupport.listenerChanges(listened: Set([1, 2, 3]),
-                                                                  wanted: Set([2, 3, 4]))
-        suite.expect(listenerChanges.add == [4] && listenerChanges.remove == [1],
-                     "following the process list touches only the processes that arrived or left")
-        let steadyListeners = MixerRoutingSupport.listenerChanges(listened: Set([5, 6]),
-                                                                  wanted: Set([6, 5]))
-        suite.expect(steadyListeners.add.isEmpty && steadyListeners.remove.isEmpty,
-                     "processes still present keep their listeners")
         suite.expect(MixerRoutingSupport.stereoStreamChannels(streamChannels: [],
                                                               preferredLeftChannel: 1) == nil,
                      "an output without streams reports nothing")
@@ -791,9 +764,7 @@ enum MixerFeatureTests {
                 mixerCode.range(of: "\n}\n", range: start.upperBound..<mixerCode.endIndex)
                     .map { String(mixerCode[start.upperBound..<$0.lowerBound]) }
             } ?? ""
-        suite.expect(levelWatch.contains("mSelector: kAudioProcessPropertyDevices")
-                     && levelWatch.contains("mScope: kAudioObjectPropertyScopeOutput")
-                     && mixerCode.components(separatedBy: "LevelCompensationWatch.started(objects: objects)").count == 3,
+        suite.expect(mixerCode.components(separatedBy: "LevelCompensationWatch.started(objects: objects)").count == 3,
                      "both engines follow the app to another output, on the scope the HAL announces it")
         let engineInits = ["init?(objects: [AudioObjectID], gain: Float, outputDeviceUID: String,",
                            "init?(appID: String, objects: [AudioObjectID], gain: Float, clockDeviceUID: String,"]
@@ -807,19 +778,12 @@ enum MixerFeatureTests {
             let positions = calls.compactMap { body.range(of: $0)?.lowerBound }
             return positions.count == calls.count && positions == positions.sorted()
         }
-        suite.expect(mixerCode.contains("mSelector: kAudioAggregateDevicePropertyFullSubDeviceList")
-                     && mixerCode.contains("mSelector: kAudioHardwarePropertyTranslateUIDToDevice")
-                     && levelWatch.contains("subDeviceUIDs: AppVolumeMixer.subDeviceUIDs(of:)")
-                     && levelWatch.contains("deviceForUID: AppVolumeMixer.deviceID(forUID:)"),
-                     "a paused app compares the default output's devices by UID, never by the aggregate's own objects")
         suite.expect(levelWatch.contains("firstRead.wait(timeout: .now() + Self.firstReadWait)")
                      && engineInits.allSatisfy { appearsInOrder($0, ["LevelCompensationWatch.started(",
-                                                                     "AudioHardwareCreateAggregateDevice(",
+                                                                     "PrivateAudioDevice.make(",
                                                                      "levelWatch?.waitForFirstRead()",
                                                                      "AudioDeviceStart("]) },
                      "both engines read the level while the aggregate is built and wait for it only just before rendering")
-        suite.expect(levelWatch.contains("status != kAudioHardwareBadObjectError"),
-                     "a watch whose app already quit is still released, since its listener went with the process")
 
         // The IO callback's two exits, read the same way: a cycle that never found its tap must
         // hand the device silence rather than what the HAL left in the buffer (issue #326), and

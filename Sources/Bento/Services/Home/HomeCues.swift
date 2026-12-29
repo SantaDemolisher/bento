@@ -129,55 +129,25 @@ enum HomeAlexaSpeaker {
     static func say(_ phrase: String, run: ([String]) async throws -> Void) async throws {
         // Only the Mac's own speakers are turned up. Anything else may be on
         // someone's ears, so it speaks there as loud as it already is.
-        guard let device = speakers() else { return try await run(HomeAlexa.arguments(phrase: phrase, device: nil)) }
-        let muted = read(device, kAudioDevicePropertyMute, UInt32(0))
-        let volume = read(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, Float(0))
-        if muted == 1 { write(device, kAudioDevicePropertyMute, UInt32(0)) }
-        if let volume {
-            write(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, HomeAlexa.spokenVolume(current: volume))
+        guard let device = AudioProperty.device(uid: "BuiltInSpeakerDevice") else {
+            return try await run(HomeAlexa.arguments(phrase: phrase, device: nil))
         }
+        let mute = AudioProperty(device, kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput)
+        let level = AudioProperty(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                                  kAudioDevicePropertyScopeOutput)
+        let muted = mute.value(UInt32(0)) == 1
+        let volume = level.value(Float(0))
+        if muted { mute.set(UInt32(0)) }
+        if let volume { level.set(HomeAlexa.spokenVolume(current: volume)) }
         var failure: Error?
         do { try await run(HomeAlexa.arguments(phrase: phrase, device: device)) } catch { failure = error }
         let restored = [
-            volume.map { write(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, $0) } ?? true,
-            muted == 1 ? write(device, kAudioDevicePropertyMute, UInt32(1)) : true,
+            volume.map { level.set($0) == noErr } ?? true,
+            muted ? mute.set(UInt32(1)) == noErr : true,
         ]
         if restored.contains(false) {
             throw HomeAutomationError("Bento couldn't put your speakers back to the volume they had.")
         }
         if let failure { throw failure }
-    }
-
-    /// The built-in speakers, on a Mac that has them.
-    private static func speakers() -> AudioObjectID? {
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var uid = "BuiltInSpeakerDevice" as CFString
-        var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        let status = withUnsafeMutablePointer(to: &uid) {
-            AudioObjectGetPropertyData(system, &address, UInt32(MemoryLayout<CFString>.size), $0, &size, &device)
-        }
-        return status == noErr && device != kAudioObjectUnknown ? device : nil
-    }
-
-    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput,
-                                   mElement: kAudioObjectPropertyElementMain)
-    }
-
-    private static func read<Value: BitwiseCopyable>(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                                     _ initial: Value) -> Value? {
-        var address = address(selector), value = initial, size = UInt32(MemoryLayout<Value>.size)
-        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr ? value : nil
-    }
-
-    @discardableResult
-    private static func write<Value: BitwiseCopyable>(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                                      _ value: Value) -> Bool {
-        var address = address(selector), value = value
-        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value) == noErr
     }
 }

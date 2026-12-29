@@ -121,18 +121,7 @@ enum MixerInputVolumeContract {
             let micUnmutePartialHUD = "unmute partial"
         }
     }
-    struct Key: Hashable {
-        let d: UInt32
-        let s: UInt32
-        let e: UInt32
-        let scope: AudioObjectPropertyScope
-        init(_ d: UInt32, _ a: AudioObjectPropertyAddress) {
-            self.d = d
-            s = a.mSelector
-            e = a.mElement
-            scope = a.mScope
-        }
-    }
+    typealias Key = AudioProperty
     enum HAL {
         static var levels: [Key: Float] = [:]
         static var minimumGain: [Key: Float] = [:]
@@ -151,8 +140,10 @@ enum MixerInputVolumeContract {
                 self.client = client
             }
         }
+        /// Dropped listeners are taken out on a queue of their own.
+        private static let listening = NSRecursiveLock()
         private static var notifications: [Key: [ListenerIdentity: AudioObjectPropertyListenerProc]] = [:]
-        static var listeners: Set<Key> { Set(notifications.keys) }
+        static var listeners: Set<Key> { listening.withLock { Set(notifications.keys) } }
         static var listenerFails = false
         static var ignoreWrites = false
         static var ignoredWrites: Set<Key> = []
@@ -177,10 +168,7 @@ enum MixerInputVolumeContract {
                         scope: AudioObjectPropertyScope = kAudioDevicePropertyScopeInput)
             -> Key
         {
-            Key(
-                d,
-                AudioObjectPropertyAddress(
-                    mSelector: s, mScope: scope, mElement: e))
+            Key(d, s, scope, element: e)
         }
         static func reset() {
             levels = [:]
@@ -215,88 +203,71 @@ enum MixerInputVolumeContract {
             relaunchClient()
         }
         static func relaunchClient() {
-            notifications.removeAll()
+            listening.withLock { notifications.removeAll() }
             MicMuteService.shared = MicMuteService()
         }
-        static func HasProperty(_ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>) -> Bool {
-            let key = Key(d, a.pointee)
-            switch key.s {
+        static var port: AudioPort {
+            var port = AudioPort()
+            port.has = has
+            port.canSet = { !readOnly.contains($0) }
+            port.size = size
+            port.read = { key, _, buffer in read(key, into: buffer.baseAddress!) ? buffer.count : nil }
+            port.write = { write($0, $1.baseAddress!) }
+            port.listen = listen
+            port.stopListening = stopListening
+            return port
+        }
+        static func has(_ key: Key) -> Bool {
+            let d = key.object
+            switch key.selector {
             case kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice,
                  kAudioHardwarePropertyServiceRestarted:
-                return d == AudioObjectID(kAudioObjectSystemObject) && key.e == 0
+                return d == AudioObjectID(kAudioObjectSystemObject) && key.element == 0
                     && key.scope == kAudioObjectPropertyScopeGlobal
             case kAudioObjectPropertyControlList, kAudioDevicePropertyDeviceHasChanged,
                  kAudioDevicePropertyDeviceIsRunningSomewhere, kAudioDevicePropertyDeviceIsAlive:
-                return devices.contains(d) && key.e == 0 && key.scope == kAudioObjectPropertyScopeGlobal
+                return devices.contains(d) && key.element == 0 && key.scope == kAudioObjectPropertyScopeGlobal
             case kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyStreams:
-                return devices.contains(d) && key.e == 0 && key.scope == kAudioDevicePropertyScopeInput
+                return devices.contains(d) && key.element == 0 && key.scope == kAudioDevicePropertyScopeInput
             case kAudioAggregateDevicePropertyActiveSubDeviceList:
-                return aggregates.contains(d) && key.e == 0 && key.scope == kAudioObjectPropertyScopeGlobal
+                return aggregates.contains(d) && key.element == 0 && key.scope == kAudioObjectPropertyScopeGlobal
             case kAudioDevicePropertyMute:
                 return muteElements[key] != nil
-                    || (key.e == 0 && key.scope == kAudioDevicePropertyScopeInput && mute[d] != nil)
+                    || (key.element == 0 && key.scope == kAudioDevicePropertyScopeInput && mute[d] != nil)
             default:
                 return levels[key] != nil
             }
         }
-        static func IsPropertySettable(
-            _ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>,
-            _ v: UnsafeMutablePointer<DarwinBoolean>
-        ) -> OSStatus {
-            let key = Key(d, a.pointee)
-            v.pointee = DarwinBoolean(!readOnly.contains(key))
-            return noErr
+        static func size(_ key: Key) -> Int? {
+            let d = key.object
+            switch key.selector {
+            case kAudioAggregateDevicePropertyActiveSubDeviceList: return aggregateMembers[d].map { $0.count * 4 }
+            case kAudioDevicePropertyStreamConfiguration:
+                return streamReadFails ? nil : MemoryLayout<AudioBufferList>.size
+                    + max(0, (streamChannels[d] ?? [2]).count - 1) * MemoryLayout<AudioBuffer>.stride
+            case kAudioHardwarePropertyProcessObjectList: return processes.count * 4
+            case kAudioProcessPropertyDevices:
+                guard key.scope == kAudioObjectPropertyScopeInput else { return nil }
+                return (processes.first { $0.object == d }?.devices.count ?? 0) * 4
+            case kAudioHardwarePropertyDevices: return devices.count * 4
+            default: return 4
+            }
         }
-        static func GetPropertyDataSize(
-            _ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: UInt32,
-            _ qp: UnsafeRawPointer?, _ size: UnsafeMutablePointer<UInt32>
-        ) -> OSStatus {
-            if a.pointee.mSelector == kAudioAggregateDevicePropertyActiveSubDeviceList {
-                guard let members = aggregateMembers[d] else { return -1 }
-                size.pointee = UInt32(members.count * MemoryLayout<AudioObjectID>.size)
-                return noErr
-            }
-            if a.pointee.mSelector == kAudioDevicePropertyStreams {
-                size.pointee = UInt32(MemoryLayout<AudioStreamID>.size)
-                return noErr
-            }
-            if a.pointee.mSelector == kAudioDevicePropertyStreamConfiguration {
-                size.pointee = UInt32(
-                    MemoryLayout<AudioBufferList>.size + max(0, (streamChannels[d] ?? [2]).count - 1)
-                        * MemoryLayout<AudioBuffer>.stride)
-                return streamReadFails ? -1 : noErr
-            }
-            if a.pointee.mSelector == kAudioHardwarePropertyProcessObjectList {
-                size.pointee = UInt32(processes.count * 4)
-                return noErr
-            }
-            if a.pointee.mSelector == kAudioProcessPropertyDevices {
-                guard a.pointee.mScope == kAudioObjectPropertyScopeInput else { return -1 }
-                size.pointee = UInt32((processes.first { $0.object == d }?.devices.count ?? 0) * 4)
-                return noErr
-            }
-            size.pointee =
-                a.pointee.mSelector == kAudioHardwarePropertyDevices ? UInt32(devices.count * 4) : 4
-            return noErr
-        }
-        static func GetPropertyData(
-            _ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: UInt32,
-            _ qp: UnsafeRawPointer?, _ size: UnsafeMutablePointer<UInt32>, _ p: UnsafeMutableRawPointer
-        ) -> OSStatus {
-            let k = Key(d, a.pointee)
-            if readFails.contains(k) { return -1 }
+        static func read(_ k: Key, into p: UnsafeMutableRawPointer) -> Bool {
+            let d = k.object
+            if readFails.contains(k) { return false }
             if let v = levels[k] {
                 p.storeBytes(of: v, as: Float.self)
-                return noErr
+                return true
             }
-            switch a.pointee.mSelector {
+            switch k.selector {
             case kAudioAggregateDevicePropertyActiveSubDeviceList:
-                guard let members = aggregateMembers[d] else { return -1 }
+                guard let members = aggregateMembers[d] else { return false }
                 for (i, id) in members.enumerated() {
                     p.storeBytes(of: id, toByteOffset: i * MemoryLayout<AudioObjectID>.size, as: UInt32.self)
                 }
             case kAudioDevicePropertyStreamConfiguration:
-                if streamReadFails { return -1 }
+                if streamReadFails { return false }
                 let channels = streamChannels[d] ?? [2]
                 let list = p.assumingMemoryBound(to: AudioBufferList.self)
                 list.pointee.mNumberBuffers = UInt32(channels.count)
@@ -318,14 +289,14 @@ enum MixerInputVolumeContract {
                 afterProcessListRead = nil
                 callback?()
             case kAudioProcessPropertyPID:
-                guard let process = processes.first(where: { $0.object == d }) else { return -1 }
+                guard let process = processes.first(where: { $0.object == d }) else { return false }
                 p.storeBytes(of: process.pid, as: Int32.self)
             case kAudioProcessPropertyIsRunningInput:
-                guard let process = processes.first(where: { $0.object == d }) else { return -1 }
+                guard let process = processes.first(where: { $0.object == d }) else { return false }
                 p.storeBytes(of: UInt32(process.recording ? 1 : 0), as: UInt32.self)
             case kAudioProcessPropertyDevices:
-                guard a.pointee.mScope == kAudioObjectPropertyScopeInput,
-                      let process = processes.first(where: { $0.object == d }) else { return -1 }
+                guard k.scope == kAudioObjectPropertyScopeInput,
+                      let process = processes.first(where: { $0.object == d }) else { return false }
                 for (i, device) in process.devices.enumerated() {
                     p.storeBytes(of: device, toByteOffset: i * 4, as: UInt32.self)
                 }
@@ -345,25 +316,22 @@ enum MixerInputVolumeContract {
                 } else if aggregates.contains(d) {
                     p.storeBytes(of: kAudioDeviceTransportTypeAggregate, as: UInt32.self)
                 } else {
-                    return -1
+                    return false
                 }
             case kAudioDevicePropertyDeviceIsRunningSomewhere:
                 p.storeBytes(of: UInt32(running.contains(d) ? 1 : 0), as: UInt32.self)
             case kAudioDevicePropertyMute:
-                guard let v = muteElements[k] ?? (a.pointee.mElement == 0 ? mute[d] : nil) else { return -1 }
+                guard let v = muteElements[k] ?? (k.element == 0 ? mute[d] : nil) else { return false }
                 p.storeBytes(of: v, as: UInt32.self)
-            default: return -1
+            default: return false
             }
-            return noErr
+            return true
         }
-        static func SetPropertyData(
-            _ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: UInt32,
-            _ qp: UnsafeRawPointer?, _ size: UInt32, _ p: UnsafeRawPointer
-        ) -> OSStatus {
-            let k = Key(d, a.pointee)
+        static func write(_ k: Key, _ p: UnsafeRawPointer) -> OSStatus {
+            let d = k.object
             writes.append(k)
             if let beforeControlWrite {
-                if k.s == kAudioDevicePropertyMute {
+                if k.selector == kAudioDevicePropertyMute {
                     beforeControlWrite(k, Double(p.load(as: UInt32.self)))
                 } else if levels[k] != nil {
                     beforeControlWrite(k, Double(p.load(as: Float.self)))
@@ -371,14 +339,14 @@ enum MixerInputVolumeContract {
             }
             if writeFails.contains(k) { return -1 }
             if ignoreWrites || ignoredWrites.contains(k) { return noErr }
-            if a.pointee.mSelector == kAudioHardwarePropertyDefaultInputDevice {
+            if k.selector == kAudioHardwarePropertyDefaultInputDevice {
                 current = p.load(as: UInt32.self)
                 return noErr
             }
-            if a.pointee.mSelector == kAudioDevicePropertyMute {
+            if k.selector == kAudioDevicePropertyMute {
                 if muteElements[k] != nil {
                     muteElements[k] = p.load(as: UInt32.self)
-                } else if a.pointee.mElement == 0, mute[d] != nil {
+                } else if k.element == 0, mute[d] != nil {
                     mute[d] = p.load(as: UInt32.self)
                 } else {
                     return -1
@@ -392,21 +360,16 @@ enum MixerInputVolumeContract {
             callback?()
             return noErr
         }
-        static func AddPropertyListener(
-            _ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>,
-            _ cb: @escaping AudioObjectPropertyListenerProc, _ client: UnsafeMutableRawPointer?
-        ) -> OSStatus {
-            let key = Key(d, a.pointee)
+        static func listen(_ key: Key, _ cb: @escaping AudioObjectPropertyListenerProc,
+                           _ client: UnsafeMutableRawPointer?) -> OSStatus {
             if listenerFails { return -1 }
-            notifications[key, default: [:]][ListenerIdentity(cb, client)] = cb
+            listening.withLock { notifications[key, default: [:]][ListenerIdentity(cb, client)] = cb }
             return noErr
         }
-        @discardableResult
-        static func RemovePropertyListener(
-            _ d: UInt32, _ a: UnsafePointer<AudioObjectPropertyAddress>,
-            _ cb: @escaping AudioObjectPropertyListenerProc, _ client: UnsafeMutableRawPointer?
-        ) -> OSStatus {
-            let key = Key(d, a.pointee)
+        static func stopListening(_ key: Key, _ cb: @escaping AudioObjectPropertyListenerProc,
+                                  _ client: UnsafeMutableRawPointer?) -> OSStatus {
+            listening.lock()
+            defer { listening.unlock() }
             if notifications[key] != nil {
                 guard notifications[key]?.removeValue(forKey: ListenerIdentity(cb, client)) != nil
                 else { return kAudioHardwareIllegalOperationError }
@@ -415,15 +378,15 @@ enum MixerInputVolumeContract {
             return noErr
         }
         static func pendingNotification(for key: Key, changes: [Key]? = nil) -> (() -> Void)? {
-            guard let callbacks = notifications[key] else { return nil }
+            guard let callbacks = listening.withLock({ notifications[key] }) else { return nil }
             let changed = changes ?? [key]
-            guard !changed.isEmpty, changed.allSatisfy({ $0.d == key.d }) else { return nil }
-            let addresses = changed.map { AudioObjectPropertyAddress(mSelector: $0.s, mScope: $0.scope, mElement: $0.e) }
+            guard !changed.isEmpty, changed.allSatisfy({ $0.object == key.object }) else { return nil }
+            let addresses = changed.map(\.address)
             return {
                 addresses.withUnsafeBufferPointer { buffer in
                     guard let first = buffer.baseAddress else { return }
                     for (identity, callback) in callbacks {
-                        _ = callback(key.d, UInt32(buffer.count), first, identity.client)
+                        _ = callback(key.object, UInt32(buffer.count), first, identity.client)
                     }
                 }
             }
@@ -439,12 +402,15 @@ enum MixerInputVolumeContract {
             let reset = key(AudioObjectID(kAudioObjectSystemObject), 0, kAudioHardwarePropertyServiceRestarted,
                             scope: kAudioObjectPropertyScopeGlobal)
             let notify = pendingNotification(for: reset)
-            notifications.removeAll()
+            listening.withLock { notifications.removeAll() }
             notify?()
             return notify != nil
         }
     }
     static func run(_ suite: TestSuite) {
+        let saved = AudioPort.current
+        AudioPort.current = HAL.port
+        defer { AudioPort.current = saved }
         func check(_ condition: @autoclosure () -> Bool, _ name: String) {
             suite.expect(condition(), name)
         }
@@ -529,7 +495,7 @@ enum MixerInputVolumeContract {
         DispatchQueue.drain()
         check(
             HAL.writes.count == 1
-                && HAL.writes[0].s == kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                && HAL.writes[0].selector == kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
             "virtual master preferred and channel balance intact")
         m.stop()
         HAL.reset()

@@ -51,13 +51,6 @@ final class MicMuteService: ObservableObject {
         let uid: String
     }
 
-    private struct Listener: Hashable {
-        let object: AudioObjectID
-        let selector: AudioObjectPropertySelector
-        let scope: AudioObjectPropertyScope
-        let element: AudioObjectPropertyElement
-    }
-
     private struct SweepResult {
         var muted: Bool
         /// A mute reached at least one microphone, or found it already silent.
@@ -96,7 +89,10 @@ final class MicMuteService: ObservableObject {
     private var tornDown = false
 
     // `halQueue` only.
-    private var installed: Set<Listener> = []
+    private lazy var listeners = AudioListeners { [weak self] object, selectors in
+        self?.audioChanged(controls: object != AudioProperty.server,
+                           restarted: selectors.contains(kAudioHardwarePropertyServiceRestarted))
+    }
     /// Each owned device's readings after the last mute, to spot a call app reopening it.
     private var closedReadings: [String: [String: Double]] = [:]
     /// "uid|key" to the value a driver kept after refusing our write. It is
@@ -281,7 +277,7 @@ final class MicMuteService: ObservableObject {
         }
         // Follow device changes before listing the devices, so one arriving
         // during this sweep gets a sweep of its own.
-        listen(to: installed.union(Self.systemListeners(muted: true, owed: false)))
+        listen(to: listeners.properties.union(Self.systemListeners(muted: true, owed: false)))
         var saved = Self.savedDevices
         let devices = Self.inputDevices().map { ($0, Self.controls(of: $0.id)) }
 
@@ -293,12 +289,11 @@ final class MicMuteService: ObservableObject {
         }
 
         var result = SweepResult(muted: true)
-        var watched: Set<Listener> = []
+        var watched: Set<AudioProperty> = []
         closedReadings.removeAll()
         for (device, controls) in devices {
             for control in controls {
-                watched.insert(Listener(object: device.id, selector: control.kind.rawValue,
-                                        scope: kAudioDevicePropertyScopeInput, element: control.element))
+                watched.insert(Self.property(of: control, on: device.id))
             }
             if controls.isEmpty {
                 // An aggregate without controls of its own is silenced through
@@ -315,8 +310,7 @@ final class MicMuteService: ObservableObject {
             // leaves it be rather than loop; it closes again once in use.
             let virtual = Self.isVirtual(device)
             if virtual {
-                watched.insert(Listener(object: device.id, selector: kAudioDevicePropertyDeviceIsRunningSomewhere,
-                                        scope: kAudioObjectPropertyScopeGlobal, element: kAudioObjectPropertyElementMain))
+                watched.insert(AudioProperty(device.id, kAudioDevicePropertyDeviceIsRunningSomewhere))
             }
             let idleVirtual = !manual && virtual && !Self.isRunning(device.id)
             let owned = saved[device.uid] != nil
@@ -466,49 +460,25 @@ final class MicMuteService: ObservableObject {
     /// The system-wide changes to follow: a device arriving or leaving, and
     /// while muted, the default input moving. A restarted audio server drops
     /// every registration, so that is followed too.
-    private static func systemListeners(muted: Bool, owed: Bool) -> Set<Listener> {
+    private static func systemListeners(muted: Bool, owed: Bool) -> Set<AudioProperty> {
         var selectors: [AudioObjectPropertySelector] = []
         if muted || owed { selectors += [kAudioHardwarePropertyDevices, kAudioHardwarePropertyServiceRestarted] }
         if muted { selectors.append(kAudioHardwarePropertyDefaultInputDevice) }
-        return Set(selectors.map {
-            Listener(object: AudioObjectID(kAudioObjectSystemObject), selector: $0,
-                     scope: kAudioObjectPropertyScopeGlobal, element: kAudioObjectPropertyElementMain)
-        })
+        return Set(selectors.map { AudioProperty(AudioProperty.server, $0) })
     }
 
     /// Runs on `halQueue`.
-    private func listen(to wanted: Set<Listener>) {
+    private func listen(to wanted: Set<AudioProperty>) {
         let restarted = lock.withLock {
             defer { serviceRestarted = false }
             return serviceRestarted
         }
-        // The restarted server has already forgotten the old registrations.
-        if restarted { installed.removeAll() }
-        let client = Unmanaged.passUnretained(self).toOpaque()
-        for listener in installed.subtracting(wanted) {
-            var address = Self.address(of: listener)
-            AudioObjectRemovePropertyListener(listener.object, &address, Self.listenerCallback, client)
-            installed.remove(listener)
-        }
-        for listener in wanted.subtracting(installed) {
-            var address = Self.address(of: listener)
-            if AudioObjectAddPropertyListener(listener.object, &address, Self.listenerCallback, client) == noErr {
-                installed.insert(listener)
-            }
-        }
+        if restarted { listeners.serverRestarted() }
+        listeners.follow(wanted)
     }
 
     /// Core Audio decides which thread this arrives on, so it only notes what
     /// changed and asks the main thread for one re-apply per burst.
-    private static let listenerCallback: AudioObjectPropertyListenerProc = { object, count, addresses, client in
-        guard let client else { return noErr }
-        let service = Unmanaged<MicMuteService>.fromOpaque(client).takeUnretainedValue()
-        let changes = UnsafeBufferPointer(start: addresses, count: Int(count))
-        service.audioChanged(controls: object != AudioObjectID(kAudioObjectSystemObject),
-                             restarted: changes.contains { $0.mSelector == kAudioHardwarePropertyServiceRestarted })
-        return noErr
-    }
-
     private func audioChanged(controls: Bool, restarted: Bool) {
         if !controls {
             let now = ProcessInfo.processInfo.systemUptime
@@ -552,28 +522,9 @@ final class MicMuteService: ObservableObject {
 
     // MARK: - Core Audio
 
-    private static func address(of listener: Listener) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: listener.selector, mScope: listener.scope, mElement: listener.element)
-    }
-
-    private static func address(of control: Control) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: control.kind.rawValue, mScope: kAudioDevicePropertyScopeInput,
-                                   mElement: control.element)
-    }
-
     /// Live input devices with a UID, minus this app's own private devices.
     private static func inputDevices() -> [InputDevice] {
-        objectIDs(of: AudioObjectID(kAudioObjectSystemObject), selector: kAudioHardwarePropertyDevices,
-                  scope: kAudioObjectPropertyScopeGlobal).compactMap { id in
-            var alive: UInt32 = 1
-            var uid: CFString = "" as CFString
-            var name: CFString = "" as CFString
-            guard hasInputStreams(id), !(read(id, kAudioDevicePropertyDeviceIsAlive, &alive) && alive == 0),
-                  read(id, kAudioDevicePropertyDeviceUID, &uid), (uid as String) != "" else { return nil }
-            let label = read(id, kAudioObjectPropertyName, &name) ? name as String : uid as String
-            guard !MicMuteSupport.isOwnDevice(name: label) else { return nil }
-            return InputDevice(id: id, uid: uid as String)
-        }
+        AudioProperty.devices(kAudioDevicePropertyScopeInput).map { InputDevice(id: $0.id, uid: $0.uid) }
     }
 
     /// Every mute switch and level the device exposes, on its main element
@@ -586,11 +537,9 @@ final class MicMuteService: ObservableObject {
         for (kind, elements) in layout {
             for element in elements {
                 var control = Control(kind: kind, element: element, value: nil, writable: false)
-                var address = address(of: control)
-                guard AudioObjectHasProperty(device, &address) else { continue }
-                var settable = DarwinBoolean(false)
-                control.writable = AudioObjectIsPropertySettable(device, &address, &settable) == noErr
-                    && settable.boolValue
+                let property = property(of: control, on: device)
+                guard property.exists else { continue }
+                control.writable = property.canSet
                 control.value = value(of: control, on: device)
                 controls.append(control)
             }
@@ -598,119 +547,49 @@ final class MicMuteService: ObservableObject {
         return controls
     }
 
+    private static func property(of control: Control, on device: AudioDeviceID) -> AudioProperty {
+        AudioProperty(device, control.kind.rawValue, kAudioDevicePropertyScopeInput, element: control.element)
+    }
+
     private static func value(of control: Control, on device: AudioDeviceID) -> Double? {
-        var address = address(of: control)
-        if control.kind == .muteSwitch {
-            var value: UInt32 = 0
-            var size = UInt32(MemoryLayout<UInt32>.size)
-            guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
-                  value <= 1 else { return nil }
-            return Double(value)
-        }
-        var value: Float32 = 0
-        var size = UInt32(MemoryLayout<Float32>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
-              value.isFinite, value >= 0, value <= 1 else { return nil }
-        return Double(value)
+        let property = property(of: control, on: device)
+        if control.kind == .muteSwitch { return property.value(UInt32(0)).flatMap { $0 <= 1 ? Double($0) : nil } }
+        // A device can report infinity or NaN, which is in no range.
+        return property.value(Float32(0)).flatMap { (0...1).contains($0) ? Double($0) : nil }
     }
 
     @discardableResult
     private static func write(_ value: Double, to control: Control, on device: AudioDeviceID) -> OSStatus {
-        var address = address(of: control)
-        if control.kind == .muteSwitch {
-            var target = UInt32(value)
-            return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &target)
-        }
-        var target = Float32(value)
-        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &target)
+        let property = property(of: control, on: device)
+        return control.kind == .muteSwitch ? property.set(UInt32(value)) : property.set(Float32(value))
     }
 
     private static func isVirtual(_ device: InputDevice) -> Bool {
-        var transport: UInt32 = 0
-        return device.uid == "MSLoopbackDriverDevice_UID"
-            || (read(device.id, kAudioDevicePropertyTransportType, &transport) && transport == kAudioDeviceTransportTypeVirtual)
+        device.uid == "MSLoopbackDriverDevice_UID"
+            || AudioProperty.transport(of: device.id) == kAudioDeviceTransportTypeVirtual
     }
 
     private static func isRunning(_ device: AudioDeviceID) -> Bool {
-        var running: UInt32 = 0
-        return read(device, kAudioDevicePropertyDeviceIsRunningSomewhere, &running) && running != 0
+        AudioProperty(device, kAudioDevicePropertyDeviceIsRunningSomewhere).isOn
     }
 
     private static func isAggregate(_ device: AudioDeviceID) -> Bool {
-        var transport: UInt32 = 0
-        return read(device, kAudioDevicePropertyTransportType, &transport)
-            && transport == kAudioDeviceTransportTypeAggregate
-    }
-
-    private static func hasInputStreams(_ device: AudioDeviceID) -> Bool {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
-                                                 mScope: kAudioDevicePropertyScopeInput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr
-            && size >= MemoryLayout<AudioStreamID>.size
+        AudioProperty.transport(of: device) == kAudioDeviceTransportTypeAggregate
     }
 
     /// How many input channels the device has, so a mic array is muted on
     /// every element and not just the stereo pair. Nil when unreadable.
     private static func inputChannelCount(of device: AudioDeviceID) -> Int? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
-                                                 mScope: kAudioDevicePropertyScopeInput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr,
-              size >= UInt32(MemoryLayout<AudioBufferList>.size) else { return nil }
-        let capacity = size
-        let storage = UnsafeMutableRawPointer.allocate(byteCount: Int(capacity),
-                                                       alignment: MemoryLayout<AudioBufferList>.alignment)
-        defer { storage.deallocate() }
-        // The layout can change between the size query and the read, so check
-        // the count against the bytes actually returned before walking it.
-        let list = storage.assumingMemoryBound(to: AudioBufferList.self)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, storage) == noErr, size <= capacity,
-              let offset = MemoryLayout<AudioBufferList>.offset(of: \.mBuffers), Int(size) >= offset,
-              Int(list.pointee.mNumberBuffers) <= (Int(size) - offset) / MemoryLayout<AudioBuffer>.stride
-        else { return nil }
-        return UnsafeMutableAudioBufferListPointer(list).reduce(0) { $0 + Int($1.mNumberChannels) }
+        AudioProperty(device, kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyScopeInput)
+            .channels?.reduce(0, +)
     }
 
     /// Input devices some other process is recording from right now.
     private static func devicesCapturedByOtherProcesses() -> Set<AudioDeviceID> {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        var devices = Set<AudioDeviceID>()
-        for process in objectIDs(of: AudioObjectID(kAudioObjectSystemObject),
-                                 selector: kAudioHardwarePropertyProcessObjectList,
-                                 scope: kAudioObjectPropertyScopeGlobal) {
-            var pid: pid_t = 0
-            var running: UInt32 = 0
-            guard read(process, kAudioProcessPropertyPID, &pid), pid != ownPID,
-                  read(process, kAudioProcessPropertyIsRunningInput, &running), running != 0 else { continue }
-            devices.formUnion(objectIDs(of: process, selector: kAudioProcessPropertyDevices,
-                                        scope: kAudioObjectPropertyScopeInput))
-        }
-        return devices
-    }
-
-    private static func objectIDs(of object: AudioObjectID, selector: AudioObjectPropertySelector,
-                                  scope: AudioObjectPropertyScope) -> [AudioObjectID] {
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        let stride = UInt32(MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size / stride))
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &ids) == noErr else { return [] }
-        return Array(ids.prefix(Int(size / stride)))
-    }
-
-    @discardableResult
-    private static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                _ value: inout T) -> Bool {
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size = UInt32(MemoryLayout<T>.size)
-        return withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size, UnsafeMutableRawPointer(pointer)) == noErr
-        }
+        return Set(AudioProperty.processes.filter {
+            AudioProperty.pid(of: $0).map { $0 != ownPID } == true
+                && AudioProperty($0, kAudioProcessPropertyIsRunningInput).isOn
+        }.flatMap { AudioProperty($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput).objects })
     }
 }
