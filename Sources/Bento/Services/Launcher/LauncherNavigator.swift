@@ -233,11 +233,20 @@ final class LauncherFormModel: ObservableObject {
 final class LauncherNavigator: ObservableObject {
     static let shared = LauncherNavigator()
 
-    @Published private(set) var stack: [LauncherPage] = []
+    @Published private(set) var stack: [LauncherPage] = [] { didSet { followChat() } }
     @Published var actionsOpen = false
     @Published var actionIndex = 0
     private(set) var savedQuery = ""
     private var pageQueries: [UUID: String] = [:]
+    private var chatChanges: AnyCancellable?
+
+    /// The footer and the action list belong to the page on top, and a chat's
+    /// actions change when its answer ends and again when other models are found.
+    private func followChat() {
+        guard case .chat(let session)? = top?.content else { return chatChanges = nil }
+        chatChanges = session.$streaming.combineLatest(session.$alternatives).dropFirst()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+    }
 
     var top: LauncherPage? { stack.last }
 
@@ -362,8 +371,8 @@ final class LauncherNavigator: ObservableObject {
             let text = service.query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else {
                 // An empty Return on a finished answer pastes it, the way
-                // the quick AI commands do.
-                session.actions.first?.run()
+                // the quick AI commands do. It never asks another model.
+                session.actions.first(where: { $0.id == "paste" })?.run()
                 return
             }
             service.query = ""
@@ -432,6 +441,7 @@ final class LauncherNavigator: ObservableObject {
 
     private func secondaryAction() -> CommandBarService.RowAction? {
         let actions = pageActions
+        if case .chat? = top?.content { return actions.first(where: { $0.id == "copy" }) }
         return actions.count > 1 ? actions[1] : nil
     }
 

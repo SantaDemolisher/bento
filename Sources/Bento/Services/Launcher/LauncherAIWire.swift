@@ -18,6 +18,9 @@ enum LauncherAIWire {
     static let anthropicModels = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
     static let defaultAnthropicModel = "claude-sonnet-5-5"
 
+    /// Said when an answer ends before it is finished.
+    static let cutOff = "The answer was cut off. Use less text or another model."
+
     static func ollamaChatBody(model: String, system: String?, messages: [LauncherAIMessage]) -> Data? {
         var wire: [[String: String]] = []
         if let system, !system.isEmpty { wire.append(["role": "system", "content": system]) }
@@ -28,7 +31,7 @@ enum LauncherAIWire {
     }
 
     static func anthropicBody(model: String, system: String?, messages: [LauncherAIMessage],
-                              maxTokens: Int = 2048) -> Data? {
+                              maxTokens: Int = 8192) -> Data? {
         var body: [String: Any] = [
             "model": model,
             "max_tokens": maxTokens,
@@ -46,7 +49,8 @@ enum LauncherAIWire {
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let error = object["error"] as? String { return ("", true, error) }
         let message = object["message"] as? [String: Any]
-        return ((message?["content"] as? String) ?? "", (object["done"] as? Bool) ?? false, nil)
+        return ((message?["content"] as? String) ?? "", (object["done"] as? Bool) ?? false,
+                object["done_reason"] as? String == "length" ? cutOff : nil)
     }
 
     /// One SSE line of Anthropic's stream. Only `data:` lines carry content;
@@ -62,6 +66,9 @@ enum LauncherAIWire {
             let delta = object["delta"] as? [String: Any]
             guard (delta?["type"] as? String) == "text_delta" else { return nil }
             return ((delta?["text"] as? String) ?? "", false, nil)
+        case "message_delta":
+            let delta = object["delta"] as? [String: Any]
+            return delta?["stop_reason"] as? String == "max_tokens" ? ("", true, cutOff) : nil
         case "message_stop":
             return ("", true, nil)
         case "error":

@@ -353,6 +353,13 @@ enum SettingsBackupSupport {
         if result[DefaultsKey.keepAwakeActiveIcon] as? String == KeepAwakeActiveIcon.earlierBentoValue {
             result[DefaultsKey.keepAwakeActiveIcon] = KeepAwakeActiveIcon.bento.rawValue
         }
+        // Bento: built-in-ai. Until 3.7.1 a backup said "ollama" whether or not
+        // anyone chose it. Those have no writing choice, and a blank model.
+        if result[DefaultsKey.launcherAIWritingProvider] == nil,
+           result[DefaultsKey.launcherAIProvider] as? String == LauncherAIProvider.ollama.rawValue,
+           result[DefaultsKey.launcherOllamaModel] as? String == "" {
+            result[DefaultsKey.launcherAIProvider] = ""
+        }
         if let routes = result[DefaultsKey.appOutputDevices] as? [String: Any] {
             result[DefaultsKey.appOutputDevices] = routes.mapValues { value -> Any in
                 value as? String == AirPlayRouteManager.earlierAirPlaySentinelUID

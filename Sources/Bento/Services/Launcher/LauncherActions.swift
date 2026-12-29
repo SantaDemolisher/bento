@@ -114,7 +114,7 @@ enum LauncherFallbacks {
             var ask = CommandBarEntry(
                 id: "ai.fallback.ask",
                 title: String(format: text.askAIFormat, shown),
-                subtitle: LauncherAIProvider.current == .ollama ? "Ollama" : "Anthropic",
+                subtitle: LauncherAIProviderRows.askLabel,
                 icon: .symbol("sparkles"),
                 countsUsage: false,
                 keepsBarOpen: true,

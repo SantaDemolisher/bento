@@ -145,11 +145,16 @@ While a page is on top it owns the field and the keys.
   Kagi, Bing, Perplexity), Search Screen History (screenpipe on
   localhost:3030, offered only when it answers).
 - AI: Ask AI chat and quick commands (fix grammar, summarize, explain,
-  improve, shorten, translate) on the selection or the clipboard. Ollama on
-  127.0.0.1:11434 by default (model from `/api/tags`), or Anthropic's
-  Messages API with a key kept in the login Keychain
-  (`claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`). Nothing is
-  sent unless an AI command runs.
+  improve, shorten, translate) on the selection or the clipboard. One choice
+  in Settings › Command Bar, also shown on the Selection Actions page, covers
+  these and the selection toolbar's Rewrite:
+  Automatic (Apple's model on macOS 26 and later with Apple Intelligence on,
+  else Ollama), Apple, Ollama on 127.0.0.1:11434 (model from `/api/tags`), or
+  Claude through Anthropic's Messages API with a key kept in the login Keychain
+  (`claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`). A choice
+  made in 3.7.1 or earlier keeps applying to Ask AI only. Nothing is sent
+  unless an AI command runs. `AppleModel` is also the shared helper for short
+  structured answers (`shortAnswer`), which names screenshots.
 - Raycast Script Commands: add folders in Settings › Command Bar › Launcher.
   `@raycast.title`, `mode` (silent, compact, fullOutput, inline), `argument1…3`
   (asked one at a time in a form), `packageName`, `icon`, `refreshTime`

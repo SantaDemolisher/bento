@@ -324,6 +324,7 @@ struct MetricsTests {
             ("screenshot-names", { ScreenshotNamingTests.run(suite) }),
             ("desks", { DesksTests.run(suite) }), // Bento: desks
             ("event-alerts", { EventAlertTests.run(suite) }), // Bento: event-alerts
+            ("built-in-ai", { BuiltInAITests.run(suite) }), // Bento: built-in-ai
         ]
         var selected = Set<String>()
         var listOnly = false

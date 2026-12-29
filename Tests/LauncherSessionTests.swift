@@ -27,23 +27,32 @@ enum LauncherSessionTests {
         static func actions(for entry: CommandBarEntry) -> [CommandBarService.RowAction] { [] }
     }
     enum LauncherActions {
-        static func pasteText(_ text: String) {}
+        static var pasted: [String] = []
+        static var opened: [URL] = []
+        static func pasteText(_ text: String) { pasted.append(text) }
         static func copyText(_ text: String) {}
+        static func open(_ url: URL) { opened.append(url) }
     }
     enum LauncherAICommands { static func openChat(prompt: String) {} }
     final class LauncherAIStream { func cancel() {} }
 
     final class LauncherAIClient {
         struct Request {
+            let choice: LauncherAIProvider
             let history: [LauncherAIMessage]
             let onText: (String) -> Void
             let onFinish: (LauncherAIError?) -> Void
         }
         static let shared = LauncherAIClient()
         var requests: [Request] = []
-        func stream(system: String?, messages: [LauncherAIMessage], onModel: (String) -> Void,
+        var ready: [LauncherAIProvider] = []
+        func alternatives(to provider: LauncherAIProvider, completion: @escaping ([LauncherAIProvider]) -> Void) {
+            completion(ready)
+        }
+        func stream(with choice: LauncherAIProvider, task: LauncherAITask, system: String,
+                    messages: [LauncherAIMessage], onModel: (String) -> Void,
                     onText: @escaping (String) -> Void, onFinish: @escaping (LauncherAIError?) -> Void) -> LauncherAIStream {
-            requests.append(Request(history: messages, onText: onText, onFinish: onFinish))
+            requests.append(Request(choice: choice, history: messages, onText: onText, onFinish: onFinish))
             return LauncherAIStream()
         }
     }
@@ -114,6 +123,7 @@ enum LauncherSessionTests {
         waitForRead { contacts.launcherWillOpen() }
         suite.expect(contacts.searchableEntries.map(\.id) == ["person"], "restoring Contacts access permits an immediate fresh read")
         scriptOutput(suite)
+        otherModels(suite)
         let client = LauncherAIClient.shared
         client.requests = []
         let chat = LauncherChatSession()
@@ -123,6 +133,7 @@ enum LauncherSessionTests {
         suite.expect(!current.history.contains(where: { $0.role == .assistant && $0.text.isEmpty }),
                      "replacing a pending reply omits its empty placeholder from the new request")
         old.onFinish(.cancelled)
+        current.onText("the new")
         current.onText("the new answer")
         old.onText("late text")
         suite.expect(chat.streaming && chat.actions.isEmpty && chat.lastAnswer == "the new answer" && chat.errorMessage == nil,
@@ -188,6 +199,76 @@ enum LauncherSessionTests {
                      && !LauncherMeetingLinks.isMeeting("https://example.org/doc/zoom.us/agenda")
                      && !LauncherMeetingLinks.isMeeting("https://notzoom.us/agenda"),
                      "Join chooses the URL's meeting host, including real subdomains")
+    }
+
+    // Bento: built-in-ai
+    private static func otherModels(_ suite: TestSuite) {
+        let client = LauncherAIClient.shared, navigator = LauncherNavigator.shared
+        client.requests = []
+        client.ready = [.ollama, .anthropic]
+        LauncherActions.pasted = []
+        defer { navigator.reset(); client.requests = []; client.ready = []; LauncherActions.pasted = []; LauncherActions.opened = [] }
+        func open(_ chat: LauncherChatSession) {
+            navigator.reset()
+            navigator.push(LauncherPage(title: "Fix", icon: .symbol("sparkles"), placeholder: "", content: .chat(chat)))
+        }
+        func pick(_ id: String, in chat: LauncherChatSession) { chat.otherWays.first { $0.id == id }?.run() }
+
+        let chat = LauncherChatSession(task: .edit)
+        open(chat)
+        chat.send("fix this", displayAs: "Fix")
+        let first = client.requests[0]
+        first.onText("Half of")
+        suite.expect(chat.actions.isEmpty, "nothing can be done with an answer that is still coming")
+        first.onFinish(.apple(.refused))
+        navigator.activate()
+        suite.expect(chat.errorMessage == AppleModel.Problem.refused.rawValue && chat.lastAnswer == "Half of"
+                     && chat.actions.map(\.id) == ["retry.ollama", "retry.anthropic"]
+                     && LauncherActions.pasted.isEmpty && client.requests.count == 1,
+                     "a failed answer can't be pasted, and Return neither pastes it nor asks another model")
+        suite.expect(chat.actions.last?.title.contains("Anthropic") == true && chat.actions.first?.title.contains("Anthropic") == false,
+                     "only the button that sends text away says so")
+
+        pick("retry.anthropic", in: chat)
+        guard client.requests.count == 2 else { return suite.expect(false, "another model can be asked by name") }
+        let second = client.requests[1]
+        suite.expect(second.choice == .anthropic && second.history == first.history && chat.errorMessage == nil
+                     && chat.displayText(at: 0) == "Fix", "another model gets the same question, without the failed answer")
+        second.onText("- Fixed  \n- text ")
+        first.onText("Late")
+        first.onFinish(.apple(.failed))
+        second.onFinish(nil)
+        suite.expect(chat.lastAnswer == "- Fixed  \n- text " && chat.errorMessage == nil, "the first model can't change the second one's answer")
+        navigator.activate()
+        suite.expect(LauncherActions.pasted == ["- Fixed\n- text"], "Return pastes the whole answer, without spaces at line ends")
+
+        chat.send("friendlier", displayAs: "Friendlier")
+        suite.expect(client.requests.count == 3 && client.requests[2].choice == first.choice
+                     && client.requests[2].history.map(\.text) == ["fix this", "- Fixed  \n- text ", "friendlier"],
+                     "asking Claude once doesn't send the next question there")
+        client.requests[2].onText("Friendly")
+        client.requests[2].onFinish(nil)
+        pick("retry.ollama", in: chat)
+        client.requests[3].onFinish(nil)
+        suite.expect(chat.failure == .noAnswer && chat.lastAnswer == nil, "an empty answer is said to be empty")
+        chat.send("again", displayAs: "Again")
+        suite.expect(client.requests.last?.choice == .ollama, "another model on this Mac stays for what follows")
+
+        client.requests.last?.onText("Part")
+        chat.stop()
+        suite.expect(chat.failure == .cancelled && chat.lastAnswer == "Part" && chat.actions.isEmpty,
+                     "a stopped answer stays readable but can't be pasted")
+        chat.startOver()
+        chat.send("fresh", displayAs: "Fresh")
+        suite.expect(client.requests.last?.history.map(\.text) == ["fresh"], "starting over forgets what came before")
+        client.requests.last?.onFinish(.apple(.off))
+        pick("settings", in: chat)
+        suite.expect(LauncherActions.opened == [AppleModel.settingsURL], "with Apple Intelligence off, its settings are one click away")
+
+        let secret = LauncherChatSession(task: .edit, holdsSecret: true)
+        secret.send("key", displayAs: "Fix")
+        client.requests.last?.onFinish(.apple(.refused))
+        suite.expect(secret.otherWays.map(\.id) == ["retry.ollama"], "what looks like a password is never offered to Claude")
     }
 
     class ScriptFolders {
