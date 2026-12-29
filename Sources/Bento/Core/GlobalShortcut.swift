@@ -120,139 +120,94 @@ struct GlobalShortcut: Equatable, Hashable {
         return !modifiers.hasPrimaryModifier
     }
 
-    static let keepAwakeDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_K),
-                                                 modifiers: [.control, .option, .command])
-    static let shelfDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_D),
-                                             modifiers: [.control, .option, .command])
-    static let switcherDefault = GlobalShortcut(keyCode: Int64(kVK_Tab),
-                                                modifiers: [.command])
-    static let switcherWindowDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_Grave),
-                                                      modifiers: [.command])
+    /// Most tools sit on the free Control-Option-Command layer.
+    private static func preset(_ code: Int,
+                               _ modifiers: GlobalShortcutModifiers = [.control, .option, .command])
+        -> GlobalShortcut {
+        GlobalShortcut(keyCode: Int64(code), modifiers: modifiers)
+    }
+
+    static let keepAwakeDefault = preset(kVK_ANSI_K)
+    static let shelfDefault = preset(kVK_ANSI_D)
+    static let switcherDefault = preset(kVK_Tab, [.command])
+    static let switcherWindowDefault = preset(kVK_ANSI_Grave, [.command])
     // Opt-in only: the existing app and current-app window shortcuts keep their behavior.
-    static let switcherAllWindowsDefault = GlobalShortcut(keyCode: Int64(kVK_Tab),
-                                                          modifiers: [.option])
-    static let clipboardDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_V),
-                                                 modifiers: [.control, .option, .command])
-    static let soundOutputSwitcherDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_S),
-                                                           modifiers: [.control, .option, .command])
-    static let displayBrightnessDecreaseDefault = GlobalShortcut(
-        keyCode: Int64(kVK_ANSI_Minus), modifiers: [.shift, .command])
-    static let displayBrightnessIncreaseDefault = GlobalShortcut(
-        keyCode: Int64(kVK_ANSI_Equal), modifiers: [.shift, .command])
-    static let keyboardBrightnessDecreaseDefault = GlobalShortcut(
-        keyCode: Int64(kVK_ANSI_Minus), modifiers: [.option, .command])
-    static let keyboardBrightnessIncreaseDefault = GlobalShortcut(
-        keyCode: Int64(kVK_ANSI_Equal), modifiers: [.option, .command])
-    static let windowLayoutLeftDefault = GlobalShortcut(keyCode: Int64(kVK_LeftArrow),
-                                                        modifiers: [.control, .option])
-    static let windowLayoutRightDefault = GlobalShortcut(keyCode: Int64(kVK_RightArrow),
-                                                         modifiers: [.control, .option])
-    static let windowLayoutTopDefault = GlobalShortcut(keyCode: Int64(kVK_UpArrow),
-                                                       modifiers: [.control, .option])
-    static let windowLayoutBottomDefault = GlobalShortcut(keyCode: Int64(kVK_DownArrow),
-                                                          modifiers: [.control, .option])
-    static let windowLayoutTopLeftDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_U),
-                                                           modifiers: [.control, .option])
-    static let windowLayoutTopRightDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_I),
-                                                            modifiers: [.control, .option])
-    static let windowLayoutBottomLeftDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_J),
-                                                              modifiers: [.control, .option])
-    static let windowLayoutBottomRightDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_K),
-                                                               modifiers: [.control, .option])
-    static let windowLayoutMaximizeDefault = GlobalShortcut(keyCode: Int64(kVK_Return),
-                                                            modifiers: [.control, .option])
-    static let windowLayoutCenterDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_C),
-                                                          modifiers: [.control, .option])
-    static let windowLayoutRestoreDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_R),
-                                                           modifiers: [.control, .option])
-    static let windowLayoutLeftThirdDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_D),
-                                                             modifiers: [.control, .option])
-    static let windowLayoutCenterThirdDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_F),
-                                                               modifiers: [.control, .option])
-    static let windowLayoutRightThirdDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_G),
-                                                              modifiers: [.control, .option])
-    static let windowLayoutLeftTwoThirdsDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_E),
-                                                                 modifiers: [.control, .option])
-    static let windowLayoutRightTwoThirdsDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_T),
-                                                                  modifiers: [.control, .option])
-    static let windowLayoutNextDisplayDefault = GlobalShortcut(keyCode: Int64(kVK_RightArrow),
-                                                               modifiers: [.control, .option, .command])
-    static let windowDirectionalDefault = GlobalShortcut(keyCode: Int64(kVK_Space),
-                                                         modifiers: [.control, .option])
+    static let switcherAllWindowsDefault = preset(kVK_Tab, [.option])
+    static let clipboardDefault = preset(kVK_ANSI_V)
+    static let soundOutputSwitcherDefault = preset(kVK_ANSI_S)
+    static let displayBrightnessDecreaseDefault = preset(kVK_ANSI_Minus, [.shift, .command])
+    static let displayBrightnessIncreaseDefault = preset(kVK_ANSI_Equal, [.shift, .command])
+    static let keyboardBrightnessDecreaseDefault = preset(kVK_ANSI_Minus, [.option, .command])
+    static let keyboardBrightnessIncreaseDefault = preset(kVK_ANSI_Equal, [.option, .command])
+    static let windowLayoutLeftDefault = preset(kVK_LeftArrow, [.control, .option])
+    static let windowLayoutRightDefault = preset(kVK_RightArrow, [.control, .option])
+    static let windowLayoutTopDefault = preset(kVK_UpArrow, [.control, .option])
+    static let windowLayoutBottomDefault = preset(kVK_DownArrow, [.control, .option])
+    static let windowLayoutTopLeftDefault = preset(kVK_ANSI_U, [.control, .option])
+    static let windowLayoutTopRightDefault = preset(kVK_ANSI_I, [.control, .option])
+    static let windowLayoutBottomLeftDefault = preset(kVK_ANSI_J, [.control, .option])
+    static let windowLayoutBottomRightDefault = preset(kVK_ANSI_K, [.control, .option])
+    static let windowLayoutMaximizeDefault = preset(kVK_Return, [.control, .option])
+    static let windowLayoutCenterDefault = preset(kVK_ANSI_C, [.control, .option])
+    static let windowLayoutRestoreDefault = preset(kVK_ANSI_R, [.control, .option])
+    static let windowLayoutLeftThirdDefault = preset(kVK_ANSI_D, [.control, .option])
+    static let windowLayoutCenterThirdDefault = preset(kVK_ANSI_F, [.control, .option])
+    static let windowLayoutRightThirdDefault = preset(kVK_ANSI_G, [.control, .option])
+    static let windowLayoutLeftTwoThirdsDefault = preset(kVK_ANSI_E, [.control, .option])
+    static let windowLayoutRightTwoThirdsDefault = preset(kVK_ANSI_T, [.control, .option])
+    static let windowLayoutNextDisplayDefault = preset(kVK_RightArrow)
+    static let windowDirectionalDefault = preset(kVK_Space, [.control, .option])
     // The key beside the modifiers, so one left hand presses it, on the
     // free control-option-command layer.
-    static let pointerNextDisplayDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_Z),
-                                                          modifiers: [.control, .option, .command])
+    static let pointerNextDisplayDefault = preset(kVK_ANSI_Z)
     // Quick tools. Paste plain follows the universal "Paste and Match Style"
     // combination; the others use the free ⌃⌥⌘ letters.
-    static let pastePlainDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_V),
-                                                  modifiers: [.shift, .option, .command])
-    static let finderRenameDefault = GlobalShortcut(keyCode: Int64(kVK_F2), modifiers: [])
-    static let colorPickerDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_C),
-                                                   modifiers: [.control, .option, .command])
-    static let screenOCRDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_T),
-                                                 modifiers: [.control, .option, .command])
-    static let micMuteDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_M),
-                                               modifiers: [.control, .option, .command])
+    static let pastePlainDefault = preset(kVK_ANSI_V, [.shift, .option, .command])
+    static let finderRenameDefault = preset(kVK_F2, [])
+    static let colorPickerDefault = preset(kVK_ANSI_C)
+    static let screenOCRDefault = preset(kVK_ANSI_T)
+    static let micMuteDefault = preset(kVK_ANSI_M)
     // Fallback for Quit all apps (issue #855). The shortcut stays off until the
     // user turns it on and records a combination; nothing is stolen by default.
-    static let quitAllDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_Q),
-                                                           modifiers: [.control, .option, .command])
+    static let quitAllDefault = preset(kVK_ANSI_Q)
     // O for "others", beside Quit all on the same layer.
-    static let quitAllExceptFrontDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_O),
-                                                              modifiers: [.control, .option, .command])
+    static let quitAllExceptFrontDefault = preset(kVK_ANSI_O)
     // W for webcam, on the same free control-option-command layer.
-    static let cameraPreviewDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_W),
-                                                     modifiers: [.control, .option, .command])
+    static let cameraPreviewDefault = preset(kVK_ANSI_W)
     // The quick launcher's own combination.
-    static let quickLauncherDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_V),
-                                                     modifiers: [.control, .command])
+    static let quickLauncherDefault = preset(kVK_ANSI_V, [.control, .command])
     // Default screenshot shortcut on the available control-option-command layer.
-    static let screenshotDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_4),
-                                                  modifiers: [.control, .option, .command])
-    static let screenshotScrollingDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_4),
-                                                           modifiers: [.control, .option, .shift, .command])
+    static let screenshotDefault = preset(kVK_ANSI_4)
+    static let screenshotScrollingDefault = preset(kVK_ANSI_4, [.control, .option, .shift, .command])
     // Full screen sits beside the selector's 4 and the recorder's 5.
-    static let screenshotFullScreenDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_3),
-                                                            modifiers: [.control, .option, .command])
+    static let screenshotFullScreenDefault = preset(kVK_ANSI_3)
     // E opens the latest capture in the editor, beside the capture shortcut.
-    static let screenshotLastCaptureDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_E),
-                                                             modifiers: [.control, .option, .command])
+    static let screenshotLastCaptureDefault = preset(kVK_ANSI_E)
     // H opens capture history, on the same free control-option-command layer.
-    static let recentCapturesDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_H),
-                                                      modifiers: [.control, .option, .command])
+    static let recentCapturesDefault = preset(kVK_ANSI_H)
     // P opens a copied image in the editor, beside the other screenshot tools.
-    static let screenshotClipboardDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_P),
-                                                           modifiers: [.control, .option, .command])
+    static let screenshotClipboardDefault = preset(kVK_ANSI_P)
     // Space for the wheel, on the same free control-option-command layer.
     // A for auto clicker; K belongs to Keep Awake on this layer.
-    static let autoClickerDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_A),
-                                                   modifiers: [.control, .option, .command])
-    static let radialMenuDefault = GlobalShortcut(keyCode: Int64(kVK_Space),
-                                                  modifiers: [.control, .option, .command])
+    static let autoClickerDefault = preset(kVK_ANSI_A)
+    static let radialMenuDefault = preset(kVK_Space)
     // N for notes, on the same free control-option-command layer.
-    static let scratchpadDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_N),
-                                                  modifiers: [.control, .option, .command])
+    static let scratchpadDefault = preset(kVK_ANSI_N)
     // I for island, on the same free control-option-command layer.
-    static let notchDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_I),
-                                             modifiers: [.control, .option, .command])
+    static let notchDefault = preset(kVK_ANSI_I)
     // Bento: menubar — ⌃⌥⌘B
-    static let menuBarRevealDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_B),
-                                                     modifiers: [.control, .option, .command])
+    static let menuBarRevealDefault = preset(kVK_ANSI_B)
     // L for library (S already belongs to the sound output switcher), on the
     // same free control-option-command layer.
-    static let snippetLibraryDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_L),
-                                                      modifiers: [.control, .option, .command])
+    static let snippetLibraryDefault = preset(kVK_ANSI_L)
     // Option-Space, the combination mature launchers settled on: one thumb
     // and one finger, mirroring the system search's Command-Space without
     // fighting it for the key. Registered as a hotkey it never types the
     // narrow space some layouts put on that combination.
-    static let commandBarDefault = GlobalShortcut(keyCode: Int64(kVK_Space),
-                                                  modifiers: [.option])
+    static let commandBarDefault = preset(kVK_Space, [.option])
     // Next to the screenshot's 4, on the same free control-option-command
     // layer, matching how the system numbers its own capture keys.
-    static let screenRecorderDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_5),
-                                                      modifiers: [.control, .option, .command])
+    static let screenRecorderDefault = preset(kVK_ANSI_5)
 
     static func saved(for key: String, fallback: GlobalShortcut) -> GlobalShortcut {
         if let raw = UserDefaults.standard.string(forKey: key),
@@ -278,7 +233,7 @@ struct GlobalShortcut: Equatable, Hashable {
 
     var isValid: Bool {
         hasPrintableKey
-            && (modifiers.hasPrimaryModifier || Self.standaloneFunctionKeys.contains(keyCode))
+            && (modifiers.hasPrimaryModifier || Self.functionRow.contains(keyCode))
     }
 
     var displayString: String {
@@ -324,22 +279,22 @@ struct GlobalShortcut: Equatable, Hashable {
         return flags
     }
 
-    /// The function key group as this system defines it: the F row, the
-    /// navigation block and the arrows.
-    private static let functionKeys: Set<Int64> = Set(([
-        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
-        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
-        kVK_Help, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_ForwardDelete,
-        kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
-    ] as [Int]).map(Int64.init))
-
     /// Function-row keys are safe without modifiers: unlike a bare letter,
     /// taking one never makes ordinary typing impossible. This also lets F2
-    /// serve as Finder's familiar Rename key.
-    private static let standaloneFunctionKeys: Set<Int64> = Set(([
+    /// serve as Finder's familiar Rename key. The upper ones exist on full and
+    /// external keyboards and are rarely claimed by anything else, which makes
+    /// them good shortcuts. In order, since the position gives the label.
+    private static let functionRow = [
         kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
         kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
-    ] as [Int]).map(Int64.init))
+    ].map(Int64.init)
+
+    /// The function key group as this system defines it: the F row, the
+    /// navigation block and the arrows.
+    private static let functionKeys = Set(functionRow + [
+        kVK_Help, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_ForwardDelete,
+        kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
+    ].map(Int64.init))
 
     /// The keypad, plus the arrows, which this system counts as part of it.
     private static let numericPadKeys: Set<Int64> = Set(([
@@ -450,90 +405,27 @@ struct GlobalShortcut: Equatable, Hashable {
         case kVK_PageUp: return "⇞"
         case kVK_PageDown: return "⇟"
         case kVK_ANSI_KeypadEnter: return "⌤"
-        case kVK_F1: return "F1"
-        case kVK_F2: return "F2"
-        case kVK_F3: return "F3"
-        case kVK_F4: return "F4"
-        case kVK_F5: return "F5"
-        case kVK_F6: return "F6"
-        case kVK_F7: return "F7"
-        case kVK_F8: return "F8"
-        case kVK_F9: return "F9"
-        case kVK_F10: return "F10"
-        case kVK_F11: return "F11"
-        case kVK_F12: return "F12"
-        // The upper function keys exist on full and external keyboards and are
-        // rarely claimed by anything else, which makes them good shortcuts.
-        case kVK_F13: return "F13"
-        case kVK_F14: return "F14"
-        case kVK_F15: return "F15"
-        case kVK_F16: return "F16"
-        case kVK_F17: return "F17"
-        case kVK_F18: return "F18"
-        case kVK_F19: return "F19"
-        case kVK_F20: return "F20"
         default:
-            if let label = Self.layoutKeyLabel(for: keyCode,
-                                               usesCommand: modifiers.contains(.command)) {
-                return label
-            }
-            return Self.fallbackAnsiKeyLabel(for: keyCode)
+            if let index = Self.functionRow.firstIndex(of: keyCode) { return "F\(index + 1)" }
+            return Self.layoutKeyLabel(for: keyCode, usesCommand: modifiers.contains(.command))
+                ?? Self.ansiLabels[Int(keyCode)]
         }
     }
 
-    private static func fallbackAnsiKeyLabel(for keyCode: Int64) -> String? {
-        switch Int(keyCode) {
-        case kVK_ANSI_A: return "A"
-        case kVK_ANSI_B: return "B"
-        case kVK_ANSI_C: return "C"
-        case kVK_ANSI_D: return "D"
-        case kVK_ANSI_E: return "E"
-        case kVK_ANSI_F: return "F"
-        case kVK_ANSI_G: return "G"
-        case kVK_ANSI_H: return "H"
-        case kVK_ANSI_I: return "I"
-        case kVK_ANSI_J: return "J"
-        case kVK_ANSI_K: return "K"
-        case kVK_ANSI_L: return "L"
-        case kVK_ANSI_M: return "M"
-        case kVK_ANSI_N: return "N"
-        case kVK_ANSI_O: return "O"
-        case kVK_ANSI_P: return "P"
-        case kVK_ANSI_Q: return "Q"
-        case kVK_ANSI_R: return "R"
-        case kVK_ANSI_S: return "S"
-        case kVK_ANSI_T: return "T"
-        case kVK_ANSI_U: return "U"
-        case kVK_ANSI_V: return "V"
-        case kVK_ANSI_W: return "W"
-        case kVK_ANSI_X: return "X"
-        case kVK_ANSI_Y: return "Y"
-        case kVK_ANSI_Z: return "Z"
-        case kVK_ANSI_0: return "0"
-        case kVK_ANSI_1: return "1"
-        case kVK_ANSI_2: return "2"
-        case kVK_ANSI_3: return "3"
-        case kVK_ANSI_4: return "4"
-        case kVK_ANSI_5: return "5"
-        case kVK_ANSI_6: return "6"
-        case kVK_ANSI_7: return "7"
-        case kVK_ANSI_8: return "8"
-        case kVK_ANSI_9: return "9"
-        case kVK_ANSI_Minus: return "-"
-        case kVK_ANSI_Equal: return "="
-        case kVK_ANSI_LeftBracket: return "["
-        case kVK_ANSI_RightBracket: return "]"
-        case kVK_ANSI_Backslash: return "\\"
-        case kVK_ANSI_Semicolon: return ";"
-        case kVK_ANSI_Quote: return "'"
-        case kVK_ANSI_Comma: return ","
-        case kVK_ANSI_Period: return "."
-        case kVK_ANSI_Slash: return "/"
-        case kVK_ANSI_Grave: return "`"
-        case kVK_ISO_Section: return "§"
-        default: return nil
-        }
-    }
+    private static let ansiLabels: [Int: String] = [
+        kVK_ANSI_A: "A", kVK_ANSI_B: "B", kVK_ANSI_C: "C", kVK_ANSI_D: "D",
+        kVK_ANSI_E: "E", kVK_ANSI_F: "F", kVK_ANSI_G: "G", kVK_ANSI_H: "H",
+        kVK_ANSI_I: "I", kVK_ANSI_J: "J", kVK_ANSI_K: "K", kVK_ANSI_L: "L",
+        kVK_ANSI_M: "M", kVK_ANSI_N: "N", kVK_ANSI_O: "O", kVK_ANSI_P: "P",
+        kVK_ANSI_Q: "Q", kVK_ANSI_R: "R", kVK_ANSI_S: "S", kVK_ANSI_T: "T",
+        kVK_ANSI_U: "U", kVK_ANSI_V: "V", kVK_ANSI_W: "W", kVK_ANSI_X: "X",
+        kVK_ANSI_Y: "Y", kVK_ANSI_Z: "Z", kVK_ANSI_0: "0", kVK_ANSI_1: "1",
+        kVK_ANSI_2: "2", kVK_ANSI_3: "3", kVK_ANSI_4: "4", kVK_ANSI_5: "5",
+        kVK_ANSI_6: "6", kVK_ANSI_7: "7", kVK_ANSI_8: "8", kVK_ANSI_9: "9",
+        kVK_ANSI_Minus: "-", kVK_ANSI_Equal: "=", kVK_ANSI_LeftBracket: "[", kVK_ANSI_RightBracket: "]",
+        kVK_ANSI_Backslash: "\\", kVK_ANSI_Semicolon: ";", kVK_ANSI_Quote: "'", kVK_ANSI_Comma: ",",
+        kVK_ANSI_Period: ".", kVK_ANSI_Slash: "/", kVK_ANSI_Grave: "`", kVK_ISO_Section: "§",
+    ]
 
     /// The character the current keyboard layout prints for a key, uppercased,
     /// so keys the static table does not know (ISO and JIS extras) still get a
@@ -749,83 +641,111 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
 
     var id: String { storageKey }
 
-    var storageKey: String {
-        switch self {
-        case .keepAwake: return DefaultsKey.keepAwakeShortcut
-        case .shelf: return DefaultsKey.shelfShortcut
-        case .switcher: return DefaultsKey.switcherShortcut
-        case .switcherWindow: return DefaultsKey.switcherWindowShortcut
-        case .switcherAllWindows: return DefaultsKey.switcherAllWindowsShortcut
-        case .clipboard: return DefaultsKey.clipboardHistoryShortcut
-        case .soundOutputSwitcher: return DefaultsKey.soundOutputSwitcherShortcut
-        case .pastePlain: return DefaultsKey.pastePlainShortcut
-        case .finderRename: return DefaultsKey.finderRenameShortcut
-        case .colorPicker: return DefaultsKey.colorPickerShortcut
-        case .screenOCR: return DefaultsKey.screenOCRShortcut
-        case .micMute: return DefaultsKey.micMuteShortcut
-        case .quitAll: return DefaultsKey.quitAppsShortcut
-        case .quitAllExceptFront: return DefaultsKey.quitAppsExceptFrontShortcut
-        case .quickLauncher: return DefaultsKey.quickLauncherShortcut
-        case .screenshotScrolling: return DefaultsKey.screenshotScrollingShortcut
-        case .screenshot: return DefaultsKey.screenshotShortcut
-        case .screenshotFullScreen: return DefaultsKey.screenshotFullScreenShortcut
-        case .screenshotLastCapture: return DefaultsKey.screenshotLastCaptureShortcut
-        case .recentCaptures: return DefaultsKey.recentCapturesShortcut
-        case .screenshotClipboard: return DefaultsKey.screenshotClipboardShortcut
-        case .cameraPreview: return DefaultsKey.cameraPreviewShortcut
-        case .radialMenu: return DefaultsKey.radialMenuShortcut
-        case .autoClicker: return DefaultsKey.autoClickerHotkey
-        case .scratchpad: return DefaultsKey.scratchpadShortcut
-        case .snippetLibrary: return DefaultsKey.snippetLibraryShortcut
-        case .commandBar: return DefaultsKey.commandBarShortcut
-        case .screenRecorder: return DefaultsKey.recorderShortcut
-        case .displayBrightnessDecrease: return DefaultsKey.displayBrightnessDecreaseShortcut
-        case .displayBrightnessIncrease: return DefaultsKey.displayBrightnessIncreaseShortcut
-        case .keyboardBrightnessDecrease: return DefaultsKey.keyboardBrightnessDecreaseShortcut
-        case .keyboardBrightnessIncrease: return DefaultsKey.keyboardBrightnessIncreaseShortcut
-        case .pointerNextDisplay: return DefaultsKey.pointerDisplayShortcut
-        case .notch: return DefaultsKey.notchShortcut
-        case .menuBarReveal: return DefaultsKey.menuBarRevealShortcut // Bento: menubar
-        }
-    }
+    var storageKey: String { binding.key }
+    var defaultShortcut: GlobalShortcut { binding.shortcut }
 
-    var defaultShortcut: GlobalShortcut {
+    /// The hub feature behind each shortcut; a feature switched off in the
+    /// hub takes its shortcut off the overview page (the hotkey itself is
+    /// already dead through the service's own availability guard).
+    var feature: AppFeature { binding.feature }
+
+    /// The defaults keys that must ALL be true for this role's shortcut to be
+    /// registered. Some shortcuts gate on their own toggle, some follow the
+    /// feature switch, and the clipboard needs both the feature and its
+    /// shortcut toggle.
+    var requiredEnableKeys: [String] { binding.enableKeys }
+
+    private var binding: (feature: AppFeature, key: String, shortcut: GlobalShortcut,
+                          enableKeys: [String]) {
+        typealias Key = DefaultsKey
         switch self {
-        case .keepAwake: return .keepAwakeDefault
-        case .shelf: return .shelfDefault
-        case .switcher: return .switcherDefault
-        case .switcherWindow: return .switcherWindowDefault
-        case .switcherAllWindows: return .switcherAllWindowsDefault
-        case .clipboard: return .clipboardDefault
-        case .soundOutputSwitcher: return .soundOutputSwitcherDefault
-        case .pastePlain: return .pastePlainDefault
-        case .finderRename: return .finderRenameDefault
-        case .colorPicker: return .colorPickerDefault
-        case .screenOCR: return .screenOCRDefault
-        case .micMute: return .micMuteDefault
-        case .quitAll: return .quitAllDefault
-        case .quitAllExceptFront: return .quitAllExceptFrontDefault
-        case .quickLauncher: return .quickLauncherDefault
-        case .screenshotScrolling: return .screenshotScrollingDefault
-        case .screenshot: return .screenshotDefault
-        case .screenshotFullScreen: return .screenshotFullScreenDefault
-        case .screenshotLastCapture: return .screenshotLastCaptureDefault
-        case .recentCaptures: return .recentCapturesDefault
-        case .screenshotClipboard: return .screenshotClipboardDefault
-        case .cameraPreview: return .cameraPreviewDefault
-        case .radialMenu: return .radialMenuDefault
-        case .autoClicker: return .autoClickerDefault
-        case .scratchpad: return .scratchpadDefault
-        case .snippetLibrary: return .snippetLibraryDefault
-        case .commandBar: return .commandBarDefault
-        case .screenRecorder: return .screenRecorderDefault
-        case .displayBrightnessDecrease: return .displayBrightnessDecreaseDefault
-        case .displayBrightnessIncrease: return .displayBrightnessIncreaseDefault
-        case .keyboardBrightnessDecrease: return .keyboardBrightnessDecreaseDefault
-        case .keyboardBrightnessIncrease: return .keyboardBrightnessIncreaseDefault
-        case .pointerNextDisplay: return .pointerNextDisplayDefault
-        case .notch: return .notchDefault
-        case .menuBarReveal: return .menuBarRevealDefault // Bento: menubar
+        case .keepAwake:
+            return (.keepAwake, Key.keepAwakeShortcut, .keepAwakeDefault, [Key.hotkeyEnabled])
+        case .shelf:
+            return (.shelf, Key.shelfShortcut, .shelfDefault, [Key.shelfEnabled, Key.shelfShortcutEnabled])
+        case .switcher:
+            return (.switcher, Key.switcherShortcut, .switcherDefault, [Key.switcherEnabled])
+        case .switcherWindow:
+            return (.switcher, Key.switcherWindowShortcut, .switcherWindowDefault, [Key.switcherEnabled])
+        case .switcherAllWindows:
+            return (.switcher, Key.switcherAllWindowsShortcut, .switcherAllWindowsDefault,
+                    [Key.switcherEnabled, Key.switcherAllWindowsShortcutEnabled])
+        case .clipboard:
+            return (.clipboardHistory, Key.clipboardHistoryShortcut, .clipboardDefault,
+                    [Key.clipboardHistoryEnabled, Key.clipboardHistoryShortcutEnabled])
+        case .soundOutputSwitcher:
+            return (.soundOutputSwitcher, Key.soundOutputSwitcherShortcut, .soundOutputSwitcherDefault,
+                    [Key.soundOutputSwitcherEnabled])
+        case .pastePlain:
+            return (.pastePlain, Key.pastePlainShortcut, .pastePlainDefault, [Key.pastePlainEnabled])
+        case .finderRename:
+            return (.finderRename, Key.finderRenameShortcut, .finderRenameDefault, [Key.finderRenameEnabled])
+        case .colorPicker:
+            return (.colorPicker, Key.colorPickerShortcut, .colorPickerDefault, [Key.colorPickerShortcutEnabled])
+        case .screenOCR:
+            return (.screenOCR, Key.screenOCRShortcut, .screenOCRDefault, [Key.screenOCRShortcutEnabled])
+        case .micMute:
+            return (.micMute, Key.micMuteShortcut, .micMuteDefault, [Key.micMuteShortcutEnabled])
+        case .quitAll:
+            return (.quitApps, Key.quitAppsShortcut, .quitAllDefault, [Key.quitAppsShortcutEnabled])
+        case .quitAllExceptFront:
+            return (.quitApps, Key.quitAppsExceptFrontShortcut, .quitAllExceptFrontDefault,
+                    [Key.quitAppsExceptFrontShortcutEnabled])
+        case .quickLauncher:
+            return (.quickLauncher, Key.quickLauncherShortcut, .quickLauncherDefault,
+                    [Key.quickLauncherShortcutEnabled])
+        case .screenshot:
+            return (.screenshot, Key.screenshotShortcut, .screenshotDefault, [Key.screenshotShortcutEnabled])
+        case .screenshotScrolling:
+            return (.screenshot, Key.screenshotScrollingShortcut, .screenshotScrollingDefault,
+                    [Key.screenshotScrollingShortcutEnabled])
+        case .screenshotFullScreen:
+            return (.screenshot, Key.screenshotFullScreenShortcut, .screenshotFullScreenDefault,
+                    [Key.screenshotFullScreenShortcutEnabled])
+        case .screenshotLastCapture:
+            return (.screenshot, Key.screenshotLastCaptureShortcut, .screenshotLastCaptureDefault,
+                    [Key.screenshotLastCaptureShortcutEnabled])
+        case .recentCaptures:
+            return (.screenshot, Key.recentCapturesShortcut, .recentCapturesDefault,
+                    [Key.recentCapturesShortcutEnabled])
+        case .screenshotClipboard:
+            return (.screenshot, Key.screenshotClipboardShortcut, .screenshotClipboardDefault,
+                    [Key.screenshotClipboardShortcutEnabled])
+        case .cameraPreview:
+            return (.cameraPreview, Key.cameraPreviewShortcut, .cameraPreviewDefault,
+                    [Key.cameraPreviewShortcutEnabled])
+        case .radialMenu:
+            return (.radialMenu, Key.radialMenuShortcut, .radialMenuDefault, [Key.radialMenuEnabled])
+        case .autoClicker:
+            return (.autoClicker, Key.autoClickerHotkey, .autoClickerDefault, [Key.autoClickerShortcutEnabled])
+        case .scratchpad:
+            return (.scratchpad, Key.scratchpadShortcut, .scratchpadDefault, [Key.scratchpadShortcutEnabled])
+        case .snippetLibrary:
+            return (.textSnippets, Key.snippetLibraryShortcut, .snippetLibraryDefault, [Key.snippetLibraryEnabled])
+        case .commandBar:
+            return (.commandBar, Key.commandBarShortcut, .commandBarDefault, [Key.commandBarShortcutEnabled])
+        case .screenRecorder:
+            return (.screenRecorder, Key.recorderShortcut, .screenRecorderDefault, [Key.recorderShortcutEnabled])
+        case .displayBrightnessDecrease:
+            return (.brightness, Key.displayBrightnessDecreaseShortcut, .displayBrightnessDecreaseDefault,
+                    [Key.brightnessControlEnabled, Key.displayBrightnessShortcutsEnabled])
+        case .displayBrightnessIncrease:
+            return (.brightness, Key.displayBrightnessIncreaseShortcut, .displayBrightnessIncreaseDefault,
+                    [Key.brightnessControlEnabled, Key.displayBrightnessShortcutsEnabled])
+        case .keyboardBrightnessDecrease:
+            return (.brightness, Key.keyboardBrightnessDecreaseShortcut, .keyboardBrightnessDecreaseDefault,
+                    [Key.keyboardBrightnessShortcutsEnabled])
+        case .keyboardBrightnessIncrease:
+            return (.brightness, Key.keyboardBrightnessIncreaseShortcut, .keyboardBrightnessIncreaseDefault,
+                    [Key.keyboardBrightnessShortcutsEnabled])
+        case .pointerNextDisplay:
+            return (.windowLayout, Key.pointerDisplayShortcut, .pointerNextDisplayDefault, [Key.pointerDisplayEnabled])
+        case .notch:
+            return (.notch, Key.notchShortcut, .notchDefault, [Key.notchEnabled, Key.notchShortcutEnabled])
+        // Bento: menubar
+        case .menuBarReveal:
+            return (.menuBarManager, Key.menuBarRevealShortcut, .menuBarRevealDefault,
+                    [Key.menuBarManagerEnabled, Key.menuBarRevealShortcutEnabled])
         }
     }
 
@@ -929,87 +849,6 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
             // wheel registers its own combination, so those are the ones taken.
             if candidate == .radialMenu { return radialMenuShortcuts().contains(shortcut) }
             return candidate.assignedShortcut(storedValue: storedValue) == shortcut
-        }
-    }
-
-    /// The defaults keys that must ALL be true for this role's shortcut to be
-    /// registered. Some shortcuts gate on their own toggle, some follow the
-    /// feature switch, and the clipboard needs both the feature and its
-    /// shortcut toggle.
-    var requiredEnableKeys: [String] {
-        switch self {
-        case .keepAwake: return [DefaultsKey.hotkeyEnabled]
-        case .shelf: return [DefaultsKey.shelfEnabled, DefaultsKey.shelfShortcutEnabled]
-        case .switcher, .switcherWindow: return [DefaultsKey.switcherEnabled]
-        case .switcherAllWindows:
-            return [DefaultsKey.switcherEnabled, DefaultsKey.switcherAllWindowsShortcutEnabled]
-        case .clipboard: return [DefaultsKey.clipboardHistoryEnabled,
-                                 DefaultsKey.clipboardHistoryShortcutEnabled]
-        case .soundOutputSwitcher: return [DefaultsKey.soundOutputSwitcherEnabled]
-        case .pastePlain: return [DefaultsKey.pastePlainEnabled]
-        case .finderRename: return [DefaultsKey.finderRenameEnabled]
-        case .colorPicker: return [DefaultsKey.colorPickerShortcutEnabled]
-        case .screenOCR: return [DefaultsKey.screenOCRShortcutEnabled]
-        case .micMute: return [DefaultsKey.micMuteShortcutEnabled]
-        case .quitAll: return [DefaultsKey.quitAppsShortcutEnabled]
-        case .quitAllExceptFront: return [DefaultsKey.quitAppsExceptFrontShortcutEnabled]
-        case .quickLauncher: return [DefaultsKey.quickLauncherShortcutEnabled]
-        case .screenshotScrolling: return [DefaultsKey.screenshotScrollingShortcutEnabled]
-        case .screenshot: return [DefaultsKey.screenshotShortcutEnabled]
-        case .screenshotFullScreen: return [DefaultsKey.screenshotFullScreenShortcutEnabled]
-        case .screenshotLastCapture: return [DefaultsKey.screenshotLastCaptureShortcutEnabled]
-        case .recentCaptures: return [DefaultsKey.recentCapturesShortcutEnabled]
-        case .screenshotClipboard: return [DefaultsKey.screenshotClipboardShortcutEnabled]
-        case .cameraPreview: return [DefaultsKey.cameraPreviewShortcutEnabled]
-        case .radialMenu: return [DefaultsKey.radialMenuEnabled]
-        case .autoClicker: return [DefaultsKey.autoClickerShortcutEnabled]
-        case .scratchpad: return [DefaultsKey.scratchpadShortcutEnabled]
-        case .snippetLibrary: return [DefaultsKey.snippetLibraryEnabled]
-        case .commandBar: return [DefaultsKey.commandBarShortcutEnabled]
-        case .screenRecorder: return [DefaultsKey.recorderShortcutEnabled]
-        case .displayBrightnessDecrease, .displayBrightnessIncrease:
-            return [DefaultsKey.brightnessControlEnabled, DefaultsKey.displayBrightnessShortcutsEnabled]
-        case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease:
-            return [DefaultsKey.keyboardBrightnessShortcutsEnabled]
-        case .pointerNextDisplay: return [DefaultsKey.pointerDisplayEnabled]
-        case .notch: return [DefaultsKey.notchEnabled, DefaultsKey.notchShortcutEnabled]
-        // Bento: menubar
-        case .menuBarReveal: return [DefaultsKey.menuBarManagerEnabled, DefaultsKey.menuBarRevealShortcutEnabled]
-        }
-    }
-
-    /// The hub feature behind each shortcut; a feature switched off in the
-    /// hub takes its shortcut off the overview page (the hotkey itself is
-    /// already dead through the service's own availability guard).
-    var feature: AppFeature {
-        switch self {
-        case .keepAwake: return .keepAwake
-        case .shelf: return .shelf
-        case .switcher, .switcherWindow, .switcherAllWindows: return .switcher
-        case .clipboard: return .clipboardHistory
-        case .soundOutputSwitcher: return .soundOutputSwitcher
-        case .pastePlain: return .pastePlain
-        case .finderRename: return .finderRename
-        case .colorPicker: return .colorPicker
-        case .screenOCR: return .screenOCR
-        case .micMute: return .micMute
-        case .quitAll, .quitAllExceptFront: return .quitApps
-        case .quickLauncher: return .quickLauncher
-        case .screenshot, .screenshotScrolling, .screenshotFullScreen, .screenshotLastCapture, .recentCaptures,
-             .screenshotClipboard:
-            return .screenshot
-        case .cameraPreview: return .cameraPreview
-        case .radialMenu: return .radialMenu
-        case .autoClicker: return .autoClicker
-        case .scratchpad: return .scratchpad
-        case .snippetLibrary: return .textSnippets
-        case .commandBar: return .commandBar
-        case .screenRecorder: return .screenRecorder
-        case .displayBrightnessDecrease, .displayBrightnessIncrease: return .brightness
-        case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease: return .brightness
-        case .pointerNextDisplay: return .windowLayout
-        case .notch: return .notch
-        case .menuBarReveal: return .menuBarManager // Bento: menubar
         }
     }
 
