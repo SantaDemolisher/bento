@@ -13,6 +13,8 @@ final class TransientPaste {
     static let shared = TransientPaste()
 
     private static let restoreDelay: TimeInterval = 0.5
+    /// The clipboard's owner may never answer. By then the paste has failed, and whoever waits for it is told.
+    private static let patience: TimeInterval = 2
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
     private var pendingRestore: (snapshot: [NSPasteboardItem], changeCount: Int)?
@@ -55,6 +57,14 @@ final class TransientPaste {
         isPerforming = true
 
         let previous = pendingRestore
+        // Main thread only. True once the shortcut goes out or the paste has failed, whichever is first.
+        var isDecided = false
+        let decideFailed = {
+            guard !isDecided else { return }
+            isDecided = true
+            didFail?()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience, execute: decideFailed)
 
         GeneralPasteboardAccess.shared.async {
             let pasteboard = NSPasteboard.general
@@ -63,7 +73,7 @@ final class TransientPaste {
                 DispatchQueue.main.async {
                     if let changeCount { ClipboardHistoryService.shared.ignoreNextChange(upTo: changeCount) }
                     self.isPerforming = false
-                    didFail?()
+                    decideFailed()
                 }
             }
             guard expectedChangeCount.map({ $0 == originalChangeCount }) ?? true else {
@@ -110,10 +120,13 @@ final class TransientPaste {
                 Self.postPasteWhenModifiersReleased(
                     attempt: 0,
                     expectedChangeCount: changeCount,
-                    canPost: canPostShortcut,
-                    willPost: willPostShortcut,
+                    canPost: { !isDecided && canPostShortcut?() != false },
+                    willPost: {
+                        isDecided = true
+                        willPostShortcut?()
+                    },
                     didPost: didPostShortcut,
-                    didFail: didFail
+                    didFail: decideFailed
                 ) {
                     self.isPerforming = false
                     self.scheduleRestore(snapshot: snapshot, changeCount: changeCount)
