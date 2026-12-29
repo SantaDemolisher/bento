@@ -270,6 +270,7 @@ final class AppVolumeMixer: ObservableObject {
             return
         }
         listenerInstalled = true
+        installListener(selector: kAudioHardwarePropertyServiceRestarted)
         installListener(selector: kAudioHardwarePropertyDevices)
         installListener(selector: kAudioHardwarePropertyDefaultOutputDevice)
         installListener(selector: kAudioHardwarePropertyDefaultSystemOutputDevice)
@@ -302,6 +303,10 @@ final class AppVolumeMixer: ObservableObject {
     func stopAll() {
         stopped = true
         restoreLoweredOutputVolume()
+        stopEngines()
+    }
+
+    private func stopEngines() {
         equalizerRelease?.cancel()
         equalizerRelease = nil
         builds.invalidateAll()
@@ -355,11 +360,30 @@ final class AppVolumeMixer: ObservableObject {
     /// thread.
     ///
     /// This is the plain callback rather than the closure form on purpose.
-    private static let listenerCallback: AudioObjectPropertyListenerProc = { _, _, _, client in
+    private static let listenerCallback: AudioObjectPropertyListenerProc = { _, count, addresses, client in
         guard let client else { return noErr }
         let mixer = Unmanaged<AppVolumeMixer>.fromOpaque(client).takeUnretainedValue()
-        DispatchQueue.main.async { mixer.scheduleListenerRefresh() }
+        let restarted = UnsafeBufferPointer(start: addresses, count: Int(count)).contains {
+            $0.mSelector == kAudioHardwarePropertyServiceRestarted
+        }
+        DispatchQueue.main.async {
+            if restarted { mixer.audioServiceRestarted() }
+            else { mixer.scheduleListenerRefresh() }
+        }
         return noErr
+    }
+
+    private func audioServiceRestarted() {
+        guard listenerInstalled, !stopped else { return }
+        refresh.discardInFlight()
+        stopEngines()
+        pruneRunningListeners(keeping: [])
+        removeGlobalListeners()
+        // Even identical object IDs now belong to a new HAL session.
+        apps = []
+        backgroundEqualizerApps = []
+        halQueue.async { self.knownProcesses = KnownProcesses() }
+        start()
     }
 
     private static let outputControlListenerCallback: AudioObjectPropertyListenerProc = {

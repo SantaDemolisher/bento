@@ -337,7 +337,12 @@ final class MenuBarManager: NSObject, ObservableObject {
     @discardableResult
     func move(_ item: MenuBarItemInfo, to section: MenuBarLayoutSupport.Section) -> Bool {
         guard MenuBarInventory.accessibilityTrusted, isRunning else { return false }
-        handle(.search)
+        // The drag needs the item and its new place in the menu bar itself, not in the Bento Bar.
+        inlineOverride = true
+        state = .revealedAll
+        revealedAt = Date()
+        pointerLeftBarAt = nil
+        applyState(animated: false)
         let name: String
         switch section {
         case .visible: name = MenuBarInventory.chevronName

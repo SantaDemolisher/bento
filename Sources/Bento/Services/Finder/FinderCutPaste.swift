@@ -306,9 +306,10 @@ final class FinderCutPaste: ObservableObject {
                                   virtualKey: CGKeyCode(Key.v), keyDown: false)
         else { return }
         keyDown.flags = .maskCommand
+        // Read before the press, which counts as holding Command.
+        keyUp.flags = CGEventSource.flagsState(.hidSystemState)
         keyDown.post(tap: .cghidEventTap)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-            keyUp.flags = CGEventSource.flagsState(.hidSystemState)
             keyUp.post(tap: .cghidEventTap)
         }
     }

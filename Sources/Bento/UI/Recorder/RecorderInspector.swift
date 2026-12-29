@@ -375,20 +375,26 @@ struct RecorderInspector: View {
                 HStack(spacing: 6) {
                     ForEach(RecorderTextOverlay.Palette.allCases, id: \.rawValue) { palette in
                         let parts = palette.components
-                        Circle()
-                            .fill(Color(.sRGB, red: parts.red, green: parts.green,
-                                        blue: parts.blue, opacity: 1))
-                            .frame(width: 20, height: 20)
-                            .overlay {
-                                Circle().strokeBorder(
-                                    overlay.palette == palette
-                                        ? Color.accentColor : Color.white.opacity(0.18),
-                                    lineWidth: overlay.palette == palette ? 2.5 : 1)
-                            }
-                            .onTapGesture {
-                                model.updateSelectedText { $0.palette = palette }
-                                model.commitZoomEdit()
-                            }
+                        let choose = {
+                            model.updateSelectedText { $0.palette = palette }
+                            model.commitZoomEdit()
+                        }
+                        Button(action: choose) {
+                            Circle()
+                                .fill(Color(.sRGB, red: parts.red, green: parts.green,
+                                            blue: parts.blue, opacity: 1))
+                                .frame(width: 20, height: 20)
+                                .overlay {
+                                    Circle().strokeBorder(
+                                        overlay.palette == palette
+                                            ? Color.accentColor : Color.white.opacity(0.18),
+                                        lineWidth: overlay.palette == palette ? 2.5 : 1)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(palette == .accent ? screenshotStrings.watermarkColorBlue : palette.rawValue.capitalized)
+                        .accessibilityAddTraits(overlay.palette == palette ? .isSelected : [])
+                        .onKeyPress(.return) { choose(); return .handled }
                     }
                 }
             }
@@ -514,15 +520,21 @@ struct RecorderInspector: View {
             ForEach(rows.indices, id: \.self) { row in
                 HStack(spacing: 4) {
                     ForEach(rows[row], id: \.rawValue) { anchor in
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(selected == anchor
-                                  ? Color.accentColor.opacity(0.85)
-                                  : Color.white.opacity(0.08))
-                            .frame(height: 20)
-                            .onTapGesture {
-                                onSelect(anchor)
-                                model.commitZoomEdit()
-                            }
+                        let choose = {
+                            onSelect(anchor)
+                            model.commitZoomEdit()
+                        }
+                        Button(action: choose) {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(selected == anchor
+                                      ? Color.accentColor.opacity(0.85)
+                                      : Color.white.opacity(0.08))
+                                .frame(height: 20)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(screenshotStrings.watermarkPositionName(anchor))
+                        .accessibilityAddTraits(selected == anchor ? .isSelected : [])
+                        .onKeyPress(.return) { choose(); return .handled }
                     }
                 }
             }

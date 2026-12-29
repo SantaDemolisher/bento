@@ -21,7 +21,10 @@ final class TextSnippetService {
     private var activationObserver: NSObjectProtocol?
     private let inputLock = NSLock()
     private var buffer = ""
+    /// Goes up when the caret may have moved, which calls off a snippet still waiting to be pasted.
     private var inputGeneration: UInt64 = 0
+    /// Keys typed while a snippet waits to be pasted. They follow it. Nil when none is waiting.
+    private var heldKeys: [CGEvent]?
     private var libraryVisible = false
     private var commandBarVisible = false
     /// Registered once when the preferences change, so no expansion pays
@@ -159,8 +162,6 @@ final class TextSnippetService {
         guard event.getIntegerValueField(.eventSourceUserData) != Self.syntheticMarker else {
             return Unmanaged.passUnretained(event)
         }
-        // A new key invalidates any pending backspaces at the old caret.
-        inputLock.withLock { inputGeneration &+= 1 }
         // Password fields: the system enables secure input; typing there must
         // stay exactly as typed, and the buffer must not remember any of it.
         guard !IsSecureEventInputEnabled() else {
@@ -182,6 +183,7 @@ final class TextSnippetService {
         let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
         switch keyCode {
         case kVK_Delete:
+            if holdKey(event) { return nil }
             inputLock.withLock {
                 if event.flags.contains(.maskAlternate) {
                     // The target may have erased a word rather than a glyph.
@@ -203,6 +205,7 @@ final class TextSnippetService {
         var characters = [UniChar](repeating: 0, count: 4)
         event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &length, unicodeString: &characters)
         guard length > 0 else { return Unmanaged.passUnretained(event) }
+        if holdKey(event) { return nil }
         let typed = String(utf16CodeUnits: characters, count: length)
 
         if let first = typed.first, TextSnippetSupport.delimiters.contains(first) {
@@ -258,6 +261,31 @@ final class TextSnippetService {
 
     // MARK: - Expansion
 
+    private func holdKey(_ event: CGEvent) -> Bool {
+        inputLock.withLock {
+            guard heldKeys != nil, let copy = event.copy() else { return false }
+            heldKeys?.append(copy)
+            return true
+        }
+    }
+
+    /// Types what was held, in order, or drops it when the caret has gone elsewhere.
+    private func releaseHeldKeys(typing: Bool) {
+        while let keys = inputLock.withLock({ () -> [CGEvent]? in
+            // Keys that arrive meanwhile wait their turn.
+            defer { heldKeys = heldKeys?.isEmpty == false ? [] : nil }
+            return heldKeys?.isEmpty == false ? heldKeys : nil
+        }) {
+            guard typing else { continue }
+            for key in keys {
+                key.setIntegerValueField(.eventSourceUserData, value: Self.syntheticMarker)
+                key.post(tap: .cghidEventTap)
+                key.type = .keyUp
+                key.post(tap: .cghidEventTap)
+            }
+        }
+    }
+
     @discardableResult
     private func expand(_ snippet: TextSnippet,
                         deleteCount: Int,
@@ -288,7 +316,8 @@ final class TextSnippetService {
                 date: Date(),
                 clipboard: clipboard
             )
-            return Self.postExpansion(deleteCount: deleteCount,
+            if TextSnippetSupport.requiresPaste(text) { self.inputLock.withLock { self.heldKeys = self.heldKeys ?? [] } }
+            let accepted = Self.postExpansion(deleteCount: deleteCount,
                                       typedTrigger: typedTrigger,
                                       text: text,
                                       trailingKeyCode: trailingKeyCode,
@@ -297,7 +326,13 @@ final class TextSnippetService {
                                       failureKeyCode: failureKeyCode,
                                       failureFlags: failureFlags,
                                       canPost: canPost,
-                                      didExpand: didExpand)
+                                      didFail: { self.releaseHeldKeys(typing: canPost()) },
+                                      didExpand: {
+                                          didExpand?()
+                                          self.releaseHeldKeys(typing: true)
+                                      })
+            if !accepted { self.releaseHeldKeys(typing: true) }
+            return accepted
         }
         return Thread.isMainThread ? post() : DispatchQueue.main.sync(execute: post)
     }

@@ -226,10 +226,11 @@ final class TransientPaste {
             return
         }
         keyDown.flags = .maskCommand
+        // Read before the press, which counts as holding Command.
+        keyUp.flags = CGEventSource.flagsState(.hidSystemState)
         willPost?()
         keyDown.post(tap: .cghidEventTap)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-            keyUp.flags = CGEventSource.flagsState(.hidSystemState)
             keyUp.post(tap: .cghidEventTap)
             completion(true)
         }

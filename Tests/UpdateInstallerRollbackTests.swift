@@ -32,7 +32,7 @@ enum UpdateInstallerRollbackTests {
                 try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
                 script = script.replacingOccurrences(of: command, with: UpdateInstallerSupport.shellSingleQuoted(stub.path))
             }
-            for (name, rejectsLaunch) in [("Bento.app", true), ("My copy.app", false)] {
+            for (name, rejectsLaunch, locked) in [("Bento.app", true, false), ("My copy.app", false, false), ("My copy.app", false, true)] {
                 let folder = root.appendingPathComponent(UUID().uuidString)
                 let app = folder.appendingPathComponent(name)
                 let canonical = folder.appendingPathComponent("Bento.app")
@@ -47,6 +47,8 @@ enum UpdateInstallerRollbackTests {
                     try manager.createDirectory(at: canonical, withIntermediateDirectories: true)
                     try "other".write(to: canonical.appendingPathComponent("version"), atomically: true, encoding: .utf8)
                 }
+                // Moving a folder elsewhere needs the right to write in it. An app another user owns gives none.
+                if locked { try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: app.path) }
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/bin/sh")
                 process.arguments = ["-c", script, "fixture", app.path, folder.appendingPathComponent("disk").path,
@@ -55,6 +57,11 @@ enum UpdateInstallerRollbackTests {
                                        "REJECT_NEW": rejectsLaunch ? "1" : "0"]
                 try process.run()
                 process.waitUntilExit()
+                let left = try manager.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".bento-update.") }
+                for name in left {
+                    try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.appendingPathComponent(name).path)
+                }
+                suite.expect(locked || left.isEmpty, "the updater leaves nothing of its own behind: \(left)")
                 func read(_ url: URL) throws -> String {
                     try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
                 }
@@ -69,7 +76,7 @@ enum UpdateInstallerRollbackTests {
                                  "a rejected relaunch restores and opens the original copy and records the failure")
                 } else {
                     suite.expect(verdict == "ok" && launches == "new" && installed == "new" && neighbor == "other",
-                                 "updating a renamed copy preserves its separately installed neighbor")
+                                 "updating a renamed copy preserves its neighbor, whoever owns the copy")
                 }
             }
         } catch {

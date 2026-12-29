@@ -942,7 +942,7 @@ enum UpdateFeatureTests {
         suite.expect(installerScript.contains("chown -R"),
                "an elevated install hands the bundle back to the user")
         suite.expect(installerScript.contains("mktemp -d \"$DIR/.bento-update.")
-               && installerScript.contains("BACKUP=\"$WORK/old\"")
+               && installerScript.contains("BACKUP=\"$WORK.old\"")
                && installerScript.contains("STAGE=\"$WORK/new\""),
                "each swap uses private staging and backup paths hidden from Spotlight")
         suite.expect(!installerScript.contains(".update-old.*") && !installerScript.contains("$DEST.update-new"),

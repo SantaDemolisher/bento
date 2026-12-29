@@ -330,6 +330,15 @@ enum ReviewQueueTests {
         write("newapp/app.js", "x", at: repo)
         suite.expect(reader.check(repo).files == 1, "a new repository made inside this one is new work")
         try? FileManager.default.removeItem(atPath: repo + "/newapp")
+        try? FileManager.default.createDirectory(atPath: repo + "/lost", withIntermediateDirectories: true)
+        suite.expect(reader.check(repo + "/lost").problem == .failed, "a checkout that lost its .git is not taken for the one around it")
+        try? FileManager.default.removeItem(atPath: repo + "/lost")
+        let hub = folder.appendingPathComponent("hub").path
+        git("clone", "-q", "--bare", repo, hub + "/.bare", at: repo)
+        write(".git", "gitdir: ./.bare\n", at: hub)
+        git("worktree", "add", "-q", "-b", "side", hub + "/side", at: hub)
+        suite.expect(reader.check(hub).files == 0, "a folder that only holds worktrees has no deleted files")
+        suite.expect(reader.check(hub + "/side").problem == nil && reader.check(hub + "/side").files == 0, "its worktrees are read")
 
         let remote = folder.appendingPathComponent("remote.git").path
         git("clone", "-q", "--bare", repo, remote, at: repo)
