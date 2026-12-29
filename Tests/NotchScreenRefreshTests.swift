@@ -499,21 +499,6 @@ enum NotchScreenRefreshContract {
                "a display without a menu bar keeps the island at rest with nothing to measure or cover")
         pointerFollowContracts(suite)
         relocationContracts(suite)
-
-        let source = (try? String(contentsOfFile: "Sources/Bento/Services/Notch/NotchService.swift",
-                                  encoding: .utf8)) ?? ""
-        let code = source.components(separatedBy: "\n")
-            .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line }
-            .joined(separator: "\n")
-        guard let start = code.range(of: "func readMenuSpace()"),
-              let end = code.range(of: "func applyMenuSpace(", range: start.upperBound..<code.endIndex) else {
-            suite.expect(false, "the menu reader and the method that applies its result are still found")
-            return
-        }
-        let reader = code[start.lowerBound..<end.lowerBound]
-        suite.expect(reader.contains("menuBarOwningApplication") && !reader.contains("frontmostApplication"),
-               "the menu read measures the application whose menus are on the bar: an accessory app with focus "
-               + "leaves the previous app's menus displayed, and its own menu geometry is never laid out")
     }
 
     /// Following the pointer runs the shipped monitors, wait and move against

@@ -1795,7 +1795,7 @@ enum NotchTests {
         suite.expect(stripIsBlack(islandHeight: previewStrip + 62) && stripIsBlack(islandHeight: 400),
                "the strip stays black at every island height, tall or at the preview's")
 
-        NotchMissionControlPollingTests.run(suite)
+        NotchWindowTests.run(suite)
         activitySelectionContracts(suite)
         railContracts(suite)
         musicVolumeLayoutContracts(suite)
@@ -1820,7 +1820,6 @@ enum NotchTests {
         NotchPanelTests.run { suite.expect($0, $1) }
         NotchHoverTests.run(suite)
         NotchScreenEdgeClickTests.run(suite)
-        NotchClickElsewhereTests.run(suite)
         NotchPresentationRefreshContract.run(suite)
         NotchScreenRefreshContract.run(suite)
         NotchMirrorContract.run(suite)
@@ -1832,8 +1831,7 @@ enum NotchTests {
         NotchLyricsTimelineTests.run { suite.expect($0, $1) }
         NotchUpdateTests.run(suite)
         NotchCaptureKeyboardTests.run(suite)
-        NotchKeyMonitorTests.run(suite)
-        NotchCommandBarHeightTests.run(suite)
+        NotchInputTests.run(suite)
         NotchDownloadProgressTests.run(suite)
         NotchSliderEditingTests.run(suite)
         NotchFileToolsTests.run(suite)
