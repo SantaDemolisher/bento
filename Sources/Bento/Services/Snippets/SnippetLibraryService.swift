@@ -19,7 +19,7 @@ final class SnippetLibraryService: ObservableObject {
     @Published private(set) var snippets: [TextSnippet] = []
 
     private let hotkey = QuickToolHotkey(id: 19)
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var keyMonitor: Any?
     private let dismissMonitors = PanelDismissMonitors()
     private var insertionID = UUID()
@@ -241,47 +241,20 @@ final class SnippetLibraryService: ObservableObject {
 
     // MARK: - Panel
 
-    /// Borderless panels refuse key status by default, and the library needs
-    /// it for the search field, arrows and Esc.
-    private final class KeyableLibraryPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let panel = KeyableLibraryPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420),
-                                        styleMask: [.borderless, .nonactivatingPanel],
-                                        backing: .buffered,
-                                        defer: false)
-        panel.title = "Bento"
-        panel.isReleasedWhenClosed = false
+        let panel = FloatingPanel(width: 460, height: 420)
         panel.isMovableByWindowBackground = true
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingController(rootView: SnippetLibraryView())
-        host.sizingOptions = .preferredContentSize
-        panel.contentViewController = host
+        panel.host(SnippetLibraryView())
         self.panel = panel
         return panel
     }
 
     /// Spotlight-style placement, same as the quick launcher: centered on the
     /// screen with the mouse, a bit above the middle.
-    private func position(_ panel: NSPanel) {
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize ?? NSSize(width: 460, height: 420)
-        let screen = NSScreen.pointerVisibleFrame
-        let x = screen.midX - size.width / 2
-        let y = screen.minY + (screen.height - size.height) * 0.62
-        panel.setFrame(NSRect(x: max(screen.minX + 16, min(x, screen.maxX - size.width - 16)),
-                              y: max(screen.minY + 16, y),
-                              width: size.width,
-                              height: size.height),
-                       display: true,
-                       animate: false)
+    private func position(_ panel: FloatingPanel) {
+        let size = panel.fittingSize
+        panel.center(size: size) { $0.minY + ($0.height - size.height) * 0.62 }
     }
 
     /// The list area is fixed-height inside the view, but the empty states
@@ -290,8 +263,7 @@ final class SnippetLibraryService: ObservableObject {
         guard let panel, panel.isVisible else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, let panel = self.panel, panel.isVisible else { return }
-            panel.contentViewController?.view.layoutSubtreeIfNeeded()
-            let size = panel.contentViewController?.view.fittingSize ?? panel.frame.size
+            let size = panel.fittingSize
             var frame = panel.frame
             frame.origin.y = frame.maxY - size.height
             frame.size = size
@@ -336,7 +308,7 @@ final class SnippetLibraryService: ObservableObject {
                 return event
             }
         }
-        dismissMonitors.install(for: panel) { [weak self] in self?.hide() }
+        dismissMonitors.install(for: panel) { [weak self] _ in self?.hide() }
     }
 
     private func removeMonitors() {

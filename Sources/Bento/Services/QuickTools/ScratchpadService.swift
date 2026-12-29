@@ -36,10 +36,9 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     private let hotkey = QuickToolHotkey(id: 18)
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var keyMonitor: Any?
-    private var localClickMonitor: Any?
-    private var outsideClickMonitor: Any?
+    private let dismissMonitors = PanelDismissMonitors()
     private weak var textView: NSTextView?
     private var pendingSave: DispatchWorkItem?
     private var document: ScratchpadDocument?
@@ -468,29 +467,12 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
 
     // MARK: - Panel
 
-    /// Borderless panels refuse key status by default; the pad needs it so
-    /// typing and Esc work without activating the app.
-    private final class KeyableScratchpadPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let panel = KeyableScratchpadPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300),
-                                           styleMask: [.borderless, .nonactivatingPanel, .resizable],
-                                           backing: .buffered,
-                                           defer: false)
-        panel.title = "Bento"
-        panel.isReleasedWhenClosed = false
         // Dragging inside the pad must select text, never move the window;
         // the header strip is the handle.
-        panel.isMovableByWindowBackground = false
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
+        let panel = FloatingPanel(width: 380, height: 300, resizable: true)
         panel.hasShadow = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.contentMinSize = NSSize(width: 280, height: 220)
         panel.minSize = NSSize(width: 280, height: 220)
         panel.delegate = self
@@ -511,17 +493,9 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         NSSize(width: max(280, frameSize.width), height: max(220, frameSize.height))
     }
 
-    private func center(_ panel: NSPanel) {
+    private func center(_ panel: FloatingPanel) {
         let size = panel.frame.size
-        let screen = NSScreen.pointerVisibleFrame
-        let x = screen.midX - size.width / 2
-        let y = screen.minY + (screen.height - size.height) * 0.58
-        panel.setFrame(NSRect(x: max(screen.minX + 16, min(x, screen.maxX - size.width - 16)),
-                              y: max(screen.minY + 16, min(y, screen.maxY - size.height - 16)),
-                              width: size.width,
-                              height: size.height),
-                       display: true,
-                       animate: false)
+        panel.center(size: size) { min($0.minY + ($0.height - size.height) * 0.58, $0.maxY - size.height - 16) }
     }
 
     // MARK: - Monitors
@@ -620,36 +594,13 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
             }
             return event
         }
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, self.dismissesOnOutsideClick else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hide()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, self.dismissesOnOutsideClick else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hide()
-            }
-        }
-    }
-
-    /// A click on the pad's own edge (its resize border) still belongs to it.
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        dismissMonitors.install(for: panel, while: { [weak self] in self?.dismissesOnOutsideClick ?? false },
+                                dismiss: { [weak self] cause in if cause == .click { self?.hide() } })
     }
 
     private func removeMonitors() {
-        for monitor in [keyMonitor, localClickMonitor, outsideClickMonitor].compactMap({ $0 }) {
-            NSEvent.removeMonitor(monitor)
-        }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        localClickMonitor = nil
-        outsideClickMonitor = nil
+        dismissMonitors.remove()
     }
 }

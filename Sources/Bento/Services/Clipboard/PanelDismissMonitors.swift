@@ -6,24 +6,33 @@ import Carbon.HIToolbox
 
 /// Dismisses a floating panel on a click outside it or when another app comes forward.
 final class PanelDismissMonitors {
+    enum Cause { case click, activation }
+
     private var localClickMonitor: Any?
     private var outsideClickMonitor: Any?
     private var activationObserver: NSObjectProtocol?
 
-    func install(for panel: NSPanel, dismiss: @escaping () -> Void) {
+    /// `allowed` is asked each time, for a panel that has to outlive its own
+    /// dialogs and permission prompts.
+    func install(for panel: NSPanel, while allowed: @escaping () -> Bool = { true },
+                 dismiss: @escaping (Cause) -> Void) {
         remove()
         let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak panel] event in
-            guard let panel, panel.isVisible else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) { dismiss() }
+            guard let panel, panel.isVisible, allowed() else { return event }
+            // A confirmation is a sheet: a window of its own, attached to the panel.
+            if event.window !== panel, event.window?.sheetParent !== panel, !Self.mouseIsInside(panel) {
+                dismiss(.click)
+            }
             return event
         }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak panel] event in
-            guard let panel, panel.isVisible else { return }
+            guard let panel, panel.isVisible, allowed() else { return }
             if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Accessibility Keyboard keys are clicks outside the panel.
+               // Every key on the Accessibility Keyboard is a click outside the
+               // panel. Dismissing on those makes it impossible to type into.
                !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                dismiss()
+                dismiss(.click)
             }
         }
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -31,11 +40,12 @@ final class PanelDismissMonitors {
             object: nil,
             queue: .main
         ) { notification in
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+            guard allowed(),
+                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   app.bundleIdentifier != Bundle.main.bundleIdentifier,
                   app.bundleIdentifier != AssistiveKeyboard.bundleID
             else { return }
-            dismiss()
+            dismiss(.activation)
         }
     }
 
@@ -48,6 +58,7 @@ final class PanelDismissMonitors {
         activationObserver = nil
     }
 
+    /// A click on the panel's own edge (its resize border) still belongs to it.
     private static func mouseIsInside(_ panel: NSPanel) -> Bool {
         panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
     }

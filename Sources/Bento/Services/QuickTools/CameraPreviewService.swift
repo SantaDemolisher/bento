@@ -32,11 +32,9 @@ final class CameraPreviewService: ObservableObject {
     /// startRunning blocks for a moment, so every session mutation happens
     /// here and only state lands back on the main thread.
     private let sessionQueue = DispatchQueue(label: "com.sachinmitra.bento.camera-preview")
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var keyMonitor: Any?
-    private var localClickMonitor: Any?
-    private var outsideClickMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
+    private let dismissMonitors = PanelDismissMonitors()
     private var deviceObservers: [NSObjectProtocol] = []
     /// When the permission dialog resolves, the app that was frontmost
     /// before it reactivates a beat later; that activation must not count
@@ -336,49 +334,22 @@ final class CameraPreviewService: ObservableObject {
 
     // MARK: - Panel
 
-    /// Borderless panels refuse key status by default; the preview needs it
-    /// so Esc closes it without a click.
-    private final class KeyablePreviewPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let panel = KeyablePreviewPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
-                                        styleMask: [.borderless, .nonactivatingPanel],
-                                        backing: .buffered,
-                                        defer: false)
-        panel.title = "Bento"
-        panel.isReleasedWhenClosed = false
+        let panel = FloatingPanel(width: 320, height: 240)
         // A mirror is something the user drags next to the meeting window.
         panel.isMovableByWindowBackground = true
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
         panel.hasShadow = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingController(rootView: CameraPreviewView())
-        host.sizingOptions = .preferredContentSize
-        panel.contentViewController = host
+        panel.host(CameraPreviewView())
         self.panel = panel
         return panel
     }
 
     /// Near the top center of the screen with the mouse, where the camera
     /// sits, so the eyes stay close to the lens while checking the image.
-    private func position(_ panel: NSPanel) {
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize ?? NSSize(width: 320, height: 240)
-        let screen = NSScreen.pointerVisibleFrame
-        let x = screen.midX - size.width / 2
-        let y = screen.maxY - size.height - 48
-        panel.setFrame(NSRect(x: max(screen.minX + 16, min(x, screen.maxX - size.width - 16)),
-                              y: max(screen.minY + 16, y),
-                              width: size.width,
-                              height: size.height),
-                       display: true,
-                       animate: false)
+    private func position(_ panel: FloatingPanel) {
+        let size = panel.fittingSize
+        panel.center(size: size) { $0.maxY - size.height - 48 }
     }
 
     // MARK: - Monitors
@@ -399,56 +370,20 @@ final class CameraPreviewService: ObservableObject {
             }
             return event
         }
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, self.dismissesOnOutsideInteraction else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hide()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, self.dismissesOnOutsideInteraction else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hide()
-            }
-        }
-        // Joining the meeting (or just moving on) activates another app;
-        // the mirror has done its job and leaves on its own.
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  self.dismissesOnOutsideInteraction,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                  app.bundleIdentifier != AssistiveKeyboard.bundleID
-            else { return }
-            if let resolved = self.permissionResolvedAt,
+        dismissMonitors.install(for: panel, while: { [weak self] in self?.dismissesOnOutsideInteraction ?? false },
+                                dismiss: { [weak self] cause in
+            guard let self else { return }
+            // Joining the meeting (or just moving on) activates another app;
+            // the mirror has done its job and leaves on its own.
+            if cause == .activation, let resolved = self.permissionResolvedAt,
                Date().timeIntervalSince(resolved) < 1.0 { return }
             self.hide()
-        }
+        })
     }
 
     private func removeMonitors() {
-        for monitor in [keyMonitor, localClickMonitor, outsideClickMonitor].compactMap({ $0 }) {
-            NSEvent.removeMonitor(monitor)
-        }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        localClickMonitor = nil
-        outsideClickMonitor = nil
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
-        }
-    }
-
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        dismissMonitors.remove()
     }
 }
