@@ -217,7 +217,9 @@ final class WindowMaximizer: ObservableObject {
     private func windowUnder(_ point: CGPoint) -> AXUIElement? {
         guard let element = AXUIElement.under(point) else { return nil }
         element.axTimeout(0.35)
-        return element.axEnclosingWindow
+        let window = element.axEnclosingWindow
+        window?.axTimeout(0.35)
+        return window
     }
 
     private func greenButtonFrame(in window: AXUIElement, containing point: CGPoint) -> ButtonFrame? {

@@ -218,27 +218,26 @@ struct UninstallerProgress: View {
         }
     }
 
-    @ViewBuilder
     private func checkbox(_ item: AppUninstaller.Leftover) -> some View {
         let isIncluded = Binding(
             get: { uninstaller.items.first { $0.id == item.id }?.include ?? false },
             set: { uninstaller.setInclude($0, for: item.id) }
         )
-        let toggle = Toggle(item.name, isOn: isIncluded)
-            .labelsHidden()
-            .toggleStyle(.checkbox)
-            .disabled(uninstaller.isRemoving)
-        if place == .launcher {
-            // The launcher is used from the keyboard: Tab reaches each box.
-            toggle
-                .focusable(interactions: .edit)
-                .onKeyPress(.space) {
-                    isIncluded.wrappedValue.toggle()
-                    return .handled
-                }
-        } else {
-            toggle
+        let toggle = Toggle(item.name, isOn: isIncluded).labelsHidden().toggleStyle(.checkbox)
+        return Group {
+            if place == .launcher {
+                // The launcher is used from the keyboard: Tab reaches each box.
+                toggle
+                    .focusable(interactions: .edit)
+                    .onKeyPress(.space) {
+                        isIncluded.wrappedValue.toggle()
+                        return .handled
+                    }
+            } else {
+                toggle
+            }
         }
+        .disabled(uninstaller.isRemoving)
     }
 
     // MARK: - Homebrew

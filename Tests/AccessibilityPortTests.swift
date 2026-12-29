@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import ApplicationServices
+import AppKit
 import Foundation
 
 /// Made-up elements that answer through `AccessibilityPort` instead of macOS.
@@ -18,6 +18,9 @@ final class AccessibilityTree {
     private(set) var reads: [(element: AXUIElement, attribute: String)] = []
     private(set) var timeouts: [(element: AXUIElement, seconds: Float)] = []
     private(set) var writes: [(attribute: String, value: CFTypeRef)] = []
+    /// Questions asked without a time limit set on their element just before.
+    private(set) var unlimited: [String] = []
+    private var limited: AXUIElement?
     private var next: pid_t = 1_000_000
 
     static func use(_ body: (AccessibilityTree) -> Void) {
@@ -36,11 +39,13 @@ final class AccessibilityTree {
         port.pid = { [unowned self] in owners[$0] ?? Self.pid(of: $0) }
         port.read = { [unowned self] element, attribute in
             reads.append((element, attribute))
+            noteLimit(of: element, for: attribute)
             onRead(attribute)
             guard let value = attributes[element]?[attribute] else { return (.noValue, nil) }
             return (.success, value as CFTypeRef)
         }
-        port.readParameterized = { [unowned self] _, attribute, parameter in
+        port.readParameterized = { [unowned self] element, attribute, parameter in
+            noteLimit(of: element, for: attribute)
             guard let value = answers[attribute]?(parameter) else { return (.attributeUnsupported, nil) }
             return (.success, value as CFTypeRef)
         }
@@ -50,8 +55,17 @@ final class AccessibilityTree {
             writes.append((attribute, value))
             return .success
         }
-        port.setTimeout = { [unowned self] in timeouts.append(($0, $1)); return .success }
+        port.setTimeout = { [unowned self] in
+            timeouts.append(($0, $1))
+            limited = $0
+            return .success
+        }
         return port
+    }
+
+    private func noteLimit(of element: AXUIElement, for attribute: String) {
+        if limited != element { unlimited.append(attribute) }
+        limited = nil
     }
 
     private static func pid(of element: AXUIElement) -> pid_t {
@@ -114,6 +128,11 @@ enum AccessibilityPortTests {
                 && AXUIElement.unwrap(tree.writes[1].value, .cgSize, CGSize.zero) == CGSize(width: 7, height: 8),
                 "moving writes the position and resizing the size")
 
+            let top = NSScreen.withMenuBar?.frame.maxY ?? 0
+            suite.expect(NSScreen.flipped(CGPoint(x: 3, y: 4)) == CGPoint(x: 3, y: top - 4)
+                && NSScreen.flipped(CGRect(x: 1, y: 2, width: 30, height: 40)) == CGRect(x: 1, y: top - 42, width: 30, height: 40),
+                "a place on screen is measured from the menu bar's top, its lower edge becoming the upper one")
+
             _ = AXUIElement.app(42)
             _ = AXUIElement.app(43, timeout: 0.1)
             suite.expect(tree.timeouts.map(\.seconds) == [0.35, 0.1]
@@ -160,7 +179,7 @@ enum AccessibilityPortTests {
             suite.expect(found?.range == NSRange(location: 3, length: 4) && found?.textLength == 11
                 && found?.text(in: NSRange(location: 4, length: 4)) == "more"
                 && found?.text(in: NSRange(location: 10, length: 4)) == nil, "a short field's text is cut from its value")
-            suite.expect(!tree.reads.contains { $0.attribute == kAXRoleAttribute } && !tree.timeouts.isEmpty
+            suite.expect(!tree.reads.contains { $0.attribute == kAXRoleAttribute } && tree.unlimited.isEmpty
                 && tree.timeouts.allSatisfy { $0.seconds <= 0.2 }, "the probe never asks for a role and caps each question")
 
             tree.answer(kAXStringForRangeParameterizedAttribute) { parameter in
