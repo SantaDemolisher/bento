@@ -2967,13 +2967,12 @@ def main():
     recorder = "Sources/Bento/Services/Recorder/RecorderEditorController.swift"
     write("RecorderExportControls.swift", "import Foundation\nimport CoreGraphics\nimport UniformTypeIdentifiers\n"
           + declaration(recorder, "struct RecorderEditorExportSelection")
-          + declaration(recorder, "final class RecorderClipboardPublication:")
           + "final class RecorderExportControlsFixture {\nvar document = RecorderEditDocument()\nvar isExporting = false\nvar sourceSize = CGSize(width: 1920, height: 1080)\n"
           + "".join(declaration(recorder, prefix) for prefix in [
               "    var exportSize:", "    var exportCanvasSize:", "    func exportSize(for",
               "    func setExportFormat(", "    func setGIFScalePercent(", "    func setGIFFrameRate(",
               "    func beginClipboardPublication()", "    func completeClipboardPublication(", "    func cancelExport()"])
-          + "var clipboardPublication: RecorderClipboardPublication?\nvar exporter: RecorderExporter?\n"
+          + "var clipboardPublication: CancellationFlag?\nvar exporter: RecorderExporter?\n"
           + "var request: (RecorderExporter.Output, URL)?\nvar completion: ((RecorderExporter.Failure?) -> Void)?\n"
           + "func export(_ output: RecorderExporter.Output, to destination: URL, rememberDestination: Bool, completion: @escaping (RecorderExporter.Failure?) -> Void) { request = (output, destination); self.completion = completion }\n"
           + "}\nfinal class RecorderExportActionFixture {\n"

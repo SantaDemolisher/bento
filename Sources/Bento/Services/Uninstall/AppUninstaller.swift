@@ -67,7 +67,7 @@ final class AppUninstaller: ObservableObject {
     private var homebrewRemovalSize: Int64 = 0
     private var homebrewRemovedApplication = false
     private var homebrewRemovalObservation: AnyCancellable?
-    private var scanCancellation: UninstallerSupport.ScanCancellation?
+    private var scanCancellation: CancellationFlag?
 
     private struct ScanCandidate {
         let url: URL
@@ -176,7 +176,7 @@ final class AppUninstaller: ObservableObject {
         items = []
         allowedRemovalPaths = []
         scanCancellation?.cancel()
-        let cancellation = UninstallerSupport.ScanCancellation()
+        let cancellation = CancellationFlag()
         scanCancellation = cancellation
         phase = .scanning
 
@@ -632,7 +632,7 @@ final class AppUninstaller: ObservableObject {
                                 exclusiveBundleIDs: Set<String>,
                                 teamIDs: Set<String>,
                                 exclusiveGroupIDs: Set<String>,
-                                cancellation: UninstallerSupport.ScanCancellation) -> [Leftover] {
+                                cancellation: CancellationFlag) -> [Leftover] {
         let fm = FileManager.default
         let home = NSHomeDirectory()
         // A trashed app shows in the header, not the checklist.

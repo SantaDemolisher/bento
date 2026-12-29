@@ -58,7 +58,7 @@ final class JunkCleaner: ObservableObject {
 
     /// Guards what a scan delivers to the main thread.
     private var scanToken = UUID()
-    private var scanCancellation: CleanerSupport.ScanCancellation?
+    private var scanCancellation: CancellationFlag?
 
     var selectedSize: Int64 { items.filter(\.include).reduce(0) { $0 + $1.size } }
     var totalSize: Int64 { items.reduce(0) { $0 + $1.size } }
@@ -96,7 +96,7 @@ final class JunkCleaner: ObservableObject {
         let token = UUID()
         scanToken = token
         scanCancellation?.cancel()
-        let cancellation = CleanerSupport.ScanCancellation()
+        let cancellation = CancellationFlag()
         scanCancellation = cancellation
         items = []
         phase = .scanning

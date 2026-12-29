@@ -589,15 +589,15 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         document = next
     }
 
-    func beginClipboardPublication() -> RecorderClipboardPublication {
-        let publication = RecorderClipboardPublication()
+    func beginClipboardPublication() -> CancellationFlag {
+        let publication = CancellationFlag()
         clipboardPublication = publication
         isExporting = true
         return publication
     }
 
     /// Only the current, uncancelled publication owns the editor's busy state.
-    func completeClipboardPublication(_ publication: RecorderClipboardPublication) -> Bool {
+    func completeClipboardPublication(_ publication: CancellationFlag) -> Bool {
         guard clipboardPublication === publication, !publication.isCancelled else { return false }
         clipboardPublication = nil
         isExporting = false
@@ -1315,7 +1315,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     // MARK: - Export
 
     private var exporter: RecorderExporter?
-    private var clipboardPublication: RecorderClipboardPublication?
+    private var clipboardPublication: CancellationFlag?
 
     func export(_ output: RecorderExporter.Output,
                 to destination: URL,
@@ -1797,22 +1797,4 @@ struct RecorderEditorExportSelection {
     var output: RecorderExporter.Output { format == .gif ? .gif : .video }
     var fileExtension: String { format == .gif ? "gif" : "mp4" }
     var contentType: UTType { format == .gif ? .gif : .mpeg4Movie }
-}
-
-/// Cancellation crosses from the editor's main thread to the pasteboard lane.
-final class RecorderClipboardPublication: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
-
-    var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
-
-    func cancel() {
-        lock.lock()
-        cancelled = true
-        lock.unlock()
-    }
 }

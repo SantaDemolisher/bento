@@ -26,7 +26,6 @@ struct PowerSection: View {
     @AppStorage(DefaultsKey.monitorPwrTimeRemaining) private var pwrTimeRemaining = true
     @AppStorage(DefaultsKey.monitorPwrHealth) private var pwrHealth = true
     @AppStorage(DefaultsKey.panelPowerOrder) private var powerOrderRaw = ""
-    @State private var draggingBlock: Block?
 
     private var snapshot: SystemSnapshot { snapshotOverride ?? monitor.snapshot }
 
@@ -53,20 +52,8 @@ struct PowerSection: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             }
-            ForEach(Array(visibleBlocks.enumerated()), id: \.element) { index, block in
-                if index > 0 { Divider() }
-                PanelReorderableItem(item: block,
-                                     isEnabled: editing,
-                                     order: blockOrderBinding,
-                                     dragging: $draggingBlock) {
-                    HStack(alignment: .top, spacing: 8) {
-                        if editing {
-                            PanelDragHandle()
-                        }
-                        blockContent(block, editing: editing)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+            PanelBlockList(blocks: visibleBlocks, editing: editing, order: blockOrder) { block in
+                blockContent(block, editing: editing)
             }
         }
         .panelCard()
@@ -82,12 +69,8 @@ struct PowerSection: View {
         return PanelLayout.itemOrder(Block.self, key: DefaultsKey.panelPowerOrder)
     }
 
-    private var blockOrderBinding: Binding<[Block]> {
-        Binding {
-            orderedBlocks
-        } set: { newValue in
-            PanelLayout.setItemOrder(newValue, key: DefaultsKey.panelPowerOrder)
-        }
+    private var blockOrder: Binding<[Block]> {
+        PanelLayout.orderBinding(orderedBlocks, key: DefaultsKey.panelPowerOrder)
     }
 
     private func blocks(editing: Bool) -> [Block] {

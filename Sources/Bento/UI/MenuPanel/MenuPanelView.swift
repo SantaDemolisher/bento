@@ -2918,7 +2918,6 @@ struct KeepAwakeCard: View {
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var keepAwakeActiveIcon = KeepAwakeActiveIcon.bento.rawValue
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
-    @State private var optionsExpanded = false
     @State private var automationExpanded = false
     /// The last started end time, which the popover opens on.
     @AppStorage(DefaultsKey.keepAwakeUntilTime) private var savedUntilTime = 0.0
@@ -3030,58 +3029,36 @@ struct KeepAwakeCard: View {
     }
 
     private var optionsDisclosure: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                optionsExpanded.toggle()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: optionsExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
-                    Text(l10n.s.keepAwakeOptions)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if optionsExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
-                                        tintValue: $keepAwakeIconTint,
-                                        compact: true)
-                    compactOptionToggle(
-                        icon: "display",
-                        title: displaySleepStrings.allowDisplaySleep,
-                        isOn: $keepAwakeAllowDisplaySleep
-                    )
-                    compactOptionToggle(
-                        icon: "play.circle",
-                        title: l10n.s.keepAwakeAutoStart,
-                        isOn: $keepAwakeAutoStart
-                    )
-                    automationDisclosure
-                    compactOptionToggle(
-                        icon: "cursorarrow.motionlines",
-                        title: l10n.s.keepAwakeMouseJiggle,
-                        isOn: $keepAwakeMouseJiggle,
-                        errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
-                    )
-                    if keepAwakeMouseJiggle {
-                        mouseJiggleIntervalRow
-                        if mouseJiggleNeedsAccessibility {
-                            Button(l10n.s.permissionRequest) {
-                                grantAccessibility()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
+        PanelOptionsDisclosure {
+            KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
+                                tintValue: $keepAwakeIconTint,
+                                compact: true)
+            compactOptionToggle(
+                icon: "display",
+                title: displaySleepStrings.allowDisplaySleep,
+                isOn: $keepAwakeAllowDisplaySleep
+            )
+            compactOptionToggle(
+                icon: "play.circle",
+                title: l10n.s.keepAwakeAutoStart,
+                isOn: $keepAwakeAutoStart
+            )
+            automationDisclosure
+            compactOptionToggle(
+                icon: "cursorarrow.motionlines",
+                title: l10n.s.keepAwakeMouseJiggle,
+                isOn: $keepAwakeMouseJiggle,
+                errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
+            )
+            if keepAwakeMouseJiggle {
+                mouseJiggleIntervalRow
+                if mouseJiggleNeedsAccessibility {
+                    Button(l10n.s.permissionRequest) {
+                        grantAccessibility()
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .padding(.leading, 19)
             }
         }
     }

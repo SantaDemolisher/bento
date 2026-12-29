@@ -135,24 +135,6 @@ enum UninstallerSupport {
         let requiresSignedGroup: Bool
     }
 
-    /// Set on the main thread, read by the scan between steps.
-    final class ScanCancellation {
-        private let lock = NSLock()
-        private var cancelled = false
-
-        var isCancelled: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return cancelled
-        }
-
-        func cancel() {
-            lock.lock()
-            cancelled = true
-            lock.unlock()
-        }
-    }
-
     /// A tick only when everything was removed.
     static func doneSymbol(hasLeftovers: Bool) -> String {
         hasLeftovers ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"

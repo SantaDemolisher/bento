@@ -79,8 +79,6 @@ struct UpdatePreviewView: View {
 struct ReleaseNotesContent: View {
     let releases: [ReleaseNotes]
 
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(releases.enumerated()), id: \.offset) { index, release in
@@ -105,12 +103,23 @@ struct ReleaseNotesContent: View {
                 }
                 Spacer(minLength: 0)
             }
-            if release.sections.isEmpty {
-                fallbackNote
-            } else {
-                ForEach(Array(release.sections.enumerated()), id: \.offset) { _, section in
-                    releaseSection(section)
-                }
+            ReleaseNoteSections(sections: release.sections)
+        }
+    }
+}
+
+/// What one version changed, section by section, for a stack to space out.
+struct ReleaseNoteSections: View {
+    let sections: [ReleaseNoteSection]
+
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        if sections.isEmpty {
+            fallbackNote
+        } else {
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                releaseSection(section)
             }
         }
     }
@@ -178,13 +187,8 @@ struct ReleaseNotesContent: View {
     }
 
     private func releaseNoteImage(_ image: ReleaseNoteImage) -> NSImage? {
-        var path = image.path
-        if let resourcesRange = path.range(of: "Resources/") {
-            path = String(path[resourcesRange.lowerBound...])
-        }
-        if path.hasPrefix("Resources/") {
-            path.removeFirst("Resources/".count)
-        }
+        // The notes name the picture from the repository; the bundle holds what is inside Resources.
+        let path = image.path.range(of: "Resources/").map { String(image.path[$0.upperBound...]) } ?? image.path
         let nsPath = path as NSString
         let ext = nsPath.pathExtension
         let name = (nsPath.deletingPathExtension as NSString).lastPathComponent

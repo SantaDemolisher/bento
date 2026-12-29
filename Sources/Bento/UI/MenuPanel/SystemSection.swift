@@ -49,7 +49,6 @@ struct SystemSection: View {
     @AppStorage(DefaultsKey.monitorSysUptime) private var sysUptime = true
     @AppStorage(DefaultsKey.monitorSysConnectedDevices) private var sysConnectedDevices = true
     @AppStorage(DefaultsKey.panelSystemOrder) private var systemOrderRaw = ""
-    @State private var draggingBlock: Block?
 
     var body: some View {
         PanelSection(.system, title: l10n.s.systemSection, collapsible: collapsible,
@@ -57,20 +56,8 @@ struct SystemSection: View {
                      resetAction: resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
                 let currentBlocks = blocks(editing: editing)
-                ForEach(Array(currentBlocks.enumerated()), id: \.element) { index, block in
-                    if index > 0 { Divider() }
-                    PanelReorderableItem(item: block,
-                                         isEnabled: editing,
-                                         order: blockOrderBinding,
-                                         dragging: $draggingBlock) {
-                        HStack(alignment: .top, spacing: 8) {
-                            if editing {
-                                PanelDragHandle()
-                            }
-                            blockContent(block, editing: editing)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
+                PanelBlockList(blocks: currentBlocks, editing: editing, order: blockOrder) { block in
+                    blockContent(block, editing: editing)
                 }
             }
             .panelCard()
@@ -130,12 +117,8 @@ struct SystemSection: View {
         return PanelLayout.itemOrder(Block.self, key: DefaultsKey.panelSystemOrder).filter { $0 != .alerts }
     }
 
-    private var blockOrderBinding: Binding<[Block]> {
-        Binding {
-            orderedBlocks
-        } set: { newValue in
-            PanelLayout.setItemOrder(newValue, key: DefaultsKey.panelSystemOrder)
-        }
+    private var blockOrder: Binding<[Block]> {
+        PanelLayout.orderBinding(orderedBlocks, key: DefaultsKey.panelSystemOrder)
     }
 
     private func isVisible(_ block: Block) -> Bool {

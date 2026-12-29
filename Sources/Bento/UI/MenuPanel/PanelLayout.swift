@@ -273,6 +273,12 @@ enum PanelLayout {
         defaults.set(ids.map(\.rawValue).joined(separator: ","), forKey: key)
     }
 
+    /// An order people change by dragging: `items` as shown now, saved under `key`.
+    static func orderBinding<Item: PanelOrderItem>(_ items: @autoclosure @escaping () -> [Item],
+                                                   key: String) -> Binding<[Item]> {
+        Binding(get: items) { setItemOrder($0, key: key) }
+    }
+
     static func resetItemOrder(key: String) {
         defaults.removeObject(forKey: key)
     }
@@ -459,6 +465,65 @@ struct PanelDragHandle: View {
             .frame(width: PanelRowMetrics.dragHandleWidth, height: 22)
             .contentShape(Rectangle())
             .help(L10n.shared.s.monitorOrderHint)
+    }
+}
+
+/// The blocks of a panel card with a line between them, each with a handle to
+/// drag it into another place while the card is being edited.
+struct PanelBlockList<Block: PanelOrderItem, Content: View>: View {
+    let blocks: [Block]
+    let editing: Bool
+    /// Whether the first block follows other content in the card.
+    var dividesFirst = false
+    @Binding var order: [Block]
+    @ViewBuilder let content: (Block) -> Content
+    @State private var dragging: Block?
+
+    var body: some View {
+        ForEach(Array(blocks.enumerated()), id: \.element) { index, block in
+            if dividesFirst || index > 0 { Divider() }
+            PanelReorderableItem(item: block, isEnabled: editing, order: $order, dragging: $dragging) {
+                HStack(alignment: .top, spacing: 8) {
+                    if editing { PanelDragHandle() }
+                    content(block)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+/// The fold-out at the end of a panel card, for the options needed less often.
+struct PanelOptionsDisclosure<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @ObservedObject private var l10n = L10n.shared
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 12)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                    Text(l10n.s.keepAwakeOptions)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 8, content: content)
+                    .padding(.leading, 19)
+            }
+        }
     }
 }
 

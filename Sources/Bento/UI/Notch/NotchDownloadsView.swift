@@ -40,32 +40,8 @@ private struct NotchDownloadsSetupView: View {
     private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(spacing: 12) {
-                glyph
-                copy.multilineTextAlignment(.center)
-                actions
-            }
-            HStack(spacing: 16) {
-                glyph
-                VStack(alignment: .leading, spacing: 10) {
-                    copy.multilineTextAlignment(.leading)
-                    actions
-                }
-            }
-        }
-        .frame(maxWidth: 360)
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var glyph: some View {
-        Image(systemName: downloads.folderUnavailable ? "exclamationmark.triangle" : "arrow.down.circle")
-            .font(.system(size: 26, weight: .light))
-            .foregroundStyle(.white.opacity(0.65))
-            .frame(width: 56, height: 56)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .accessibilityHidden(true)
+        NotchSetupLayout(symbol: downloads.folderUnavailable ? "exclamationmark.triangle" : "arrow.down.circle",
+                         copy: copy, actions: actions)
     }
 
     private var copy: some View {
@@ -96,15 +72,7 @@ private struct NotchDownloadsSetupView: View {
 
     private var chooseActions: some View {
         HStack(spacing: 8) {
-            Button(action: downloads.chooseFolder) {
-                Text(text.chooseFolder)
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .frame(height: 28)
-                    .background(.white.opacity(0.14), in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(NotchButtonStyle(cornerRadius: 14))
+            NotchPillButton(title: text.chooseFolder, prominent: true, action: downloads.chooseFolder)
             if downloads.folderUnavailable {
                 Button(action: downloads.forgetFolder) {
                     Text(text.clearFolder)

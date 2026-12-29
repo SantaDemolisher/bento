@@ -101,7 +101,7 @@ enum UninstallerFlowTests {
         var targetTrashMove: UninstallerSupport.TrashMove?
         var allowedRemovalPaths = Set<String>()
         var items: [Leftover] = []
-        var scanCancellation: UninstallerSupport.ScanCancellation?
+        var scanCancellation: CancellationFlag?
         static func allBundleIDs(in url: URL, fm: FileManager) -> Set<String> { [] }
         static func knownApplicationURLs(candidateBundleIDs: Set<String>) -> [URL] { [] }
         static func applicationBundleIdentifiers(in urls: [URL]) -> [(url: URL, bundleID: String)] { [] }
@@ -110,7 +110,7 @@ enum UninstallerFlowTests {
         static func signingIdentity(in url: URL, requireValidSignature: Bool) -> (teamIDs: Set<String>, groupIDs: Set<String>) { ([], []) }
         static func exclusiveGroupIDs(_ ids: Set<String>, selectedURL: URL, knownApplications: [URL]) -> Set<String> { [] }
         static var collects = 0
-        static func collect(appURL: URL, primaryBundleID: String, exclusiveBundleIDs: Set<String>, teamIDs: Set<String>, exclusiveGroupIDs: Set<String>, cancellation: UninstallerSupport.ScanCancellation) -> [Leftover] {
+        static func collect(appURL: URL, primaryBundleID: String, exclusiveBundleIDs: Set<String>, teamIDs: Set<String>, exclusiveGroupIDs: Set<String>, cancellation: CancellationFlag) -> [Leftover] {
             collects += 1
             return [Leftover(url: appURL)]
         }
