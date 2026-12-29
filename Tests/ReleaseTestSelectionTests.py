@@ -151,9 +151,10 @@ esac
             program = Path(directory, "program")
             program.write_text(self.PROGRAM)
             program.chmod(0o755)
-            # Apple's own Python is the oldest one a release may meet.
+            # Apple's own Python is the oldest one a release may meet. A
+            # release turns retries off for everything it runs, this test too.
             done = subprocess.run(["/usr/bin/python3", str(ROOT / "Tests/run_suites.py"), str(program),
-                                   *("--suite=" + suite for suite in suites)], env={**os.environ, **env},
+                                   *("--suite=" + suite for suite in suites)], env={**os.environ, "BENTO_TEST_RETRY": "", **env},
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return done.returncode, done.stdout
 
