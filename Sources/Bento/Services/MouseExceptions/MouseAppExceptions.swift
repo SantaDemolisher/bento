@@ -241,8 +241,9 @@ final class MouseAppExceptions: ObservableObject {
         if answer.settled { return (answer.known, answer.identities) }
 
         let windows = onScreenWindows()
+        let receiver = receivingWindow(point)
         let surface = MouseAppExceptionSupport.pointerSurface(in: windows,
-                                                              receivingWindowID: receivingWindow(point),
+                                                              receivingWindowID: receiver,
                                                               ownProcessID: Self.ownProcessID)
         // A surface no app owns (the menu bar) names nobody.
         let surfaceIdentities = surface.map {
@@ -260,6 +261,7 @@ final class MouseAppExceptions: ObservableObject {
         } else {
             let window = MouseAppExceptionSupport.pointerWindow(in: windows,
                                                                 at: point,
+                                                                receivingWindowID: receiver,
                                                                 ownProcessID: Self.ownProcessID)
             resolved = window.map { identities(forProcess: $0.processID) }
                 ?? identities(for: NSWorkspace.shared.frontmostApplication)

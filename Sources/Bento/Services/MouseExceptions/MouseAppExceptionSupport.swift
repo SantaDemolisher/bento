@@ -79,16 +79,24 @@ enum MouseAppExceptionSupport {
     /// How long a resolved window answers before the window server is asked again.
     static let resolveLifetime: TimeInterval = 0.5
 
-    /// The frontmost app window under `point`, skipping this app's own panels.
+    /// The app window under `point` that takes the event, or the frontmost one
+    /// when that isn't known, skipping this app's own panels. A window tool's
+    /// frame can lie on top and let everything through.
     static func pointerWindow(in windows: [Window],
                               at point: CGPoint,
+                              receivingWindowID: CGWindowID? = nil,
                               ownProcessID: Int32) -> Window? {
-        windows.first { window in
+        let candidates = windows.lazy.filter { window in
             window.alpha > 0
                 && appWindowLayers.contains(window.layer)
                 && window.processID != ownProcessID
                 && window.frame.contains(point)
         }
+        if let receivingWindowID, receivingWindowID != 0,
+           let receiver = candidates.first(where: { $0.number == receivingWindowID }) {
+            return receiver
+        }
+        return candidates.first
     }
 
     /// Another process's window above the app band that the window server's

@@ -2883,7 +2883,8 @@ enum PointerInputFeatureTests {
             let ownProcessID = Int32(getpid())
             // Process 13 stands for the window server, which is no app. This
             // app has an identity, so only the own-window rule keeps it out.
-            var owners: [Int32: String] = [11: "com.apple.dock", 5: "com.example.modeler"]
+            var owners: [Int32: String] = [11: "com.apple.dock", 5: "com.example.modeler",
+                                           12: "com.example.borders"]
             owners[ownProcessID] = "com.example.bento"
             let identities = owners
             let launchpad = MouseAppExceptionSupport.Window(frame: screen, layer: 27, processID: 11, number: 40)
@@ -2923,6 +2924,14 @@ enum PointerInputFeatureTests {
             suite.expect(excluded(["com.example.modeler"], [menuBar, app], hit: 45).verdict
                     && excluded(["com.example.modeler"], [ownPanel, app], hit: 46).verdict,
                    "a surface no app owns, or one of this app's windows, leaves the usual answer in place")
+            // A border tool frames each window with one of its own on top.
+            let border = MouseAppExceptionSupport.Window(frame: screen, layer: 0, processID: 12, number: 47)
+            suite.expect(excluded(["com.example.modeler"], [border, app], hit: 41).verdict
+                    && !excluded(["com.example.borders"], [border, app], hit: 41).verdict,
+                   "a frame that lets events through never hides the listed app that takes them")
+            suite.expect(excluded(["com.example.borders"], [border, app], hit: 47).verdict
+                    && excluded(["com.example.borders"], [border, app], hit: 99).verdict,
+                   "the front window answers when it takes the event, or when the taker isn't in the list")
             let empty = excluded([], [launchpad, app], hit: 40)
             suite.expect(!empty.verdict && empty.lookups == 0,
                    "an empty list stands nothing down and never asks the window server")
