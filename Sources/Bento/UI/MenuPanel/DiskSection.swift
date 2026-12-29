@@ -412,6 +412,8 @@ private struct DiskUsageBar: View {
             }
         }
         .frame(height: 6)
+        // The fill moves with its track when rows above it appear.
+        .geometryGroup()
     }
 
     private var color: Color {

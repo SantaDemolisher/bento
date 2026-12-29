@@ -78,6 +78,8 @@ struct PanelLevelBar: View {
             .animation(PanelVibrance.levelAnimation, value: clamped)
         }
         .frame(height: height)
+        // The fill moves with its track when rows above it appear.
+        .geometryGroup()
         .accessibilityHidden(true)
     }
 }
