@@ -7,12 +7,11 @@ import SwiftUI
 /// Chooses an existing login. Claude Code remains responsible for signing in.
 struct ClaudeAccountSettings: View {
     @AppStorage(DefaultsKey.notchAgentsClaudeProfile) private var selected = ""
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @State private var entries: [Entry] = []
     @State private var readID = UUID()
     @State private var invalidFolder = false
-    private var text: ClaudeAccountStrings { FeatureStrings.claudeAccount(l10n.language) }
+    private var text: ClaudeAccountStrings { FeatureStrings.claudeAccount }
 
     private struct Entry: Identifiable {
         let profile: ClaudeAccountProfile

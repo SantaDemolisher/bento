@@ -302,16 +302,12 @@ enum NotchTests {
     }
 
     private static func captureControlsLayoutContracts(_ suite: TestSuite) {
-        func titleWidth(_ language: AppLanguage) -> CGFloat {
-            NotchCaptureControlsLayout.titleWidth(FeatureStrings.screenshot(language).screenCaptureTitle)
-        }
-        for language in AppLanguage.allCases {
-            let host = NSHostingView(rootView: Text(FeatureStrings.screenshot(language).screenCaptureTitle)
-                .font(Font(NotchCaptureControlsLayout.titleFont as CTFont)).fixedSize())
-            host.layoutSubtreeIfNeeded()
-            suite.expect(host.fittingSize.width <= titleWidth(language),
-                         "the measured capture title covers the \(language.rawValue) title as drawn (\(host.fittingSize.width))")
-        }
+        let title = NotchCaptureControlsLayout.titleWidth(FeatureStrings.screenshot.screenCaptureTitle)
+        let host = NSHostingView(rootView: Text(FeatureStrings.screenshot.screenCaptureTitle)
+            .font(Font(NotchCaptureControlsLayout.titleFont as CTFont)).fixedSize())
+        host.layoutSubtreeIfNeeded()
+        suite.expect(host.fittingSize.width <= title,
+                     "the measured capture title covers the title as drawn (\(host.fittingSize.width))")
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         var geometries: [NotchGeometry] = []
         for camera: CGFloat in [180, 185, 210, 240] {
@@ -329,47 +325,43 @@ enum NotchTests {
         let clearance = NotchCaptureControlsLayout.cameraClearance
         for geometry in geometries {
             let previousHeight = geometry.safeContentTop + 28 + 12 + NotchLayout.shortcutHeight + 16
-            for language in AppLanguage.allCases {
-                let title = titleWidth(language)
-                let layout = NotchCaptureControlsLayout(geometry: geometry, titleWidth: title, capturesAudio: false)
-                suite.expect(layout.size.width == geometry.expandedWidth
-                             && layout.headerTop + layout.headerHeight + 12 >= geometry.cameraHeight,
-                             "capture tools keep the island's width and begin below the camera")
-                if layout.cameraGap > 0 {
-                    suite.expect(layout.headerTop == 0 && layout.headerHeight == geometry.headerRowHeight
-                                 && layout.cameraGap == geometry.cameraWidth
-                                 && layout.sideWidth * 2 + layout.cameraGap == geometry.contentWidth,
-                                 "capture controls beside the camera share the open header's row and sides")
-                    suite.expect(title + clearance <= layout.sideWidth
-                                 && NotchCaptureControlsLayout.narrowButtonsWidth + clearance <= layout.sideWidth,
-                                 "the \(language.rawValue) capture title and buttons stay clear of the camera")
-                    suite.expect(layout.size.height < previousHeight,
-                                 "capture controls beside the camera cover less of the screen")
-                } else {
-                    suite.expect(layout.headerTop == geometry.safeContentTop
-                                 && layout.headerHeight == NotchCaptureControlsLayout.rowHeight
-                                 && layout.size.height == previousHeight,
-                                 "a capture title too wide for the camera's side keeps its row below the camera")
-                }
+            let layout = NotchCaptureControlsLayout(geometry: geometry, titleWidth: title, capturesAudio: false)
+            suite.expect(layout.size.width == geometry.expandedWidth
+                         && layout.headerTop + layout.headerHeight + 12 >= geometry.cameraHeight,
+                         "capture tools keep the island's width and begin below the camera")
+            if layout.cameraGap > 0 {
+                suite.expect(layout.headerTop == 0 && layout.headerHeight == geometry.headerRowHeight
+                             && layout.cameraGap == geometry.cameraWidth
+                             && layout.sideWidth * 2 + layout.cameraGap == geometry.contentWidth,
+                             "capture controls beside the camera share the open header's row and sides")
+                suite.expect(title + clearance <= layout.sideWidth
+                             && NotchCaptureControlsLayout.narrowButtonsWidth + clearance <= layout.sideWidth,
+                             "the capture title and buttons stay clear of the camera")
+                suite.expect(layout.size.height < previousHeight,
+                             "capture controls beside the camera cover less of the screen")
+            } else {
+                suite.expect(layout.headerTop == geometry.safeContentTop
+                             && layout.headerHeight == NotchCaptureControlsLayout.rowHeight
+                             && layout.size.height == previousHeight,
+                             "a capture title too wide for the camera's side keeps its row below the camera")
             }
         }
         for layout: NotchSize in [.compact, .spacious] {
             for camera: CGFloat in [185, 210] {
                 let geometry = NotchGeometry(screen: screen, safeAreaTop: 32, cameraWidth: camera, layout: layout)
-                suite.expect(NotchCaptureControlsLayout(geometry: geometry, titleWidth: titleWidth(.enUS),
+                suite.expect(NotchCaptureControlsLayout(geometry: geometry, titleWidth: title,
                                                         capturesAudio: false).cameraGap == camera,
                              "both presets put the English capture title beside the camera")
             }
         }
         let roomy = NotchGeometry(screen: screen, safeAreaTop: 32, cameraWidth: 180, layout: .spacious)
-        suite.expect(AppLanguage.allCases.allSatisfy {
-            NotchCaptureControlsLayout(geometry: roomy, titleWidth: titleWidth($0), capturesAudio: false).cameraGap > 0
-        }, "every capture title fits beside a narrow camera in the spacious preset")
-        let audio = NotchCaptureControlsLayout(geometry: roomy, titleWidth: titleWidth(.enUS), capturesAudio: true)
-        let silent = NotchCaptureControlsLayout(geometry: roomy, titleWidth: titleWidth(.enUS), capturesAudio: false)
+        suite.expect(NotchCaptureControlsLayout(geometry: roomy, titleWidth: title, capturesAudio: false).cameraGap > 0,
+                     "the capture title fits beside a narrow camera in the spacious preset")
+        let audio = NotchCaptureControlsLayout(geometry: roomy, titleWidth: title, capturesAudio: true)
+        let silent = NotchCaptureControlsLayout(geometry: roomy, titleWidth: title, capturesAudio: false)
         suite.expect(audio.size.height == silent.size.height + 40, "recording keeps room for its audio switches")
         let simulated = NotchGeometry(screen: screen, safeAreaTop: 0, cameraWidth: 0, layout: .spacious)
-        let top = NotchCaptureControlsLayout(geometry: simulated, titleWidth: titleWidth(.enUS), capturesAudio: false)
+        let top = NotchCaptureControlsLayout(geometry: simulated, titleWidth: title, capturesAudio: false)
         suite.expect(top.headerTop == 0 && top.cameraGap == 0 && top.headerHeight == NotchLayout.headerHeight
                      && top.size.height < simulated.safeContentTop + 28 + 12 + NotchLayout.shortcutHeight + 16,
                      "without a camera the capture title and buttons take the top row, as the open header does")
@@ -952,33 +944,31 @@ enum NotchTests {
             (text as NSString).size(withAttributes: [.font: font]).width
         }
         let screen = CGRect(x: -1470, y: 100, width: 1470, height: 956)
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.notch(language)
-            let activities = FeatureStrings.notchActivities(language)
-            let notices = [text.onBattery, text.charging, text.charged, text.lowBattery].map {
-                NotchNotice(event: .battery, title: $0, detail: "100%", symbol: "battery.100percent.bolt")
-            } + [NotchNotice(event: .accessory, title: activities.connected, detail: "Wireless Headphones", symbol: "headphones"),
-                 NotchNotice(event: .accessory, title: "Wireless Keyboard", detail: activities.lowBattery + " · 15%",
-                             symbol: "keyboard", level: 0.15)]
-            for physical in [false, true] {
-                for height: CGFloat in [16, 24, 32, 40, 64] {
-                    let geometry = NotchGeometry(screen: screen, safeAreaTop: physical ? height : 0,
-                                                 cameraWidth: physical ? 180 : 0, menuBarHeight: height)
-                    for notice in notices {
-                        let wings = notice.wings(in: geometry)
-                        func content(_ wing: CGFloat) -> CGFloat { wing - notice.inset(wing: wing) - notice.cameraGap }
-                        suite.expect(width(notice.level == nil ? notice.title : notice.detail) + 18 + 8 <= content(wings.leading),
-                               "power labels and connection status fit beside their icon in \(language)")
-                        suite.expect(notice.level != nil || width(notice.detail) <= content(wings.trailing),
-                               "a device name and a charge percentage fit the opposite wing in \(language)")
-                        let size = geometry.noticeSize(wings: wings)
-                        let frame = geometry.frame(for: size)
-                        suite.expect(wings.leading == wings.trailing && abs(frame.midX - screen.midX) < 0.001
-                               && size.width == wings.leading + wings.trailing + geometry.cameraWidth && size.height == height
-                               && screen.contains(frame)
-                               && abs(frame.minX + wings.leading - (screen.midX - geometry.cameraWidth / 2)) < 0.001,
-                               "notices leave equal wings around the camera and stay inside the display")
-                    }
+        let text = FeatureStrings.notch
+        let activities = FeatureStrings.notchActivities
+        let notices = [text.onBattery, text.charging, text.charged, text.lowBattery].map {
+            NotchNotice(event: .battery, title: $0, detail: "100%", symbol: "battery.100percent.bolt")
+        } + [NotchNotice(event: .accessory, title: activities.connected, detail: "Wireless Headphones", symbol: "headphones"),
+             NotchNotice(event: .accessory, title: "Wireless Keyboard", detail: activities.lowBattery + " · 15%",
+                         symbol: "keyboard", level: 0.15)]
+        for physical in [false, true] {
+            for height: CGFloat in [16, 24, 32, 40, 64] {
+                let geometry = NotchGeometry(screen: screen, safeAreaTop: physical ? height : 0,
+                                             cameraWidth: physical ? 180 : 0, menuBarHeight: height)
+                for notice in notices {
+                    let wings = notice.wings(in: geometry)
+                    func content(_ wing: CGFloat) -> CGFloat { wing - notice.inset(wing: wing) - notice.cameraGap }
+                    suite.expect(width(notice.level == nil ? notice.title : notice.detail) + 18 + 8 <= content(wings.leading),
+                           "power labels and connection status fit beside their icon")
+                    suite.expect(notice.level != nil || width(notice.detail) <= content(wings.trailing),
+                           "a device name and a charge percentage fit the opposite wing")
+                    let size = geometry.noticeSize(wings: wings)
+                    let frame = geometry.frame(for: size)
+                    suite.expect(wings.leading == wings.trailing && abs(frame.midX - screen.midX) < 0.001
+                           && size.width == wings.leading + wings.trailing + geometry.cameraWidth && size.height == height
+                           && screen.contains(frame)
+                           && abs(frame.minX + wings.leading - (screen.midX - geometry.cameraWidth / 2)) < 0.001,
+                           "notices leave equal wings around the camera and stay inside the display")
                 }
             }
         }
@@ -1706,21 +1696,19 @@ enum NotchTests {
                 }
             }
         }
-        for language in AppLanguage.allCases {
-            let activities: [NotchCompactActivity] = [.timer, .downloads, .agents, .calendar, .music, .keepAwake]
-            let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-            let width = activities.map {
-                ($0.title(language) as NSString).size(withAttributes: [.font: font]).width
-            }.max()!
-            for count in 2...6 {
-                let layout = NotchActivityPickerLayout(count: count, labelWidth: width,
-                    stripSize: CGSize(width: 300, height: 32), screenWidth: 1024)
-                let cell = (layout.size.width - NotchActivityPickerLayout.horizontalInset * 2
-                            - CGFloat(layout.columns - 1) * 6) / CGFloat(layout.columns)
-                suite.expect(cell >= width + 48 && layout.size.width <= 1000
-                             && layout.headerHeight == 32,
-                             "named activity buttons fit without truncation below the camera in \(language.rawValue)")
-            }
+        let activities: [NotchCompactActivity] = [.timer, .downloads, .agents, .calendar, .music, .keepAwake]
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let width = activities.map {
+            ($0.title as NSString).size(withAttributes: [.font: font]).width
+        }.max()!
+        for count in 2...6 {
+            let layout = NotchActivityPickerLayout(count: count, labelWidth: width,
+                stripSize: CGSize(width: 300, height: 32), screenWidth: 1024)
+            let cell = (layout.size.width - NotchActivityPickerLayout.horizontalInset * 2
+                        - CGFloat(layout.columns - 1) * 6) / CGFloat(layout.columns)
+            suite.expect(cell >= width + 48 && layout.size.width <= 1000
+                         && layout.headerHeight == 32,
+                         "named activity buttons fit without truncation below the camera")
         }
     }
 
@@ -1852,11 +1840,9 @@ enum NotchTests {
         NotchLockScreenTests.run(suite)
         NowPlayingOpenContract.run(suite)
         NotchClipboardPageTests.run(suite)
-        for language in AppLanguage.allCases {
-            let strings = Mirror(reflecting: FeatureStrings.notchClipboardSize(language)).children.compactMap { $0.value as? String }
-            suite.expect(strings.count == 4 && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                         "the clipboard entry size has complete strings in \(language.rawValue)")
-        }
+        let strings = Mirror(reflecting: FeatureStrings.notchClipboardSize).children.compactMap { $0.value as? String }
+        suite.expect(strings.count == 4 && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
+                     "the clipboard entry size has complete strings")
         let sizeDomain = "com.sachinmitra.bento.tests.notch-clipboard-size"
         let sizeDefaults = UserDefaults(suiteName: sizeDomain)!
         sizeDefaults.removePersistentDomain(forName: sizeDomain)
@@ -2700,12 +2686,10 @@ enum NotchTests {
         suite.expect(!FeatureVisibilitySupport.isPageVisible(.notch, isAvailable: { !FeatureVisibilitySupport.features(for: .notch).contains($0) }),
                "notch settings disappear when uninstalled")
 
-        for language in AppLanguage.allCases {
-            for child in Mirror(reflecting: FeatureStrings.notch(language)).children {
-                let value = child.value as? String ?? ""
-                suite.expect(!value.isEmpty && !value.contains("—"),
-                       "notch localized text is present and human-readable: \(language) \(child.label ?? "")")
-            }
+        for child in Mirror(reflecting: FeatureStrings.notch).children {
+            let value = child.value as? String ?? ""
+            suite.expect(!value.isEmpty && !value.contains("—"),
+                   "notch localized text is present and human-readable: \(child.label ?? "")")
         }
 
         let frames = [CGRect(x: 0, y: 0, width: 1512, height: 982),
@@ -3552,15 +3536,6 @@ enum NotchTests {
         suite.expect(entitlements?["com.apple.security.personal-information.calendars"] as? Bool == true
                && !(info?["NSCalendarsFullAccessUsageDescription"] as? String ?? "").isEmpty,
                "the signed hardened app declares both the calendar capability and its permission explanation")
-        let languages = info?["CFBundleLocalizations"] as? [String] ?? []
-        suite.expect(languages.count == AppLanguage.allCases.count, "calendar prompts cover every supported app language")
-        for language in languages where language != "en" {
-            let localized = NSDictionary(contentsOfFile: "Resources/\(language).lproj/InfoPlist.strings")
-            let prompt = localized?["NSCalendarsFullAccessUsageDescription"] as? String ?? ""
-            suite.expect(!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                   && prompt != info?["NSCalendarsFullAccessUsageDescription"] as? String,
-                   "\(language) ships its own readable calendar permission explanation")
-        }
         suite.expect(NotchCalendarSupport.requestFailed(status: .notDetermined, hasError: false)
                && NotchCalendarSupport.requestFailed(status: .writeOnly, hasError: false),
                "a calendar request that silently fails to resolve read access surfaces an error")
@@ -3945,16 +3920,14 @@ enum NotchTests {
                && NotchCalendarSupport.weekNumber(of: date(2027, 1, 1), calendar: calendar) == 1
                && NotchCalendarSupport.weekNumber(of: date(2026, 12, 27), calendar: calendar) == 1,
                "a Sunday-first calendar starts week 1 with the row that holds January 1")
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.notchCalendar(language)
-            let label = NotchCalendarSupport.weekNumberLabel(of: date(2026, 12, 26), text: text, calendar: calendar)
-            let words = label.replacingOccurrences(of: "52", with: "")
-                .trimmingCharacters(in: CharacterSet.whitespaces.union(.punctuationCharacters))
-            suite.expect(TestFormat.parse(text.weekNumber)?.conversions == ["d"]
-                   && text.weekNumber.components(separatedBy: "%d").count == 2
-                   && label.contains("52") && !words.isEmpty,
-                   "VoiceOver reads a row's week number as that week in \(language.rawValue)")
-        }
+        let text = FeatureStrings.notchCalendar
+        let label = NotchCalendarSupport.weekNumberLabel(of: date(2026, 12, 26), text: text, calendar: calendar)
+        let words = label.replacingOccurrences(of: "52", with: "")
+            .trimmingCharacters(in: CharacterSet.whitespaces.union(.punctuationCharacters))
+        suite.expect(TestFormat.parse(text.weekNumber)?.conversions == ["d"]
+               && text.weekNumber.components(separatedBy: "%d").count == 2
+               && label.contains("52") && !words.isEmpty,
+               "VoiceOver reads a row's week number as that week")
         let monthView = (try? String(contentsOfFile: "Sources/Bento/UI/Notch/NotchCalendarMonthView.swift",
                                      encoding: .utf8)) ?? ""
         let weekNumberView = monthView.components(separatedBy: "struct NotchCalendarWeekNumber: View {").last ?? ""

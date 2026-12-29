@@ -133,7 +133,7 @@ enum ScreenshotAutoCopyTests {
 
     @MainActor class State {
         typealias UserDefaults = Preferences
-        let strings = ScreenshotFeatureStrings.enUS
+        let strings = FeatureStrings.screenshot
         var autoCopyTask: Task<Void, Never>?
         var autoCopyGeneration = 0
 

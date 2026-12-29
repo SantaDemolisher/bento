@@ -16,7 +16,6 @@ struct ShelfView: View {
     var brandWatermark: Bool = false
 
     @EnvironmentObject private var shelf: ShelfService
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var clearButtonHovered = false
@@ -141,8 +140,8 @@ struct ShelfView: View {
         .buttonStyle(.plain)
         .foregroundStyle(shelf.isPinned ? Color.accentColor : Color.secondary)
         .onHover { pinButtonHovered = $0 }
-        .help(shelf.isPinned ? l10n.s.shelfUnpin : l10n.s.shelfPin)
-        .accessibilityLabel(shelf.isPinned ? l10n.s.shelfUnpin : l10n.s.shelfPin)
+        .help(shelf.isPinned ? L10n.s.shelfUnpin : L10n.s.shelfPin)
+        .accessibilityLabel(shelf.isPinned ? L10n.s.shelfUnpin : L10n.s.shelfPin)
     }
 
     private var closeButton: some View {
@@ -163,12 +162,12 @@ struct ShelfView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .onHover { closeButtonHovered = $0 }
-        .help(dismissHelp ?? l10n.s.menuClose)
+        .help(dismissHelp ?? L10n.s.menuClose)
     }
 
     private var bottomBar: some View {
         HStack(spacing: 8) {
-            Text(l10n.s.shelfHint)
+            Text(L10n.s.shelfHint)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
@@ -193,8 +192,8 @@ struct ShelfView: View {
         .opacity(enabled ? 1 : 0.4)
         .onHover { shareButtonHovered = $0 }
         .disabled(!enabled)
-        .help(l10n.s.shelfActionShare)
-        .accessibilityLabel(l10n.s.shelfActionShare)
+        .help(L10n.s.shelfActionShare)
+        .accessibilityLabel(L10n.s.shelfActionShare)
     }
 
     private var clearButton: some View {
@@ -206,7 +205,7 @@ struct ShelfView: View {
         .buttonStyle(.plain)
         .foregroundStyle(clearButtonHovered ? Color.red.opacity(0.82) : Color.secondary)
         .onHover { clearButtonHovered = $0 }
-        .help(shelf.selection.isEmpty ? l10n.s.shelfClearAll : l10n.s.shelfRemoveSelected)
+        .help(shelf.selection.isEmpty ? L10n.s.shelfClearAll : L10n.s.shelfRemoveSelected)
     }
 
     /// The shared face of the footer's two buttons.
@@ -227,8 +226,8 @@ struct ShelfView: View {
 
     private var title: String {
         shelf.selection.isEmpty
-            ? l10n.s.shelfTitle
-            : String(format: l10n.s.shelfSelectedFormat, shelf.selection.count)
+            ? L10n.s.shelfTitle
+            : String(format: L10n.s.shelfSelectedFormat, shelf.selection.count)
     }
 
     @ViewBuilder
@@ -257,7 +256,7 @@ struct ShelfView: View {
                     Image(systemName: "arrow.down.to.line")
                         .font(.system(size: 21))
                         .foregroundStyle(.secondary)
-                    Text(l10n.s.shelfEmpty)
+                    Text(L10n.s.shelfEmpty)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

@@ -9,7 +9,7 @@ extension HomebrewOperation.Action {
     private typealias Words = (title: String, question: String, explanation: String, running: String)
 
     private var words: Words {
-        let s = L10n.shared.s
+        let s = L10n.s
         switch self {
         case .install:
             return (s.homebrewInstall, s.homebrewConfirmInstallTitle, s.homebrewConfirmInstallBodyFormat,
@@ -83,7 +83,7 @@ enum HomebrewInstalledFilter: Int, CaseIterable {
 
 extension HomebrewPopularity {
     var explanation: String {
-        String(format: L10n.shared.s.homebrewPopularityFormat, decimalCount, "\(days)")
+        String(format: L10n.s.homebrewPopularityFormat, decimalCount, "\(days)")
     }
 }
 
@@ -112,7 +112,7 @@ struct HomebrewBadge: View {
 
     /// Whether the package is installed, can be updated or is being worked on.
     @MainActor init(statusOf package: HomebrewPackage, size: CGFloat, padding: CGSize) {
-        let s = L10n.shared.s
+        let s = L10n.s
         let (text, tint): (String, Color) =
             if let active = HomebrewManager.shared.activeStatus(for: package) { (active.action.running, .accentColor) }
             else if package.update != nil { (s.homebrewUpdateAvailableBadge, .orange) }

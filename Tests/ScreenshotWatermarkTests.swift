@@ -9,15 +9,13 @@ enum ScreenshotWatermarkTests {
     static func run(_ suite: TestSuite) {
         backupChecks(suite)
         renderingChecks(suite)
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.screenshot(language)
-            let colors = ScreenshotSupport.ColorID.allCases.map(strings.watermarkColorName)
-            let positions = ScreenshotSupport.WatermarkStyle.Anchor.allCases.map(strings.watermarkPositionName)
-            suite.expect(Set(colors).count == 8 && colors.allSatisfy { !$0.isEmpty },
-                         "watermark colors have distinct names in \(language.rawValue)")
-            suite.expect(Set(positions).count == 9 && positions.allSatisfy { !$0.isEmpty },
-                         "watermark positions have distinct names in \(language.rawValue)")
-        }
+        let strings = FeatureStrings.screenshot
+        let colors = ScreenshotSupport.ColorID.allCases.map(strings.watermarkColorName)
+        let positions = ScreenshotSupport.WatermarkStyle.Anchor.allCases.map(strings.watermarkPositionName)
+        suite.expect(Set(colors).count == 8 && colors.allSatisfy { !$0.isEmpty },
+                     "watermark colors have distinct names")
+        suite.expect(Set(positions).count == 9 && positions.allSatisfy { !$0.isEmpty },
+                     "watermark positions have distinct names")
     }
 
     private static func backupChecks(_ suite: TestSuite) {

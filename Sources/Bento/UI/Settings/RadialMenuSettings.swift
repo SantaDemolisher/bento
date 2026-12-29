@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
 /// Settings > Radial menu: profiles, colors, shortcuts, the master switch,
 /// opening behavior, placement and list of actions per profile.
 struct RadialMenuSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = RadialMenuService.shared
     @AppStorage(DefaultsKey.radialMenuEnabled) private var enabled = false
@@ -29,7 +28,7 @@ struct RadialMenuSettings: View {
     @State private var confirmingDeletion: RadialMenuProfile?
     @Environment(\.colorScheme) private var colorScheme
 
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
 
     private var selectedProfileIndex: Int { profiles.firstIndex { $0.id == selectedProfileID } ?? 0 }
 
@@ -52,7 +51,7 @@ struct RadialMenuSettings: View {
                 Toggle(text.enableLabel, isOn: $enabled)
                 Caption(text.hubDescription)
                 if service.registrationFailed {
-                    Caption(l10n.s.shortcutInvalid, .orange)
+                    Caption(L10n.s.shortcutInvalid, .orange)
                 }
                 ChoicePicker(text.activationModeLabel, $activationModeRaw, [
                     (text.activationModePressOrHold, RadialMenuActivationMode.pressOrHold.rawValue),
@@ -75,7 +74,7 @@ struct RadialMenuSettings: View {
                 Section {
                     PermissionRow(kind: .accessibility)
                     Caption(RadialMenuSupport.usesWindowLayout(selectedProfile.items)
-                            ? FeatureStrings.windowLayout(l10n.language).missingPermission
+                            ? FeatureStrings.windowLayout.missingPermission
                             : text.permissionCaption)
                 }
             }
@@ -211,7 +210,7 @@ struct RadialMenuSettings: View {
                 Button(text.deleteProfileButton, role: .destructive) {
                     deleteProfile(id: profile.id)
                 }
-                Button(l10n.s.uninstallerCancel, role: .cancel) {}
+                Button(L10n.s.uninstallerCancel, role: .cancel) {}
             } message: { _ in
                 Text(text.deleteProfileConfirmMessage)
             }
@@ -245,7 +244,7 @@ struct RadialMenuSettings: View {
         )
         .disabled(!enabled)
 
-        ProfileShortcutRow(shortcutValue: binding(\.shortcut), isEnabled: enabled, text: text, l10n: l10n) {
+        ProfileShortcutRow(shortcutValue: binding(\.shortcut), isEnabled: enabled, text: text) {
             shortcutConflictTitle($0, excluding: profile.id)
         }
 
@@ -340,8 +339,7 @@ struct RadialMenuSettings: View {
 
     /// The starter set the selected wheel came from. Wheels created since the
     /// profiles arrived carry it; an older one is matched by its name, which
-    /// only answers while that name is still the preset's own in the language
-    /// it was created in. Nothing else is a safe guess: falling back to one
+    /// only answers while that name is still the preset's own. Nothing else is a safe guess: falling back to one
     /// particular starter set replaced a renamed wheel's actions with another
     /// wheel's.
     private var resolvedPreset: RadialMenuProfilePreset? {
@@ -432,7 +430,7 @@ struct RadialMenuSettings: View {
         case MouseButtonShortcutSupport.forwardButtonNumber: return text.mouseTriggerForward
         default:
             return MouseButtonShortcutSupport.buttonName(
-                for: button, strings: FeatureStrings.mouseButtons(l10n.language))
+                for: button, strings: FeatureStrings.mouseButtons)
         }
     }
 
@@ -510,7 +508,6 @@ private struct ProfileShortcutRow: View {
     @Binding var shortcutValue: String
     let isEnabled: Bool
     let text: RadialMenuFeatureStrings
-    let l10n: L10n
     /// Names whoever already answers to a combination, or nil when it is free.
     let conflictTitle: (GlobalShortcut) -> String?
 
@@ -524,17 +521,17 @@ private struct ProfileShortcutRow: View {
                 ShortcutRecorderButton(
                     shortcut: GlobalShortcut(storageValue: shortcutValue) ?? .radialMenuDefault,
                     isEnabled: isEnabled,
-                    waitingTitle: l10n.s.shortcutPressKeys,
-                    emptyTitle: shortcutValue.isEmpty ? l10n.s.shortcutNone : nil,
+                    waitingTitle: L10n.s.shortcutPressKeys,
+                    emptyTitle: shortcutValue.isEmpty ? L10n.s.shortcutNone : nil,
                     clearAction: {
                         shortcutValue = ""
                         message = nil
                     },
-                    notCapturedAction: { message = l10n.s.shortcutNotCaptured },
+                    notCapturedAction: { message = L10n.s.shortcutNotCaptured },
                     recordingChanged: { if $0 { message = nil } },
-                    invalidAction: { message = l10n.s.shortcutInvalid },
+                    invalidAction: { message = L10n.s.shortcutInvalid },
                     captureAction: { newShortcut in
-                        message = conflictTitle(newShortcut).map { String(format: l10n.s.shortcutConflictFormat, $0) }
+                        message = conflictTitle(newShortcut).map { String(format: L10n.s.shortcutConflictFormat, $0) }
                         if message == nil { shortcutValue = newShortcut.storageValue }
                     }
                 )
@@ -559,8 +556,8 @@ private extension RadialMenuItem.Kind {
         case .appleScript: return "AppleScript"
         case .delay: return "Delay"
         case .tool: return text.kindTool
-        case .quickToggle: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
-        case .windowLayout: return FeatureStrings.windowLayout(L10n.shared.language).title
+        case .quickToggle: return FeatureStrings.quickToggles.pageTitle
+        case .windowLayout: return FeatureStrings.windowLayout.title
         case .media: return text.kindMedia
         case .submenu: return text.kindSubmenu
         }
@@ -687,7 +684,6 @@ private struct RadialItemEditor: View {
     let save: (RadialMenuItem) -> Void
     let delete: (() -> Void)?
 
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.dismiss) private var dismiss
     /// What the line under the form is saying about the shortcut field: the
     /// calm hint while it listens, or the reason a press did not stick.
@@ -772,7 +768,7 @@ private struct RadialItemEditor: View {
                     }
                 }
                 Spacer()
-                Button(l10n.s.uninstallerCancel) { dismiss() }
+                Button(L10n.s.uninstallerCancel) { dismiss() }
                 Button(text.saveButton) {
                     var saved = item
                     saved.name = item.name.trimmingCharacters(in: .whitespaces)
@@ -858,18 +854,18 @@ private struct RadialItemEditor: View {
             LabeledContent(text.kindShortcut) {
                 ShortcutRecorderButton(shortcut: GlobalShortcut(storageValue: item.payload) ?? .radialMenuDefault,
                                        isEnabled: true,
-                                       waitingTitle: l10n.s.shortcutPressKeys,
-                                       emptyTitle: item.payload.isEmpty ? l10n.s.shortcutNone : nil,
+                                       waitingTitle: L10n.s.shortcutPressKeys,
+                                       emptyTitle: item.payload.isEmpty ? L10n.s.shortcutNone : nil,
                                        clearAction: {
                                            item.payload = ""
                                            shortcutMessage = nil
                                        },
-                                       notCapturedAction: { shortcutMessage = (l10n.s.shortcutNotCaptured, true) },
+                                       notCapturedAction: { shortcutMessage = (L10n.s.shortcutNotCaptured, true) },
                                        recordingChanged: { recording in
                                            shortcutMessage = recording
-                                               ? (ShortcutRecordingCaption.text(l10n.s, canClear: true), false) : nil
+                                               ? (ShortcutRecordingCaption.text(L10n.s, canClear: true), false) : nil
                                        },
-                                       invalidAction: { shortcutMessage = (l10n.s.shortcutInvalid, true) },
+                                       invalidAction: { shortcutMessage = (L10n.s.shortcutInvalid, true) },
                                        captureAction: {
                                            item.payload = $0.storageValue
                                            shortcutMessage = nil
@@ -884,7 +880,7 @@ private struct RadialItemEditor: View {
                 }
             }
         case .quickToggle:
-            let quickToggleText = FeatureStrings.quickToggles(l10n.language)
+            let quickToggleText = FeatureStrings.quickToggles
             Picker(quickToggleText.pageTitle, selection: $item.payload) {
                 ForEach(availableQuickToggles) { action in
                     Label(action.radialTitle, systemImage: action.symbolName)
@@ -892,7 +888,7 @@ private struct RadialItemEditor: View {
                 }
             }
         case .windowLayout:
-            let windowText = FeatureStrings.windowLayout(l10n.language)
+            let windowText = FeatureStrings.windowLayout
             Picker(windowText.title, selection: $item.payload) {
                 ForEach(WindowLayoutAction.allCases) { action in
                     Label(action.title(windowText), systemImage: action.symbolName)

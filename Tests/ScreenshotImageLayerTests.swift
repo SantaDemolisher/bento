@@ -6,13 +6,6 @@ import Carbon.HIToolbox
 
 enum ScreenshotImageLayerTests {
     static func run(_ suite: TestSuite) {
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.screenshot(language)
-            suite.expect([strings.toolExpandCanvas, strings.pastedImage,
-                          strings.canvasFillWhite, strings.canvasFillTransparent,
-                          strings.canvasFillCustom].allSatisfy { !$0.isEmpty },
-                         "canvas controls are localized in \(language.rawValue)")
-        }
         suite.expect(ScreenshotSupport.Tool.ordered(from: "crop,image,arrow").prefix(2)
                      .elementsEqual([.crop, .arrow]), "stored internal content id cannot become a tool")
         imagePixels(suite)

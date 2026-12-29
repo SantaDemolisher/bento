@@ -150,12 +150,11 @@ struct NotchLockScreenPlayer: View {
     @ObservedObject var model: NotchLockScreenModel
     let size: CGSize
     @ObservedObject private var music = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What a tap on play or pause asked for, shown at once as the island's
     /// own player shows it, until the player says so.
     @State private var requestedPlaying: Bool?
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     private var accent: Color { music.artworkTint?.color ?? .white }
 
     var body: some View {
@@ -298,7 +297,6 @@ struct NotchLockScreenActivities: View {
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
     @ObservedObject private var calendar = NotchCalendarService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchAgentsReadout) private var readout = NotchAgentReadout.elapsed.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
@@ -351,7 +349,7 @@ struct NotchLockScreenActivities: View {
             let session = timer.session
             let now = timer.now
             let finished = NotchLockScreenSupport.timerFinished(session, at: now)
-            let text = FeatureStrings.notchActivities(l10n.language)
+            let text = FeatureStrings.notchActivities
             let clock = finished ? text.finished : NotchTimerSupport.clockText(for: session, at: now)
             HStack(spacing: 7) {
                 Image(systemName: finished ? "checkmark.circle.fill" : session.isPaused ? "pause.circle.fill"
@@ -364,7 +362,7 @@ struct NotchLockScreenActivities: View {
             .accessibilityValue(clock)
         case .calendar:
             if let countdown = calendar.countdown {
-                let text = FeatureStrings.notchCalendar(l10n.language)
+                let text = FeatureStrings.notchCalendar
                 HStack(spacing: 7) {
                     Image(systemName: "calendar").foregroundStyle(countdown.event.color.color)
                     Text(NotchCalendarStrip.displayTitle(countdown.event, untitled: text.untitled))
@@ -391,7 +389,7 @@ struct NotchLockScreenActivities: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(working.map(\.displayName).joined(separator: ", ") + ", "
-                                + FeatureStrings.notchLockScreen(l10n.language).working)
+                                + FeatureStrings.notchLockScreen.working)
             .accessibilityValue(reading)
         case .downloads:
             // Progress without the file's name, which stays off the lock screen.
@@ -401,7 +399,7 @@ struct NotchLockScreenActivities: View {
                 if let fraction {
                     Text(fraction, format: .percent.precision(.fractionLength(0)))
                 } else {
-                    Text(FeatureStrings.notchFiles(l10n.language).inProgress)
+                    Text(FeatureStrings.notchFiles.inProgress)
                 }
             }
             .accessibilityElement(children: .combine)

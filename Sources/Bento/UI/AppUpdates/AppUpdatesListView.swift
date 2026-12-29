@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 
 /// The app update list for Settings and (`compact`) the menu bar panel.
 struct AppUpdatesListView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = AppUpdatesService.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
     @Environment(\.notchPresentation) private var inNotch
@@ -17,9 +16,9 @@ struct AppUpdatesListView: View {
     private var includeAppStore = true
     var compact = false
 
-    private var text: AppUpdateStrings { FeatureStrings.appUpdates(l10n.language) }
+    private var text: AppUpdateStrings { FeatureStrings.appUpdates }
     /// The row menu holds both rule actions, so it is named for neither.
-    private var moreOptions: String { FeatureStrings.mouseClickDebounce(l10n.language).moreOptions }
+    private var moreOptions: String { FeatureStrings.mouseClickDebounce.moreOptions }
     private var isBusy: Bool { updates.isChecking || homebrew.operation != nil }
     private var storeCoverageIncomplete: Bool {
         includeAppStore && !updates.appStoreAvailable

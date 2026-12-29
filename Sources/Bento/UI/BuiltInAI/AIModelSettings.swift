@@ -10,7 +10,6 @@ import SwiftUI
 struct AIModelSettings: View {
     static let searchWords = ["AI model", "Apple Intelligence", "Ollama", "Claude", "Anthropic", "API key", "Rewrite"]
 
-    @ObservedObject private var l10n = L10n.shared
     // `LauncherAIProvider` reads these; the page redraws when they change.
     @AppStorage(DefaultsKey.launcherAIProvider) private var savedForChat = ""
     @AppStorage(DefaultsKey.launcherAIWritingProvider) private var savedForWriting = ""
@@ -22,7 +21,7 @@ struct AIModelSettings: View {
     @State private var hasKey = LauncherKeychain.hasAnthropicKey
     var appleProblem = AppleModel.problem
 
-    private var text: LauncherFeatureStrings { FeatureStrings.launcher(l10n.language) }
+    private var text: LauncherFeatureStrings { FeatureStrings.launcher }
 
     var body: some View {
         let _ = (savedForChat, savedForWriting)
@@ -115,7 +114,7 @@ struct AIModelSettings: View {
                     HStack {
                         SecureField(text.settingsAPIKey, text: $keyDraft)
                             .textFieldStyle(.roundedBorder)
-                        Button(FeatureStrings.snippets(l10n.language).saveButton) {
+                        Button(FeatureStrings.snippets.saveButton) {
                             hasKey = LauncherKeychain.setAnthropicKey(keyDraft) && !keyDraft.isEmpty
                             keyDraft = ""
                         }

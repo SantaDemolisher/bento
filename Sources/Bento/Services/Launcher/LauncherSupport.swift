@@ -49,7 +49,7 @@ struct LauncherRowDetail {
 /// Names of the launcher's own kinds of result.
 enum LauncherSources {
     static func title(_ source: CommandBarSource) -> String {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         switch source {
         case .browserTabs: return text.sourceBrowserTabs
         case .bookmarks: return text.sourceBookmarks

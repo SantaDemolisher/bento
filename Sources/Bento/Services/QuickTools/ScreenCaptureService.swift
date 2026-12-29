@@ -221,7 +221,7 @@ final class ScreenCaptureService: ObservableObject {
                 if NotchSupport.isEnabled() { windows.formUnion(NotchService.shared.protectedWindowIDs) }
                 return windows
             },
-            purpose: FeatureStrings.screenshot(L10n.shared.language).screenCaptureTitle,
+            purpose: FeatureStrings.screenshot.screenCaptureTitle,
             mode: policy.usesGeometry ? .geometry : .image,
             supportsScrollingCapture: options.availableTools.contains(.screenshot),
             screenCaptureOptions: options)
@@ -299,10 +299,10 @@ final class ScreenCaptureService: ObservableObject {
 
     private func showFailure(for tool: ScreenCaptureTool) {
         if tool == .recording {
-            let strings = FeatureStrings.recorder(L10n.shared.language)
+            let strings = FeatureStrings.recorder
             QuickToolHUD.show(icon: "record.circle", message: strings.recordFailed)
         } else {
-            let strings = FeatureStrings.screenshot(L10n.shared.language)
+            let strings = FeatureStrings.screenshot
             QuickToolHUD.show(icon: "camera.viewfinder", message: strings.captureFailed)
         }
     }

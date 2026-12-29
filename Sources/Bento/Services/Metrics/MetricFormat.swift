@@ -67,9 +67,7 @@ struct DiskIOCounters: Equatable {
 /// Everything here depends only on Foundation — no IOKit, no AppKit, no UI — so
 /// it compiles and runs standalone in the unit-test target (`./build.sh --test`).
 enum MetricFormat {
-    /// Numbers follow the reader's region, not the app's language: macOS keeps those two settings
-    /// apart, and nine of the fifteen languages here are spoken where a decimal is written with a
-    /// comma.
+    /// Numbers follow the reader's region: many people read English and write a decimal with a comma.
     static var locale: Locale = .current
 
     // MARK: Memory

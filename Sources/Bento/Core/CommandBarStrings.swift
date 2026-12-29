@@ -177,11 +177,3 @@ struct CommandBarFeatureStrings {
     let asciiLayoutToggle = "Switch to an ABC layout while the bar is open"
     let asciiLayoutCaption = "The field types Latin characters whatever layout was active, and the previous layout comes back when the bar closes."
 }
-
-extension FeatureStrings {
-    static func commandBar(_ language: AppLanguage) -> CommandBarFeatureStrings { .enUS }
-}
-
-extension CommandBarFeatureStrings {
-    static let enUS = CommandBarFeatureStrings()
-}

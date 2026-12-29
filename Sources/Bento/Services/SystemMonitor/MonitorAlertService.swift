@@ -69,7 +69,7 @@ final class MonitorAlertService {
             batteryTemperatureGate.reset()
             return
         }
-        let strings = FeatureStrings.monitorAlerts(L10n.shared.language)
+        let strings = FeatureStrings.monitorAlerts
 
         func alertOn(_ key: String, _ feature: AppFeature) -> Bool {
             defaults.bool(forKey: key)

@@ -25,7 +25,7 @@ final class QRResultController {
         }
         close()
 
-        let strings = L10n.shared.s
+        let strings = L10n.s
         let content = QRResultView(
             payload: reading.payload,
             url: reading.url,
@@ -87,7 +87,7 @@ final class QRResultController {
         pasteboard.declareBentoSource()
         pasteboard.setString(payload, forType: .string)
         close()
-        QuickToolHUD.show(icon: "qrcode", message: L10n.shared.s.ocrQRCopied)
+        QuickToolHUD.show(icon: "qrcode", message: L10n.s.ocrQRCopied)
     }
 
     private func open(_ url: URL) {

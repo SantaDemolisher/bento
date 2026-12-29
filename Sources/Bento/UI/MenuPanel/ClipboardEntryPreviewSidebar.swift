@@ -8,7 +8,6 @@ import SwiftUI
 /// content selectable and editable without permanently taking space from the
 /// history list.
 struct ClipboardEntryPreviewSidebar: View {
-    @ObservedObject private var l10n = L10n.shared
     var text: ClipboardFeatureStrings
     var entry: ClipboardHistoryEntry?
     @Binding var isEditing: Bool
@@ -66,8 +65,8 @@ struct ClipboardEntryPreviewSidebar: View {
                     .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
-            .help(l10n.s.menuClose)
-            .accessibilityLabel(l10n.s.menuClose)
+            .help(L10n.s.menuClose)
+            .accessibilityLabel(L10n.s.menuClose)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -292,7 +291,7 @@ struct ClipboardEntryPreviewSidebar: View {
                     }
                 }
                 if AppFeature.screenOCR.isAvailable, let url = imageURL(entry) {
-                    Button(FeatureStrings.screenshot(l10n.language).copyTextButton) {
+                    Button(FeatureStrings.screenshot.copyTextButton) {
                         copyText(in: url, of: entry)
                     }
                     .disabled(recognizingEntryID == entry.id)
@@ -326,7 +325,7 @@ struct ClipboardEntryPreviewSidebar: View {
         let languages = MediaSupport.recognitionLanguages()
         let removeLineBreaks = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRRemoveLineBreaks)
         let pasteboardChangeCount = NSPasteboard.general.changeCount
-        let strings = l10n.s
+        let strings = L10n.s
         Task { @MainActor in
             let outcome = await Task.detached(priority: .userInitiated) { () -> ScreenTextService.Outcome in
                 // Full size, as Screen OCR reads its capture, so small text

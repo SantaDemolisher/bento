@@ -20,9 +20,9 @@ struct ShortcutsSettings: View {
     @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var keyboardLightEnabled = false
     @State private var expanded: Set<Slot> = [Slot(group: .tools, feature: .screenshot)]
     @State private var showsAppShortcuts = false
-    private let s = L10n.shared.s
-    private let hub = FeatureStrings.hub(L10n.shared.language)
-    private let commandBar = FeatureStrings.commandBar(L10n.shared.language)
+    private let s = L10n.s
+    private let hub = FeatureStrings.hub
+    private let commandBar = FeatureStrings.commandBar
 
     var body: some View {
         let roles = GlobalShortcutRole.availableRoles(isAvailable: { $0.isAvailable }).filter {
@@ -101,12 +101,12 @@ struct ShortcutsSettings: View {
         let isKeyboardLight = slot == Slot(group: .mouseKeyboard, feature: .brightness)
         if rows.count > 1 || slot.feature == .screenshot {
             if isKeyboardLight {
-                header(slot, rows, title: FeatureStrings.brightness(L10n.shared.language).keyboardLight,
+                header(slot, rows, title: FeatureStrings.brightness.keyboardLight,
                        symbolName: "keyboard")
                     .settingsSectionAnchor(.keyboardBrightnessShortcuts)
             } else {
                 header(slot, rows, title: slot.feature == .screenshot
-                       ? FeatureStrings.screenshot(L10n.shared.language).screenCaptureTitle
+                       ? FeatureStrings.screenshot.screenCaptureTitle
                        : slot.feature.hubTitle(s, hub: hub), symbolName: slot.feature.symbolName)
             }
             if expanded.contains(slot) {
@@ -145,7 +145,7 @@ struct ShortcutsSettings: View {
         switch row {
         case .action(let action):
             ShortcutRecorderRow(.windowLayout(action), superKeyModifiers: superKeyModifiers) {
-                ShortcutRowLabel(title: action.title(FeatureStrings.windowLayout(L10n.shared.language)),
+                ShortcutRowLabel(title: action.title(FeatureStrings.windowLayout),
                                  symbolName: AppFeature.windowLayout.symbolName, isActive: row.isActive)
             }
         case .wheels: WheelShortcutsRow()
@@ -177,7 +177,7 @@ struct ShortcutsSettings: View {
 /// What the radial menu's wheels answer to, with the way to their page.
 struct WheelShortcutsRow: View {
     var body: some View {
-        let s = L10n.shared.s
+        let s = L10n.s
         let shortcuts = RadialMenuSupport.profileShortcuts().map(\.displayString)
         let feature = AppFeature.radialMenu
         HStack(alignment: .top, spacing: 8) {
@@ -188,7 +188,7 @@ struct WheelShortcutsRow: View {
                 Text(shortcuts.isEmpty ? s.shortcutNone : shortcuts.joined(separator: "\n"))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
-                Button(FeatureStrings.radialMenu(L10n.shared.language).manageButton) {
+                Button(FeatureStrings.radialMenu.manageButton) {
                     SettingsRouter.shared.request(feature.settingsDestination, sidebarFeature: feature)
                 }
             }
@@ -201,7 +201,7 @@ private struct KeyboardBrightnessShortcutToggle: View {
     @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var isOn = false
 
     var body: some View {
-        SettingsToggle(FeatureStrings.brightness(L10n.shared.language).keyboardBrightnessShortcuts,
+        SettingsToggle(FeatureStrings.brightness.keyboardBrightnessShortcuts,
                        DefaultsKey.keyboardBrightnessShortcutsEnabled, changed: brightness.syncWithPreferences)
         if isOn, brightness.keyboardBrightnessShortcutRegistrationFailed { ShortcutUnavailable() }
     }

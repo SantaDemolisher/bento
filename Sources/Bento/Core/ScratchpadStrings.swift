@@ -55,14 +55,6 @@ struct ScratchpadFeatureStrings {
     let textSize = "Text size"
 }
 
-extension FeatureStrings {
-    static func scratchpad(_ language: AppLanguage) -> ScratchpadFeatureStrings { .enUS }
-}
-
-extension ScratchpadFeatureStrings {
-    static let enUS = ScratchpadFeatureStrings()
-}
-
 extension ScratchpadFeatureStrings {
     /// One place both toolbars read their labels from, so the floating pad and
     /// the island cannot drift into calling the same mark different things.

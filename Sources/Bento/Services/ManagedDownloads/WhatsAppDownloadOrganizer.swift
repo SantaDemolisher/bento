@@ -285,7 +285,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
                                    failed: result.failed)
                 if result.moved + result.duplicates > 0,
                    defaults.bool(forKey: DefaultsKey.whatsAppDownloadsNotify) {
-                    let strings = WhatsAppOrganizerStrings.localized(L10n.shared.language)
+                    let strings = FeatureStrings.whatsAppOrganizer
                     let body = String(format: strings.notificationFormat,
                                       result.moved, result.duplicates, result.failed)
                     if let undo = result.undo {

@@ -849,23 +849,7 @@ enum FeatureCatalogTests {
         suite.expect((Defaults.registeredDefaults[DefaultsKey.panelShowFanControl] as? Bool) == true,
                "installing fan control reveals its panel section by default")
 
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.diskImageInstaller(language)
-            expectFormat(strings.promptBodyFormat, ["@", "@"],
-                         "\(language.rawValue) installer prompt format")
-            expectFormat(strings.installedBodyFormat, ["@", "@"],
-                         "\(language.rawValue) installer success format")
-            expectFormat(strings.installedKeepingMountBodyFormat, ["@", "@"],
-                         "\(language.rawValue) installer mounted-image format")
-            expectFormat(strings.installedKeepingDownloadBodyFormat, ["@", "@"],
-                         "\(language.rawValue) installer kept-download format")
-            expectFormat(strings.alreadyInstalledBodyFormat, ["@"],
-                         "\(language.rawValue) installer existing-app format")
-            expectFormat(strings.installedKeptDownloadBodyFormat, ["@", "@"],
-                         "\(language.rawValue) installer kept-by-choice format")
-            expectFormat(strings.installingFormat, ["@"],
-                         "\(language.rawValue) installer progress format")
-        }
+        let strings = FeatureStrings.diskImageInstaller
 
         let installerInfo: [String: Any] = [
             "images": [[
@@ -1504,18 +1488,6 @@ enum FeatureCatalogTests {
                                               thermalState: .nominal) == nil,
                "a healthy maximum-cooling session remains active")
 
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.fanControl(language)
-            expectFormat(strings.fanNameFormat, ["d"],
-                         "fan name format stays valid for \(language.rawValue)")
-            expectFormat(strings.rpmFormat, ["d"],
-                         "fan speed format stays valid for \(language.rawValue)")
-            expectFormat(strings.currentRPMFormat, ["d"],
-                         "current fan speed format stays valid for \(language.rawValue)")
-            expectFormat(strings.targetRPMFormat, ["d"],
-                         "target fan speed format stays valid for \(language.rawValue)")
-        }
-
         let legacyFanSnapshot = Data(#"{"fans":[],"isCooling":false}"#.utf8)
         let decodedLegacyFanSnapshot = try? JSONDecoder().decode(FanControlSnapshot.self,
                                                                   from: legacyFanSnapshot)
@@ -1950,39 +1922,12 @@ enum FeatureCatalogTests {
 
         // MARK: Features hub strings
 
-        for language in AppLanguage.allCases {
-            let hub = FeatureStrings.hub(language)
-            suite.expect(hub.activeCountFormat.contains("%1$d") && hub.activeCountFormat.contains("%2$d"),
-                   "count format keeps positional specifiers (\(language.rawValue))")
-        }
-        for language in AppLanguage.allCases {
-            let clipboard = FeatureStrings.clipboard(language)
-            expectFormat(clipboard.deleteSelectedFormat, ["d"],
-                         "\(language.rawValue) clipboard bulk-delete format")
-        }
-        for language in AppLanguage.allCases {
-            suite.expect(FeatureStrings.backup(language).description.contains(
-                FeatureStrings.scratchpad(language).pageTitle),
-                   "every backup description accounts for the Scratchpad text (\(language.rawValue))")
-            expectFormat(FeatureStrings.backup(language).configFileConfirmFormat, ["@"],
-                         "\(language.rawValue) settings file confirmation names the path")
-            suite.expect(FeatureStrings.appUpdates(language).updateSelectedFormat.contains("%d")
-                    && FeatureStrings.appUpdates(language).lastCheckFormat.contains("%@")
-                    && FeatureStrings.appUpdates(language).nextCheckFormat.contains("%@")
-                    && FeatureStrings.appUpdates(language).notificationBodyFormat.contains("%@"),
-                   "app update formats keep their placeholders (\(language.rawValue))")
-            suite.expect(!FeatureStrings.appUpdates(language).notificationBodyOne.contains("%"),
-                   "the single-app note carries no placeholder (\(language.rawValue))")
-            suite.expect(FeatureStrings.killProcess(language).pidLabelFormat.contains("%d")
-                    && FeatureStrings.killProcess(language).processCountFormat.contains("%d")
-                    && FeatureStrings.killProcess(language).killAllFormat.contains("%@")
-                    && FeatureStrings.killProcess(language).confirmKillFormat.contains("%@")
-                    && FeatureStrings.killProcess(language).confirmForceKillFormat.contains("%@")
-                    && FeatureStrings.killProcess(language).confirmKillAllFormat.contains("%@")
-                    && FeatureStrings.killProcess(language).confirmKillTreeFormat.contains("%@")
-                    && FeatureStrings.killProcess(language).adminPromptFormat.contains("%@"),
-                   "kill process formats keep their placeholders (\(language.rawValue))")
-        }
+        let clipboard = FeatureStrings.clipboard
+        suite.expect(FeatureStrings.backup.description.contains(
+            FeatureStrings.scratchpad.pageTitle),
+               "every backup description accounts for the Scratchpad text")
+        suite.expect(!FeatureStrings.appUpdates.notificationBodyOne.contains("%"),
+               "the single-app note carries no placeholder")
 
         // MARK: Kill Process safety
         suite.expect(KillProcessSupport.isProtected(pid: 0, name: "kernel_task", path: "/System/Library/"),
@@ -2030,69 +1975,18 @@ enum FeatureCatalogTests {
                && KillProcessSupport.descendants(of: 50, parents: processTable).isEmpty,
                "Kill Process reports no descendants for a leaf and never follows a self-parenting row")
 
-        for language in AppLanguage.allCases {
-            let superKeyValues = Mirror(reflecting: FeatureStrings.superKey(language)).children
-                .compactMap { $0.value as? String }
-            let refusals = SuperKeyMappingFailure.allCases.map {
-                FeatureStrings.superKey(language).mappingFailure($0)
-            }
-            suite.expect(Set(refusals).count == SuperKeyMappingFailure.allCases.count
-                    && refusals.allSatisfy { !$0.isEmpty },
-                   "every reason the key mapping is refused reads differently (\(language.rawValue))")
-            let superKeyStrings = FeatureStrings.superKey(language)
-            suite.expect(superKeyValues.allSatisfy { !$0.contains("—") }
-                    && superKeyStrings.enableToggle != superKeyStrings.pageTitle
-                    && superKeyStrings.rightKeyFormat.contains("%@")
-                    && superKeyStrings.panelCaptionFormat.contains("%1$@")
-                    && superKeyStrings.panelCaptionFormat.contains("%2$@")
-                    && SuperKeySource.allCases.allSatisfy {
-                        !superKeyStrings.sourceLabel($0).isEmpty
-                    },
-                   "super key strings keep their format and avoid em-dashes (\(language.rawValue))")
-            let shortcutValues = Mirror(reflecting: FeatureStrings.shortcuts(language)).children
-                .compactMap { $0.value as? String }
-            suite.expect(shortcutValues.allSatisfy { !$0.contains("—") }
-                    && FeatureStrings.shortcuts(language).superKeyAlternativeFormat.contains("%@"),
-                   "shortcut editor strings keep their format and avoid em-dashes (\(language.rawValue))")
-            suite.expect(FeatureStrings.radialMenu(language).mediaOpenAppFormat.contains("%@"),
-                   "Now Playing keeps the app-name placeholder (\(language.rawValue))")
-            suite.expect(FeatureStrings.scratchpad(language).deletePadMessageFormat.contains("%@")
-                    && FeatureStrings.scratchpad(language).padLimitFormat.contains("%d"),
-                   "scratchpad dialog formats keep their placeholders (\(language.rawValue))")
-            suite.expect(FeatureStrings.recorder(language).countdownSecondsFormat.contains("%d"),
-                   "recorder countdown format keeps its specifier (\(language.rawValue))")
-            suite.expect(FeatureStrings.recorder(language).frameRateFormat.contains("%d"),
-                   "recorder frame rate format keeps its specifier (\(language.rawValue))")
-            suite.expect(FeatureStrings.recorder(language).savedHUDFormat.contains("%@"),
-                   "recorder saved format keeps its specifier (\(language.rawValue))")
-            suite.expect(FeatureStrings.screenshot(language).delaySecondsFormat.contains("%d"),
-                   "screenshot delay format keeps its specifier (\(language.rawValue))")
-            suite.expect(FeatureStrings.screenshot(language).savedHUDFormat.contains("%@"),
-                   "screenshot saved format keeps its specifier (\(language.rawValue))")
-            suite.expect(FeatureStrings.screenshot(language).savedAndCopiedHUDFormat.contains("%@"),
-                   "screenshot saved-and-copied format keeps its specifier (\(language.rawValue))")
-            suite.expect(FeatureStrings.screenshot(language).fileNumberNextFormat.contains("%d"),
-                   "screenshot next-number format keeps its specifier (\(language.rawValue))")
-            let strings: Strings = {
-                switch language {
-                case .enUS: return .enUS
-                }
-            }()
-            suite.expect(!strings.obPurposeTitle.isEmpty && !strings.obPurposeBody.isEmpty
-                    && !strings.obPurposeSkip.isEmpty,
-                   "the purpose step speaks \(language.rawValue)")
-            suite.expect(!strings.urlCleanerRulesTitle.isEmpty
-                    && !strings.urlCleanerRulesAllSites.isEmpty
-                    && !strings.urlCleanerRulesCaption.isEmpty
-                    && !strings.urlCleanerRulesAddSite.isEmpty
-                    && !strings.urlCleanerRulesParameterPlaceholder.isEmpty
-                    && !strings.urlCleanerRulesAddButton.isEmpty
-                    && !strings.urlCleanerRulesRemoveButton.isEmpty
-                    && !strings.urlCleanerRulesCountSingular.isEmpty
-                    && strings.urlCleanerRulesCountPluralFormat.contains("%d")
-                    && strings.urlCleanerRemovedFormat.contains("%@"),
-                   "the URL cleaner rule list speaks \(language.rawValue)")
+        let refusals = SuperKeyMappingFailure.allCases.map {
+            FeatureStrings.superKey.mappingFailure($0)
         }
+        suite.expect(Set(refusals).count == SuperKeyMappingFailure.allCases.count
+                && refusals.allSatisfy { !$0.isEmpty },
+               "every reason the key mapping is refused reads differently")
+        let superKeyStrings = FeatureStrings.superKey
+        suite.expect(superKeyStrings.enableToggle != superKeyStrings.pageTitle
+                     && SuperKeySource.allCases.allSatisfy {
+                    !superKeyStrings.sourceLabel($0).isEmpty
+                },
+               "the super key page names its switch and every key it can use")
 
         // MARK: Hub presets and energy badges
 

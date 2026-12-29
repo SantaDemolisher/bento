@@ -228,11 +228,9 @@ enum ShelfFilePromiseTests {
                "a reader that finishes before receive returns cannot outrun initialization")
         earlyReceiver.drain()
 
-        for language in AppLanguage.allCases {
-            let strings = Mirror(reflecting: ShelfPromiseDeliveryStrings.localized(language)).children
-                .compactMap { $0.value as? String }
-            suite.expect(!strings.isEmpty && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "file promise messages are complete in \(language.rawValue)")
-        }
+        let strings = Mirror(reflecting: FeatureStrings.shelfPromiseDelivery).children
+            .compactMap { $0.value as? String }
+        suite.expect(!strings.isEmpty && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
+               "file promise messages are complete")
     }
 }

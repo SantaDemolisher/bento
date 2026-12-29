@@ -5,7 +5,6 @@ import AppKit
 import SwiftUI
 
 struct BluetoothSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var bluetooth: BluetoothPanelService
     private let interactive: Bool
     private let settingsMode: Bool
@@ -32,7 +31,7 @@ struct BluetoothSection: View {
         if settingsMode {
             controls
         } else {
-            PanelSection(.bluetooth, title: PanelSectionID.bluetooth.title(l10n.s), collapsible: collapsible) { controls }
+            PanelSection(.bluetooth, title: PanelSectionID.bluetooth.title(L10n.s), collapsible: collapsible) { controls }
         }
     }
 
@@ -221,7 +220,6 @@ struct BluetoothSection: View {
 /// else in Bento holds it and macOS does not answer it, the same rule every
 /// other shortcut field follows.
 private struct BluetoothShortcutEditor: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var shortcuts = BluetoothDeviceShortcuts.shared
     let device: BluetoothPanelDevice
     @State private var errorText: String?
@@ -239,11 +237,11 @@ private struct BluetoothShortcutEditor: View {
                                        shortcuts.set(nil, for: device.id)
                                        refreshLiveClash()
                                    },
-                                   notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
+                                   notCapturedAction: { errorText = L10n.s.shortcutNotCaptured },
                                    recordingChanged: { recording in
                                        if recording { errorText = nil }
                                    },
-                                   invalidAction: { errorText = l10n.s.shortcutInvalid },
+                                   invalidAction: { errorText = L10n.s.shortcutInvalid },
                                    captureAction: save)
                 .frame(width: 125)
             if let errorText {
@@ -269,7 +267,7 @@ private struct BluetoothShortcutEditor: View {
         // Device shortcuts register no take-over claim, so a combination
         // macOS answers is refused rather than offered.
         if SystemShortcutTakeover.conflictsWithMacOS(shortcut) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, "macOS")
+            errorText = String(format: L10n.s.shortcutConflictFormat, "macOS")
             return
         }
         errorText = nil

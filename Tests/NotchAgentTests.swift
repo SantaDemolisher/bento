@@ -2528,9 +2528,9 @@ enum NotchAgentTests {
                         && NotchAgentSupport.stripReading(limited, readout: .limit, display: .used, now: now) == AgentFormat.percent(0.79)
                         && NotchAgentSupport.stripReading(short, readout: .limit, display: .remaining, now: now) == "12:34",
                      "a limit reads as left or used, and falls back to the time while none is known")
-        suite.expect(NotchAgentSupport.limitShare(window, display: .remaining, text: .enUS)
+        suite.expect(NotchAgentSupport.limitShare(window, display: .remaining, text: FeatureStrings.notchAgents)
                         == "\(AgentFormat.percent(0.21)) left"
-                        && NotchAgentSupport.limitShare(window, display: .used, text: .enUS)
+                        && NotchAgentSupport.limitShare(window, display: .used, text: FeatureStrings.notchAgents)
                             == "\(AgentFormat.percent(0.79)) used",
                      "a limit on the card says whether its share is left or used")
         suite.expect(NotchAgentSupport.stripSampleSnapshot(limited, provider: .codex, focus: .weekly, now: now) == limited,
@@ -3330,11 +3330,9 @@ enum NotchAgentTests {
     }
 
     private static func formatting(_ suite: TestSuite) {
-        for language in AppLanguage.allCases {
-            let copy = FeatureStrings.notchAgents(language)
-            suite.expect(copy.settingsDescription.contains("Gemini CLI"),
-                         "the settings describe Gemini's source in \(language.rawValue)")
-        }
+        let copy = FeatureStrings.notchAgents
+        suite.expect(copy.settingsDescription.contains("Gemini CLI"),
+                     "the settings describe Gemini's source")
         let english = Locale(identifier: "en_US")
         let portuguese = Locale(identifier: "pt_BR")
         suite.expect(AgentFormat.tokens(950, locale: english) == "950" && AgentFormat.tokens(4_280, locale: english) == "4.2K"

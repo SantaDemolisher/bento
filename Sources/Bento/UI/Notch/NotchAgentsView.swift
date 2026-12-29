@@ -11,7 +11,6 @@ struct NotchAgentsView: View {
     // Bento: agent-sessions
     @ObservedObject private var sessions = AgentSessionCenter.shared
     @ObservedObject private var review = ReviewQueue.shared // Bento: ready-to-check
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
@@ -24,7 +23,7 @@ struct NotchAgentsView: View {
     @AppStorage(DefaultsKey.notchAgentsCursor) private var cursor = true
     @AppStorage(DefaultsKey.notchAgentsGemini) private var gemini = true
 
-    private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
+    private var text: NotchAgentStrings { FeatureStrings.notchAgents }
     private var chosenPeriod: AgentPeriod { AgentPeriod(rawValue: period) ?? .today }
 
     /// The Codex homes the person added, each with a card in the Limits
@@ -71,7 +70,7 @@ struct NotchAgentsView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .environment(\.locale, l10n.language.formattingLocale())
+        .environment(\.locale, Locale.interface())
         .onAppear {
             usage.pageDidAppear(preview: preview)
             accounts.pageDidAppear(preview: preview)
@@ -151,14 +150,14 @@ struct NotchAgentsView: View {
 
     private func account(_ tile: NotchAgentTile, now: Date) -> NotchAgentAccount? {
         if tile.provider == .claude, tile.accountID != nil {
-            let strings = FeatureStrings.codexAccounts(l10n.language)
+            let strings = FeatureStrings.codexAccounts
             return NotchAgentAccount(name: claudeAccountName, limits: usage.snapshot.limits[.claude],
                 plan: usage.snapshot.plans[.claude]?.name, checking: usage.claudeAccountChecking,
                 failure: usage.claudeAccountFailure.map(text.claudeCode), refreshHint: strings.refreshHint,
                 checkLabel: strings.check, refresh: usage.checkClaudeAccount)
         }
         guard let id = tile.accountID, let state = codexAccounts.first(where: { $0.id == id }) else { return nil }
-        let strings = FeatureStrings.codexAccounts(l10n.language)
+        let strings = FeatureStrings.codexAccounts
         let failure = state.failure.map { failure -> String in
             switch failure {
             case .missingCLI: return text.resetsNeedCodex
@@ -174,7 +173,7 @@ struct NotchAgentsView: View {
     }
 
     private var claudeAccountName: String {
-        let name = usage.claudeProfile.name(defaultName: FeatureStrings.claudeAccount(l10n.language).defaultAccount)
+        let name = usage.claudeProfile.name(defaultName: FeatureStrings.claudeAccount.defaultAccount)
         guard let email = usage.claudeAccountIdentity?.email else { return name }
         return usage.claudeProfile.isDefault ? email : name + " · " + email
     }
@@ -956,7 +955,6 @@ private struct NotchAgentResetsCard: View {
     /// Beside added Codex accounts, says which one its resets belong to.
     var showsDefaultAccount = false
     @ObservedObject private var resets = AgentCodexResetService.shared
-    @ObservedObject private var l10n = L10n.shared
     @State private var confirming = false
     @Environment(\.locale) private var locale
 
@@ -979,7 +977,7 @@ private struct NotchAgentResetsCard: View {
                     }
                 }
                 if showsDefaultAccount {
-                    Text("Codex · " + FeatureStrings.codexAccounts(l10n.language).defaultAccount)
+                    Text("Codex · " + FeatureStrings.codexAccounts.defaultAccount)
                         .font(.system(size: 8.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 content
@@ -999,7 +997,7 @@ private struct NotchAgentResetsCard: View {
             }
         } else if confirming, let summary = resets.summary, summary.available > 0 {
             action(text.resetConfirm, emphasized: true) {
-                pill(FeatureStrings.clipboard(l10n.language).cancel, prominent: false) { confirming = false }
+                pill(FeatureStrings.clipboard.cancel, prominent: false) { confirming = false }
                 pill(text.confirmReset) {
                     confirming = false
                     resets.redeem()
@@ -1018,7 +1016,7 @@ private struct NotchAgentResetsCard: View {
             }
         } else if resets.summary == nil, let failure = resets.failure {
             action(message(failure)) {
-                pill(FeatureStrings.notchMusicExtras(l10n.language).retry, prominent: false) {
+                pill(FeatureStrings.notchMusicExtras.retry, prominent: false) {
                     resets.refresh(searchingShell: failure == .missing)
                 }
             }

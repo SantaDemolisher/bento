@@ -279,7 +279,7 @@ final class AppUpdatesService: ObservableObject {
     private func notifyIfWanted(freshCount: Int, total: Int) -> Bool {
         guard freshCount > 0,
               UserDefaults.standard.bool(forKey: DefaultsKey.appUpdatesNotify) else { return false }
-        let strings = FeatureStrings.appUpdates(L10n.shared.language)
+        let strings = FeatureStrings.appUpdates
         let body = total == 1
             ? strings.notificationBodyOne
             : String(format: strings.notificationBodyFormat, "\(total)")

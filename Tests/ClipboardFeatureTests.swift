@@ -1050,7 +1050,6 @@ enum ClipboardFeatureTests {
         suite.expect(returnsMenuBarPreview.rangeOfCharacter(from: .newlines) == nil
                 && returnsMenuBarPreview.hasSuffix("four"),
                "carriage returns and Unicode line breaks fold into the single menu bar line instead of ending it")
-        L10n.shared.language = .enUS
         let imageMenuBarPreview = ClipboardHistoryEntry(text: "", kind: .image,
                                                         imageWidth: 400, imageHeight: 300)
             .menuBarText(maxCharacters: 20)
@@ -1109,73 +1108,13 @@ enum ClipboardFeatureTests {
                                                                 triggerIsEnabled: false),
                "a queued clear is invalidated when its setting changes before pasteboard access")
 
-        for language in AppLanguage.allCases {
-            let clipboardStrings = FeatureStrings.clipboard(language)
-            expectFormat(clipboardStrings.pasteSelectedFormat, ["d"],
-                         "\(language.rawValue) paste-selected button format")
-            expectFormat(clipboardStrings.copySelectedFormat, ["d"],
-                         "\(language.rawValue) copy-selected button format")
-            expectFormat(clipboardStrings.clearRecentConfirmFormat, ["d"],
-                         "\(language.rawValue) clear-unpinned confirmation format")
-            expectFormat(FeatureStrings.clipboardRetention(language).daysFormat, ["d"],
-                         "\(language.rawValue) clipboard retention day format")
-            suite.expect(!clipboardStrings.autoClearEnable.isEmpty
-                   && !clipboardStrings.autoClearSecondsSuffix.isEmpty
-                   && !clipboardStrings.autoClearOnSleep.isEmpty
-                   && !clipboardStrings.autoClearOnDisplaySleep.isEmpty
-                   && !clipboardStrings.autoClearOnScreenLock.isEmpty
-                   && !clipboardStrings.autoClearCaption.isEmpty,
-                   "\(language.rawValue) clipboard auto clear labels are localized")
-            suite.expect(!clipboardStrings.historyLayout.isEmpty
-                   && !clipboardStrings.historyLayoutCards.isEmpty
-                   && !clipboardStrings.historyLayoutList.isEmpty
-                   && clipboardStrings.historyLayoutCards != clipboardStrings.historyLayoutList,
-                   "\(language.rawValue) clipboard history layout choice is localized")
-            suite.expect(!clipboardStrings.showSourceAppIconsInList.isEmpty
-                         && (language == .enUS || clipboardStrings.showSourceAppIconsInList
-                             != FeatureStrings.clipboard(.enUS).showSourceAppIconsInList),
-                         "\(language.rawValue) source app icons setting is localized")
-            let layoutStrings = FeatureStrings.windowLayout(language)
-            suite.expect(!layoutStrings.sixths.isEmpty
-                   && !layoutStrings.topLeftSixth.isEmpty
-                   && !layoutStrings.topCenterSixth.isEmpty
-                   && !layoutStrings.topRightSixth.isEmpty
-                   && !layoutStrings.bottomLeftSixth.isEmpty
-                   && !layoutStrings.bottomCenterSixth.isEmpty
-                   && !layoutStrings.bottomRightSixth.isEmpty,
-                   "\(language.rawValue) window sixth layout labels are localized")
-            suite.expect(!layoutStrings.gestureSection.isEmpty
-                   && !layoutStrings.gestureEnable.isEmpty
-                   && !layoutStrings.gestureCaption.isEmpty
-                   && !layoutStrings.gestureModifiers.isEmpty
-                   && !layoutStrings.gestureMove.isEmpty
-                   && !layoutStrings.gestureResize.isEmpty
-                   && !layoutStrings.gestureResizeHint.isEmpty
-                   && !layoutStrings.gestureRaiseWindow.isEmpty,
-                   "\(language.rawValue) window gesture controls are localized")
-            suite.expect(!layoutStrings.edgeSnapEnable.isEmpty
-                   && !layoutStrings.edgeSnapCaption.isEmpty
-                   && !layoutStrings.edgeSnapSystemConflict.isEmpty
-                   && !layoutStrings.edgeSnapOpenSystemSettings.isEmpty
-                   && !layoutStrings.edgeSnapWaitingForSystem.isEmpty
-                   && !layoutStrings.edgeSnapEnable.contains("—")
-                   && !layoutStrings.edgeSnapCaption.contains("—")
-                   && !layoutStrings.edgeSnapSystemConflict.contains("—")
-                   && !layoutStrings.edgeSnapOpenSystemSettings.contains("—")
-                   && !layoutStrings.edgeSnapWaitingForSystem.contains("—"),
-                   "\(language.rawValue) window edge snap controls are localized")
-            let alertStrings = FeatureStrings.monitorAlerts(language)
-            suite.expect(alertStrings.caption.contains("12"),
-                   "\(language.rawValue) monitor alert caption explains the sustained alert window")
-            expectFormat(alertStrings.cpuBodyFormat, ["d"], "\(language.rawValue) CPU alert format")
-            expectFormat(alertStrings.cpuTemperatureBodyFormat, ["@"],
-                         "\(language.rawValue) CPU temperature alert format")
-            expectFormat(alertStrings.diskBodyFormat, ["@", "@"], "\(language.rawValue) disk alert format")
-            expectFormat(alertStrings.batteryBodyFormat, ["d"], "\(language.rawValue) battery alert format")
-            expectFormat(alertStrings.batteryTemperatureBodyFormat, ["@"],
-                         "\(language.rawValue) battery temperature alert format")
-        }
-        suite.expect(FeatureStrings.monitorAlerts(.enUS).cooldown == "Repeat the same alert after",
+        let clipboardStrings = FeatureStrings.clipboard
+        suite.expect(clipboardStrings.historyLayoutCards != clipboardStrings.historyLayoutList,
+               "the two clipboard history layouts have names of their own")
+        let alertStrings = FeatureStrings.monitorAlerts
+        suite.expect(alertStrings.caption.contains("12"),
+               "monitor alert caption explains the sustained alert window")
+        suite.expect(FeatureStrings.monitorAlerts.cooldown == "Repeat the same alert after",
                "English monitor repeat control is explicit")
 
         // MARK: Settings search navigation
@@ -1371,7 +1310,7 @@ enum ClipboardFeatureTests {
                 && Defaults.sanitizedClipboardHistoryRetentionDays(0) == 0
                 && Defaults.sanitizedClipboardHistoryRetentionDays(12) == 0,
                "clipboard history retention defaults to forever and only accepts the offered day counts")
-        let retentionLabels = FeatureStrings.clipboardRetention(.enUS)
+        let retentionLabels = FeatureStrings.clipboardRetention
         suite.expect(retentionLabels.label(days: 0) == "Forever"
                 && retentionLabels.label(days: 1) == "1 day"
                 && retentionLabels.label(days: 30) == "30 days",

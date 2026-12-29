@@ -42,11 +42,3 @@ struct MouseButtonFeatureStrings {
     let spacesFollowsDragLabel = "Spaces follow the drag"
     let spacesFollowsDragCaption = "Dragging right brings the Space on the left, the way a trackpad swipe carries it along with your fingers."
 }
-
-extension FeatureStrings {
-    static func mouseButtons(_ language: AppLanguage) -> MouseButtonFeatureStrings { .enUS }
-}
-
-extension MouseButtonFeatureStrings {
-    static let enUS = MouseButtonFeatureStrings()
-}

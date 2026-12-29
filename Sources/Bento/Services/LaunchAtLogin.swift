@@ -31,13 +31,13 @@ enum LaunchAtLogin {
     /// Thrown when the app runs from a place whose registration cannot
     /// survive a relaunch; the message tells the user how to fix it.
     struct UnstableLocationError: LocalizedError {
-        var errorDescription: String? { L10n.shared.s.launchAtLoginNeedsApplications }
+        var errorDescription: String? { L10n.s.launchAtLoginNeedsApplications }
     }
 
     /// Registration can succeed while macOS still denies permission, including
     /// when Allow in the Background is off. Only the user can approve it.
     struct NeedsApprovalError: LocalizedError {
-        var errorDescription: String? { L10n.shared.s.launchAtLoginNeedsApproval }
+        var errorDescription: String? { L10n.s.launchAtLoginNeedsApproval }
     }
 
     /// Reads the registration once any repair or change queued before it is
@@ -51,8 +51,7 @@ enum LaunchAtLogin {
 
     /// Reports the registration the change left behind, since a register call
     /// that succeeds can still leave the item waiting for approval. The answer
-    /// arrives on the main thread, where the error's message reads the
-    /// current language.
+    /// arrives on the main thread.
     static func setEnabled(_ enabled: Bool,
                            completion: @escaping (LaunchAtLoginSupport.Registration, Error?) -> Void) {
         operationQueue.async {

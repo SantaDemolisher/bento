@@ -84,7 +84,7 @@ enum AgentSessionList {
     /// `apps` names the app each log says it was written by, by log path.
     static func rows(sessions: [AgentSession], live: [AgentLiveSession], now: Date,
                      muted: Set<String> = [], apps: [String: AgentSourceApp] = [:],
-                     strings: AgentSessionStrings = .enUS) -> [AgentSessionRow] {
+                     strings: AgentSessionStrings = FeatureStrings.agentSessions) -> [AgentSessionRow] {
         let all = sessions
         var children: [String: [AgentSession]] = [:]
         var mains: [AgentSession] = []

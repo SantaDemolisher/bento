@@ -73,7 +73,7 @@ struct MenuBarReadingsKeepItemRow: View {
         let readings = MenuBarMetric.keepingItem(in: defaults)
         if !readings.isEmpty {
             HStack(spacing: 8) {
-                Text(Self.message(readings.map { $0.title(L10n.shared.s) }))
+                Text(Self.message(readings.map { $0.title(L10n.s) }))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()

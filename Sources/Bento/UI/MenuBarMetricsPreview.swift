@@ -38,7 +38,6 @@ struct MenuBarMetricsPreview: View {
     @AppStorage(DefaultsKey.menuBarMetricSpacing) private var metricSpacing = "standard"
     @AppStorage(DefaultsKey.menuBarHideIconWithMetrics) private var hideIconWithMetrics = false
     @AppStorage(DefaultsKey.menuBarSeparateMetrics) private var separateMetrics = false
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         let _ = metricOrder
@@ -60,7 +59,7 @@ struct MenuBarMetricsPreview: View {
         let lines = separateMetrics ? [] : MenuBarRenderer.lines(for: monitor.snapshot, metrics: metrics)
         // Separate items sit to the left of the main one.
         let items = separateMetrics
-            ? StatusItemController.metricStatusGroups(for: metrics, strings: l10n.s)
+            ? StatusItemController.metricStatusGroups(for: metrics, strings: L10n.s)
                 .map { MenuBarRenderer.lines(for: monitor.snapshot, metrics: $0.metrics) }
                 .filter { !$0.isEmpty }
             : []

@@ -708,20 +708,18 @@ enum AppManagementFeatureTests {
         let systemApp = URL(fileURLWithPath: "/System/Applications/Calculator.app")
         suite.expect(!FileManager.default.fileExists(atPath: systemApp.path) || refusal(systemApp) == .systemApp,
                "an app that is part of macOS is refused as a system app")
-        for language in AppLanguage.allCases {
-            let strings = Strings.localized(language)
-            let named: [UninstallerSupport.Refusal] = [.systemApp, .sharedIdentifier, .insideAnotherApp,
-                                                       .link, .unidentified]
-            suite.expect(named.allSatisfy {
-                       UninstallerSupport.RefusedApp(name: "Editor 7", refusal: $0)
-                           .message(strings).contains("Editor 7")
-                   }
-                   && UninstallerSupport.RefusedApp(name: "Editor 7", refusal: .thisApp)
-                       .message(strings).contains(strings.tabAdvanced)
-                   && !UninstallerSupport.RefusedApp(name: "Editor 7", refusal: .notAnApp)
-                       .message(strings).isEmpty,
-                   "every refusal reads as a sentence that names the app in \(language.rawValue)")
-        }
+        let strings = L10n.s
+        let named: [UninstallerSupport.Refusal] = [.systemApp, .sharedIdentifier, .insideAnotherApp,
+                                                   .link, .unidentified]
+        suite.expect(named.allSatisfy {
+                   UninstallerSupport.RefusedApp(name: "Editor 7", refusal: $0)
+                       .message(strings).contains("Editor 7")
+               }
+               && UninstallerSupport.RefusedApp(name: "Editor 7", refusal: .thisApp)
+                   .message(strings).contains(strings.tabAdvanced)
+               && !UninstallerSupport.RefusedApp(name: "Editor 7", refusal: .notAnApp)
+                   .message(strings).isEmpty,
+               "every refusal reads as a sentence that names the app")
         let listedApps = [editorApp, appleEditorApp, bareApp, flatApp, mimoApp].map {
             InstalledApps.InstalledApp(id: $0.standardizedFileURL.path, name: $0.lastPathComponent,
                                       bundleID: nil, url: $0, isSystem: false)
@@ -761,7 +759,7 @@ enum AppManagementFeatureTests {
                    || pickerSource.contains("let selected = uninstaller.select(appURL: app)") && pickerSource.contains("return selected"),
                    "\(path) springs a refused drop back instead of accepting it")
             suite.expect(pickerSource.contains("UninstallRefusalNote(refusal: refusal")
-                   && pickerSource.contains("emptyNote: l10n.s.uninstallerPickerHiddenNote"),
+                   && pickerSource.contains("emptyNote: L10n.s.uninstallerPickerHiddenNote"),
                    "\(path) says why a drop was refused and why an app is not listed")
             suite.expect(pickerSource.components(separatedBy: "uninstaller.clearRefusal()").count == 3,
                    "\(path) drops an old refusal note when it opens and when it closes")

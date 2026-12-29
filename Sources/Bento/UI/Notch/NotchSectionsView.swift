@@ -6,10 +6,9 @@ import SwiftUI
 /// An in-place destination gallery.
 struct NotchSectionsView: View {
     @ObservedObject var service: NotchService
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
+    private var text: NotchStrings { FeatureStrings.notch }
     private var sections: [NotchModule] { service.filteredSections }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
@@ -19,7 +18,7 @@ struct NotchSectionsView: View {
         .accessibilityHidden(sections.isEmpty)
         .overlay {
             if sections.isEmpty {
-                NotchEmptyView(symbol: "magnifyingglass", message: FeatureStrings.clipboard(l10n.language).noResults)
+                NotchEmptyView(symbol: "magnifyingglass", message: FeatureStrings.clipboard.noResults)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -101,7 +100,7 @@ struct NotchSectionsView: View {
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(tint(for: module))
                     .frame(width: 25, height: 25)
-                Text(module.title(l10n.language))
+                Text(module.title)
                     .font(.system(size: 11, weight: .medium))
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
@@ -126,12 +125,12 @@ struct NotchSectionsView: View {
             .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
-        .accessibilityLabel(module.title(l10n.language))
+        .accessibilityLabel(module.title)
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier("notch.module.\(module.rawValue)")
         // A stepped-away row sits under the header, clipped; it keeps no
         // tooltip there.
-        .help(visible ? module.title(l10n.language) + "  ⌥⌘" + module.shortcutKey.uppercased() : "")
+        .help(visible ? module.title + "  ⌥⌘" + module.shortcutKey.uppercased() : "")
     }
 
     private func tint(for module: NotchModule) -> Color {
@@ -151,12 +150,11 @@ struct NotchSectionSearch: View {
     @ObservedObject var service: NotchService
     /// Infinite fills the room its parent gives it, up to the camera.
     var maximumFieldWidth: CGFloat = 150
-    @ObservedObject private var l10n = L10n.shared
     @FocusState private var searching: Bool
     @State private var hovered = false
     @State private var fieldWidth: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
+    private var text: NotchStrings { FeatureStrings.notch }
     private var expanded: Bool { hovered || !service.sectionQuery.isEmpty }
 
     /// The whole prompt where it fits, otherwise the plain word, and no
@@ -169,7 +167,7 @@ struct NotchSectionSearch: View {
             (prompt as NSString).size(withAttributes: [.font: font]).width + 6 <= fieldWidth
         }
         if fits(text.searchSections) { return text.searchSections }
-        return fits(l10n.s.actionSearch) ? l10n.s.actionSearch : ""
+        return fits(L10n.s.actionSearch) ? L10n.s.actionSearch : ""
     }
 
     var body: some View {
@@ -193,7 +191,7 @@ struct NotchSectionSearch: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(l10n.s.actionClear)
+                .accessibilityLabel(L10n.s.actionClear)
             }
         }
         .padding(.trailing, expanded ? 8 : 0)

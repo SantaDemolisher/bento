@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Production rail, editor, and focus bodies with inert services.
 enum NotchCompactTests {
-    typealias L10n = NotchUpdateTests.L10n
     final class CameraPreviewService: ObservableObject {
         static let shared = CameraPreviewService()
         @Published var isEmbeddedPresented = false
@@ -237,30 +236,28 @@ enum NotchCompactTests {
         // Local noon, so the one-hour event never crosses midnight in any time zone.
         let day = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0,
                                         of: Date(timeIntervalSince1970: 1_780_000_000)) ?? Date(timeIntervalSince1970: 1_780_000_000)
-        for language in AppLanguage.allCases {
-            for width: CGFloat in [192, 304, 424] {
-                func height(title: String, chosen: Bool? = nil) -> CGFloat {
-                    let event = NotchCalendarEvent(id: "layout", title: title, calendar: "Calendar",
-                                                   start: day, end: day.addingTimeInterval(3600),
-                                                   allDay: false, location: "Meeting room")
-                    let host = NSHostingView(rootView: NotchCalendarEventRow(event: event, day: day, now: day,
-                                                                           isNext: true,
-                                                                           text: FeatureStrings.notchCalendar(language),
-                                                                           countdown: chosen, choose: { _ in }, open: {})
-                        .environment(\.locale, Locale(identifier: language.rawValue))
-                        .frame(width: width))
-                    host.layoutSubtreeIfNeeded()
-                    suite.expect(host.fittingSize.width == width && host.fittingSize.height.isFinite,
-                                 "agenda rows stay inside the available width in \(language.rawValue)")
-                    return host.fittingSize.height
-                }
-                let short = height(title: "Meeting")
-                let long = height(title: Array(repeating: "A long appointment title", count: 10).joined(separator: " "))
-                suite.expect(long > short + 40,
-                             "long agenda titles grow vertically instead of clipping into a fixed-height card")
-                suite.expect(height(title: "Meeting", chosen: true) == short,
-                             "the mark of an event chosen to count down fits its time line without growing the card")
+        for width: CGFloat in [192, 304, 424] {
+            func height(title: String, chosen: Bool? = nil) -> CGFloat {
+                let event = NotchCalendarEvent(id: "layout", title: title, calendar: "Calendar",
+                                               start: day, end: day.addingTimeInterval(3600),
+                                               allDay: false, location: "Meeting room")
+                let host = NSHostingView(rootView: NotchCalendarEventRow(event: event, day: day, now: day,
+                                                                       isNext: true,
+                                                                       text: FeatureStrings.notchCalendar,
+                                                                       countdown: chosen, choose: { _ in }, open: {})
+                    .environment(\.locale, Locale.english)
+                    .frame(width: width))
+                host.layoutSubtreeIfNeeded()
+                suite.expect(host.fittingSize.width == width && host.fittingSize.height.isFinite,
+                             "agenda rows stay inside the available width")
+                return host.fittingSize.height
             }
+            let short = height(title: "Meeting")
+            let long = height(title: Array(repeating: "A long appointment title", count: 10).joined(separator: " "))
+            suite.expect(long > short + 40,
+                         "long agenda titles grow vertically instead of clipping into a fixed-height card")
+            suite.expect(height(title: "Meeting", chosen: true) == short,
+                         "the mark of an event chosen to count down fits its time line without growing the card")
         }
     }
     private static func camera(_ suite: TestSuite) {
@@ -306,7 +303,7 @@ enum NotchCompactTests {
         // The top row's stop button, as a pill in a full row and a glyph
         // beside the camera.
         var band = NotchBand()
-        let stopTitle = FeatureStrings.notchActivities(L10n.shared.language).stopCamera
+        let stopTitle = FeatureStrings.notchActivities.stopCamera
         for besideCamera in [false, true] {
             band.besideCamera = besideCamera
             buttonActions = [:]
@@ -533,7 +530,7 @@ enum NotchCompactTests {
             guard let box = value as? TaskBoxAttachment, box.image != nil else { return }
             boxes.append(storage.attribute(.link, at: range.location, effectiveRange: nil) as? URL)
         }
-        let strings = FeatureStrings.scratchpad(L10n.shared.language)
+        let strings = FeatureStrings.scratchpad
         let shown = storage.string as NSString
         suite.expect(boxes.count == 3
                      && shown.range(of: "done").location < shown.range(of: "open").location
@@ -612,7 +609,7 @@ enum NotchCompactTests {
                          taskStates: states, in: view)
         coordinator.show(ScratchpadSupport.markdownPreview("- [x] call ann\n- [x] buy milk"), base: 15,
                          taskStates: (done: "Hecha", notDone: "Pendiente"), in: view)
-        suite.expect(renders == 4, "a changed note, size or language draws the reading again")
+        suite.expect(renders == 4, "a changed note or size draws the reading again")
         var pressed: [Int] = []
         view.onToggleTask = { pressed.append($0) }
         let presses = (view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }

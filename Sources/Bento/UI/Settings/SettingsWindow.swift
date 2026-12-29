@@ -10,8 +10,8 @@ class SettingsWindow: NSWindow {
     var isMouseButtonCaptureActive: () -> Bool = { false }
     private var navigationButtons: Set<Int> = []
 
-    static func navigationMenu(language: AppLanguage) -> NSMenu {
-        let strings = SettingsNavigationStrings.localized(language)
+    static func navigationMenu() -> NSMenu {
+        let strings = FeatureStrings.settingsNavigation
         let menu = NSMenu(title: strings.go)
         // The commands other apps declare for Back and Forward, so the key macOS
         // moves them to on this keyboard is the one the side buttons look for.

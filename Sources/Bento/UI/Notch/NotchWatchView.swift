@@ -6,10 +6,9 @@ import SwiftUI
 
 struct NotchWatchSettingsControls: View {
     @ObservedObject private var permissions = Permissions.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
     @AppStorage(DefaultsKey.notchWatchSound) private var sound = true
-    private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
+    private var text: NotchWatchStrings { FeatureStrings.notchWatch }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -30,10 +29,9 @@ struct NotchWatchView: View {
     let size: CGSize
     @ObservedObject private var watch = NotchWatchService.shared
     @ObservedObject private var permissions = Permissions.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
     @Environment(\.notchSettingsPreview) private var preview
-    private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
+    private var text: NotchWatchStrings { FeatureStrings.notchWatch }
 
     var body: some View {
         Group {
@@ -103,7 +101,7 @@ struct NotchWatchView: View {
             }
         } else if let started = watch.startedAt {
             Text(text.since(started.formatted(Date.FormatStyle(date: .omitted, time: .shortened)
-                .locale(l10n.language.formattingLocale()))))
+                .locale(Locale.interface()))))
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -113,8 +111,7 @@ struct NotchWatchView: View {
 /// watch ended.
 private struct NotchWatchAreaCard: View {
     @ObservedObject private var watch = NotchWatchService.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
+    private var text: NotchWatchStrings { FeatureStrings.notchWatch }
 
     private var lines: [String] { NotchWatchSupport.lines(in: watch.text) }
 
@@ -199,11 +196,10 @@ private struct NotchWatchAreaCard: View {
 /// When to speak up.
 private struct NotchWatchRuleRow: View {
     @ObservedObject private var watch = NotchWatchService.shared
-    @ObservedObject private var l10n = L10n.shared
     @State private var draftText = ""
     @State private var draftNumber = ""
     @FocusState private var focused: Bool
-    private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
+    private var text: NotchWatchStrings { FeatureStrings.notchWatch }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -234,7 +230,7 @@ private struct NotchWatchRuleRow: View {
         .onAppear {
             draftText = watch.matchText
             draftNumber = watch.matchNumber.map {
-                NotchWatchSupport.formatted($0, locale: l10n.language.formattingLocale())
+                NotchWatchSupport.formatted($0, locale: Locale.interface())
             } ?? ""
         }
     }
@@ -268,12 +264,11 @@ private struct NotchWatchRuleRow: View {
 /// starts it, in the same voice as the island's other empty pages.
 private struct NotchWatchSetupView: View {
     @ObservedObject private var permissions = Permissions.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchWatchEnabled) private var enabled = true
     /// The page follows a grant made in System Settings while it is shown;
     /// nothing checks for one while it is away.
     @State private var pollingDemandID = UUID()
-    private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
+    private var text: NotchWatchStrings { FeatureStrings.notchWatch }
 
     var body: some View {
         NotchSetupLayout(symbol: NotchModule.watch.symbol, copy: copy, actions: actions)
@@ -363,7 +358,6 @@ struct NotchWatchStrip: View {
     /// another display's when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var watch = NotchWatchService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     private var geometry: NotchGeometry { displayGeometry ?? service.compactActivityGeometry }
     /// The size of a working agent's mark, which breathes the same way.
@@ -393,9 +387,9 @@ struct NotchWatchStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(FeatureStrings.notchWatch(l10n.language).title)
+        .accessibilityLabel(FeatureStrings.notchWatch.title)
         .accessibilityValue(watch.headline)
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 
     @ViewBuilder private var reading: some View {

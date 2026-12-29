@@ -280,7 +280,7 @@ final class ScreenRecorderService: ObservableObject {
     private var isCheckingDisk = false
 
     private var strings: RecorderFeatureStrings {
-        FeatureStrings.recorder(L10n.shared.language)
+        FeatureStrings.recorder
     }
 
     private init() { Self.existing = self }

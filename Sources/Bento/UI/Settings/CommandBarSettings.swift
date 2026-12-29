@@ -5,7 +5,6 @@ import AppKit
 import SwiftUI
 
 struct CommandBarSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = CommandBarService.shared
     @ObservedObject private var secureInput = SecureInputMonitor.shared
     @ObservedObject private var permissions = Permissions.shared
@@ -27,11 +26,11 @@ struct CommandBarSettings: View {
     @State private var showsLayoutOptions = false
     @State private var showsAppShortcuts = false
 
-    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
+    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar }
     /// The snippet library already says "save", "delete" and "name" in every
     /// language; saying them twice would only mean two things to keep.
-    private var common: SnippetFeatureStrings { FeatureStrings.snippets(l10n.language) }
-    private var editLabel: String { FeatureStrings.screenshot(l10n.language).editButton }
+    private var common: SnippetFeatureStrings { FeatureStrings.snippets }
+    private var editLabel: String { FeatureStrings.screenshot.editButton }
 
     /// The examples do double duty: they say what the bar can do, which no
     /// list of toggles ever manages to.
@@ -94,13 +93,13 @@ struct CommandBarSettings: View {
                                failed: service.shortcutRegistrationFailed) { service.syncWithPreferences() }
                 if shortcutEnabled, CommandBarSpotlightShortcut.isConfigured, !permissions.accessibility {
                     Caption("Allow Accessibility so ⌘Space opens only Command Bar.")
-                    Button(l10n.s.permissionOpenSettings) { permissions.openAccessibilitySettings() }
+                    Button(L10n.s.permissionOpenSettings) { permissions.openAccessibilitySettings() }
                 }
                 if secureInput.holder != .off {
                     SecureInputRow()
                 }
                 DisclosureHeaderRow(isExpanded: $showsLayoutOptions) {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
+                    Text(FeatureStrings.recorder.moreOptions)
                     Spacer()
                 }
                 if showsLayoutOptions {
@@ -138,7 +137,7 @@ struct CommandBarSettings: View {
                     HStack(spacing: 10) {
                         Caption(text.downloadsAccess)
                         Spacer()
-                        Button(FeatureStrings.hub(l10n.language).permFilesAndFolders + "…") {
+                        Button(FeatureStrings.hub.permFilesAndFolders + "…") {
                             permissions.openFilesAndFoldersSettings()
                         }
                         .controlSize(.small)
@@ -154,7 +153,7 @@ struct CommandBarSettings: View {
                 }
                 Button(text.filesAddFolder, systemImage: "plus") { addFileScope() }
                 DisclosureHeaderRow(isExpanded: $showsFileOptions) {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
+                    Text(FeatureStrings.recorder.moreOptions)
                     Spacer()
                 }
                 if showsFileOptions {
@@ -255,7 +254,7 @@ struct CommandBarSettings: View {
                         .foregroundStyle(entry.alias == nil ? .primary : .secondary)
                         .lineLimit(1)
                     Spacer()
-                    if entry.isRefused { Caption(l10n.s.shortcutUnavailable, .orange) }
+                    if entry.isRefused { Caption(L10n.s.shortcutUnavailable, .orange) }
                     removeButton { remove(entry.key) }
                 }
             }
@@ -364,7 +363,7 @@ struct CommandBarSettings: View {
         case .menus: return text.sourceMenus
         case .windows: return text.sourceWindows
         case .quitApps: return text.sourceQuitApps
-        case .uninstallApps: return l10n.s.uninstallerName
+        case .uninstallApps: return L10n.s.uninstallerName
         case .settingsPages: return text.sourceSettingsPages
         case .macSettings: return text.sourceMacSettings
         case .snippets: return text.sourceSnippets
@@ -376,7 +375,7 @@ struct CommandBarSettings: View {
         case .selection: return text.sourceSelection
         case .links: return text.linksTitle
         case .files: return text.sourceFiles
-        case .killProcess: return FeatureStrings.killProcess(l10n.language).pageTitle
+        case .killProcess: return FeatureStrings.killProcess.pageTitle
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
              .scriptCommands, .ai, .screenHistory, .recentSearches:
@@ -454,8 +453,6 @@ private struct CommandBarLinkEditor: View {
     let save: (CommandBarLink) -> Void
     let cancel: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
-
     private var canSave: Bool {
         !draft.name.trimmingCharacters(in: .whitespaces).isEmpty
             && !draft.destination.trimmingCharacters(in: .whitespaces).isEmpty
@@ -487,7 +484,7 @@ private struct CommandBarLinkEditor: View {
                         .textFieldStyle(.roundedBorder)
                     if draft.kind == .place || draft.kind == .script {
                         // Typing a path by hand is how people get it wrong.
-                        Button(FeatureStrings.radialMenu(l10n.language).chooseButton) {
+                        Button(FeatureStrings.radialMenu.chooseButton) {
                             chooseDestination()
                         }
                     }
@@ -530,7 +527,7 @@ private struct CommandBarLinkEditor: View {
 
             HStack {
                 Spacer()
-                Button(l10n.s.uninstallerCancel, action: cancel)
+                Button(L10n.s.uninstallerCancel, action: cancel)
                 Button(common.saveButton) {
                     var clean = draft
                     clean.name = clean.name.trimmingCharacters(in: .whitespaces)

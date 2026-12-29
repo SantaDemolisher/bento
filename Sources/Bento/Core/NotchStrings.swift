@@ -96,11 +96,3 @@ struct NotchStrings {
     let translucentBackgroundHint = "When open, Dynamic Island blurs what is behind it with the system’s own material."
     let translucentBackgroundGlassHint = "Liquid Glass is on, so Dynamic Island uses it instead."
 }
-
-extension FeatureStrings {
-    static func notch(_ language: AppLanguage) -> NotchStrings { .enUS }
-}
-
-extension NotchStrings {
-    static let enUS = NotchStrings()
-}

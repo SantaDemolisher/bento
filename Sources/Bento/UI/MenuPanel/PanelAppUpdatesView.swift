@@ -5,12 +5,11 @@ import AppKit
 import SwiftUI
 
 struct PanelAppUpdatesView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = AppUpdatesService.shared
 
     var onClose: () -> Void
 
-    private var text: AppUpdateStrings { FeatureStrings.appUpdates(l10n.language) }
+    private var text: AppUpdateStrings { FeatureStrings.appUpdates }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -45,9 +44,9 @@ struct PanelAppUpdatesView: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .help(l10n.s.menuSettings)
-            .accessibilityLabel(l10n.s.menuSettings)
-            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
+            .help(L10n.s.menuSettings)
+            .accessibilityLabel(L10n.s.menuSettings)
+            PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
         }
     }
 }

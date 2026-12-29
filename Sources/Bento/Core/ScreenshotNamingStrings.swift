@@ -21,7 +21,3 @@ struct ScreenshotNamingStrings {
     let renamedFormat = "Screenshot named %@"
     let fileMoved = "The file was moved or renamed"
 }
-
-extension FeatureStrings {
-    static func screenshotNaming(_ language: AppLanguage) -> ScreenshotNamingStrings { ScreenshotNamingStrings() }
-}

@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 struct WindowDirectionalStrings {
-    let title: String
-    let caption: String
-
-    static func localized(_ language: AppLanguage) -> WindowDirectionalStrings { .init(title: "Shortcut + pointer layout", caption: "Hold the shortcut, move the pointer toward an edge or corner, then release to place the active window.") }
+    let title = "Shortcut + pointer layout"
+    let caption = "Hold the shortcut, move the pointer toward an edge or corner, then release to place the active window."
 }

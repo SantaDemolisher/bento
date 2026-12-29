@@ -276,7 +276,7 @@ struct StoredAppList: View {
 struct MouseExceptionsList: View {
     let scope: MouseExceptionScope
     @ObservedObject private var exceptions = MouseAppExceptions.shared
-    private let text = FeatureStrings.mouseExceptions(L10n.shared.language)
+    private let text = FeatureStrings.mouseExceptions
 
     var body: some View {
         AppBundleList(title: text.listTitle, caption: text.caption(for: scope), addTitle: text.addButton,
@@ -288,7 +288,7 @@ struct MouseExceptionsList: View {
 
 /// How the window switcher treats single apps.
 struct SwitcherAppRulesList: View {
-    private let text = FeatureStrings.switcherAppRules(L10n.shared.language)
+    private let text = FeatureStrings.switcherAppRules
     @State private var rules = SwitcherAppRule.rules(
         storedValue: UserDefaults.standard.dictionary(forKey: DefaultsKey.switcherAppRules))
 

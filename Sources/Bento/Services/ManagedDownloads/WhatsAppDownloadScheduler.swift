@@ -145,7 +145,7 @@ final class WhatsAppDownloadScheduler: ObservableObject {
         UserDefaults.standard.set(Date().timeIntervalSince1970,
                                   forKey: DefaultsKey.whatsAppDownloadsLastAutoRun)
         if notify, UserDefaults.standard.bool(forKey: DefaultsKey.whatsAppDownloadsNotify) {
-            let strings = FeatureStrings.whatsAppDownloads(L10n.shared.language)
+            let strings = FeatureStrings.whatsAppDownloads
             let body = String(format: strings.notificationFormat, moved,
                               bytes.fileSize, failed)
             Notifier.post(title: strings.notificationTitle, body: body)

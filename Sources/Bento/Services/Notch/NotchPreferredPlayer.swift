@@ -67,7 +67,7 @@ enum NotchPreferredPlayer {
 
     /// "Open Spotify", for the tooltip and VoiceOver of what opens it.
     static func openTitle(for id: String) -> String {
-        return String(format: FeatureStrings.notchMusicExtras(L10n.shared.language).openNamedPlayer, InstalledApps.name(for: id))
+        return String(format: FeatureStrings.notchMusicExtras.openNamedPlayer, InstalledApps.name(for: id))
     }
 
     /// Opens the player, once; a second click while it launches is ignored by

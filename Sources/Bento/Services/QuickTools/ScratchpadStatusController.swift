@@ -114,7 +114,7 @@ final class ScratchpadStatusController: NSObject {
                                                             canCreatePad: pad.canCreatePad, canClosePad: pad.canClosePad)
         else { return .unhandled }
         switch action {
-        case .createPad: pad.createPad(defaultName: FeatureStrings.scratchpad(L10n.shared.language).pageTitle)
+        case .createPad: pad.createPad(defaultName: FeatureStrings.scratchpad.pageTitle)
         case .closeSelectedPad: pad.requestCloseOfSelectedPad()
         case .hidePad: close()
         case .find: pad.performFind(.showFindInterface, in: editor.view)
@@ -141,7 +141,7 @@ final class ScratchpadStatusController: NSObject {
 
     @objc private func newNote() {
         if !dropdown.isVisible { open() }
-        ScratchpadService.shared.createPad(defaultName: FeatureStrings.scratchpad(L10n.shared.language).pageTitle)
+        ScratchpadService.shared.createPad(defaultName: FeatureStrings.scratchpad.pageTitle)
     }
 
     @objc func openFloating() {

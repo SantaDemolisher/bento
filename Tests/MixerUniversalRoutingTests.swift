@@ -14,9 +14,8 @@ enum MixerUniversalRoutingContract {
     }
 
     enum L10n {
-        static let shared = Strings()
+        static let s = Strings()
         struct Strings {
-            var s: Strings { self }
             let mixerOutputUnavailable = "unavailable"
         }
     }

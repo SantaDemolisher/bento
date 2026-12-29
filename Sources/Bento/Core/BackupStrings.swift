@@ -4,8 +4,6 @@
 import Foundation
 
 /// Strings for the settings backup (export and import on the Advanced page).
-/// Same contract as the other FeatureStrings structs: memberwise init in
-/// declaration order, one static per language, all in this file.
 struct BackupFeatureStrings {
     let title = "Backup"
     let description = "Take your setup to another Mac: export every preference to a file and import it there. Your Scratchpad notes, clipboard history, Shelf items and system permissions never leave this Mac."
@@ -27,13 +25,4 @@ struct BackupFeatureStrings {
     var importRoutineNotice: String {
         "Imported routine schedules start off. Review each routine in Home & Routines before turning its schedule on."
     }
-}
-
-extension FeatureStrings {
-    static func backup(_ language: AppLanguage) -> BackupFeatureStrings { .enUS }
-}
-
-
-extension BackupFeatureStrings {
-    static let enUS = BackupFeatureStrings()
 }

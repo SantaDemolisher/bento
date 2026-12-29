@@ -187,7 +187,7 @@ final class UpdateService: ObservableObject {
                     // Notify once per distinct release, not on every hourly re-check.
                     if !manual, versionClean != self.notifiedVersion {
                         self.notifiedVersion = versionClean
-                        let s = L10n.shared.s
+                        let s = L10n.s
                         Notifier.post(title: s.updateNotifyTitle,
                                       body: "\(s.updateAvailablePrefix) \(versionClean)")
                     }
@@ -222,7 +222,7 @@ final class UpdateService: ObservableObject {
         // A translocated app or one on the mounted DMG can never be replaced in place.
         if UpdateInstallerSupport.runsFromImmutableLocation(appPath: Bundle.main.bundlePath,
                                                             volumeIsReadOnly: Self.volumeIsReadOnly) {
-            let s = L10n.shared.s
+            let s = L10n.s
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = s.updateNeedsApplicationsTitle
@@ -384,7 +384,7 @@ final class UpdateService: ObservableObject {
                                                                     expectedVersion: expectedVersion)
         // The admin dialog never appears over the Extra Brightness overlay.
         ExtraBrightnessService.shared.stop()
-        AdminShell.runInProcess(command, prompt: L10n.shared.s.adminPromptUpdate) { [weak self] granted in
+        AdminShell.runInProcess(command, prompt: L10n.s.adminPromptUpdate) { [weak self] granted in
             DispatchQueue.main.async {
                 guard let self else { return }
                 if granted {
@@ -441,7 +441,7 @@ final class UpdateService: ObservableObject {
         }
         // Remembered so a copy/swap failure retries through the admin prompt.
         UserDefaults.standard.set(code, forKey: DefaultsKey.updateLastInstallFailure)
-        let s = L10n.shared.s
+        let s = L10n.s
         let message = "\(s.updateInstallFailedBody) (\(code))"
         installError = message
         Notifier.post(title: s.updateNotifyTitle, body: message)

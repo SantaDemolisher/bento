@@ -67,14 +67,12 @@ enum SelfUninstallContract {
         static let shared = KeepAwakeManager()
         func resumeAfterSystemTeardown() { events.append("restore keep awake") }
     }
-    struct L10n {
+    enum L10n {
         struct Text {
             let advancedUninstallFailedBody = "stopped"
             let advancedClearFailed = "rule kept"
         }
-        static let shared = L10n()
-        let s = Text()
-        let language = "en"
+        static let s = Text()
     }
     enum FanControlService {
         static var hasRegisteredHelperForRemoval: Bool {
@@ -88,7 +86,7 @@ enum SelfUninstallContract {
     }
     enum FeatureStrings {
         struct FanStrings { let helperUnavailable = "fan unavailable" }
-        static func fanControl(_ language: String) -> FanStrings { FanStrings() }
+        static let fanControl = FanStrings()
     }
 
     static func run(_ suite: TestSuite) {

@@ -141,7 +141,6 @@ extension GlobalShortcutClaimant {
     /// looked up through the closures; a missing one falls back to a generic
     /// name rather than an id.
     func title(_ strings: Strings,
-               language: AppLanguage = L10n.shared.language,
                deviceName: (String) -> String? = { _ in nil },
                rowTitle: (String) -> String? = { _ in nil }) -> String {
         switch self {
@@ -150,11 +149,11 @@ extension GlobalShortcutClaimant {
         case .bluetoothDevice(let id):
             return deviceName(id) ?? "a Bluetooth device"
         case .commandBarRow(let key):
-            return rowTitle(key) ?? FeatureStrings.commandBar(language).namedTitle
+            return rowTitle(key) ?? FeatureStrings.commandBar.namedTitle
         case .windowLayout(.directional):
-            return WindowDirectionalStrings.localized(language).title
+            return FeatureStrings.windowDirectional.title
         case .windowLayout(.action(let action)):
-            return action.title(FeatureStrings.windowLayout(language))
+            return action.title(FeatureStrings.windowLayout)
         }
     }
 }

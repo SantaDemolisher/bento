@@ -265,7 +265,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     func menuBarText(maxCharacters: Int) -> String {
         let base: String
         if kind == .image {
-            let imageLabel = FeatureStrings.clipboard(L10n.shared.language).imageEntryLabel
+            let imageLabel = FeatureStrings.clipboard.imageEntryLabel
             base = "\(imageLabel) · \(imageDimensionsLabel)"
         } else {
             // The preview folds line feeds and tabs; a single-line menu bar

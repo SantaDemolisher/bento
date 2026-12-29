@@ -105,7 +105,7 @@ enum CommandBarEmojiContract {
         let pins = defaults.string(forKey: DefaultsKey.commandBarPins)
         for tone in tones {
             defaults.set(tone.rawValue, forKey: DefaultsKey.commandBarEmojiSkinTone)
-            let rows = Catalog.emojiEntries(bar: .enUS)
+            let rows = Catalog.emojiEntries(bar: FeatureStrings.commandBar)
             suite.expect(rows.map(\.id) == originalIDs,
                          "\(tone.rawValue) keeps every stored row identity")
             Catalog.typed = []
@@ -155,14 +155,14 @@ enum CommandBarEmojiContract {
             // A different preference may change after the one-off insertion.
             defaults.set("emoji", forKey: DefaultsKey.commandBarDisabledSources)
             defaults.set("", forKey: DefaultsKey.commandBarDisabledSources)
-            let reopened = Catalog.emojiEntries(bar: .enUS).first { $0.id == thumbID }!
+            let reopened = Catalog.emojiEntries(bar: FeatureStrings.commandBar).first { $0.id == thumbID }!
             reopened.run(nil)
             suite.expect(Catalog.typed.last == CommandBarEmoji.applying(tone, to: "👍"),
                          "reopening after another preference change still uses the saved default")
         }
 
         defaults.removeObject(forKey: DefaultsKey.commandBarUsage)
-        let row = Catalog.emojiEntries(bar: .enUS).first { $0.id == thumbID }!
+        let row = Catalog.emojiEntries(bar: FeatureStrings.commandBar).first { $0.id == thumbID }!
         let normal = Service()
         NotchService.shared.reactions = []
         normal.finish(row, value: nil)

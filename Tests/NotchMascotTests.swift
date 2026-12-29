@@ -571,14 +571,12 @@ enum NotchMascotTests {
         suite.expect(Set(NotchMascotMoment.allCases.compactMap(\.reaction)) == Set(NotchMascotReaction.allCases)
                      && NotchMascotMoment.eventStarts.reaction == .bounce && NotchMascotMoment.lowBattery.reaction == .yawn,
                      "every reaction has a moment to try, an event beginning bounces and a low battery yawns")
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.notchMascot(language)
-            let names = NotchMascotMoment.allCases.map { text.moment($0, language: language) }
-            suite.expect(names.allSatisfy { !$0.isEmpty } && Set(names).count == names.count
-                         && !text.searchKeywords.contains(where: \.isEmpty)
-                         && NotchMascotPalette.allCases.allSatisfy { !text.palette($0).isEmpty },
-                         "\(language.rawValue) names every moment once, every color, and words for search")
-        }
+        let text = FeatureStrings.notchMascot
+        let names = NotchMascotMoment.allCases.map { text.moment($0) }
+        suite.expect(names.allSatisfy { !$0.isEmpty } && Set(names).count == names.count
+                     && !text.searchKeywords.contains(where: \.isEmpty)
+                     && NotchMascotPalette.allCases.allSatisfy { !text.palette($0).isEmpty },
+                     "names every moment once, every color, and words for search")
     }
 
     private static func cameoContracts(_ suite: TestSuite) {

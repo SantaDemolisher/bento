@@ -6,7 +6,6 @@ import Charts
 import SwiftUI
 
 struct WiFiSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var wifi: WiFiPanelService
     private let interactive: Bool
     private let settingsMode: Bool
@@ -36,7 +35,7 @@ struct WiFiSection: View {
         if settingsMode {
             controls
         } else {
-            PanelSection(.wifi, title: PanelSectionID.wifi.title(l10n.s), collapsible: collapsible) { controls }
+            PanelSection(.wifi, title: PanelSectionID.wifi.title(L10n.s), collapsible: collapsible) { controls }
         }
     }
 

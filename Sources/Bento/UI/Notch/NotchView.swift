@@ -6,7 +6,6 @@ import SwiftUI
 
 struct NotchView: View {
     @ObservedObject var service: NotchService
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var updates = UpdateService.shared
@@ -15,7 +14,7 @@ struct NotchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.notchSettingsPreview) private var preview
-    private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
+    private var text: NotchStrings { FeatureStrings.notch }
 
     var body: some View {
         surface
@@ -106,7 +105,7 @@ struct NotchView: View {
                 if service.choosingFileDropDestination {
                     HStack(spacing: NotchFileToolsSupport.dropSpacing) {
                         dropChoice(text.files, symbol: "tray.and.arrow.down", selected: !service.targetsMediaDrop)
-                        dropChoice(FeatureStrings.notchFiles(l10n.language).optimizeMedia, symbol: "wand.and.stars",
+                        dropChoice(FeatureStrings.notchFiles.optimizeMedia, symbol: "wand.and.stars",
                                    selected: service.targetsMediaDrop)
                             .opacity(NotchFileToolsService.shared.canAcceptMediaDrop ? 1 : 0.5)
                     }
@@ -193,7 +192,7 @@ struct NotchView: View {
                                         combination: service.compactCompanion.map {
                                             NotchActivityCombination(primary: activity, companion: $0)
                                         },
-                                        columns: layout.columns, language: l10n.language,
+                                        columns: layout.columns,
                                         select: service.selectCompactActivity, combine: service.selectCompactCombination)
                         .padding(.horizontal, NotchActivityPickerLayout.horizontalInset)
                         .padding(.vertical, NotchActivityPickerLayout.verticalInset)
@@ -288,7 +287,7 @@ struct NotchView: View {
             // The island's own actions sit in its secondary-click menu, with
             // no button of their own in the row; VoiceOver lists them here.
             .accessibilityAction(named: service.pinned ? text.unpin : text.pin) { service.pinned.toggle() }
-            .accessibilityAction(named: l10n.s.menuSettings) { service.openSettings() }
+            .accessibilityAction(named: L10n.s.menuSettings) { service.openSettings() }
             .accessibilityAction(named: text.collapse) { service.collapse() }
             .padding(.top, geometry.pageTopInset - geometry.headerTopInset)
             .overlayPreferenceValue(NotchBandKey.self, alignment: .top) { items in
@@ -320,7 +319,7 @@ struct NotchView: View {
     private var pageName: String {
         if service.showingSections { return text.sectionsTitle }
         if showsDetail || service.modules.isEmpty { return service.detailTitle }
-        return service.selected.title(l10n.language)
+        return service.selected.title
     }
 
     @ViewBuilder private var page: some View {
@@ -391,7 +390,7 @@ struct NotchView: View {
         }
         // Drawn here rather than in the page, the row's controls read the
         // island's language for their dates and numbers, as the page does.
-        .environment(\.locale, l10n.language.formattingLocale())
+        .environment(\.locale, Locale.interface())
     }
 
     /// A page that lays out its leading side itself ends its row with the
@@ -418,7 +417,7 @@ struct NotchView: View {
 
     @ViewBuilder private func bandLeading(_ band: NotchBand) -> some View {
         if service.showingSections {
-            NotchIconButton(symbol: "chevron.left", title: l10n.s.obBack, action: service.toggleSections)
+            NotchIconButton(symbol: "chevron.left", title: L10n.s.obBack, action: service.toggleSections)
             // Beside the camera the field takes the rest of its side.
             NotchSectionSearch(service: service, maximumFieldWidth: band.besideCamera ? .infinity : 150)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -436,7 +435,7 @@ struct NotchView: View {
     @ViewBuilder private var islandMenu: some View {
         if !service.modules.isEmpty {
             Button(action: service.toggleSections) {
-                Label(service.showingSections ? l10n.s.obBack : text.sectionsTitle, systemImage: "square.grid.2x2")
+                Label(service.showingSections ? L10n.s.obBack : text.sectionsTitle, systemImage: "square.grid.2x2")
             }
         }
         Button {
@@ -445,12 +444,12 @@ struct NotchView: View {
             Label(service.pinned ? text.unpin : text.pin, systemImage: service.pinned ? "pin.slash" : "pin")
         }
         Button(action: service.openSettings) {
-            Label(l10n.s.menuSettings, systemImage: "gearshape")
+            Label(L10n.s.menuSettings, systemImage: "gearshape")
         }
         // An offer the row has no room for still reaches the island.
         if updateOffered {
             Button(action: service.showUpdate) {
-                Label(l10n.s.updateBannerAction, systemImage: "arrow.down.circle")
+                Label(L10n.s.updateBannerAction, systemImage: "arrow.down.circle")
             }
         }
         Divider()
@@ -525,7 +524,7 @@ struct NotchView: View {
     private var navigationTitle: String {
         let destination = service.reopeningDestination
         return destination.appPanel || destination.sections
-            ? text.sectionsTitle : destination.module.title(l10n.language)
+            ? text.sectionsTitle : destination.module.title
     }
 
     private var navigation: some View {
@@ -561,7 +560,7 @@ struct NotchView: View {
             }
         } else if service.modules.isEmpty {
             NotchEmptyView(symbol: "slider.horizontal.3", message: text.empty) {
-                NotchPillButton(title: l10n.s.menuSettings, prominent: true, action: service.openSettings)
+                NotchPillButton(title: L10n.s.menuSettings, prominent: true, action: service.openSettings)
             }
         } else {
             switch service.selected {
@@ -604,10 +603,9 @@ struct NotchView: View {
 /// Observes the history on its own, so a new capture does not redraw the island.
 struct NotchClearCapturesButton: View {
     @ObservedObject private var history = RecentCaptureService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        NotchIconButton(symbol: "trash", title: FeatureStrings.recentCaptures(l10n.language).clear,
+        NotchIconButton(symbol: "trash", title: FeatureStrings.recentCaptures.clear,
                         action: RecentCapturesView.confirmClearAboveIsland)
             .disabled(RecentCapturesView.visible(history.entries).isEmpty)
     }
@@ -810,24 +808,24 @@ struct NotchShape: Shape {
 }
 
 extension NotchModule: PanelOrderItem {
-    func title(_ language: AppLanguage) -> String {
+    var title: String {
         switch self {
-        case .timer: return FeatureStrings.notchActivities(language).timer
-        case .camera: return FeatureStrings.notchActivities(language).camera
-        case .notifications: return FeatureStrings.notchNotifications(language).title
-        case .downloads: return FeatureStrings.notchFiles(language).downloadsTitle
-        case .calendar: return FeatureStrings.notchCalendar(language).title
-        case .controls: return FeatureStrings.notch(language).controls
-        case .mixer: return Strings.localized(language).mixerSection
-        case .music: return FeatureStrings.radialMenu(language).mediaNowPlaying
-        case .clipboard: return FeatureStrings.clipboard(language).title
-        case .captures: return FeatureStrings.recentCaptures(language).title
-        case .files: return FeatureStrings.notch(language).files
-        case .system: return FeatureStrings.notch(language).system
-        case .tools: return FeatureStrings.notch(language).tools
-        case .scratchpad: return FeatureStrings.scratchpad(language).pageTitle
-        case .agents: return FeatureStrings.notchAgents(language).title
-        case .watch: return FeatureStrings.notchWatch(language).title
+        case .timer: return FeatureStrings.notchActivities.timer
+        case .camera: return FeatureStrings.notchActivities.camera
+        case .notifications: return FeatureStrings.notchNotifications.title
+        case .downloads: return FeatureStrings.notchFiles.downloadsTitle
+        case .calendar: return FeatureStrings.notchCalendar.title
+        case .controls: return FeatureStrings.notch.controls
+        case .mixer: return L10n.s.mixerSection
+        case .music: return FeatureStrings.radialMenu.mediaNowPlaying
+        case .clipboard: return FeatureStrings.clipboard.title
+        case .captures: return FeatureStrings.recentCaptures.title
+        case .files: return FeatureStrings.notch.files
+        case .system: return FeatureStrings.notch.system
+        case .tools: return FeatureStrings.notch.tools
+        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
+        case .agents: return FeatureStrings.notchAgents.title
+        case .watch: return FeatureStrings.notchWatch.title
         }
     }
 }
@@ -860,7 +858,6 @@ struct NotchActivityPicker: View {
     let combinations: [NotchActivityCombination]
     let combination: NotchActivityCombination?
     let columns: Int
-    let language: AppLanguage
     let select: (NotchCompactActivity) -> Void
     let combine: (NotchActivityCombination) -> Void
 
@@ -871,12 +868,12 @@ struct NotchActivityPicker: View {
                 Menu {
                     ForEach(combinations) { pair in
                         Button { combine(pair) } label: {
-                            Label(pair.title(language),
+                            Label(pair.title,
                                   systemImage: combination == pair ? "checkmark" : pair.companion.symbol)
                         }
                     }
                 } label: {
-                    Label(combination?.title(language) ?? FeatureStrings.notch(language).combineActivities,
+                    Label(combination?.title ?? FeatureStrings.notch.combineActivities,
                           systemImage: combination == nil ? "plus" : "checkmark")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(combination == nil ? 0.75 : 1))
@@ -897,7 +894,7 @@ struct NotchActivityPicker: View {
                 Button { select(activity) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: activity.symbol)
-                        Text(activity.title(language)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(activity.title).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .font(.system(size: 12, weight: .medium))
                     .padding(.horizontal, 10)
@@ -916,7 +913,7 @@ struct NotchActivityPicker: View {
                     .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(activity.title(language))
+                .accessibilityLabel(activity.title)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
                 .accessibilityIdentifier("notch.activity.\(activity.rawValue)")
             }

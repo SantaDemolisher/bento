@@ -10,7 +10,7 @@ enum LauncherScriptRunner {
         DispatchQueue.global(qos: .userInitiated).async {
             guard LauncherScriptCommandsProvider.isCurrent(command) else {
                 DispatchQueue.main.async {
-                    completion(FeatureStrings.launcher(L10n.shared.language).scriptChanged, -1)
+                    completion(FeatureStrings.launcher.scriptChanged, -1)
                 }
                 return
             }
@@ -159,7 +159,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     }
 
     private func rebuild() {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         searchableEntries = commands.map { command in
             let inline = command.mode == .inline ? inlineOutput[command.path]?.text : nil
             // An emoji icon leads the title, the way Raycast shows it.
@@ -211,7 +211,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     }
 
     static func execute(_ command: LauncherScriptCommand, arguments: [String]) {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         switch command.mode {
         case .fullOutput:
             let model = LauncherDetailModel(body: "", isLoading: true, monospaced: true,

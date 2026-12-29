@@ -57,11 +57,3 @@ struct AppUpdateStrings {
     let uncomparableVersions = "Versions not compared"
     let uncomparableVersionsNote = "No update is shown when an app’s own version can’t be compared with the catalog. Check for updates in the app itself."
 }
-
-extension FeatureStrings {
-    static func appUpdates(_ language: AppLanguage) -> AppUpdateStrings { .enUS }
-}
-
-extension AppUpdateStrings {
-    static let enUS = AppUpdateStrings()
-}

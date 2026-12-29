@@ -11,7 +11,7 @@ struct ScreenCaptureSettings: View {
     @ObservedObject private var router = SettingsRouter.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @State private var selectedTool = ScreenCaptureTool.screenshot
-    private let text = FeatureStrings.screenshot(L10n.shared.language)
+    private let text = FeatureStrings.screenshot
 
     var body: some View {
         let tools = ScreenCaptureTool.available()
@@ -21,7 +21,7 @@ struct ScreenCaptureSettings: View {
                 Section(text.screenCaptureTitle) {
                     if tools.count > 1 {
                         ScreenCaptureToolPicker(
-                            tools: tools, strings: L10n.shared.s, language: L10n.shared.language,
+                            tools: tools, strings: L10n.s,
                             selection: Binding(get: { current }, set: { tool in
                                 guard tools.contains(tool), tool != current else { return }
                                 selectedTool = tool
@@ -67,7 +67,7 @@ private struct RecentCapturesShortcut: View {
     @ObservedObject private var service = RecentCaptureService.shared
 
     var body: some View {
-        ShortcutToggle(GlobalShortcutRole.recentCaptures.title(L10n.shared.s),
+        ShortcutToggle(GlobalShortcutRole.recentCaptures.title(L10n.s),
                        DefaultsKey.recentCapturesShortcutEnabled, role: .recentCaptures,
                        failed: service.shortcutRegistrationFailed, sync: service.syncWithPreferences)
     }
@@ -87,9 +87,9 @@ private struct ToolShortcutRows: View {
 
     var body: some View {
         let shortcut = tool.dedicatedShortcut
-        SettingsToggle(shortcut.role.title(L10n.shared.s), shortcut.enabledKey, changed: service.syncWithPreferences)
+        SettingsToggle(shortcut.role.title(L10n.s), shortcut.enabledKey, changed: service.syncWithPreferences)
         ShortcutPreferenceRow(role: shortcut.role, isEnabled: enabled, onChange: service.syncWithPreferences)
-        SettingsToggle(FeatureStrings.screenshot(L10n.shared.language).showCaptureMenuOnShortcut,
+        SettingsToggle(FeatureStrings.screenshot.showCaptureMenuOnShortcut,
                        tool.showCaptureMenuOnShortcutKey)
             .disabled(!enabled)
         if enabled, service.toolShortcutRegistrationFailures.contains(tool) { ShortcutUnavailable() }
@@ -98,7 +98,7 @@ private struct ToolShortcutRows: View {
 
 struct ScreenTextCaptureSettings: View {
     @AppStorage(DefaultsKey.screenOCRTableMode) private var tableMode = false
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     var body: some View {
         Section(s.ocrName) {
@@ -119,7 +119,7 @@ struct ScreenTextCaptureSettings: View {
 
 private struct ColorCaptureSettings: View {
     @AppStorage(DefaultsKey.colorPickerFormat) private var format = "hex"
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     var body: some View {
         Section(s.colorPickerName) {

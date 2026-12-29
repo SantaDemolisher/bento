@@ -534,9 +534,8 @@ enum AgentClaudeServerTests {
                          "a Claude Code in ~/.claude/local runs on the Node a version manager keeps, after the system's tools")
         } catch { suite.expect(false, "Claude Code install fixture: \(error)") }
         let failures: [AgentClaudeServer.Failure] = [.missing, .needsSignIn, .outdated, .unreachable]
-        suite.expect(AppLanguage.allCases.allSatisfy { language in
-            Set(failures.map { FeatureStrings.notchAgents(language).claudeCode($0) }).count == failures.count
-        }, "Settings says in every language why Claude Code could not check")
+        suite.expect(Set(failures.map { FeatureStrings.notchAgents.claudeCode($0) }).count == failures.count,
+                     "Settings says why Claude Code could not check")
     }
 
     private static let standIn = #"""

@@ -32,12 +32,3 @@ struct GeneralSettingsStrings {
     let sectionControls = "Switches for mouse, keyboard and window features."
     let sectionToggles = "One-click actions like dark mode and muting the mic."
 }
-
-extension FeatureStrings {
-    static func generalSettings(_ language: AppLanguage) -> GeneralSettingsStrings { .enUS }
-}
-
-extension GeneralSettingsStrings {
-
-    static let enUS = GeneralSettingsStrings()
-}

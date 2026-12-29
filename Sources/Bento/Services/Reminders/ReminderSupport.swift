@@ -129,13 +129,13 @@ enum ReminderSupport {
 
     /// The same for what is about to be saved.
     static func when(_ draft: ReminderDraft, now: Date, calendar: Calendar = .current) -> String {
-        (draft.hasPassed(at: now, calendar: calendar) ? ReminderStrings.current.passed + " · " : "")
+        (draft.hasPassed(at: now, calendar: calendar) ? FeatureStrings.reminders.passed + " · " : "")
             + when(draft.due, hasTime: draft.hasTime, now: now, calendar: calendar)
     }
 
     /// "Today, 5:00 PM", "Fri, Jan 1" or "No date".
     static func when(_ due: Date?, hasTime: Bool, now: Date, calendar: Calendar = .current) -> String {
-        let text = ReminderStrings.current
+        let text = FeatureStrings.reminders
         guard let due else { return text.noDate }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: due)).day
         let day: String

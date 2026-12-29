@@ -10,11 +10,3 @@ struct AutoQuitDockAppsStrings {
     let removeButton = "Remove"
     let emptyNote = "No menu bar apps available to add."
 }
-
-extension FeatureStrings {
-    static func autoQuitDockApps(_ language: AppLanguage) -> AutoQuitDockAppsStrings { .enUS }
-}
-
-extension AutoQuitDockAppsStrings {
-    static let enUS = AutoQuitDockAppsStrings()
-}

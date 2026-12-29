@@ -5,7 +5,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AppPickerView: View {
-    @ObservedObject private var l10n = L10n.shared
     @State private var apps: [InstalledApps.InstalledApp] = []
     @State private var query = ""
     @State private var isLoading = false
@@ -53,7 +52,7 @@ struct AppPickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 9 : 12) {
             header
-            TextField(l10n.s.uninstallerPickerSearch, text: $query)
+            TextField(L10n.s.uninstallerPickerSearch, text: $query)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: compact ? 11 : 13))
             appList
@@ -72,18 +71,18 @@ struct AppPickerView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(l10n.s.uninstallerPickerTitle)
+            Text(L10n.s.uninstallerPickerTitle)
                 .font(.system(size: compact ? 12 : 16, weight: .semibold))
             Spacer()
             if canBrowseApplications {
                 Button {
                     isBrowsingApplications = true
                 } label: {
-                    Label(l10n.s.uninstallerChoose, systemImage: "folder")
+                    Label(L10n.s.uninstallerChoose, systemImage: "folder")
                 }
                 .controlSize(compact ? .small : .regular)
             }
-            Button(l10n.s.uninstallerCancel, action: onCancel)
+            Button(L10n.s.uninstallerCancel, action: onCancel)
                 .controlSize(compact ? .small : .regular)
         }
     }
@@ -95,7 +94,7 @@ struct AppPickerView: View {
             VStack(spacing: 8) {
                 ProgressView()
                     .controlSize(compact ? .small : .regular)
-                Text(l10n.s.uninstallerScanning)
+                Text(L10n.s.uninstallerScanning)
                     .font(.system(size: compact ? 11 : 13))
                     .foregroundStyle(.secondary)
             }
@@ -106,7 +105,7 @@ struct AppPickerView: View {
                 Image(systemName: "app.dashed")
                     .font(.system(size: compact ? 24 : 34, weight: .light))
                     .foregroundStyle(.secondary)
-                Text(l10n.s.uninstallerPickerEmpty)
+                Text(L10n.s.uninstallerPickerEmpty)
                     .font(.system(size: compact ? 11 : 13))
                     .foregroundStyle(.secondary)
                 if let emptyNote {

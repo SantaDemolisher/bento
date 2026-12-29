@@ -58,7 +58,7 @@ enum SettingsRowTests {
         suite.expect(delay.contains("1500 ms"), "a slider's value is written without grouping: \(delay)")
 
         let fans = Drawn(FanControlPanelSwitch()).texts
-        suite.expect(fans.contains(FeatureStrings.fanControl(L10n.shared.language).showInPanel),
+        suite.expect(fans.contains(FeatureStrings.fanControl.showInPanel),
                      "the Fan Control switch says it shows the fans in the panel: \(fans)")
 
         alertLimits(suite, defaults)
@@ -66,7 +66,7 @@ enum SettingsRowTests {
     }
 
     @MainActor private static func alertLimits(_ suite: TestSuite, _ defaults: UserDefaults) {
-        for alert in MonitorAlert.all(FeatureStrings.monitorAlerts(L10n.shared.language)) {
+        for alert in MonitorAlert.all(FeatureStrings.monitorAlerts) {
             let key = alert.limit?.key ?? alert.key
             defer { defaults.removeObject(forKey: key) }
             guard let limit = alert.limit else {
@@ -88,8 +88,8 @@ enum SettingsRowTests {
     }
 
     @MainActor private static func wheels(_ suite: TestSuite, _ defaults: UserDefaults) {
-        let strings = FeatureStrings.shortcuts(L10n.shared.language)
-        let manage = FeatureStrings.radialMenu(L10n.shared.language).manageButton
+        let strings = FeatureStrings.shortcuts
+        let manage = FeatureStrings.radialMenu.manageButton
         defer {
             defaults.removeObject(forKey: DefaultsKey.radialMenuProfiles)
             for key in GlobalShortcutRole.radialMenu.requiredEnableKeys { defaults.removeObject(forKey: key) }
@@ -97,7 +97,7 @@ enum SettingsRowTests {
         for key in GlobalShortcutRole.radialMenu.requiredEnableKeys { defaults.set(true, forKey: key) }
         let shortcut = GlobalShortcut(keyCode: 40, modifiers: [.control, .option, .command])
         var profile = RadialMenuSupport.decodeProfiles(nil, defaults: defaults)[0]
-        for (stored, shown) in [(shortcut.storageValue, shortcut.displayString), ("", L10n.shared.s.shortcutNone)] {
+        for (stored, shown) in [(shortcut.storageValue, shortcut.displayString), ("", L10n.s.shortcutNone)] {
             profile.shortcut = stored
             defaults.set(RadialMenuSupport.encodeProfiles([profile]), forKey: DefaultsKey.radialMenuProfiles)
             let row = Drawn(WheelShortcutsRow())

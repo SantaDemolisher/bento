@@ -60,12 +60,6 @@ enum ClaudeAccountProfileTests {
             try sourceChanges(suite, home: home, work: work)
             try boundaries(suite, home: home, work: work)
         } catch { suite.expect(false, "Claude account profiles: \(error)") }
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.claudeAccount(language)
-            suite.expect([text.title, text.defaultAccount, text.chooseFolder, text.explanation, text.invalidFolder,
-                          text.unknownAccount, text.noLimits, text.signInHelp].allSatisfy { !$0.isEmpty },
-                         "Claude account selection is localized in \(language.rawValue)")
-        }
         let payload: [String: Any] = [SettingsBackupSupport.formatVersionKey: SettingsBackupSupport.formatVersion,
             SettingsBackupSupport.settingsKey: [DefaultsKey.notchAgentsClaudeProfile: "/private/account"]]
         suite.expect(Defaults.registeredDefaults[DefaultsKey.notchAgentsClaudeProfile] as? String == ""

@@ -17,8 +17,8 @@ struct MonitorSettings: View {
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
     @AppStorage(DefaultsKey.networkSpeedUnit) private var networkSpeedUnit = NetworkSpeedUnit.bytes
     @AppStorage(DefaultsKey.monitorMemoryMetric) private var memoryMetric = "used"
-    private let s = L10n.shared.s
-    private let layoutText = FeatureStrings.monitorLayout(L10n.shared.language)
+    private let s = L10n.s
+    private let layoutText = FeatureStrings.monitorLayout
 
     var body: some View {
         // A plain stack, not a lazy one: a lazy stack estimates the rows it
@@ -38,7 +38,7 @@ struct MonitorSettings: View {
             .padding(.vertical, 10)
             Divider()
             SettingsPageScroll {
-                PageHeader(s.tabMonitor, FeatureStrings.settingsPages(L10n.shared.language).monitorDescription)
+                PageHeader(s.tabMonitor, FeatureStrings.settingsPages.monitorDescription)
                 groupHeading(s.monitorMenuBarSection, symbol: "menubar.rectangle")
                 SettingsCard {
                     Text(s.monitorMenuBarCaption)
@@ -46,7 +46,7 @@ struct MonitorSettings: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     MenuBarMetricTiles()
-                    Caption(FeatureStrings.notchEditor(L10n.shared.language).reorderHint)
+                    Caption(FeatureStrings.notchEditor.reorderHint)
                 }
                 menuBarStyleCard
                 groupHeading(s.monitorPanelSection, symbol: "macwindow")
@@ -54,7 +54,7 @@ struct MonitorSettings: View {
                     MonitorPanelConfig(tiles: true)
                     Caption(s.monitorPanelConfigHint)
                     SettingsSwitch(symbol: "arrow.up.to.line",
-                                   title: GraphScaleStrings.localized(L10n.shared.language).title,
+                                   title: FeatureStrings.graphScale.title,
                                    key: DefaultsKey.monitorGraphScale)
                 }
                 if AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery {
@@ -70,7 +70,7 @@ struct MonitorSettings: View {
                 }
                 groupHeading(layoutText.shared, symbol: "slider.horizontal.3")
                 readingsCard
-                SettingsCard(title: FeatureStrings.monitorAlerts(L10n.shared.language).section) {
+                SettingsCard(title: FeatureStrings.monitorAlerts.section) {
                     MonitorAlertsControls(compact: false)
                 }
                 .settingsSectionAnchor(.monitorAlerts, cornerRadius: 16)
@@ -101,7 +101,7 @@ struct MonitorSettings: View {
     }
 
     private var menuBarStyleCard: some View {
-        let text = FeatureStrings.menuBarAppearance(L10n.shared.language)
+        let text = FeatureStrings.menuBarAppearance
         let bars = metricAppearance == MenuBarMetricAppearance.bars.rawValue
         return SettingsCard(title: text.label) {
             HStack(spacing: 10) {
@@ -261,13 +261,13 @@ private struct MenuBarMetricTile: View {
 
     var body: some View {
         let (options, summary) = options
-        MonitorToken(symbol: metric.symbolName, title: metric.title(L10n.shared.s), included: $shown,
+        MonitorToken(symbol: metric.symbolName, title: metric.title(L10n.s), included: $shown,
                      options: options, optionsSummary: summary)
     }
 
     /// The reading's own option, and what it makes the menu bar show.
     private var options: (AnyView?, String) {
-        let s = L10n.shared.s
+        let s = L10n.s
         switch metric {
         case .memory:
             let showsDot = Defaults.sanitizedMenuBarMemoryStyle(memoryStyle) != "percent"
@@ -276,7 +276,7 @@ private struct MenuBarMetricTile: View {
                                                isOn: Binding(get: { showsDot },
                                                              set: { memoryStyle = $0 ? "both" : "percent" }))),
                     showsDot ? s.monitorMemoryPressureDot
-                        : FeatureStrings.mouseClickDebounce(L10n.shared.language).moreOptions)
+                        : FeatureStrings.mouseClickDebounce.moreOptions)
         case .network:
             return (AnyView(MonitorTokenOption(symbol: "arrow.up.arrow.down", title: s.monitorNetworkUploadFirst,
                                                isOn: $uploadFirst)),
@@ -352,8 +352,8 @@ struct FanControlPanelSwitch: View {
     @AppStorage(DefaultsKey.panelShowFanControl) private var isOn = false
 
     var body: some View {
-        let fans = FeatureStrings.fanControl(L10n.shared.language)
-        SettingsRow(symbol: "fanblades.fill", title: fans.title, badge: L10n.shared.s.betaBadge,
+        let fans = FeatureStrings.fanControl
+        SettingsRow(symbol: "fanblades.fill", title: fans.title, badge: L10n.s.betaBadge,
                     caption: fans.settingsCaption) {
             Toggle(fans.showInPanel, isOn: $isOn).labelsHidden().toggleStyle(.switch)
         }

@@ -18,11 +18,3 @@ struct RecentCaptureStrings {
     let clearSearch = "Clear search"
     let noMatch = "No recent capture has these words."
 }
-
-extension FeatureStrings {
-    static func recentCaptures(_ language: AppLanguage) -> RecentCaptureStrings { .enUS }
-}
-
-extension RecentCaptureStrings {
-    static let enUS = RecentCaptureStrings()
-}

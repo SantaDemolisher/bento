@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// Words for agent sessions on the island and in Settings. English for every
-/// language until Bento is translated.
+/// Words for agent sessions on the island and in Settings.
 struct AgentSessionStrings {
     let needsYou = "Needs You"
     let working = "Working"
@@ -69,10 +68,6 @@ struct AgentSessionStrings {
     func place(_ index: Int, of count: Int) -> String { "\(index) of \(count)" }
     func questionStep(_ step: Int, of count: Int) -> String { "Question \(step) of \(count)" }
 
-    static let enUS = AgentSessionStrings()
-
-    static func language(_ language: AppLanguage) -> AgentSessionStrings { enUS }
-
     func action(_ action: AgentSessionAction) -> String {
         let detail = action.detail
         func with(_ verb: String) -> String { detail.isEmpty ? verb : "\(verb) \(detail)" }
@@ -107,8 +102,4 @@ struct AgentSessionStrings {
 
     func subagents(_ count: Int) -> String { count == 1 ? "1 subagent" : "\(count) subagents" }
     func moreSessions(_ count: Int) -> String { "+\(count) more" }
-}
-
-extension FeatureStrings {
-    static func agentSessions(_ language: AppLanguage) -> AgentSessionStrings { AgentSessionStrings.language(language) }
 }

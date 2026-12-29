@@ -11,11 +11,3 @@ struct FinderRenameFeatureStrings {
     let caption = "The shortcut only acts in Finder and leaves text fields alone. F2 works as a regular key; on keyboards where it controls brightness, use Fn-F2 or choose another shortcut."
     let shortcutLabel = "Rename"
 }
-
-extension FeatureStrings {
-    static func finderRename(_ language: AppLanguage) -> FinderRenameFeatureStrings { .enUS }
-}
-
-extension FinderRenameFeatureStrings {
-    static let enUS = FinderRenameFeatureStrings()
-}

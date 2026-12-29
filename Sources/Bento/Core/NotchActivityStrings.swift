@@ -44,7 +44,3 @@ struct NotchActivityStrings {
         }
     }
 }
-
-extension FeatureStrings {
-    static func notchActivities(_ language: AppLanguage) -> NotchActivityStrings { NotchActivityStrings() }
-}

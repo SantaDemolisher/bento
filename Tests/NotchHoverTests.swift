@@ -1348,7 +1348,7 @@ enum NotchHoverTests {
 
         let copy = NotchGeometry(screen: service.geometry.screen, safeAreaTop: 0, cameraWidth: 0,
                                  menuBarHeight: 20, compactSideRoom: 200, silhouette: .capsule)
-        let fallback = FeatureStrings.radialMenu(L10n.shared.language).mediaNowPlaying
+        let fallback = FeatureStrings.radialMenu.mediaNowPlaying
         expect(service.capsuleStripSize(for: .music, companion: nil, geometry: copy) == size(nil, geometry: copy),
                "another display's capsule ignores the pointer's request to name the song")
         service.capsuleMusicTitleShown = true

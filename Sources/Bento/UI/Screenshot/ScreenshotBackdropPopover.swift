@@ -34,7 +34,6 @@ enum BackdropPickerAssets {
                      blue: components[2], opacity: 1)
     }
 
-
     static func thumbnail(for url: URL) -> NSImage? {
         let key = url.path as NSString
         if let cached = BackdropPickerAssets.thumbnailCache.object(forKey: key) { return cached }
@@ -50,7 +49,6 @@ enum BackdropPickerAssets {
         BackdropPickerAssets.thumbnailCache.setObject(image, forKey: key)
         return image
     }
-
 
     /// The inline palette, so picking a color never leaves the popover.
     static let palette: [[Double]] = [
@@ -81,7 +79,6 @@ protocol BackdropEditing: ObservableObject {
 
 struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
     @ObservedObject var model: Model
-    @ObservedObject private var l10n = L10n.shared
     let showsAdjustments: Bool
 
     @State private var wallpapers: [URL] = []
@@ -99,7 +96,7 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
     }
 
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
+        FeatureStrings.screenshot
     }
 
     var body: some View {
@@ -449,5 +446,4 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
         right.padding = 0; right.cornerRadius = 0; right.blur = 0
         return left == right
     }
-
 }

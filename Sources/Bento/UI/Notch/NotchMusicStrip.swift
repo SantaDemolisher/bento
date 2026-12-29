@@ -25,7 +25,6 @@ struct NotchMusicStrip: View {
     /// The island's own strip answers the pointer.
     var interactive = false
     @ObservedObject private var music = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private typealias Layout = NotchMusicStripLayout
@@ -53,7 +52,7 @@ struct NotchMusicStrip: View {
                    geometry.compactActivityWingWidth - NotchLayout.compactMusicBarsWidth - innerInset))
     }
 
-    private var title: String { playback?.track.title ?? FeatureStrings.radialMenu(l10n.language).mediaNowPlaying }
+    private var title: String { playback?.track.title ?? FeatureStrings.radialMenu.mediaNowPlaying }
     private var artist: String? {
         guard let artist = playback?.track.artist?.trimmingCharacters(in: .whitespaces), !artist.isEmpty else { return nil }
         return artist
@@ -109,8 +108,8 @@ struct NotchMusicStrip: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel([title, playback?.track.artist].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
-        .accessibilityAction(named: Text(FeatureStrings.radialMenu(l10n.language).mediaPlayPause)) {
+        .accessibilityHint(FeatureStrings.notch.open)
+        .accessibilityAction(named: Text(FeatureStrings.radialMenu.mediaPlayPause)) {
             if !service.toggleMusicStripSong() { service.openActivity(.music) }
         }
         .help(title)

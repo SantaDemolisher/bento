@@ -33,7 +33,7 @@ enum LauncherBuiltins {
 
     /// The system commands the original catalog did not have yet.
     static func systemCommands() -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         func restart(_ name: String, id: String, title: String, symbol: String) -> CommandBarEntry {
             CommandBarEntry(id: id, title: title, subtitle: text.systemCaption,
                             keywords: "relaunch kill reload \(name.lowercased())",
@@ -73,7 +73,7 @@ enum LauncherBuiltins {
     }
 
     static func timerEntry(seconds: Int, id: String, countsUsage: Bool = true) -> CommandBarEntry {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let minutes = seconds / 60
         return CommandBarEntry(id: id,
                                title: String(format: text.startTimerFormat, LauncherTimerQuery.label(seconds)),
@@ -113,7 +113,7 @@ enum LauncherBuiltins {
                                         run: { _ in timer.pauseOrResume() }))
         }
         if session.canStartNext {
-            let phase = FeatureStrings.notchActivities(.enUS).phase(session.nextPhase)
+            let phase = FeatureStrings.notchActivities.phase(session.nextPhase)
             rows.append(CommandBarEntry(id: "\(prefix).next", title: "Start \(phase)", subtitle: name,
                                         icon: .symbol("play"), run: { _ in timer.startNext() }))
         }
@@ -133,7 +133,7 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
     private var query: NSMetadataQuery?
     private var lastRead: Date?
     /// Read on the main thread as the query starts.
-    private var text = FeatureStrings.launcher(.enUS)
+    private var text = FeatureStrings.launcher
     /// Spotlight is asked and answers here, off the main thread: starting a
     /// query and reading 150 files from it held up the keys typed meanwhile.
     private let queue: OperationQueue = {
@@ -148,7 +148,7 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
         guard query == nil else { return }
         let query = NSMetadataQuery()
         query.operationQueue = queue
-        text = FeatureStrings.launcher(L10n.shared.language)
+        text = FeatureStrings.launcher
         query.searchScopes = [NSMetadataQueryUserHomeScope]
         let since = Date().addingTimeInterval(-21 * 86_400) as NSDate
         query.predicate = NSPredicate(
@@ -271,7 +271,7 @@ enum LauncherSchedule {
     }
 
     static func row(for event: EKEvent) -> CommandBarEntry {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let when = describe(event)
         let link = meetingURL(event)
         let identifier = event.eventIdentifier ?? UUID().uuidString
@@ -322,7 +322,7 @@ enum LauncherSchedule {
     }
 
     static func open() {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         guard LauncherCalendarProvider.hasAccess else {
             let model = LauncherDetailModel(body: text.calendarNeedsAccess, icon: .symbol("calendar"),
                                             actions: [.init(id: "settings", title: "Open Privacy Settings",

@@ -35,7 +35,7 @@ struct AgentSessionAction: Equatable {
         }
     }
 
-    func text(_ strings: AgentSessionStrings = .enUS) -> String {
+    func text(_ strings: AgentSessionStrings = FeatureStrings.agentSessions) -> String {
         strings.action(self)
     }
 

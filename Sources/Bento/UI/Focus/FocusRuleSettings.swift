@@ -5,14 +5,13 @@ import SwiftUI
 
 struct FocusRuleSettings: View {
     @ObservedObject var service: FocusService
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @State private var website = ""
     @State private var allowedWebsite = ""
     @State private var message: String?
     @State private var automationMessage: String?
 
-    private var text: FocusSettingsStrings { .localized(l10n.language) }
+    private var text: FocusSettingsStrings { FeatureStrings.focusSettings }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

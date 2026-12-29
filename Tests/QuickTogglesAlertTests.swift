@@ -19,15 +19,11 @@ enum QuickTogglesAlertTests {
             let emptyTrashConfirmMessage = "This cannot be undone."
             let emptyTrashConfirmButton = "Empty the Trash"
         }
-        static func quickToggles(_ language: Int) -> Strings { Strings() }
+        static let quickToggles = Strings()
     }
     enum L10n {
         struct Strings { let uninstallerCancel = "Cancel" }
-        struct Localized {
-            let language = 0
-            let s = Strings()
-        }
-        static let shared = Localized()
+        static let s = Strings()
     }
     struct Event { let window: NSWindow? }
     struct Application {

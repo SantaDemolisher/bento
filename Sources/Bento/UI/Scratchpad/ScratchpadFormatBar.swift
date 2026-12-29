@@ -25,14 +25,13 @@ struct ScratchpadFormatBar: View {
 
     @ObservedObject private var service = ScratchpadService.shared
     @ObservedObject private var formatting = MarkdownFormatting.shared
-    @ObservedObject private var l10n = L10n.shared
 
     init(style: Style, editor: @escaping @autoclosure () -> NSTextView? = nil) {
         self.style = style
         self.editor = editor
     }
 
-    private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad(l10n.language) }
+    private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad }
     private var tint: Color { style.isDark ? .white.opacity(0.55) : .secondary }
     private var activeTint: Color { style.isDark ? .white : .accentColor }
 

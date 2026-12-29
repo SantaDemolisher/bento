@@ -6,7 +6,6 @@ import SwiftUI
 /// Compact uninstaller flow for the menu panel. It reuses AppUninstaller so the
 /// scan and removal rules stay identical to the larger Settings page.
 struct PanelUninstallerView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @Environment(\.notchPresentation) private var inNotch
@@ -58,7 +57,7 @@ struct PanelUninstallerView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Label(l10n.s.uninstallerName, systemImage: "trash")
+            Label(L10n.s.uninstallerName, systemImage: "trash")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
             Button {
@@ -73,7 +72,7 @@ struct PanelUninstallerView: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .help(l10n.s.uninstallerCancel)
+            .help(L10n.s.uninstallerCancel)
         }
     }
 
@@ -88,13 +87,13 @@ struct PanelUninstallerView: View {
             Button {
                 showingAppPicker = true
             } label: {
-                Label(l10n.s.uninstallerChoose, systemImage: "plus.app")
+                Label(L10n.s.uninstallerChoose, systemImage: "plus.app")
                     .font(.system(size: 11.5, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
 
-            Text(l10n.s.uninstallerEmptyNote)
+            Text(L10n.s.uninstallerEmptyNote)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -108,7 +107,7 @@ struct PanelUninstallerView: View {
     }
 
     private var appPickerState: some View {
-        AppPickerView(compact: true, emptyNote: l10n.s.uninstallerPickerHiddenNote) {
+        AppPickerView(compact: true, emptyNote: L10n.s.uninstallerPickerHiddenNote) {
             showingAppPicker = false
         } onSelect: { url in
             showingAppPicker = false
@@ -131,11 +130,11 @@ struct PanelUninstallerView: View {
         // The alert would hang from the island as a sheet; there it asks on its own.
         guard inNotch else { return homebrewRemoval.wrappedValue = confirmation }
         DispatchQueue.main.async {
-            guard NSAlert.confirmAboveIsland(l10n.s.homebrewConfirmUninstallTitle,
-                                             message: String(format: l10n.s.homebrewConfirmUninstallBodyFormat,
+            guard NSAlert.confirmAboveIsland(L10n.s.homebrewConfirmUninstallTitle,
+                                             message: String(format: L10n.s.homebrewConfirmUninstallBodyFormat,
                                                              confirmation.package.displayName),
-                                             action: l10n.s.homebrewUninstall, destructive: true,
-                                             cancel: l10n.s.uninstallerCancel) else { return }
+                                             action: L10n.s.homebrewUninstall, destructive: true,
+                                             cancel: L10n.s.uninstallerCancel) else { return }
             uninstaller.removeSelectedWithHomebrew(confirmation: confirmation)
         }
     }

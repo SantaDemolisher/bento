@@ -458,7 +458,7 @@ struct TodayView: View {
                 Image(systemName: quickSaved ? "checkmark.circle.fill" : "plus.circle.fill")
                     .foregroundStyle(quickSaved ? Color.green : Color.accentColor)
                     .font(.system(size: 13))
-                TextField(makesReminder ? ReminderStrings.current.placeholder : "Add: Lunch with Sam fri 1pm @ Luna", text: $quickText)
+                TextField(makesReminder ? FeatureStrings.reminders.placeholder : "Add: Lunch with Sam fri 1pm @ Luna", text: $quickText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11.5))
                     .focused($quickFocused)

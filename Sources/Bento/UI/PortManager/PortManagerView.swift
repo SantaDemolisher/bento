@@ -7,9 +7,8 @@ struct PortManagerView: View {
     @ObservedObject private var service = PortManagerService.shared
     @State private var pending: PortManagerEntry?
     @State private var force = false
-    @ObservedObject private var l10n = L10n.shared
 
-    private var strings: PortManagerFeatureStrings { FeatureStrings.portManager(l10n.language) }
+    private var strings: PortManagerFeatureStrings { FeatureStrings.portManager }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -64,7 +63,7 @@ struct PortManagerView: View {
         .onAppear { service.refresh() }
         .alert(pending.map { String(format: strings.terminateFormat, $0.processName) } ?? "",
                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) { pending = nil }
+            Button(L10n.s.uninstallerCancel, role: .cancel) { pending = nil }
             Button(force ? strings.forceKill : strings.kill, role: .destructive) {
                 if let pending { service.terminate(pending, force: force) }
                 pending = nil
@@ -140,23 +139,22 @@ struct PortManagerView: View {
         .padding(.vertical, 3)
         .contentShape(Rectangle())
         .contextMenu {
-            PortManagerRowActions(entry: entry, language: l10n.language)
+            PortManagerRowActions(entry: entry)
         }
     }
 }
 
 struct PortManagerRowActions: View {
     let entry: PortManagerEntry
-    let language: AppLanguage
 
     var body: some View {
-        let strings = FeatureStrings.portManager(language)
+        let strings = FeatureStrings.portManager
         Button(strings.copyPort) { copy(String(entry.port)) }
-        Button(FeatureStrings.killProcess(language).copyPID) { copy(String(entry.pid)) }
+        Button(FeatureStrings.killProcess.copyPID) { copy(String(entry.pid)) }
         Button(strings.copyAddress) { copy(entry.address) }
         if let url = PortManagerSupport.browserURL(for: entry) {
             Divider()
-            Button(FeatureStrings.commandBar(language).openInBrowser) {
+            Button(FeatureStrings.commandBar.openInBrowser) {
                 if !NSWorkspace.shared.open(url) { NSSound.beep() }
             }
         }

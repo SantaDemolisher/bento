@@ -614,7 +614,7 @@ final class NotchService: ObservableObject {
         let activities = compactActivities
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
         let labelWidth = activities.map {
-            ($0.title(L10n.shared.language) as NSString).size(withAttributes: [.font: font]).width
+            ($0.title as NSString).size(withAttributes: [.font: font]).width
         }.max() ?? 0
         let combinations = compactActivityCombinations
         let sizes = activities.map { compactStripSize(for: $0) }
@@ -745,7 +745,7 @@ final class NotchService: ObservableObject {
 
     private func keepAwakeStripWing(in geometry: NotchGeometry) -> CGFloat {
         NotchKeepAwakeSupport.stripWing(until: KeepAwakeManager.shared.endDate, now: Date(),
-                                        locale: Locale(identifier: L10n.shared.language.rawValue), in: geometry)
+                                        locale: Locale.english, in: geometry)
     }
 
     /// The wider of the two sides, measured with the strip's fonts and its
@@ -768,16 +768,15 @@ final class NotchService: ObservableObject {
         func width(_ text: String, _ font: NSFont) -> CGFloat {
             (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
         }
-        let language = L10n.shared.language
         let trimmed = countdown.event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = trimmed.isEmpty ? FeatureStrings.notchCalendar(language).untitled : trimmed
+        let title = trimmed.isEmpty ? FeatureStrings.notchCalendar.untitled : trimmed
         let titleSide = NotchCalendarSupport.stripDotWidth + NotchCalendarSupport.stripTitleSpacing
             + width(title, .systemFont(ofSize: 11, weight: .semibold))
         // The widest clock the selected lead can show, so the island keeps its size
         // while the minutes count down.
         let clockSide = width(calendarClockShape, .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
             + NotchCalendarSupport.stripClockSpacing
-            + width(NotchCalendarSupport.timeText(countdown, locale: language.formattingLocale()),
+            + width(NotchCalendarSupport.timeText(countdown, locale: Locale.interface()),
                     .monospacedDigitSystemFont(ofSize: 11, weight: .medium))
         return inset + max(titleSide, clockSide)
     }
@@ -792,7 +791,7 @@ final class NotchService: ObservableObject {
         let timer = NotchTimerService.shared
         let size = NotchTimerSupport.stripTextSize(height: height)
         let text = NotchTimerSupport.compactText(for: timer.session, at: timer.now,
-                                                 locale: Locale(identifier: L10n.shared.language.rawValue))
+                                                 locale: Locale.english)
         let reading = (NotchAgentSupport.readingShape(text) as NSString).size(withAttributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)
         ]).width.rounded(.up) + provisional.compactActivityEdgeInset(boxHeight: size * 0.72, radius: 0)
@@ -955,10 +954,9 @@ final class NotchService: ObservableObject {
     /// A detail's title, the app panel's, or the island's own with no sections.
     var detailTitle: String {
         if showingAppPanel { return "Bento" }
-        let language = L10n.shared.language
-        guard let metric = selectedMetric else { return FeatureStrings.notch(language).title }
+        guard let metric = selectedMetric else { return FeatureStrings.notch.title }
         // The fan card opens Fan Control, so its page shares that title.
-        return metric == .fan ? FeatureStrings.fanControl(language).title : metric.title(L10n.shared.s)
+        return metric == .fan ? FeatureStrings.fanControl.title : metric.title(L10n.s)
     }
     var contentSize: CGSize { expandedGeometry.contentSize(for: expandedSize) }
     var usesGlassSurface: Bool {
@@ -973,7 +971,7 @@ final class NotchService: ObservableObject {
     var captureControlsLayout: NotchCaptureControlsLayout {
         NotchCaptureControlsLayout(
             geometry: geometry,
-            titleWidth: NotchCaptureControlsLayout.titleWidth(FeatureStrings.screenshot(L10n.shared.language).screenCaptureTitle),
+            titleWidth: NotchCaptureControlsLayout.titleWidth(FeatureStrings.screenshot.screenCaptureTitle),
             capturesAudio: captureControls?.selectedTool.capturesAudio == true)
     }
 
@@ -1068,7 +1066,6 @@ final class NotchService: ObservableObject {
         let named = capsuleMusicTitleShown || ownDisplay && musicStripNamesSong
         let geometry = geometry ?? self.geometry
         let layout = NotchCapsuleLayout.self
-        let language = L10n.shared.language
         let download = NotchDownloadService.shared.items.first { $0.active && !$0.completed }
         let working = AgentSessionCenter.shared.strip.marks.count
         switch activity {
@@ -1077,18 +1074,18 @@ final class NotchService: ObservableObject {
             let shown = heldMusic ?? (ownDisplay ? musicStripStandIn(for: live) : nil)
             let playback = shown?.playback ?? live
             return layout.musicSurface(title: named
-                                        ? playback?.track.title ?? FeatureStrings.radialMenu(language).mediaNowPlaying : nil,
+                                        ? playback?.track.title ?? FeatureStrings.radialMenu.mediaNowPlaying : nil,
                                        geometry: geometry)
         case .timer:
             let timer = NotchTimerService.shared
             return layout.timerSurface(reading: NotchTimerSupport.compactText(for: timer.session, at: timer.now,
-                                                                              locale: Locale(identifier: language.rawValue)),
+                                                                              locale: Locale.english),
                                        companion: companion, workingAgents: working,
-                                       downloadPercent: download?.fraction != nil, geometry: geometry, language: language,
+                                       downloadPercent: download?.fraction != nil, geometry: geometry,
                                        calendarLeadTime: NotchCalendarService.shared.countdownLeadTime)
         case .downloads:
-            return layout.downloadSurface(name: download?.name ?? FeatureStrings.notchFiles(language).downloadsTitle,
-                                          hasProgress: download?.fraction != nil, geometry: geometry, language: language)
+            return layout.downloadSurface(name: download?.name ?? FeatureStrings.notchFiles.downloadsTitle,
+                                          hasProgress: download?.fraction != nil, geometry: geometry)
         case .agents:
             let sessions = AgentSessionCenter.shared.strip
             let reading = NotchAgentSupport.stripReading(AgentUsageService.shared.snapshot, readout: NotchAgentSupport.readout(),
@@ -1101,18 +1098,17 @@ final class NotchService: ObservableObject {
             guard let countdown = NotchCalendarService.shared.countdown else { return geometry.restingSize(showsContent: false) }
             if let companion {
                 return layout.calendarPairSurface(companion: companion, workingAgents: working,
-                                                  downloadPercent: download?.fraction != nil, geometry: geometry,
-                                                  language: language, calendarLeadTime: NotchCalendarService.shared.countdownLeadTime)
+                                                  downloadPercent: download?.fraction != nil, geometry: geometry, calendarLeadTime: NotchCalendarService.shared.countdownLeadTime)
             }
-            return layout.calendarSurface(title: layout.calendarTitle(countdown, language: language),
-                                          time: NotchCalendarSupport.timeText(countdown, locale: language.formattingLocale()),
+            return layout.calendarSurface(title: layout.calendarTitle(countdown),
+                                          time: NotchCalendarSupport.timeText(countdown, locale: Locale.interface()),
                                           geometry: geometry, calendarLeadTime: NotchCalendarService.shared.countdownLeadTime)
         case .watch:
             let watch = NotchWatchService.shared
             return layout.watchSurface(reading: watch.headline, thumbnail: watch.showsThumbnail, geometry: geometry)
         case .keepAwake:
             let reading = KeepAwakeManager.shared.endDate.map {
-                NotchKeepAwakeSupport.compactText(until: $0, now: Date(), locale: Locale(identifier: language.rawValue))
+                NotchKeepAwakeSupport.compactText(until: $0, now: Date(), locale: Locale.english)
             }
             return layout.keepAwakeSurface(reading: reading, geometry: geometry)
         }
@@ -1814,9 +1810,8 @@ final class NotchService: ObservableObject {
 
     var filteredSections: [NotchModule] {
         NotchSupport.filteredModules(modules, query: sectionQuery) { module in
-            let language = L10n.shared.language
-            let music = module == .music ? FeatureStrings.notch(language).music : ""
-            return [module.title(language), module.rawValue, music].joined(separator: " ")
+            let music = module == .music ? FeatureStrings.notch.music : ""
+            return [module.title, module.rawValue, music].joined(separator: " ")
         }
     }
 
@@ -1921,7 +1916,7 @@ final class NotchService: ObservableObject {
             return commandOnly && !shift && event.charactersIgnoringModifiers?.lowercased() == "t"
         }
         switch action {
-        case .createPad: pad.createPad(defaultName: FeatureStrings.scratchpad(L10n.shared.language).pageTitle)
+        case .createPad: pad.createPad(defaultName: FeatureStrings.scratchpad.pageTitle)
         case .closeSelectedPad: scratchpadCloseSerial += 1
         case .hidePad: collapse()
         case .find: requestScratchpadFind(.showFindInterface)
@@ -2570,7 +2565,7 @@ final class NotchService: ObservableObject {
     }
 
     func showBrightness(_ level: Double) -> Bool {
-        let text = FeatureStrings.notch(L10n.shared.language)
+        let text = FeatureStrings.notch
         return show(NotchNotice(event: .brightness, title: text.brightness,
                                 detail: "\(BrightnessSupport.wholePercent(level))%",
                                 symbol: "sun.max.fill", level: level))
@@ -2581,7 +2576,7 @@ final class NotchService: ObservableObject {
         guard level.isFinite, (0...1).contains(level) else { return false }
         if ownsLevelAdjustment(.keyboardLight) { return true }
         return show(NotchNotice(event: .keyboardLight,
-                                title: FeatureStrings.brightness(L10n.shared.language).keyboardLight,
+                                title: FeatureStrings.brightness.keyboardLight,
                                 detail: "\(BrightnessSupport.wholePercent(level))%",
                                 symbol: "keyboard", level: level))
     }
@@ -2592,7 +2587,7 @@ final class NotchService: ObservableObject {
     func showMicrophone(muted: Bool) -> Bool {
         // Only the closed island draws this notice.
         guard noticeCanPresent else { return false }
-        let text = L10n.shared.s
+        let text = L10n.s
         return show(NotchNotice(event: .microphone, title: "",
                                 detail: muted ? text.micMutedHUD : text.micUnmutedHUD,
                                 symbol: muted ? "mic.slash.fill" : "mic.fill", mascot: muted ? .hush : .perk))
@@ -2894,7 +2889,7 @@ final class NotchService: ObservableObject {
             activationRect = (expanded ? expandedGeometry : compactActivityIsVisible ? compactActivityGeometry : geometry)
                 .activationArea(in: size, hasHeader: expanded || peeking, compactActivity: compactActivityIsVisible, expandedHeader: expanded)
         }
-        let text = FeatureStrings.notch(L10n.shared.language)
+        let text = FeatureStrings.notch
         windowHost?.setActivationArea(activationRect, title: expanded ? text.collapse : text.open,
             willPress: { [weak self] in
                 guard let self else { return }
@@ -3372,7 +3367,7 @@ final class NotchService: ObservableObject {
                                 transitionContent: !revealing && previous != activity ? .replace : .none,
                                 revealFromHidden: afterApp)
             mirror.host.setActivationArea(CGRect(origin: .zero, size: size),
-                                          title: FeatureStrings.notch(L10n.shared.language).open,
+                                          title: FeatureStrings.notch.open,
                                           willPress: {}, activate: { [weak self] in self?.bringIsland(to: id) })
             guard !mirror.host.panel.isVisible else { continue }
             // Under the window that is about to leave, so that display keeps
@@ -3410,7 +3405,7 @@ final class NotchService: ObservableObject {
         let host = NotchWindowHost(content: AnyView(NotchMirrorView(service: self, mirror: model)),
                                    geometry: geometry, size: size,
                                    background: { AnyView(NotchWindowBackground(presentation: $0)) })
-        host.panel.title = FeatureStrings.notch(L10n.shared.language).title
+        host.panel.title = FeatureStrings.notch.title
         return NotchMirror(host: host, model: model)
     }
 
@@ -3738,7 +3733,7 @@ final class NotchService: ObservableObject {
                                         quickAccess: { AnyView(NotchQuickAccessView(service: self, motion: $0, backdrop: $1)) })
             windowHost?.missionControlDidRestore = { [weak self] in self?.missionControlDidRestore() }
             windowHost?.setHoverHandler { [weak self] in self?.hover($0) }
-            panel?.title = FeatureStrings.notch(L10n.shared.language).title
+            panel?.title = FeatureStrings.notch.title
         }
         if modules.contains(.files), AppFeature.shelf.isAvailable {
             windowHost?.setFileDropActions(NotchFileDropActions(
@@ -4347,7 +4342,7 @@ final class NotchService: ObservableObject {
             }.store(in: &subscriptions)
             NotchDownloadService.shared.onArrival = { [weak self] item in
                 self?.show(NotchNotice(event: .download,
-                    title: FeatureStrings.notchFiles(L10n.shared.language).completed,
+                    title: FeatureStrings.notchFiles.completed,
                     detail: item.name, symbol: "arrow.down.circle.fill", mascot: .celebrate))
                 self?.reactMascot(.celebrate)
             }
@@ -4478,7 +4473,7 @@ final class NotchService: ObservableObject {
             let history = ClipboardHistoryService.shared
             history.capturedEntry.receive(on: DispatchQueue.main).sink { [weak self] _ in
                 guard let self else { return }
-                let text = FeatureStrings.clipboard(L10n.shared.language)
+                let text = FeatureStrings.clipboard
                 self.show(NotchNotice(event: .clipboard, title: text.copied,
                                       detail: text.title, symbol: "doc.on.clipboard"))
             }.store(in: &subscriptions)
@@ -4488,8 +4483,8 @@ final class NotchService: ObservableObject {
     }
 
     private func showAgentEvent(_ event: AgentUsageEvent) {
-        let text = FeatureStrings.notchAgents(L10n.shared.language)
-        let locale = L10n.shared.language.formattingLocale()
+        let text = FeatureStrings.notchAgents
+        let locale = Locale.interface()
         func window(_ window: AgentLimitWindow) -> String {
             switch window.kind {
             case .session: return text.session
@@ -4534,7 +4529,7 @@ final class NotchService: ObservableObject {
 
     // Bento: agent-sessions
     private func showAgentSession(_ change: AgentSessionChange) {
-        let text = AgentSessionStrings.language(L10n.shared.language)
+        let text = FeatureStrings.agentSessions
         let session = change.session
         let symbol: String
         let detail: String
@@ -4550,7 +4545,7 @@ final class NotchService: ObservableObject {
             detail = text.failed
         case .finished(_, let duration):
             symbol = session.provider.symbol
-            detail = AgentFormat.duration(duration, locale: L10n.shared.language.formattingLocale())
+            detail = AgentFormat.duration(duration, locale: Locale.interface())
         }
         // Bento: agent-source-app. Name the app the session runs in.
         let app = session.app
@@ -4685,12 +4680,11 @@ final class NotchService: ObservableObject {
             let showsMute = muted == true || (!mixer.outputIsMonitorSpeakers && value == 0)
             symbol = showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill"
         }
-        let language = L10n.shared.language
         let percent = Int((value * 100).rounded())
-        return show(NotchNotice(event: .volume, title: FeatureStrings.notch(language).volume,
+        return show(NotchNotice(event: .volume, title: FeatureStrings.notch.volume,
                                 detail: "\(percent)%", symbol: symbol,
                                 accessibilityDetail: muted == true
-                                    ? FeatureStrings.brightness(language).mutedVolumeDescription(percent: percent) : nil,
+                                    ? FeatureStrings.brightness.mutedVolumeDescription(percent: percent) : nil,
                                 level: value))
     }
 
@@ -4755,10 +4749,10 @@ final class NotchService: ObservableObject {
         let low = NotchSupport.crossedLowBattery(from: before.chargePercent, to: next.chargePercent)
         guard before.externalConnected != next.externalConnected || low
                 || (before.isCharging && !next.isCharging && next.chargePercent == 100) else { return }
-        let text = FeatureStrings.notch(L10n.shared.language)
+        let text = FeatureStrings.notch
         let title = low ? text.lowBattery : next.externalConnected
             ? (next.isCharging ? text.charging : next.chargePercent == 100
-                ? text.charged : L10n.shared.s.powerPluggedIn) : text.onBattery
+                ? text.charged : L10n.s.powerPluggedIn) : text.onBattery
         let charged = next.externalConnected && before.isCharging && !next.isCharging && next.chargePercent == 100
         let reaction = NotchMascotSupport.powerReaction(pluggedIn: pluggedIn, charged: charged, low: low)
         show(NotchNotice(event: .battery, title: title,

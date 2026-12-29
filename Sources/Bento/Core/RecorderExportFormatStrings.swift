@@ -8,12 +8,3 @@ struct RecorderExportFormatStrings {
     let customSize = "Custom size"
     let frameRate = "Frame rate"
 }
-
-extension FeatureStrings {
-    static func recorderExportFormat(_ language: AppLanguage) -> RecorderExportFormatStrings {
-        switch language {
-        case .enUS:
-            return RecorderExportFormatStrings()
-        }
-    }
-}

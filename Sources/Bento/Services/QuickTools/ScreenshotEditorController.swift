@@ -1406,7 +1406,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         return [CGWindowID(window.windowNumber)]
     }
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(L10n.shared.language)
+        FeatureStrings.screenshot
     }
 
     init(capture: ScreenshotSelectionController.Capture) {
@@ -1776,7 +1776,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
             return
         }
         model.markExported()
-        QuickToolHUD.show(icon: "tray.full", message: L10n.shared.s.shelfName)
+        QuickToolHUD.show(icon: "tray.full", message: L10n.s.shelfName)
         window?.close()
     }
 
@@ -1795,7 +1795,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         pasteboard.clearContents()
         pasteboard.declareBentoSource()
         pasteboard.setString(text, forType: .string)
-        QuickToolHUD.show(icon: "text.viewfinder", message: L10n.shared.s.ocrCopied)
+        QuickToolHUD.show(icon: "text.viewfinder", message: L10n.s.ocrCopied)
     }
 
     /// Shows the detected code's content in the shared result panel; the

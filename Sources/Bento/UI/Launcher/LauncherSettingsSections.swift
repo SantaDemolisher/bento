@@ -7,12 +7,11 @@ import SwiftUI
 /// The launcher's own settings, shown inside the Command Bar page: the AI model,
 /// web search, script command folders and what the browser sources need.
 struct LauncherSettingsSections: View {
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.launcherSearchEngine) private var searchEngine = LauncherSearchEngine.google.rawValue
     @AppStorage(DefaultsKey.launcherScriptFolders) private var scriptFoldersRaw = ""
     @AppStorage(DefaultsKey.launcherRememberQuery) private var rememberQuery = false
 
-    private var text: LauncherFeatureStrings { FeatureStrings.launcher(l10n.language) }
+    private var text: LauncherFeatureStrings { FeatureStrings.launcher }
 
     var body: some View {
         AIModelSettings().settingsFormSectionAnchor(.aiModel) // Bento: built-in-ai
@@ -53,7 +52,7 @@ struct LauncherSettingsSections: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    Button(FeatureStrings.commandBar(l10n.language).removeButton) {
+                    Button(FeatureStrings.commandBar.removeButton) {
                         scriptFoldersRaw = scriptFolders.filter { $0 != folder }.joined(separator: "\n")
                     }
                     .buttonStyle(.bordered)

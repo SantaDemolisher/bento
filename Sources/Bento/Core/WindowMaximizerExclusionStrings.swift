@@ -9,11 +9,3 @@ struct WindowMaximizerExclusionStrings {
     let removeButton = "Remove"
     let caption = "The green button keeps its macOS behavior in these apps, so games, emulators and video players can still enter full screen."
 }
-
-extension FeatureStrings {
-    static func windowMaximizerExclusions(_ language: AppLanguage) -> WindowMaximizerExclusionStrings { .enUS }
-}
-
-extension WindowMaximizerExclusionStrings {
-    static let enUS = WindowMaximizerExclusionStrings()
-}

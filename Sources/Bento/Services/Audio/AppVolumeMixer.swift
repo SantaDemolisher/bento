@@ -1159,7 +1159,7 @@ final class AppVolumeMixer: ObservableObject {
               let device = outputDevices.first(where: {
                   $0.uid == sanitized && $0.canBeDefaultOutput
               }) else {
-            outputSwitchError = L10n.shared.s.mixerOutputUnavailable
+            outputSwitchError = L10n.s.mixerOutputUnavailable
             refreshApps()
             return
         }
@@ -1187,7 +1187,7 @@ final class AppVolumeMixer: ObservableObject {
     private func setDefaultOutputDeviceUID(_ uid: String) -> Bool {
         guard let sanitized = Defaults.sanitizedAppOutputDeviceUID(uid),
               let device = outputDevices.first(where: { $0.uid == sanitized && $0.canBeDefaultOutput }) else {
-            outputSwitchError = L10n.shared.s.mixerOutputUnavailable
+            outputSwitchError = L10n.s.mixerOutputUnavailable
             refreshApps()
             return false
         }
@@ -1231,7 +1231,7 @@ final class AppVolumeMixer: ObservableObject {
               let device = outputDevices.first(where: {
                   $0.uid == sanitized && $0.canBeDefaultSystemOutput
               }) else {
-            outputSwitchError = L10n.shared.s.mixerOutputUnavailable
+            outputSwitchError = L10n.s.mixerOutputUnavailable
             refreshApps()
             return false
         }

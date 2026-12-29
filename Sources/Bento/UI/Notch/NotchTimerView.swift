@@ -7,7 +7,6 @@ struct NotchTimerView: View {
     let size: CGSize
     @ObservedObject var service = NotchTimerService.shared
     var focusService: FocusService?
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchTimerMode) private var mode: NotchTimerMode = .timer
     @AppStorage(DefaultsKey.notchPomodoroFocusMinutes) private var focusMinutes = 25
     @AppStorage(DefaultsKey.notchPomodoroShortBreakMinutes) private var shortBreakMinutes = 5
@@ -18,7 +17,7 @@ struct NotchTimerView: View {
     @Namespace private var modeSelection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchBand) private var band
-    private var text: NotchActivityStrings { FeatureStrings.notchActivities(l10n.language) }
+    private var text: NotchActivityStrings { FeatureStrings.notchActivities }
 
     var body: some View {
         Group {
@@ -47,7 +46,7 @@ struct NotchTimerView: View {
                     .accessibilityLabel("Hard lock")
             } else if service.session.hasSession {
                 NotchIconButton(symbol: "xmark",
-                                title: service.session.completed ? l10n.s.supportIntroDoneButton : l10n.s.mediaCancel,
+                                title: service.session.completed ? L10n.s.supportIntroDoneButton : L10n.s.mediaCancel,
                                 action: service.cancel)
             } else {
                 startButton
@@ -60,7 +59,7 @@ struct NotchTimerView: View {
     /// alone in that row.
     private var setup: some View {
         let rulerHeight = NotchLayout.timerRulerHeight(mode: mode, height: size.height)
-        let locale = Locale(identifier: l10n.language.rawValue)
+        let locale = Locale.english
         return VStack(spacing: NotchLayout.timerRowSpacing) {
             HStack(spacing: 12) {
                 switch mode {
@@ -189,7 +188,7 @@ struct NotchTimerView: View {
         HStack(spacing: 16) {
             if !service.session.completed, !service.session.isFocusLocked {
                 roundButton(symbol: service.session.isPaused ? "play.fill" : "pause.fill",
-                            title: service.session.isPaused ? text.resume : l10n.s.actionPause,
+                            title: service.session.isPaused ? text.resume : L10n.s.actionPause,
                             action: service.pauseOrResume)
             } else if service.session.canStartNext {
                 roundButton(symbol: "play.fill", title: text.start + " " + text.phase(service.session.nextPhase),
@@ -322,7 +321,7 @@ struct NotchTimerView: View {
 
     private func display(_ option: NotchPomodoroOption, _ value: Int) -> String {
         option.isDuration
-            ? NotchTimerSupport.compactText(Double(value) * 60, locale: Locale(identifier: l10n.language.rawValue))
+            ? NotchTimerSupport.compactText(Double(value) * 60, locale: Locale.english)
             : String(value)
     }
 
@@ -347,7 +346,6 @@ struct NotchTimerView: View {
         .help(title)
     }
 }
-
 
 struct FocusNotchContext: View {
     @ObservedObject var service: FocusService

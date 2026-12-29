@@ -102,7 +102,6 @@ struct SettingsFeatureSwitchRow: View {
     let feature: AppFeature
     /// False while something else rules the option out, as the caption says.
     var enabled = true
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
 
     var body: some View {
@@ -117,8 +116,8 @@ struct SettingsFeatureSwitchRow: View {
             .opacity(usable ? 1 : 0.45)
             if !installed {
                 HStack(spacing: 10) {
-                    Caption(feature.enableReason(l10n))
-                    Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
+                    Caption(feature.enableReason)
+                    Button(FeatureStrings.notchEditor.openFeatures) { feature.showInFeatures() }
                         .controlSize(.small)
                 }
                 .padding(.leading, settingsRowTextInset)

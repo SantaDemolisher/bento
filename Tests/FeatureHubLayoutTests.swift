@@ -25,7 +25,7 @@ enum FeatureHubLayoutTests {
         @State var confirmingPreset: FeaturePreset?
         var neverUsed: [AppFeature] { features.offersNeverUsed ? [.notch] : [] }
         let recentlyUninstalled: [AppFeature] = []
-        let hub = FeatureStrings.hub(.enUS)
+        let hub = FeatureStrings.hub
         var body: some View { content }
         func presetName(_ preset: FeaturePreset) -> String { "Preset" }
         var summaryCard: some View { Text("Installed features").frame(height: 90) }

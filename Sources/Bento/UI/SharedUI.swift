@@ -41,7 +41,6 @@ struct FullDiskAccessNote: View {
     var compact = false
     var reason: String?
 
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
 
     var body: some View {
@@ -49,19 +48,19 @@ struct FullDiskAccessNote: View {
             HStack(alignment: .top, spacing: compact ? 7 : 8) {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
-                Text(reason ?? l10n.s.uninstallerFDANote)
+                Text(reason ?? L10n.s.uninstallerFDANote)
                     .font(compact ? .system(size: 10) : .caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(l10n.s.uninstallerFDAHint)
+            Text(L10n.s.uninstallerFDAHint)
                 .font(compact ? .system(size: 9) : .caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: compact ? 7 : 8) {
-                Button(l10n.s.uninstallerFDAGrant) { permissions.requestFullDiskAccess() }
+                Button(L10n.s.uninstallerFDAGrant) { permissions.requestFullDiskAccess() }
                 // Shown alongside because access only takes effect on relaunch.
-                Button(l10n.s.uninstallerFDARelaunch) { appDelegate()?.relaunchApp() }
+                Button(L10n.s.uninstallerFDARelaunch) { appDelegate()?.relaunchApp() }
             }
             .controlSize(.small)
             .font(compact ? .system(size: 10.5) : nil)
@@ -80,14 +79,13 @@ struct UninstallFailureNote: View {
     let items: [AppUninstaller.Leftover]
     var compact = false
 
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
 
     private static let namesShown = 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 5 : 7) {
-            Text(l10n.s.uninstallerSomeFailed)
+            Text(L10n.s.uninstallerSomeFailed)
                 .font(compact ? .system(size: 10) : .caption)
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
@@ -99,14 +97,14 @@ struct UninstallFailureNote: View {
                     .truncationMode(.middle)
             }
             if items.count > Self.namesShown {
-                Text(String(format: l10n.s.uninstallerFailedMoreFormat,
+                Text(String(format: L10n.s.uninstallerFailedMoreFormat,
                             items.count - Self.namesShown))
                     .font(compact ? .system(size: 9.5) : .caption2)
                     .foregroundStyle(.tertiary)
             }
             if !permissions.fullDiskAccess,
                UninstallerSupport.failureNeedsFullDiskAccess(paths: items.map(\.url.path)) {
-                FullDiskAccessNote(compact: compact, reason: l10n.s.uninstallerFailedNeedsFDA)
+                FullDiskAccessNote(compact: compact, reason: L10n.s.uninstallerFailedNeedsFDA)
             }
         }
     }
@@ -117,13 +115,11 @@ struct UninstallRefusalNote: View {
     let refusal: UninstallerSupport.RefusedApp
     var compact = false
 
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
         HStack(alignment: .top, spacing: compact ? 6 : 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            Text(refusal.message(l10n.s))
+            Text(refusal.message(L10n.s))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -234,8 +230,6 @@ private struct HUDBackdropMaterial: NSViewRepresentable {
 
 /// A disclosure header where the whole row toggles and the chevron trails.
 struct DisclosureHeaderRow<Label: View>: View {
-    @ObservedObject private var l10n = L10n.shared
-
     private let isExpanded: Binding<Bool>
     private let label: () -> Label
 
@@ -261,7 +255,7 @@ struct DisclosureHeaderRow<Label: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(isExpanded.wrappedValue
-            ? l10n.s.disclosureExpanded : l10n.s.disclosureCollapsed)
+            ? L10n.s.disclosureExpanded : L10n.s.disclosureCollapsed)
     }
 }
 

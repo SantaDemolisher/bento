@@ -6,13 +6,6 @@ import ImageIO
 
 enum ScreenshotImageImportTests {
     static func run(_ suite: TestSuite) {
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.screenshot(language)
-            suite.expect([strings.largeImageTitle, strings.largeImageMessageFormat,
-                          strings.editReducedImage,
-                          strings.imageImportFailed].allSatisfy { !$0.isEmpty },
-                         "large-image choices and failures are localized in \(language.rawValue)")
-        }
         let resize = MediaImageResizeMode.maxDimension(ScreenshotImageImport.maximumDimension)
         suite.expect(resize.targetSize(for: CGSize(width: 11479, height: 8199)) == CGSize(width: 6000, height: 4286),
                      "editor reduction uses the media longest-side sizing policy")
@@ -255,7 +248,7 @@ enum ScreenshotImageImportTests {
         }
         class State {
             var imageImportsInProgress: Set<ImageImportSource> = []
-            let strings = FeatureStrings.screenshot(.enUS)
+            let strings = FeatureStrings.screenshot
         }
     }
 

@@ -24,6 +24,6 @@ struct SiteSearchChip: View {
             .padding(.vertical, 3)
             .background(Capsule().fill(tint.opacity(0.16)))
             .transition(.scale(scale: 0.85).combined(with: .opacity))
-            .accessibilityLabel(String(format: SiteSearchStrings.current.searchFormat, site.name))
+            .accessibilityLabel(String(format: FeatureStrings.siteSearch.searchFormat, site.name))
     }
 }

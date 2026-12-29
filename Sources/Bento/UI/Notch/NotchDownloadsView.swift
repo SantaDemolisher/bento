@@ -6,9 +6,8 @@ import SwiftUI
 
 struct NotchDownloadsSettingsControls: View {
     @ObservedObject private var downloads = NotchDownloadService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
-    private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
+    private var text: NotchFilesStrings { FeatureStrings.notchFiles }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,9 +34,8 @@ struct NotchDownloadsSettingsControls: View {
 /// step that starts it, in the same voice as the island's other empty pages.
 private struct NotchDownloadsSetupView: View {
     @ObservedObject private var downloads = NotchDownloadService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
-    private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
+    private var text: NotchFilesStrings { FeatureStrings.notchFiles }
 
     var body: some View {
         NotchSetupLayout(symbol: downloads.folderUnavailable ? "exclamationmark.triangle" : "arrow.down.circle",
@@ -91,10 +89,9 @@ private struct NotchDownloadsSetupView: View {
 struct NotchDownloadsView: View {
     let size: CGSize
     @ObservedObject private var downloads = NotchDownloadService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchDownloadsEnabled) private var enabled = true
     @Environment(\.notchSettingsPreview) private var preview
-    private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
+    private var text: NotchFilesStrings { FeatureStrings.notchFiles }
 
     private var needsSetup: Bool { !enabled || downloads.folderName == nil || downloads.folderUnavailable }
 
@@ -154,13 +151,13 @@ struct NotchDownloadsView: View {
                         fileLabel.frame(minHeight: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 6, lifts: false))
-                    .help(l10n.s.shelfActionOpen)
-                    .accessibilityHint(l10n.s.shelfActionOpen)
-                    NotchIconButton(symbol: "folder", title: l10n.s.mediaOpenInFinder) {
+                    .help(L10n.s.shelfActionOpen)
+                    .accessibilityHint(L10n.s.shelfActionOpen)
+                    NotchIconButton(symbol: "folder", title: L10n.s.mediaOpenInFinder) {
                         NSWorkspace.shared.activateFileViewerSelecting([item.url])
                     }
                     if AppFeature.shelf.isAvailable {
-                        NotchIconButton(symbol: "tray.and.arrow.down", title: FeatureStrings.notch(l10n.language).files) {
+                        NotchIconButton(symbol: "tray.and.arrow.down", title: FeatureStrings.notch.files) {
                             _ = ShelfService.shared.addFiles([item.url])
                         }
                     }
@@ -205,7 +202,6 @@ struct NotchDownloadStrip: View {
     /// another display's when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var downloads = NotchDownloadService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     private var geometry: NotchGeometry { displayGeometry ?? service.compactActivityGeometry }
     /// The arrow keeps the shared gap from the top and bottom edges too.
@@ -224,7 +220,7 @@ struct NotchDownloadStrip: View {
                     if geometry.compactActivityWingWidth >= 40 {
                         Image(systemName: "arrow.down.circle.fill").font(.system(size: iconSize))
                         if NotchDownloadSupport.showsCompactName(in: geometry) {
-                            Text(item?.name ?? FeatureStrings.notchFiles(l10n.language).downloadsTitle)
+                            Text(item?.name ?? FeatureStrings.notchFiles.downloadsTitle)
                                 .font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.middle)
                         }
                     }
@@ -245,7 +241,7 @@ struct NotchDownloadStrip: View {
                     }
                     if geometry.compactActivityWingWidth >= 36 {
                         if let fraction = item?.fraction {
-                            Text(fraction, format: NotchDownloadSupport.percentFormat(l10n.language))
+                            Text(fraction, format: NotchDownloadSupport.percentFormat)
                                 .font(.system(size: NotchDownloadSupport.percentSize, weight: .medium))
                                 .monospacedDigit()
                                 .lineLimit(1).minimumScaleFactor(NotchDownloadSupport.percentMinimumScale)
@@ -265,7 +261,7 @@ struct NotchDownloadStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item?.name ?? FeatureStrings.notchFiles(l10n.language).downloadsTitle)
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityLabel(item?.name ?? FeatureStrings.notchFiles.downloadsTitle)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 }

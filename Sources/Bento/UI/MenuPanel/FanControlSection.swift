@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct FanControlSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = FanControlService.shared
     @AppStorage(DefaultsKey.fanControlMode) private var modeRaw = FanControlMode.system.rawValue
     @AppStorage(DefaultsKey.fanControlCoolingLevel) private var coolingLevel =
@@ -18,13 +17,13 @@ struct FanControlSection: View {
     var fallbackFanSpeeds: [Double] = []
 
     private var strings: FanControlFeatureStrings {
-        FeatureStrings.fanControl(l10n.language)
+        FeatureStrings.fanControl
     }
 
     var body: some View {
         PanelSection(.fanControl, title: strings.title, collapsible: collapsible) {
             FanControlCardContent(strings: strings,
-                                  betaLabel: l10n.s.betaBadge,
+                                  betaLabel: L10n.s.betaBadge,
                                   snapshot: service.snapshot,
                                   fallbackFanSpeeds: fallbackFanSpeeds,
                                   accessState: service.accessState,

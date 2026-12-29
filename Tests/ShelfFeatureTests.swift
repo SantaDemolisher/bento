@@ -440,7 +440,6 @@ enum ShelfFeatureTests {
 
         // MARK: Shelf dock drag support
 
-
         let testAnchor = CGRect(x: 1200, y: 954, width: 28, height: 28)
         let testPill = CGRect(x: 1178, y: 920, width: 72, height: 30)
         let testCard = CGRect(x: 1094, y: 690, width: 240, height: 260)
@@ -761,7 +760,7 @@ enum ShelfFeatureTests {
         suite.expect(ClipboardHistoryBatch.listOwnsDeleteShortcut(batchCount: 2)
                    && !ClipboardHistoryBatch.listOwnsDeleteShortcut(batchCount: 0),
                "the list only claims command-delete over an explicit selection")
-        suite.expect(String(format: FeatureStrings.clipboard(.enUS).deleteSelectedFormat, 3) == "Delete 3",
+        suite.expect(String(format: FeatureStrings.clipboard.deleteSelectedFormat, 3) == "Delete 3",
                "English bulk delete string formats count correctly")
 
         // The switcher's header names the app and then the window under it.
@@ -784,61 +783,7 @@ enum ShelfFeatureTests {
         suite.expect(cased.windowDetail(noOpenWindow: "No window") == nil,
                "the same name in another case is still the same name")
 
-
         // MARK: Shelf tile tooltip
-
-        let tooltipStrings = ShelfTooltipStrings(itemsFormat: "%d items", itemsFew: "%d items",
-                                                 imageSingular: "%d image", imageFew: "%d images",
-                                                 imagePlural: "%d images",
-                                                 fileSingular: "%d file", fileFew: "%d files",
-                                                 filePlural: "%d files",
-                                                 noteSingular: "%d note", noteFew: "%d notes",
-                                                 notePlural: "%d notes",
-                                                 linkSingular: "%d link", linkFew: "%d links",
-                                                 linkPlural: "%d links",
-                                                 agreement: .oneAndMany)
-        // Russian agrees a noun with the number in front of it three ways, and the rule is the
-        // number's last digits, not its size: 1 and 21 take the first, 2 and 22 the middle, 11 and
-        // 25 the last.
-        let slavicStrings = ShelfTooltipStrings(itemsFormat: "many", itemsFew: "few",
-                                                imageSingular: "one", imageFew: "few",
-                                                imagePlural: "many",
-                                                fileSingular: "one", fileFew: "few",
-                                                filePlural: "many",
-                                                noteSingular: "one", noteFew: "few",
-                                                notePlural: "many",
-                                                linkSingular: "one", linkFew: "few",
-                                                linkPlural: "many",
-                                                agreement: .byLastDigits)
-        for (count, wanted) in [(1, ShelfTooltipStrings.Form.one), (2, .few), (4, .few), (5, .many),
-                                (11, .many), (12, .many), (14, .many), (15, .many),
-                                (21, .one), (22, .few), (25, .many), (101, .one), (111, .many)] {
-            suite.expect(slavicStrings.form(for: count) == wanted,
-                   "a language with a middle form asks for the right one at \(count)")
-        }
-        for count in [1, 2, 5, 11, 21, 22] {
-            let wanted: ShelfTooltipStrings.Form = count == 1 ? .one : .many
-            suite.expect(tooltipStrings.form(for: count) == wanted,
-                   "a language without a middle form still only chooses between one and many at \(count)")
-        }
-        // Slovak has the same three forms but reads the whole number, not its last digits: 21 and
-        // 22 stay with the last form, where Russian moves them back to the first and the middle.
-        let slovakStrings = ShelfTooltipStrings(itemsFormat: "many", itemsFew: "few",
-                                                imageSingular: "one", imageFew: "few",
-                                                imagePlural: "many",
-                                                fileSingular: "one", fileFew: "few",
-                                                filePlural: "many",
-                                                noteSingular: "one", noteFew: "few",
-                                                notePlural: "many",
-                                                linkSingular: "one", linkFew: "few",
-                                                linkPlural: "many",
-                                                agreement: .byWholeNumber)
-        for (count, wanted) in [(1, ShelfTooltipStrings.Form.one), (2, .few), (4, .few), (5, .many),
-                                (11, .many), (14, .many), (21, .many), (22, .many),
-                                (25, .many), (101, .many), (111, .many)] {
-            suite.expect(slovakStrings.form(for: count) == wanted,
-                   "a language that reads the whole number asks for the right form at \(count)")
-        }
 
         expectEqual(ShelfTooltipSupport.text(forFileNamed: "risaPOGCHAMP.gif", resolvedKind: "GIF Image"),
                     "risaPOGCHAMP.gif\nGIF Image",
@@ -868,7 +813,7 @@ enum ShelfFeatureTests {
         let emptyBreakdown = ShelfTooltipSupport.breakdown(of: [])
         suite.expect(emptyBreakdown.total == 0,
                "an empty leaf list breaks down to all zero counts")
-        expectEqual(ShelfTooltipSupport.text(forPile: emptyBreakdown, strings: tooltipStrings),
+        expectEqual(ShelfTooltipSupport.text(forPile: emptyBreakdown),
                     "0 items",
                     "an empty pile's tooltip does not crash and carries no trailing colon with nothing after it")
 
@@ -877,17 +822,17 @@ enum ShelfFeatureTests {
                    && oneOfEachBreakdown.notes == 1 && oneOfEachBreakdown.links == 1
                    && oneOfEachBreakdown.total == 4,
                "one leaf of each kind counts one of each and totals four")
-        expectEqual(ShelfTooltipSupport.text(forPile: oneOfEachBreakdown, strings: tooltipStrings),
+        expectEqual(ShelfTooltipSupport.text(forPile: oneOfEachBreakdown),
                     "4 items: 1 image, 1 file, 1 note, 1 link",
                     "a pile with one of each kind lists all four in a fixed order, each in its singular form")
 
         let sameKindBreakdown = ShelfTooltipSupport.breakdown(of: [.image, .image, .image])
-        expectEqual(ShelfTooltipSupport.text(forPile: sameKindBreakdown, strings: tooltipStrings),
+        expectEqual(ShelfTooltipSupport.text(forPile: sameKindBreakdown),
                     "3 items: 3 images",
                     "a pile of only one kind omits the other three from the breakdown entirely")
 
         let singularPluralBoundary = ShelfTooltipSupport.breakdown(of: [.image, .file, .file, .file])
-        expectEqual(ShelfTooltipSupport.text(forPile: singularPluralBoundary, strings: tooltipStrings),
+        expectEqual(ShelfTooltipSupport.text(forPile: singularPluralBoundary),
                     "4 items: 1 image, 3 files",
                     "singular and plural forms are chosen per kind, not for the pile as a whole")
 

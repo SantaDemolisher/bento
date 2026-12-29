@@ -9,7 +9,6 @@ import UniformTypeIdentifiers
 struct ScreenshotEditorView: View {
     @ObservedObject var model: ScreenshotEditorModel
     let controller: ScreenshotEditorController
-    @ObservedObject private var l10n = L10n.shared
     @StateObject private var keyboard = ScreenshotShortcutContext()
 
     @FocusState private var textFieldFocused: Bool
@@ -33,11 +32,11 @@ struct ScreenshotEditorView: View {
     @AppStorage(AppFeature.shelf.availabilityKey) private var shelfAvailable = false
 
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
+        FeatureStrings.screenshot
     }
 
     private var recentCapturesTitle: String {
-        FeatureStrings.recentCaptures(l10n.language).title
+        FeatureStrings.recentCaptures.title
     }
 
     var body: some View {
@@ -797,8 +796,8 @@ struct ScreenshotEditorView: View {
         }
         .buttonStyle(.borderless)
         .tint(.accentColor)
-        .screenshotSafeHelp(l10n.s.qrResultTitle)
-        .accessibilityLabel(l10n.s.qrResultTitle)
+        .screenshotSafeHelp(L10n.s.qrResultTitle)
+        .accessibilityLabel(L10n.s.qrResultTitle)
     }
 
     // MARK: - Action cluster (top right)

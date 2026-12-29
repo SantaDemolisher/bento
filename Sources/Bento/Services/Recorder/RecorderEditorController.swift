@@ -533,7 +533,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
 
     private func reportPresetImageFailure() {
         QuickToolHUD.show(icon: "photo",
-                         message: FeatureStrings.recorder(L10n.shared.language).imageImportFailed)
+                         message: FeatureStrings.recorder.imageImportFailed)
     }
 
     /// The edit lives next to the master, so reopening a recording finds it
@@ -936,7 +936,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
                                       glyph: "\u{25A3}")
             }
         case .blur:
-            let label = FeatureStrings.recorder(L10n.shared.language).blurLaneLabel
+            let label = FeatureStrings.recorder.blurLaneLabel
             return document.blurs.map {
                 RecorderZoomLane.Item(id: $0.id,
                                       start: $0.start,
@@ -1068,7 +1068,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         beginInteraction()
         let start = max(0, min(time, max(0, duration - 0.4)))
         let overlay = RecorderTextOverlay(
-            text: FeatureStrings.recorder(L10n.shared.language).textPlaceholder,
+            text: FeatureStrings.recorder.textPlaceholder,
             start: start,
             end: min(duration, start + RecorderTextOverlay.defaultLength))
         var next = document
@@ -1123,7 +1123,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
             }
             guard let imported else {
                 QuickToolHUD.show(icon: "photo",
-                                 message: FeatureStrings.recorder(L10n.shared.language).imageImportFailed)
+                                 message: FeatureStrings.recorder.imageImportFailed)
                 return
             }
             self.beginInteraction()
@@ -1372,7 +1372,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     var takeID: UUID { model.take.id }
 
     private var strings: RecorderFeatureStrings {
-        FeatureStrings.recorder(L10n.shared.language)
+        FeatureStrings.recorder
     }
 
     init(take: RecorderTakeStore.Take) {

@@ -7,7 +7,6 @@ import SwiftUI
 /// full self-uninstall. Both actions are confirmation-gated and scoped entirely
 /// to this app (see `SelfUninstall`).
 struct AdvancedSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @State private var showClearConfirm = false
     @State private var showUninstallConfirm = false
     @State private var uninstallFailed = false
@@ -21,7 +20,7 @@ struct AdvancedSettings: View {
     @State private var showConfigFileConfirm = false
 
     private var backup: BackupFeatureStrings {
-        FeatureStrings.backup(l10n.language)
+        FeatureStrings.backup
     }
 
     var body: some View {
@@ -63,34 +62,34 @@ struct AdvancedSettings: View {
                 }
             }
 
-            Section(l10n.s.advancedResetSection) {
-                Caption(l10n.s.advancedResetDescription)
-                Button(l10n.s.advancedClearButton, systemImage: "lock.slash", role: .destructive) {
+            Section(L10n.s.advancedResetSection) {
+                Caption(L10n.s.advancedResetDescription)
+                Button(L10n.s.advancedClearButton, systemImage: "lock.slash", role: .destructive) {
                     showClearConfirm = true
                 }
                 .disabled(working)
                 if cleared == true {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(l10n.s.advancedCleared).captionStyle(.green)
+                        Text(L10n.s.advancedCleared).captionStyle(.green)
                     }
                 } else if cleared == false {
-                    Caption(l10n.s.advancedClearFailed, .orange)
+                    Caption(L10n.s.advancedClearFailed, .orange)
                 }
             }
 
-            Section(l10n.s.advancedUninstallSection) {
-                Caption(l10n.s.advancedUninstallDescription)
-                Button(l10n.s.advancedUninstallButton, systemImage: "trash", role: .destructive) {
+            Section(L10n.s.advancedUninstallSection) {
+                Caption(L10n.s.advancedUninstallDescription)
+                Button(L10n.s.advancedUninstallButton, systemImage: "trash", role: .destructive) {
                     showUninstallConfirm = true
                 }
                 .disabled(working)
             }
         }
         .formStyle(.grouped)
-        .alert(l10n.s.advancedClearConfirmTitle, isPresented: $showClearConfirm) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
-            Button(l10n.s.advancedClearButton, role: .destructive) {
+        .alert(L10n.s.advancedClearConfirmTitle, isPresented: $showClearConfirm) {
+            Button(L10n.s.uninstallerCancel, role: .cancel) {}
+            Button(L10n.s.advancedClearButton, role: .destructive) {
                 working = true
                 cleared = nil
                 SelfUninstall.clearPermissions { succeeded in
@@ -99,11 +98,11 @@ struct AdvancedSettings: View {
                 }
             }
         } message: {
-            Text(l10n.s.advancedClearConfirmBody)
+            Text(L10n.s.advancedClearConfirmBody)
         }
-        .alert(l10n.s.advancedUninstallConfirmTitle, isPresented: $showUninstallConfirm) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
-            Button(l10n.s.advancedUninstallButton, role: .destructive) {
+        .alert(L10n.s.advancedUninstallConfirmTitle, isPresented: $showUninstallConfirm) {
+            Button(L10n.s.uninstallerCancel, role: .cancel) {}
+            Button(L10n.s.advancedUninstallButton, role: .destructive) {
                 working = true
                 SelfUninstall.uninstallCompletely { body in
                     working = false
@@ -115,15 +114,15 @@ struct AdvancedSettings: View {
                 }
             }
         } message: {
-            Text(l10n.s.advancedUninstallConfirmBody)
+            Text(L10n.s.advancedUninstallConfirmBody)
         }
-        .alert(l10n.s.advancedUninstallFailedTitle, isPresented: $uninstallFailed) {
+        .alert(L10n.s.advancedUninstallFailedTitle, isPresented: $uninstallFailed) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(uninstallFailedBody)
         }
         .alert(backup.importConfirmTitle, isPresented: $showImportConfirm) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) { pendingImport = nil }
+            Button(L10n.s.uninstallerCancel, role: .cancel) { pendingImport = nil }
             Button(backup.importAction) {
                 if let pendingImport {
                     SettingsBackup.applyAndRelaunch(settings: pendingImport)
@@ -138,7 +137,7 @@ struct AdvancedSettings: View {
             Text([body, routineNotice, configNotice].compactMap { $0 }.joined(separator: "\n\n"))
         }
         .alert(backup.configFileConfirmTitle, isPresented: $showConfigFileConfirm) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
+            Button(L10n.s.uninstallerCancel, role: .cancel) {}
             Button(backup.configFileAction) {
                 exported = SettingsBackup.writeConfigFile()
             }

@@ -14,7 +14,6 @@ struct UpdatePreviewView: View {
     var onUpdate: () -> Void
     var onCancel: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
     @State private var skipNextTime = false
 
     private var release: ReleaseNotes {
@@ -27,7 +26,7 @@ struct UpdatePreviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(l10n.s.tabReleaseNotes)
+                Text(L10n.s.tabReleaseNotes)
                     .font(.system(size: 22, weight: .bold))
                 Spacer()
             }
@@ -47,13 +46,13 @@ struct UpdatePreviewView: View {
             Divider()
 
             HStack(spacing: 12) {
-                Toggle(FeatureStrings.whatsNew(l10n.language).skipPreviewCheckbox, isOn: $skipNextTime)
+                Toggle(FeatureStrings.whatsNew.skipPreviewCheckbox, isOn: $skipNextTime)
                     .toggleStyle(.checkbox)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button(l10n.s.uninstallerCancel) { onCancel() }
+                Button(L10n.s.uninstallerCancel) { onCancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(l10n.s.updateInstallButton) {
+                Button(L10n.s.updateInstallButton) {
                     // Saved only on Update: ticking the box and then cancelling
                     // must not turn the next update into a silent install.
                     if skipNextTime {
@@ -112,8 +111,6 @@ struct ReleaseNotesContent: View {
 struct ReleaseNoteSections: View {
     let sections: [ReleaseNoteSection]
 
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
         if sections.isEmpty {
             fallbackNote
@@ -130,7 +127,7 @@ struct ReleaseNoteSections: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 18, alignment: .center)
-            Text(l10n.s.obWhatsNewFallback)
+            Text(L10n.s.obWhatsNewFallback)
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

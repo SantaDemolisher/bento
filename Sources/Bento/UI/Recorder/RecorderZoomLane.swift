@@ -237,7 +237,7 @@ struct RecorderZoomLane: NSViewRepresentable {
             guard let hit = segment(at: point) else { return nil }
             model?.selectLaneItem(kind, id: hit.segment.id)
             let menu = NSMenu()
-            menu.addItem(NSMenuItem(title: FeatureStrings.recorder(L10n.shared.language).removeZoom,
+            menu.addItem(NSMenuItem(title: FeatureStrings.recorder.removeZoom,
                                     action: #selector(removeFromMenu),
                                     keyEquivalent: ""))
             menu.items.forEach { $0.target = self }

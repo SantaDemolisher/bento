@@ -20,7 +20,7 @@ struct NotchAgentQuestionCard: View {
     @FocusState private var typing: Bool
 
     private static let padding = CGSize(width: 12, height: 10)
-    private let text = AgentSessionStrings.enUS
+    private let text = FeatureStrings.agentSessions
 
     private var draft: AgentQuestionRequest.Draft { request.drafts[request.step] }
     private var key: String { "\(request.id).\(request.step)" }

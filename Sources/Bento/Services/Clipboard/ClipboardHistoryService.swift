@@ -456,7 +456,7 @@ final class ClipboardHistoryService: ObservableObject {
                          onDeferredResults: (() -> Void)? = nil) -> [ClipboardHistoryEntry] {
         // One ranking pass over a large history of long texts costs real time, and SwiftUI asks for
         // the filtered list many times per render.
-        let imageLabel = FeatureStrings.clipboard(L10n.shared.language).imageEntryLabel
+        let imageLabel = FeatureStrings.clipboard.imageEntryLabel
         if let cache = filterCache[surface], cache.query == query,
            cache.stamp == entriesStamp, cache.imageLabel == imageLabel {
             return cache.result
@@ -1316,7 +1316,7 @@ final class ClipboardHistoryService: ObservableObject {
                                              .fullSizeContentView, .nonactivatingPanel],
                                  backing: .buffered,
                                  defer: false)
-        panel.title = FeatureStrings.clipboard(L10n.shared.language).title
+        panel.title = FeatureStrings.clipboard.title
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
         panel.standardWindowButton(.closeButton)?.isHidden = true

@@ -36,7 +36,7 @@ enum SettingsWindowTests {
         mainMenu.addItem(NSMenuItem())
         mainMenu.items[0].submenu = NSMenu(title: "Test")
         let host = NSMenuItem()
-        let navigationMenu = SettingsWindow.navigationMenu(language: .enUS)
+        let navigationMenu = SettingsWindow.navigationMenu()
         host.submenu = navigationMenu
         mainMenu.addItem(host)
         app.mainMenu = mainMenu
@@ -136,13 +136,11 @@ enum SettingsWindowTests {
         expect(MouseNavigationKeys.candidates(for: .back).map(\.character) == ["["],
                "the declared bracket is looked for once when nothing moved it")
 
-        for language in AppLanguage.allCases {
-            let strings = SettingsNavigationStrings.localized(language)
-            expect(!strings.go.isEmpty && !strings.back.isEmpty && !strings.forward.isEmpty,
-                   "Settings navigation menu is translated for \(language.rawValue)")
-            expect(!strings.showSidebar.isEmpty && !strings.hideSidebar.isEmpty
-                       && strings.showSidebar != strings.hideSidebar,
-                   "the sidebar button names both of its actions in \(language.rawValue)")
-        }
+        let strings = FeatureStrings.settingsNavigation
+        expect(!strings.go.isEmpty && !strings.back.isEmpty && !strings.forward.isEmpty,
+               "Settings navigation menu is translated")
+        expect(!strings.showSidebar.isEmpty && !strings.hideSidebar.isEmpty
+                   && strings.showSidebar != strings.hideSidebar,
+               "the sidebar button names both of its actions")
     }
 }

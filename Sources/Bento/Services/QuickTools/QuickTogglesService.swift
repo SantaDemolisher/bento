@@ -109,13 +109,13 @@ final class QuickTogglesService: ObservableObject {
     /// the Trash.
     func emptyTrash() {
         guard available, states[.emptyTrash] != .running else { return }
-        let strings = FeatureStrings.quickToggles(L10n.shared.language)
+        let strings = FeatureStrings.quickToggles
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = strings.emptyTrashConfirmTitle
         alert.informativeText = strings.emptyTrashConfirmMessage
         alert.addButton(withTitle: strings.emptyTrashConfirmButton)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.addButton(withTitle: L10n.s.uninstallerCancel)
         let island = NotchService.shared.presentationWindow
         let fromIsland = island?.isVisible == true
             && (NSApp.currentEvent?.window === island || NSApp.keyWindow === island)

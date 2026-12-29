@@ -283,7 +283,7 @@ final class NotchLyricsService: ObservableObject {
         panel.allowedContentTypes = [UTType(filenameExtension: "lrc") ?? .plainText, .plainText]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = FeatureStrings.notchMusicExtras(L10n.shared.language).importHint
+        panel.message = FeatureStrings.notchMusicExtras.importHint
         // An attached sheet moves/reskins a borderless island.
         panel.level = NSWindow.Level(rawValue: parent.level.rawValue + 1)
         // Like the sheet it replaces, it stays up while another app is active.

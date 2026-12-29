@@ -12,7 +12,7 @@ enum AgentSessionCommands {
 
     static func entries() -> [CommandBarEntry] {
         guard NotchAgentSupport.sectionShows() else { return [] }
-        let text = AgentSessionStrings.language(L10n.shared.language)
+        let text = FeatureStrings.agentSessions
         var rows = [CommandBarEntry(id: "action.agentSessions.show", title: text.commandShow, subtitle: "Agents",
                                     keywords: "claude code codex sessions agents island notch waiting permission",
                                     icon: .symbol("sparkles.rectangle.stack")) { _ in

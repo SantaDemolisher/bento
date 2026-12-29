@@ -55,7 +55,7 @@ enum CommandBarExpressions {
         let isCalculation: Bool
     }
 
-    /// Words that mean "convert into", across the languages the app speaks.
+    /// Words that mean "convert into", in the languages people type them in.
     /// Shared with the color converter. "in" is on the list and is also the
     /// inch symbol; the calculator's tokenizer resolves that collision by
     /// reading "in" as inches only right after a number.

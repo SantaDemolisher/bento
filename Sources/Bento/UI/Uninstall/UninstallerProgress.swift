@@ -29,16 +29,15 @@ struct UninstallerProgress: View {
     /// From the finished state on to the next app.
     let onAnother: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
 
     var body: some View {
         switch uninstaller.phase {
         case .empty: EmptyView()
-        case .scanning: busy(l10n.s.uninstallerScanning)
+        case .scanning: busy(L10n.s.uninstallerScanning)
         case .results: results
-        case .removing: busy(l10n.s.uninstallerRemoving)
+        case .removing: busy(L10n.s.uninstallerRemoving)
         case let .done(freed, failed): done(freed: freed, failed: failed)
         }
     }
@@ -61,7 +60,7 @@ struct UninstallerProgress: View {
             }
             // The launcher's own Esc and back button leave the search.
             if uninstaller.phase == .scanning, place != .launcher {
-                Button(l10n.s.uninstallerCancel, action: onCancel)
+                Button(L10n.s.uninstallerCancel, action: onCancel)
                     .controlSize(place.pick(.large, compact: .small))
             }
         }
@@ -110,7 +109,7 @@ struct UninstallerProgress: View {
                 Text(uninstaller.totalSize.fileSize)
                     .font(.system(size: place.pick(15, compact: 12), weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                Text(l10n.s.uninstallerFoundTitle)
+                Text(L10n.s.uninstallerFoundTitle)
                     .font(place.pick(.caption2, compact: .system(size: 9)))
                     .foregroundStyle(.secondary)
             }
@@ -139,7 +138,7 @@ struct UninstallerProgress: View {
         case .settings:
             List {
                 ForEach(groups, id: \.category) { group in
-                    Section(group.category.title(l10n.s)) { ForEach(group.items, content: row) }
+                    Section(group.category.title(L10n.s)) { ForEach(group.items, content: row) }
                 }
             }
             .listStyle(.inset)
@@ -157,7 +156,7 @@ struct UninstallerProgress: View {
     private var compactGroups: some View {
         ForEach(groups, id: \.category) { group in
             VStack(alignment: .leading, spacing: 4) {
-                Text(group.category.title(l10n.s).uppercased())
+                Text(group.category.title(L10n.s).uppercased())
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
                 ForEach(group.items, content: row)
@@ -196,8 +195,8 @@ struct UninstallerProgress: View {
                 Image(systemName: "folder")
             }
             .buttonStyle(.plain)
-            .help(l10n.s.cleanerRevealInFinder)
-            .accessibilityLabel(l10n.s.cleanerRevealInFinder)
+            .help(L10n.s.cleanerRevealInFinder)
+            .accessibilityLabel(L10n.s.cleanerRevealInFinder)
             Text(item.size.fileSize)
                 .font(.system(size: place.pick(11.5, compact: 10)))
                 .monospacedDigit()
@@ -210,9 +209,9 @@ struct UninstallerProgress: View {
     /// The file may belong to another app too. The panel is too narrow to spell that out.
     @ViewBuilder
     private var optionalMark: some View {
-        let label = Label(l10n.s.cleanerOptionalSection, systemImage: "questionmark.circle").foregroundStyle(.orange)
+        let label = Label(L10n.s.cleanerOptionalSection, systemImage: "questionmark.circle").foregroundStyle(.orange)
         if place == .panel {
-            label.labelStyle(.iconOnly).help(l10n.s.cleanerOptionalSection)
+            label.labelStyle(.iconOnly).help(L10n.s.cleanerOptionalSection)
         } else {
             label
         }
@@ -274,7 +273,7 @@ struct UninstallerProgress: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Label(String(format: l10n.s.uninstallerHomebrewPackageFormat, package.displayName),
+            Label(String(format: L10n.s.uninstallerHomebrewPackageFormat, package.displayName),
                   systemImage: "shippingbox")
                 .font(font)
                 .foregroundStyle(.secondary)
@@ -319,7 +318,7 @@ struct UninstallerProgress: View {
 
     private var selectAll: some View {
         MixedStateCheckbox(
-            title: l10n.s.uninstallerSelectAll,
+            title: L10n.s.uninstallerSelectAll,
             isOn: uninstaller.bulkSelection == .all,
             isMixed: uninstaller.bulkSelection == .some,
             isEnabled: !uninstaller.isRemoving && !uninstaller.items.isEmpty,
@@ -330,7 +329,7 @@ struct UninstallerProgress: View {
     }
 
     private var selectedCount: some View {
-        Text(String(format: l10n.s.uninstallerSelectedFormat,
+        Text(String(format: L10n.s.uninstallerSelectedFormat,
                     uninstaller.items.filter(\.include).count, uninstaller.items.count))
             .font(.system(size: place.pick(12, compact: 11), weight: .medium))
     }
@@ -355,13 +354,13 @@ struct UninstallerProgress: View {
     }
 
     private var cancelButton: some View {
-        Button(l10n.s.uninstallerCancel, action: onCancel)
+        Button(L10n.s.uninstallerCancel, action: onCancel)
             .controlSize(place.pick(.regular, compact: .small))
             .disabled(place != .launcher && uninstaller.isRemovingWithHomebrew)
     }
 
     private var removeButton: some View {
-        let title = uninstaller.selectedHomebrewPackage == nil ? l10n.s.uninstallerRemove : l10n.s.homebrewUninstall
+        let title = uninstaller.selectedHomebrewPackage == nil ? L10n.s.uninstallerRemove : L10n.s.homebrewUninstall
         return Button(action: onRemove) {
             if place == .settings {
                 Text(title)
@@ -385,9 +384,9 @@ struct UninstallerProgress: View {
             Image(systemName: UninstallerSupport.doneSymbol(hasLeftovers: !failed.isEmpty))
                 .font(.system(size: place.pick(54, 32, 28)))
                 .foregroundStyle(failed.isEmpty ? .green : .orange)
-            Text(l10n.s.uninstallerDoneTitle)
+            Text(L10n.s.uninstallerDoneTitle)
                 .font(.system(size: place.pick(20, 14, 13), weight: .bold))
-            Text(String(format: l10n.s.uninstallerFreedFormat, freed.fileSize))
+            Text(String(format: L10n.s.uninstallerFreedFormat, freed.fileSize))
                 .font(.system(size: place.pick(13, compact: 11)))
                 .foregroundStyle(.secondary)
             if !failed.isEmpty {
@@ -395,7 +394,7 @@ struct UninstallerProgress: View {
                     .frame(maxWidth: place.pick(360, compact: .infinity))
                     .padding(.horizontal, place.pick(0, 0, 17))
             }
-            Button(l10n.s.uninstallerAnother, action: onAnother)
+            Button(L10n.s.uninstallerAnother, action: onAnother)
                 .buttonStyle(.borderedProminent)
                 .controlSize(place.pick(.large, compact: .small))
                 .padding(.top, place.pick(6, compact: 0))
@@ -411,8 +410,6 @@ struct UninstallerDropZone: View {
     let place: UninstallerPlace
     let isTargeted: Bool
 
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: place.pick(18, compact: 12), style: .continuous)
         shape
@@ -427,9 +424,9 @@ struct UninstallerDropZone: View {
                     Image(systemName: place.pick("trash.square", compact: "arrow.down.app"))
                         .font(.system(size: place.pick(44, compact: 28), weight: .light))
                         .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
-                    Text(l10n.s.uninstallerDropTitle)
+                    Text(L10n.s.uninstallerDropTitle)
                         .font(.system(size: place.pick(16, compact: 12), weight: .semibold))
-                    Text(l10n.s.uninstallerDropSubtitle)
+                    Text(L10n.s.uninstallerDropSubtitle)
                         .font(.system(size: place.pick(12, compact: 10)))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -443,7 +440,7 @@ struct UninstallerDropZone: View {
 extension View {
     /// Homebrew removes an app its own way, so that is asked about first.
     func uninstallerHomebrewAlert(_ pending: Binding<AppUninstaller.HomebrewRemovalConfirmation?>) -> some View {
-        let strings = L10n.shared.s
+        let strings = L10n.s
         return alert(strings.homebrewConfirmUninstallTitle,
                      isPresented: Binding(get: { pending.wrappedValue != nil },
                                           set: { if !$0 { pending.wrappedValue = nil } }),

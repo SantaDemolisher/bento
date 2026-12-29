@@ -9,19 +9,18 @@ struct NotchUpdateControl: View {
     @ObservedObject private var updates = UpdateService.shared
     let action: () -> Void
     var compact = false
-    @ObservedObject private var l10n = L10n.shared
 
     @ViewBuilder var body: some View {
         switch updates.state {
         case let .available(version):
             let tint: Color = UpdateServiceSupport.SemanticVersion(raw: version)?.isPrerelease == true ? .orange : .blue
-            let title = "\(l10n.s.updateBannerTitle), \(l10n.s.versionPrefix) \(version)"
+            let title = "\(L10n.s.updateBannerTitle), \(L10n.s.versionPrefix) \(version)"
             Button(action: action) {
                 Group {
                     if compact {
                         Image(systemName: "arrow.down.circle.fill")
                     } else {
-                        Label(l10n.s.updateBannerAction, systemImage: "arrow.down.circle.fill")
+                        Label(L10n.s.updateBannerAction, systemImage: "arrow.down.circle.fill")
                     }
                 }
                 .font(.system(size: 11, weight: .semibold))
@@ -34,11 +33,11 @@ struct NotchUpdateControl: View {
             .fixedSize()
             .help(title)
             .accessibilityLabel(title)
-            .accessibilityHint(l10n.s.updateBannerAction)
+            .accessibilityHint(L10n.s.updateBannerAction)
         case let .downloading(progress):
-            progressIndicator(title: l10n.s.updateDownloading, fraction: progress)
+            progressIndicator(title: L10n.s.updateDownloading, fraction: progress)
         case .installing:
-            progressIndicator(title: l10n.s.updateInstalling)
+            progressIndicator(title: L10n.s.updateInstalling)
         default:
             EmptyView()
         }

@@ -10,7 +10,6 @@ struct NotchMixerView: View {
     let size: CGSize
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var input = AudioInputDeviceManager.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.mixerAppArrangement) private var arrangementValue = ""
     @AppStorage(DefaultsKey.mixerHideInactiveApps) private var hideInactiveApps = false
     @State private var showingOptions = false
@@ -61,7 +60,7 @@ struct NotchMixerView: View {
         // camera where they fit, so the faders take the whole page.
         .notchBand(leading: { NotchOutputDeviceMenu(inBand: true) }, trailing: {
             NotchIconButton(symbol: showingOptions ? "xmark" : "slider.horizontal.3",
-                            title: showingOptions ? l10n.s.menuClose : l10n.s.keepAwakeOptions,
+                            title: showingOptions ? L10n.s.menuClose : L10n.s.keepAwakeOptions,
                             selected: showingOptions, action: toggleOptions)
         })
         .onAppear { mixer.refreshApps() }
@@ -86,11 +85,11 @@ struct NotchMixerView: View {
 
     @ViewBuilder private var desk: some View {
         if !AppVolumeMixer.isSupported {
-            NotchEmptyView(symbol: NotchModule.mixer.symbol, message: l10n.s.mixerUnavailable)
+            NotchEmptyView(symbol: NotchModule.mixer.symbol, message: L10n.s.mixerUnavailable)
         } else if mixer.needsPermission {
             permission
         } else if apps.isEmpty {
-            NotchEmptyView(symbol: NotchModule.mixer.symbol, message: l10n.s.mixerEmpty)
+            NotchEmptyView(symbol: NotchModule.mixer.symbol, message: L10n.s.mixerEmpty)
         } else {
             let apps = apps
             let ids = apps.compactMap(\.persistenceID)
@@ -115,7 +114,7 @@ struct NotchMixerView: View {
                             updateArrangement { $0.move(source, to: target, after: after, visibleIDs: ids) }
                         },
                         sideways: true))
-                    .help(app.name + "\n" + FeatureStrings.mixer(l10n.language).arrange)
+                    .help(app.name + "\n" + FeatureStrings.mixer.arrange)
             }
         }
     }
@@ -140,9 +139,9 @@ struct NotchMixerView: View {
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
-                Text(l10n.s.mixerPermissionBody).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(L10n.s.mixerPermissionBody).font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button(l10n.s.permissionOpenSettings) { Permissions.shared.openAudioCaptureSettings() }
+                Button(L10n.s.permissionOpenSettings) { Permissions.shared.openAudioCaptureSettings() }
                     .buttonStyle(.bordered).controlSize(.small)
             }
         }
@@ -193,7 +192,6 @@ private struct NotchMasterFader: View {
     let height: CGFloat
     @Binding var editingVolumeID: String?
     @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var level: Double? { mixer.systemOutputVolume.map { mixer.systemOutputMuted == true ? 0 : $0 } }
     private var muted: Bool { mixer.systemOutputMuted == true }
@@ -220,19 +218,19 @@ private struct NotchMasterFader: View {
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 14))
             .disabled(!mixer.canToggleOutputMute)
-            .accessibilityLabel(muted ? l10n.s.actionUnmute : l10n.s.actionMute)
+            .accessibilityLabel(muted ? L10n.s.actionUnmute : L10n.s.actionMute)
             if let level {
                 NotchLevelSlider(value: Binding(get: { level }, set: { adjustOutput(volume: $0) }),
-                                 label: l10n.s.mixerSystemOutputTitle, tint: PanelSectionID.mixer.accent,
+                                 label: L10n.s.mixerSystemOutputTitle, tint: PanelSectionID.mixer.accent,
                                  vertical: true, trackThickness: 28)
                     .frame(width: 40, height: NotchMixerFaderLayout.trackHeight(in: height))
                 NotchEditablePercent(percent: MixerRoutingSupport.displayPercent(forVolume: level), maximum: 100,
                                      editorID: "notch-system-output", editingID: $editingVolumeID,
-                                     label: l10n.s.mixerSystemOutputTitle, height: 28) {
+                                     label: L10n.s.mixerSystemOutputTitle, height: 28) {
                     adjustOutput(volume: $0)
                 }
             } else {
-                Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(L10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -248,7 +246,6 @@ private struct NotchMicrophoneFader: View {
     @Binding var editingVolumeID: String?
     @ObservedObject private var input = AudioInputDeviceManager.shared
     @ObservedObject private var micMute = MicMuteService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -260,9 +257,9 @@ private struct NotchMicrophoneFader: View {
                     icon(micMute.controlSymbol).foregroundStyle(micMute.isMuted ? Color.red : Color.white)
                 }
                 .buttonStyle(NotchButtonStyle(cornerRadius: 14))
-                .accessibilityLabel(micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName)
+                .accessibilityLabel(micMute.isMuted ? L10n.s.micUnmuteName : L10n.s.micMuteName)
                 .accessibilityValue(micMute.warning?.message ?? "")
-                .help(micMute.warning?.message ?? l10n.s.mixerInputTitle)
+                .help(micMute.warning?.message ?? L10n.s.mixerInputTitle)
             } else {
                 icon(input.inputVolume == 0 ? "mic.slash.fill" : "mic.fill").foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -270,12 +267,12 @@ private struct NotchMicrophoneFader: View {
             if let volume = input.inputVolume {
                 let valueLabel = MixerRoutingSupport.inputPercentText(forVolume: volume)
                 NotchLevelSlider(value: Binding(get: { volume }, set: { input.setInputVolume($0) }),
-                                 label: l10n.s.mixerInputTitle, vertical: true, trackThickness: 28, valueLabel: valueLabel)
+                                 label: L10n.s.mixerInputTitle, vertical: true, trackThickness: 28, valueLabel: valueLabel)
                     .frame(width: 40, height: NotchMixerFaderLayout.trackHeight(in: height))
                     .disabled(micMute.isMuted)
                 NotchEditablePercent(percent: MixerRoutingSupport.displayPercent(forVolume: volume), maximum: 100,
                                      editorID: "notch-microphone-fader", editingID: $editingVolumeID,
-                                     label: l10n.s.mixerInputTitle, valueLabel: valueLabel, inputVolume: volume, height: 28) {
+                                     label: L10n.s.mixerInputTitle, valueLabel: valueLabel, inputVolume: volume, height: 28) {
                     input.setInputVolume($0)
                 }
                 .disabled(micMute.isMuted)
@@ -309,9 +306,8 @@ private struct NotchOutputDeviceMenu: View {
     /// short beside the camera and whole across a full row.
     var inBand = false
     @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var l10n = L10n.shared
     private var deviceName: String {
-        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerOutputUnavailable
+        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? L10n.s.mixerOutputUnavailable
     }
 
     private var current: String { mixer.outputSwitchError ?? deviceName }
@@ -325,13 +321,13 @@ private struct NotchOutputDeviceMenu: View {
 
     var body: some View {
         if inBand {
-            NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 9) {
+            NotchMenuButton(title: L10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 9) {
                 NotchBandMenuLabel(title: current)
             }
             .help(current)
             .accessibilityValue(current)
         } else {
-            NotchDeviceMenu(title: l10n.s.mixerSystemOutputTitle, current: current,
+            NotchDeviceMenu(title: L10n.s.mixerSystemOutputTitle, current: current,
                             width: width, lines: lines, alignment: lines > 1 ? .center : .trailing,
                             items: items)
         }
@@ -347,15 +343,14 @@ private struct NotchMixerOptions: View {
     @ObservedObject private var input = AudioInputDeviceManager.shared
     @ObservedObject private var audioPriority = AudioPriorityService.shared
     @ObservedObject private var micMute = MicMuteService.shared
-    @ObservedObject private var l10n = L10n.shared
     private var outputDevices: [MixerOutputDevice] { mixer.outputDevices.filter(\.canBeDefaultOutput) }
     private var soundEffectsDevices: [MixerOutputDevice] { mixer.outputDevices.filter(\.canBeDefaultSystemOutput) }
     private var soundEffectsName: String {
-        mixer.outputDevices.first(where: { $0.uid == mixer.currentSystemSoundOutputDeviceUID })?.name ?? l10n.s.mixerOutputUnavailable
+        mixer.outputDevices.first(where: { $0.uid == mixer.currentSystemSoundOutputDeviceUID })?.name ?? L10n.s.mixerOutputUnavailable
     }
     private var microphoneName: String {
-        guard let uid = selectedMicrophoneUID else { return l10n.s.mixerOutputDefault }
-        return input.inputDevices.first(where: { $0.uid == uid })?.name ?? l10n.s.mixerInputUnavailable
+        guard let uid = selectedMicrophoneUID else { return L10n.s.mixerOutputDefault }
+        return input.inputDevices.first(where: { $0.uid == uid })?.name ?? L10n.s.mixerInputUnavailable
     }
     private var selectedMicrophoneUID: String? {
         MixerRoutingSupport.selectedInputDeviceUID(
@@ -368,16 +363,16 @@ private struct NotchMixerOptions: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
-                    row(l10n.s.mixerSystemOutputTitle, symbol: "speaker.wave.2") { NotchOutputDeviceMenu(width: 200) }
+                    row(L10n.s.mixerSystemOutputTitle, symbol: "speaker.wave.2") { NotchOutputDeviceMenu(width: 200) }
                     if outputDevices.isEmpty {
-                        message(l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
+                        message(L10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
                     }
                     if let error = mixer.outputSwitchError {
-                        message(String(format: l10n.s.mixerSystemOutputErrorFormat, error),
+                        message(String(format: L10n.s.mixerSystemOutputErrorFormat, error),
                                 systemImage: "exclamationmark.triangle")
                     }
-                    row(l10n.s.mixerSoundEffectsOutputTitle, symbol: "bell") {
-                        NotchDeviceMenu(title: l10n.s.mixerSoundEffectsOutputTitle, current: soundEffectsName,
+                    row(L10n.s.mixerSoundEffectsOutputTitle, symbol: "bell") {
+                        NotchDeviceMenu(title: L10n.s.mixerSoundEffectsOutputTitle, current: soundEffectsName,
                                         width: 200, lines: 1, alignment: .trailing,
                                         items: soundEffectsDevices.map { device in
                                             NotchMenuItem(title: device.name,
@@ -387,7 +382,7 @@ private struct NotchMixerOptions: View {
                                         })
                     }
                     if soundEffectsDevices.isEmpty {
-                        message(l10n.s.mixerSystemOutputNoDevices, systemImage: "bell.slash")
+                        message(L10n.s.mixerSystemOutputNoDevices, systemImage: "bell.slash")
                     }
                     microphone
                 }
@@ -402,9 +397,9 @@ private struct NotchMixerOptions: View {
     }
 
     @ViewBuilder private var microphone: some View {
-        row(l10n.s.mixerInputTitle, symbol: micMute.controlSymbol) {
-            NotchDeviceMenu(title: l10n.s.mixerInputTooltip, current: microphoneName, width: 200, lines: 1, alignment: .trailing,
-                            items: [NotchMenuItem(title: l10n.s.mixerOutputDefault, checked: selectedMicrophoneUID == nil) {
+        row(L10n.s.mixerInputTitle, symbol: micMute.controlSymbol) {
+            NotchDeviceMenu(title: L10n.s.mixerInputTooltip, current: microphoneName, width: 200, lines: 1, alignment: .trailing,
+                            items: [NotchMenuItem(title: L10n.s.mixerOutputDefault, checked: selectedMicrophoneUID == nil) {
                                 guard !audioPriority.inputPriorityEnabled else { return }
                                 input.setPreferredInputDeviceUID(nil)
                             }] + input.inputDevices.map { device in
@@ -417,7 +412,7 @@ private struct NotchMixerOptions: View {
                                 }
                             } + (!audioPriority.inputPriorityEnabled
                                  && input.preferredUnavailable && input.preferredInputDeviceUID != nil
-                                 ? [NotchMenuItem(title: l10n.s.mixerInputUnavailable, checked: true)] : []))
+                                 ? [NotchMenuItem(title: L10n.s.mixerInputUnavailable, checked: true)] : []))
         }
         if let volume = input.inputVolume {
             let valueLabel = MixerRoutingSupport.inputPercentText(forVolume: volume)
@@ -433,7 +428,7 @@ private struct NotchMixerOptions: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 6))
-                    .accessibilityLabel(micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName)
+                    .accessibilityLabel(micMute.isMuted ? L10n.s.micUnmuteName : L10n.s.micMuteName)
                 } else {
                     Image(systemName: volume == 0 ? "mic.slash.fill" : "mic.fill")
                         .font(.system(size: 11, weight: .medium))
@@ -442,12 +437,12 @@ private struct NotchMixerOptions: View {
                         .accessibilityHidden(true)
                 }
                 NotchLevelSlider(value: Binding(get: { volume }, set: { input.setInputVolume($0) }),
-                                 label: l10n.s.mixerInputTitle, valueLabel: valueLabel)
+                                 label: L10n.s.mixerInputTitle, valueLabel: valueLabel)
                     .frame(height: 22)
                     .disabled(micMute.isMuted)
                 NotchEditablePercent(percent: MixerRoutingSupport.displayPercent(forVolume: volume), maximum: 100,
                                      editorID: "notch-microphone-input", editingID: $editingVolumeID,
-                                     label: l10n.s.mixerInputTitle, valueLabel: valueLabel, inputVolume: volume) {
+                                     label: L10n.s.mixerInputTitle, valueLabel: valueLabel, inputVolume: volume) {
                     input.setInputVolume($0)
                 }
                 .disabled(micMute.isMuted)
@@ -455,11 +450,11 @@ private struct NotchMixerOptions: View {
             .frame(height: 22)
         }
         if input.inputDevices.isEmpty {
-            message(l10n.s.mixerInputNoDevices, systemImage: "mic.slash")
+            message(L10n.s.mixerInputNoDevices, systemImage: "mic.slash")
         } else if !audioPriority.inputPriorityEnabled, input.preferredUnavailable {
-            message(l10n.s.mixerInputFallback, systemImage: "mic.badge.xmark")
+            message(L10n.s.mixerInputFallback, systemImage: "mic.badge.xmark")
         } else if let lastError = input.lastError {
-            message(String(format: l10n.s.mixerInputErrorFormat, lastError), systemImage: "exclamationmark.triangle")
+            message(String(format: L10n.s.mixerInputErrorFormat, lastError), systemImage: "exclamationmark.triangle")
         }
         if let warning = micMute.warning {
             message(warning.message, systemImage: "exclamationmark.triangle")
@@ -495,17 +490,16 @@ private struct NotchAppFader: View {
     let moveBack: (() -> Void)?
     let moveForward: (() -> Void)?
     @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var strings: MixerFeatureStrings { FeatureStrings.mixer(l10n.language) }
+    private var strings: MixerFeatureStrings { FeatureStrings.mixer }
     private var percent: Int { MixerRoutingSupport.displayPercent(forVolume: app.volume) }
-    private var sharingStrings: MixerScreenSharingStrings { .localized(l10n.language) }
+    private var sharingStrings: MixerScreenSharingStrings { FeatureStrings.mixerScreenSharing }
     private var boosting: Bool { percent > 100 }
     private var muted: Bool { app.volume <= 0.001 }
     private var routed: Bool { !app.isBypassed && app.selectedOutputDeviceUID != nil }
     private var routeDescription: String {
-        if app.outputDeviceUnavailable { return l10n.s.mixerOutputFallback }
+        if app.outputDeviceUnavailable { return L10n.s.mixerOutputFallback }
         return mixer.outputDevices.first(where: { $0.uid == app.selectedOutputDeviceUID })?.name
-            ?? l10n.s.mixerOutputUnavailable
+            ?? L10n.s.mixerOutputUnavailable
     }
 
     var body: some View {
@@ -524,7 +518,7 @@ private struct NotchAppFader: View {
                     }
                 }
             if app.isBypassed {
-                Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : l10n.s.mixerBypassedCaption)
+                Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : L10n.s.mixerBypassedCaption)
                     .font(.system(size: 9)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -552,8 +546,8 @@ private struct NotchAppFader: View {
                     .buttonStyle(NotchButtonStyle(cornerRadius: 5))
                     .opacity(percent == 100 ? 0 : 1)
                     .disabled(percent == 100)
-                    .help(l10n.s.mixerResetTooltip)
-                    .accessibilityLabel(l10n.s.mixerResetTooltip)
+                    .help(L10n.s.mixerResetTooltip)
+                    .accessibilityLabel(L10n.s.mixerResetTooltip)
                 }
                 .overlay(alignment: .trailing) {
                     Button { mixer.toggleMute(app) } label: {
@@ -564,7 +558,7 @@ private struct NotchAppFader: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 5))
-                    .accessibilityLabel(muted ? l10n.s.actionUnmute : l10n.s.actionMute)
+                    .accessibilityLabel(muted ? L10n.s.actionUnmute : L10n.s.actionMute)
                 }
                 .frame(height: 28)
             }
@@ -642,30 +636,30 @@ private struct NotchAppFader: View {
         }
         if !app.isBypassed {
             if app.persistenceID != nil { Divider() }
-            Picker(l10n.s.mixerOutputTooltip, selection: outputSelection) {
-                Text(l10n.s.mixerOutputDefault).tag(MixerRoutingSupport.systemDefaultSelectionID)
+            Picker(L10n.s.mixerOutputTooltip, selection: outputSelection) {
+                Text(L10n.s.mixerOutputDefault).tag(MixerRoutingSupport.systemDefaultSelectionID)
                 ForEach(mixer.outputDevices) { device in
-                    Text(device.isDefault ? "\(device.name) (\(l10n.s.mixerOutputCurrent))" : device.name).tag(device.uid)
+                    Text(device.isDefault ? "\(device.name) (\(L10n.s.mixerOutputCurrent))" : device.name).tag(device.uid)
                 }
                 if let selected = app.selectedOutputDeviceUID,
                    MixerRoutingSupport.needsUnavailableOutputRow(selectedUID: selected,
                                                                  isUnavailable: app.outputDeviceUnavailable,
                                                                  listedUIDs: mixer.outputDevices.map(\.uid)) {
-                    Text(l10n.s.mixerOutputUnavailable).tag(selected)
+                    Text(L10n.s.mixerOutputUnavailable).tag(selected)
                 }
                 if mixer.outputDevices.contains(where: { MixerRoutingSupport.isAirPlaySentinel($0.uid) }) {
                     Divider()
-                    Text(l10n.s.mixerAirPlayChooseSpeaker).tag(MixerRoutingSupport.airPlaySpeakerChoiceID)
+                    Text(L10n.s.mixerAirPlayChooseSpeaker).tag(MixerRoutingSupport.airPlaySpeakerChoiceID)
                 }
             }
             .pickerStyle(.menu)
             Divider()
-            Button(l10n.s.mixerResetTooltip) { mixer.setVolume(1, for: app) }
+            Button(L10n.s.mixerResetTooltip) { mixer.setVolume(1, for: app) }
                 .disabled(percent == 100)
         }
         if app.persistenceID != nil {
             Divider()
-            Button(l10n.s.mixerHideFromList) { mixer.hideFromList(app) }
+            Button(L10n.s.mixerHideFromList) { mixer.hideFromList(app) }
         }
     }
 

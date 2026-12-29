@@ -105,11 +105,11 @@ enum ScreenCaptureTool: String, CaseIterable {
     /// choices are the only tool controls that belong under the chooser.
     var capturesAudio: Bool { self == .recording }
 
-    func settingsTitle(_ strings: Strings, language: AppLanguage) -> String {
+    func settingsTitle(_ strings: Strings) -> String {
         switch self {
-        case .screenshot: return FeatureStrings.screenshot(language).pageTitle
-        case .scrolling: return FeatureStrings.screenshot(language).scrollingCaptureTitle
-        case .recording: return FeatureStrings.recorder(language).pageTitle
+        case .screenshot: return FeatureStrings.screenshot.pageTitle
+        case .scrolling: return FeatureStrings.screenshot.scrollingCaptureTitle
+        case .recording: return FeatureStrings.recorder.pageTitle
         case .text: return strings.ocrName
         case .color: return strings.colorPickerName
         }
@@ -125,7 +125,6 @@ enum ScreenCaptureTool: String, CaseIterable {
 /// coordinate conversions between the window server, screens and image
 /// pixels, the annotation model and file naming.
 enum ScreenshotSupport {
-
     struct UnifiedCapturePolicy: Equatable {
         let freeze: Bool
         let includePointer: Bool

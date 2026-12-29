@@ -18,11 +18,3 @@ struct ClipboardRetentionStrings {
         }
     }
 }
-
-extension FeatureStrings {
-    static func clipboardRetention(_ language: AppLanguage) -> ClipboardRetentionStrings { .enUS }
-}
-
-extension ClipboardRetentionStrings {
-    static let enUS = ClipboardRetentionStrings()
-}

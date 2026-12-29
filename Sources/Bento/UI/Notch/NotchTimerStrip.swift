@@ -15,7 +15,6 @@ struct NotchTimerStrip: View {
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var calendar = NotchCalendarService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     private var geometry: NotchGeometry { displayGeometry ?? service.compactActivityGeometry }
     private var companion: NotchCompactActivity? { service.compactCompanion }
@@ -55,8 +54,8 @@ struct NotchTimerStrip: View {
                        alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(companion.map { NotchCompanionMark.label($0, language: l10n.language) }
-                                ?? FeatureStrings.notchActivities(l10n.language).phase(timer.session.phase))
+            .accessibilityLabel(companion.map { NotchCompanionMark.label($0) }
+                                ?? FeatureStrings.notchActivities.phase(timer.session.phase))
             Color.clear.frame(width: geometry.compactActivityCameraGap)
             if timer.session.isRunning {
                 TimelineView(.periodic(from: Date(timeIntervalSinceNow: NotchTimerSupport.tickScheduleOffset(
@@ -69,13 +68,13 @@ struct NotchTimerStrip: View {
         .padding(.horizontal, geometry.compactActivityHorizontalPadding)
         .padding(.top, geometry.compactActivityTopPadding)
         .buttonStyle(.plain)
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 
     private var reading: some View {
         let now = timer.now
         let text = NotchTimerSupport.compactText(for: timer.session, at: now,
-                                                 locale: Locale(identifier: l10n.language.rawValue))
+                                                 locale: Locale.english)
         return Button { service.openActivity(.timer) } label: {
             Group {
                 if geometry.compactActivityWingWidth >= 42 {
@@ -97,7 +96,7 @@ struct NotchTimerStrip: View {
                    alignment: .trailing)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel(FeatureStrings.notchActivities(l10n.language).phase(timer.session.phase))
+        .accessibilityLabel(FeatureStrings.notchActivities.phase(timer.session.phase))
         .accessibilityValue(NotchTimerSupport.clockText(for: timer.session, at: now))
     }
 }
@@ -179,23 +178,23 @@ struct NotchCompanionMark: View {
         }
     }
 
-    static func label(_ companion: NotchCompactActivity, language: AppLanguage) -> String {
+    static func label(_ companion: NotchCompactActivity) -> String {
         switch companion {
         case .downloads:
-            return FeatureStrings.notchFiles(language).downloadsTitle
+            return FeatureStrings.notchFiles.downloadsTitle
         case .agents:
             return working.map(\.displayName).joined(separator: ", ")
         case .calendar:
-            let text = FeatureStrings.notchCalendar(language)
+            let text = FeatureStrings.notchCalendar
             guard let countdown = NotchCalendarService.shared.countdown else { return text.title }
             return "\(countdown.ongoing ? text.ongoing : text.next): "
                 + NotchCalendarStrip.displayTitle(countdown.event, untitled: text.untitled)
         case .music:
             let playback = NotchMusicService.shared.playback
-            let title = playback?.track.title ?? FeatureStrings.radialMenu(language).mediaNowPlaying
+            let title = playback?.track.title ?? FeatureStrings.radialMenu.mediaNowPlaying
             return [title, playback?.track.artist].compactMap { $0 }.joined(separator: ", ")
         case .timer, .keepAwake, .watch:
-            return companion.title(language)
+            return companion.title
         }
     }
 }

@@ -7,12 +7,11 @@ import SwiftUI
 /// The quick toggles tab of the menu panel: one-click system actions, each an
 /// action row that can be hidden and reordered in the section's edit mode.
 struct QuickTogglesSection: View {
-    @ObservedObject private var l10n = L10n.shared
     var collapsible = true
 
     var body: some View {
         PanelSection(.toggles,
-                     title: FeatureStrings.quickToggles(l10n.language).pageTitle,
+                     title: FeatureStrings.quickToggles.pageTitle,
                      collapsible: collapsible,
                      supportsEditing: true,
                      resetAction: QuickToggleAction.resetPanelDefaults) { editing in
@@ -32,8 +31,6 @@ struct QuickTogglesSection: View {
 /// The toggles hosted inside the quick panel (⌃⌘V), replacing the grid like
 /// the other utilities do.
 struct PanelQuickTogglesView: View {
-    @ObservedObject private var l10n = L10n.shared
-
     var onClose: () -> Void
 
     var body: some View {
@@ -47,10 +44,10 @@ struct PanelQuickTogglesView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Label(FeatureStrings.quickToggles(l10n.language).pageTitle, systemImage: "togglepower")
+            Label(FeatureStrings.quickToggles.pageTitle, systemImage: "togglepower")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
+            PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
         }
     }
 }
@@ -78,7 +75,6 @@ extension QuickToggleAction: PanelRowItem {
 /// The shared row list: the menu panel tab and the quick panel host render
 /// the same actions, honoring the same order and per-item visibility.
 struct QuickTogglesList: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var toggles = QuickTogglesService.shared
     @ObservedObject private var micMute = MicMuteService.shared
     @ObservedObject private var brightness = BrightnessService.shared
@@ -104,21 +100,21 @@ struct QuickTogglesList: View {
 
     @ViewBuilder
     private func row(_ item: QuickToggleAction) -> some View {
-        let strings = FeatureStrings.quickToggles(l10n.language)
+        let strings = FeatureStrings.quickToggles
         switch item {
         case .darkMode:
             actionRow(item, colorScheme == .dark ? strings.darkModeToLight : strings.darkModeToDark,
                       strings.darkModeCaption, symbol: colorScheme == .dark ? "sun.max.fill" : "moon.fill",
                       action: toggles.toggleDarkMode)
         case .keyboardLight:
-            let text = FeatureStrings.brightness(l10n.language)
+            let text = FeatureStrings.brightness
             PanelToggleRow(title: text.keyboardLight, caption: text.keyboardLightCaption, systemImage: "keyboard",
                            isOn: Binding(get: { brightness.keyboardLightEnabled ?? false },
                                          set: { brightness.setKeyboardLightEnabled($0) }),
                            visibility: editing ? item.visibility : nil)
         case .micMute:
-            UtilityActionButton(title: micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName,
-                                caption: micMute.warning?.message ?? l10n.s.micMuteCaption,
+            UtilityActionButton(title: micMute.isMuted ? L10n.s.micUnmuteName : L10n.s.micMuteName,
+                                caption: micMute.warning?.message ?? L10n.s.micMuteCaption,
                                 systemImage: micMute.controlSymbol, visibility: editing ? item.visibility : nil,
                                 needsAttention: micMute.warning != nil, shortcut: .micMute, action: micMute.toggle)
         case .emptyTrash:
@@ -127,7 +123,7 @@ struct QuickTogglesList: View {
             actionRow(item, strings.emptyTrashTitle, strings.emptyTrashCaption, symbol: "trash",
                       action: toggles.emptyTrash)
         case .quitAllApps:
-            actionRow(item, strings.quitAllTitle, l10n.s.quitAppsCaption, symbol: "xmark.app", shortcut: .quitAll,
+            actionRow(item, strings.quitAllTitle, L10n.s.quitAppsCaption, symbol: "xmark.app", shortcut: .quitAll,
                       action: { toggles.showQuitApps() })
         case .ejectDisks:
             // Anything but the plain description is news: nothing to eject,
@@ -166,11 +162,11 @@ struct QuickTogglesList: View {
         // Automation consent never asks again by itself, so the row opens the
         // Automation pane instead.
         let need = state != .needsPermission ? nil
-            : PanelNeed(name: FeatureStrings.hub(l10n.language).permAutomationFinder,
-                        button: l10n.s.permissionOpenSettings, fix: Permissions.shared.openAutomationSettings)
+            : PanelNeed(name: FeatureStrings.hub.permAutomationFinder,
+                        button: L10n.s.permissionOpenSettings, fix: Permissions.shared.openAutomationSettings)
         return UtilityActionButton(
             title: title,
-            caption: state == .failed ? FeatureStrings.quickToggles(l10n.language).actionFailed : caption,
+            caption: state == .failed ? FeatureStrings.quickToggles.actionFailed : caption,
             systemImage: symbol, visibility: editing ? item.visibility : nil, need: need,
             captionStaysVisible: warns || state == .failed, shortcut: shortcut, action: action)
     }
@@ -184,10 +180,10 @@ struct QuickTogglesList: View {
 
     private func ejectCaption(_ strings: QuickToggleFeatureStrings) -> String {
         switch toggles.state(for: .ejectDisks) {
-        case .running: l10n.s.diskEjecting
-        case .failed: l10n.s.diskEjectFailed
+        case .running: L10n.s.diskEjecting
+        case .failed: L10n.s.diskEjectFailed
         case .needsPermission, .none:
-            toggles.ejectableVolumeCount() > 0 ? strings.ejectCaption : l10n.s.diskNoExternal
+            toggles.ejectableVolumeCount() > 0 ? strings.ejectCaption : L10n.s.diskNoExternal
         }
     }
 }

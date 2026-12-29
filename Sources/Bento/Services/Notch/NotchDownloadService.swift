@@ -88,7 +88,7 @@ final class NotchDownloadService: ObservableObject {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        panel.message = FeatureStrings.notchFiles(L10n.shared.language).downloadsHint
+        panel.message = FeatureStrings.notchFiles.downloadsHint
         let parent = folderPickerParent()
         let beganInNotch = parent != nil
         let requested = UUID()

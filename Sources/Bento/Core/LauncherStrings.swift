@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// The launcher's new words. English only, for every language, until Bento
-/// is translated.
+/// The launcher's new words.
 struct LauncherFeatureStrings {
     // Sources
     let sourceBrowserTabs = "Browser Tabs"
@@ -119,16 +118,4 @@ struct LauncherFeatureStrings {
     let settingsBrowsers = "Browsers"
     let settingsBrowsersNote = "Bookmarks and history are read from the browsers’ own files on this Mac. Open tabs need Automation access per browser; Safari also needs Full Disk Access."
     let settingsCurrencyNote = "Currency rates are fetched from frankfurter.app at most twice a day, only after you type a conversion."
-}
-
-extension LauncherFeatureStrings {
-    static let enUS = LauncherFeatureStrings()
-}
-
-extension FeatureStrings {
-    static func launcher(_ language: AppLanguage) -> LauncherFeatureStrings {
-        // English for every language until Bento is translated.
-        _ = language
-        return .enUS
-    }
 }

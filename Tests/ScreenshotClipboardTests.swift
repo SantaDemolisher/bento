@@ -52,7 +52,7 @@ enum ScreenshotClipboardTests {
 
     class State {
         let model = Model()
-        let strings = ScreenshotFeatureStrings.enUS
+        let strings = FeatureStrings.screenshot
         var window: Window? = Window()
     }
 
@@ -66,15 +66,11 @@ enum ScreenshotClipboardTests {
                      "screenshot copying preserves file paths by default")
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.screenshotCopyImageOnly),
                      "the image-only copy choice travels in a settings backup")
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.screenshot(language)
-            suite.expect(!strings.copyImageOnlyToggle.isEmpty && !strings.copyImageOnlyCaption.isEmpty,
-                         "image-only copy controls are localized in \(language.rawValue)")
-            let keywords = SettingsSearchSupport.screenCaptureKeywords(
-                Strings.localized(language), language: language)
-            suite.expect(keywords.contains(strings.copyImageOnlyToggle),
-                         "image-only copying is searchable in \(language.rawValue)")
-        }
+        let strings = FeatureStrings.screenshot
+        let keywords = SettingsSearchSupport.screenCaptureKeywords(
+            L10n.s)
+        suite.expect(keywords.contains(strings.copyImageOnlyToggle),
+                     "image-only copying is searchable")
 
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("ScreenshotClipboardTests-\(UUID().uuidString)", isDirectory: true)

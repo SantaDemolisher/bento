@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// Words for the launcher's site search. English for every language until
-/// Bento is translated.
+/// Words for the launcher's site search.
 struct SiteSearchStrings {
     let searchFormat = "Search %@"
     let openFormat = "Open %@"
@@ -22,13 +21,4 @@ struct SiteSearchStrings {
     let settingsRestore = "Restore Defaults"
     let settingsTaken = "Another site already uses this keyword"
     let settingsBadAddress = "Needs a web address with {query} in it"
-
-    static let enUS = SiteSearchStrings()
-
-    static func language(_ language: AppLanguage) -> SiteSearchStrings {
-        _ = language
-        return .enUS
-    }
-
-    static var current: SiteSearchStrings { language(L10n.shared.language) }
 }

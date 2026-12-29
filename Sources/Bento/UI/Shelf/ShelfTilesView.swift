@@ -474,24 +474,7 @@ final class ShelfTileView: NSView, NSDraggingSource {
         case let .link(url):
             return ShelfTooltipSupport.text(forLink: url)
         case .batch:
-            let breakdown = ShelfTooltipSupport.breakdown(of: item.tooltipLeafKinds)
-            let s = L10n.shared.s
-            let strings = ShelfTooltipStrings(itemsFormat: s.shelfTooltipItemsFormat,
-                                              itemsFew: s.shelfTooltipItemsFew,
-                                              imageSingular: s.shelfTooltipImageSingular,
-                                              imageFew: s.shelfTooltipImageFew,
-                                              imagePlural: s.shelfTooltipImagePlural,
-                                              fileSingular: s.shelfTooltipFileSingular,
-                                              fileFew: s.shelfTooltipFileFew,
-                                              filePlural: s.shelfTooltipFilePlural,
-                                              noteSingular: s.shelfTooltipNoteSingular,
-                                              noteFew: s.shelfTooltipNoteFew,
-                                              notePlural: s.shelfTooltipNotePlural,
-                                              linkSingular: s.shelfTooltipLinkSingular,
-                                              linkFew: s.shelfTooltipLinkFew,
-                                              linkPlural: s.shelfTooltipLinkPlural,
-                                              agreement: L10n.shared.language.countAgreement)
-            return ShelfTooltipSupport.text(forPile: breakdown, strings: strings)
+            return ShelfTooltipSupport.text(forPile: ShelfTooltipSupport.breakdown(of: item.tooltipLeafKinds))
         }
     }
 
@@ -553,7 +536,7 @@ final class ShelfTileView: NSView, NSDraggingSource {
         // context menu covers the same corner of the tile it anchors to.
         ShelfTooltipPopover.shared.hide()
 
-        let strings = L10n.shared.s
+        let strings = L10n.s
         let menu = NSMenu()
         let pin = NSMenuItem(title: isPinned ? strings.shelfActionUnpin : strings.shelfActionPin,
                              action: #selector(togglePin),
@@ -595,7 +578,7 @@ final class ShelfTileView: NSView, NSDraggingSource {
         menu.addItem(openWith)
 
         if AppFeature.screenshot.isAvailable, ShelfInteractionSupport.editableImage(in: urls) != nil {
-            let edit = NSMenuItem(title: FeatureStrings.screenshot(L10n.shared.language).editButton,
+            let edit = NSMenuItem(title: FeatureStrings.screenshot.editButton,
                                   action: #selector(editImage),
                                   keyEquivalent: "")
             edit.target = self

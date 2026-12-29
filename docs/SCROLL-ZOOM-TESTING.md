@@ -60,12 +60,10 @@ at the pointer. Use an app or document that supports a real trackpad pinch.
 6. Enable macOS Accessibility modifier-scroll screen Zoom and check its overlap
    with Control Pinch. The card explains that handled ticks zoom app content.
 
-## Settings and localization
+## Settings
 
-1. Search for Zoom and Pinch in English and other supported languages. Results
-   must reach the Zoom card, which offers only Pinch Zoom.
-2. Check longer labels and different scripts. Verify the aligned control row,
-   translated modifier names, disabled picker state and screen-Zoom explanation.
+1. Search for Zoom and Pinch. Results must reach the Zoom card, which offers only Pinch Zoom.
+2. Verify the aligned control row, modifier names, disabled picker state and screen-Zoom explanation.
 3. Disable both inversion axes while leaving Pinch or sideways scrolling enabled.
    The card must not claim that mouse scrolling is being inverted.
 

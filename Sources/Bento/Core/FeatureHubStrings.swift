@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Strings for the Features hub and its permissions portal. Same contract as
-/// the other FeatureStrings structs: memberwise init with labeled arguments
-/// in declaration order, one static per language, all in this file.
+/// Strings for the Features hub and its permissions portal.
 struct FeatureHubStrings {
     // Page chrome
     let pageTitle = "Features"
@@ -132,13 +130,3 @@ struct FeatureHubStrings {
     let neverUsedUninstall = "Uninstall these"
     let neverUsedKeep = "Keep them"
 }
-
-extension FeatureStrings {
-    static func hub(_ language: AppLanguage) -> FeatureHubStrings { .enUS }
-}
-
-
-extension FeatureHubStrings {
-    static let enUS = FeatureHubStrings()
-}
-

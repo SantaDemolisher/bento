@@ -3,20 +3,102 @@
 
 import Foundation
 
+/// The words of every feature, one line each. Each struct holds the text itself.
 enum FeatureStrings {
-    static func settingsCategories(_ language: AppLanguage) -> SettingsCategoryStrings { .enUS }
-
-    static func clipboard(_ language: AppLanguage) -> ClipboardFeatureStrings { .enUS }
-
-    static func windowLayout(_ language: AppLanguage) -> WindowLayoutFeatureStrings { .enUS }
-
-    static func monitorAlerts(_ language: AppLanguage) -> MonitorAlertFeatureStrings { .enUS }
-
-    static func mixer(_ language: AppLanguage) -> MixerFeatureStrings { .enUS }
-
-    static func whatsAppDownloads(_ language: AppLanguage) -> WhatsAppDownloadStrings {
-        WhatsAppDownloadStrings.localized(language)
-    }
+    static let agentSessions = AgentSessionStrings()
+    static let appearance = AppearanceStrings()
+    static let appUpdates = AppUpdateStrings()
+    static let autoQuitDockApps = AutoQuitDockAppsStrings()
+    static let backup = BackupFeatureStrings()
+    static let batteryTime = BatteryTimeFeatureStrings()
+    static let bluetoothSleep = BluetoothSleepStrings()
+    static let brightness = BrightnessFeatureStrings()
+    static let cameraPreview = CameraPreviewFeatureStrings()
+    static let chargingSettings = ChargingSettingsStrings()
+    static let claudeAccount = ClaudeAccountStrings()
+    static let clipboard = ClipboardFeatureStrings()
+    static let clipboardIgnoredApps = ClipboardIgnoredAppsStrings()
+    static let clipboardRetention = ClipboardRetentionStrings()
+    static let codexAccounts = CodexAccountStrings()
+    static let commandBar = CommandBarFeatureStrings()
+    static let connectedDevices = ConnectedDevicesFeatureStrings()
+    static let connectionPanels = ConnectionPanelStrings()
+    static let cpuCores = CPUCoreFeatureStrings()
+    static let diskExclusions = DiskExclusionStrings()
+    static let diskImageInstaller = DiskImageInstallerStrings()
+    static let duplicateMenuBar = DuplicateMenuBarStrings()
+    static let fanControl = FanControlFeatureStrings()
+    static let feedback = FeedbackStrings()
+    static let finderRename = FinderRenameFeatureStrings()
+    static let focusSettings = FocusSettingsStrings()
+    static let generalSettings = GeneralSettingsStrings()
+    static let graphScale = GraphScaleStrings()
+    static let hub = FeatureHubStrings()
+    static let keepAwakeAutomation = KeepAwakeAutomationStrings()
+    static let keepAwakeDisplaySleep = KeepAwakeDisplaySleepStrings()
+    static let killProcess = KillProcessFeatureStrings()
+    static let launcher = LauncherFeatureStrings()
+    static let mediaImageConverter = MediaImageConverterStrings()
+    static let menuBar = MenuBarFeatureStrings()
+    static let menuBarAppearance = MenuBarAppearanceStrings()
+    static let mixer = MixerFeatureStrings()
+    static let mixerScreenSharing = MixerScreenSharingStrings()
+    static let monitorAlerts = MonitorAlertFeatureStrings()
+    static let monitorLayout = MonitorLayoutFeatureStrings()
+    static let mouseButtons = MouseButtonFeatureStrings()
+    static let mouseClickDebounce = MouseClickDebounceStrings()
+    static let mouseExceptions = MouseExceptionStrings()
+    static let notch = NotchStrings()
+    static let notchActivities = NotchActivityStrings()
+    static let notchAgents = NotchAgentStrings()
+    static let notchCalendar = NotchCalendarStrings()
+    static let notchClipboardSize = NotchClipboardSizeStrings()
+    static let notchEditor = NotchEditorStrings()
+    static let notchFiles = NotchFilesStrings()
+    static let notchGestures = NotchGestureStrings()
+    static let notchLockScreen = NotchLockScreenStrings()
+    static let notchLowBattery = NotchLowBatteryStrings()
+    static let notchMascot = NotchMascotStrings()
+    static let notchMusicExtras = NotchMusicExtrasStrings()
+    static let notchNotifications = NotchNotificationStrings()
+    static let notchWatch = NotchWatchStrings()
+    static let onboarding = OnboardingStrings()
+    static let permissionGuide = PermissionGuideStrings()
+    static let pointerDisplay = PointerDisplayStrings()
+    static let portManager = PortManagerFeatureStrings()
+    static let quickToggles = QuickToggleFeatureStrings()
+    static let quitProtection = QuitProtectionStrings()
+    static let radialMenu = RadialMenuFeatureStrings()
+    static let recentCaptures = RecentCaptureStrings()
+    static let recorder = RecorderFeatureStrings()
+    static let recorderExport = RecorderExportStrings()
+    static let recorderExportFormat = RecorderExportFormatStrings()
+    static let reminders = ReminderStrings()
+    static let reviewQueue = ReviewQueueStrings()
+    static let scratchpad = ScratchpadFeatureStrings()
+    static let screenshot = ScreenshotFeatureStrings()
+    static let screenshotNaming = ScreenshotNamingStrings()
+    static let settingsCategories = SettingsCategoryStrings()
+    static let settingsNavigation = SettingsNavigationStrings()
+    static let settingsPages = SettingsPageStrings()
+    static let shelfPromiseDelivery = ShelfPromiseDeliveryStrings()
+    static let shortcuts = ShortcutSettingsStrings()
+    static let siteSearch = SiteSearchStrings()
+    static let snippets = SnippetFeatureStrings()
+    static let superKey = SuperKeyStrings()
+    static let switcherAppRules = SwitcherAppRulesStrings()
+    static let switcherShortcuts = SwitcherShortcutStrings()
+    static let wallpaper = WallpaperFeatureStrings()
+    static let whatsAppDownloads = WhatsAppDownloadStrings()
+    static let whatsAppOrganizer = WhatsAppOrganizerStrings()
+    static let whatsNew = WhatsNewStrings()
+    static let windowDirectional = WindowDirectionalStrings()
+    static let windowEdgeSnapRestore = WindowEdgeSnapRestoreStrings()
+    static let windowLayout = WindowLayoutFeatureStrings()
+    static let windowLayoutIgnoredApps = WindowLayoutIgnoredAppsStrings()
+    static let windowMaximizerExclusions = WindowMaximizerExclusionStrings()
+    static let windowPreviewExclusions = WindowPreviewExclusionStrings()
+    static let windowStageManager = WindowStageManagerStrings()
 }
 
 struct MixerFeatureStrings {
@@ -31,13 +113,7 @@ struct MixerFeatureStrings {
     let moveRight = "Move Right"
     let arrange = "Hold Command and drag to reorder"
     let actions = "Actions"
-
-    static let enUS = MixerFeatureStrings()
 }
-
-
-
-
 
 struct SettingsCategoryStrings {
     let essentials = "Essentials"
@@ -46,8 +122,6 @@ struct SettingsCategoryStrings {
     let utilities = "Utilities"
     let app = "App"
     let appManagement = "App management"
-
-    static let enUS = SettingsCategoryStrings()
 }
 
 struct ClipboardFeatureStrings {
@@ -112,8 +186,6 @@ struct ClipboardFeatureStrings {
     let historyLayoutCards = "Cards"
     let historyLayoutList = "List"
     let showSourceAppIconsInList = "Show source app icons in list view"
-
-    static let enUS = ClipboardFeatureStrings()
 }
 
 struct WindowLayoutFeatureStrings {
@@ -207,8 +279,6 @@ struct WindowLayoutFeatureStrings {
     let gapMedium = "Medium"
     let gapLarge = "Large"
     let gapExtraLarge = "Extra large"
-
-    static let enUS = WindowLayoutFeatureStrings()
 }
 
 struct MonitorAlertFeatureStrings {
@@ -244,11 +314,4 @@ struct MonitorAlertFeatureStrings {
     let batteryTemperatureThreshold = "Temperature above"
     let batteryTemperatureTitle = "Hot battery"
     let batteryTemperatureBodyFormat = "Battery reached %@."
-
-    static let enUS = MonitorAlertFeatureStrings()
 }
-
-
-
-
-

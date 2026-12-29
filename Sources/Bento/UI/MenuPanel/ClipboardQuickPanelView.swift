@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct ClipboardQuickPanelView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var history = ClipboardHistoryService.shared
     @AppStorage(DefaultsKey.clipboardHistoryShowSourceAppIcons) private var showSourceAppIcons = false
     @FocusState private var searchFocused: Bool
@@ -13,7 +12,7 @@ struct ClipboardQuickPanelView: View {
     @State private var clearingIDs: [UUID: Date]?
 
     private var text: ClipboardFeatureStrings {
-        FeatureStrings.clipboard(l10n.language)
+        FeatureStrings.clipboard
     }
 
     private var filtered: [ClipboardHistoryEntry] {
@@ -99,8 +98,8 @@ struct ClipboardQuickPanelView: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .help(l10n.s.menuClose)
-            .accessibilityLabel(l10n.s.menuClose)
+            .help(L10n.s.menuClose)
+            .accessibilityLabel(L10n.s.menuClose)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -265,7 +264,6 @@ struct ClipboardQuickPanelView: View {
                        canReorderEntries: canReorderEntries,
                        previewIsEditing: previewIsEditing,
                        presentationID: history.quickWindowPresentationID,
-                       language: l10n.language,
                        previewSelection: previewSelection)
             .equatable()
             .id(entry.id)
@@ -282,7 +280,6 @@ struct ClipboardQuickPanelView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-
 
     private var footer: some View {
         HStack(spacing: 8) {
@@ -379,7 +376,6 @@ private struct QuickEntryView: View, Equatable {
     let canReorderEntries: Bool
     let previewIsEditing: Bool
     let presentationID: UUID
-    let language: AppLanguage
     let previewSelection: QuickPreviewSelection
     @State private var isHovered = false
     /// The pane follows a row only once the pointer has rested on it: while
@@ -390,8 +386,7 @@ private struct QuickEntryView: View, Equatable {
     private static let previewFollowDelay: Duration = .milliseconds(120)
 
     private var history: ClipboardHistoryService { .shared }
-    private var l10n: L10n { .shared }
-    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard(language) }
+    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard }
 
     private var isRow: Bool { layout == .list }
 
@@ -408,7 +403,6 @@ private struct QuickEntryView: View, Equatable {
             && lhs.canReorderEntries == rhs.canReorderEntries
             && lhs.previewIsEditing == rhs.previewIsEditing
             && lhs.presentationID == rhs.presentationID
-            && lhs.language == rhs.language
     }
 
     var body: some View {
@@ -718,7 +712,7 @@ private struct QuickEntryView: View, Equatable {
 
     @ViewBuilder
     private func entryActions(_ entry: ClipboardHistoryEntry) -> some View {
-        Button(l10n.s.menuPaste) {
+        Button(L10n.s.menuPaste) {
             history.copyQuickEntry(entry)
         }
         Button(text.copy) {

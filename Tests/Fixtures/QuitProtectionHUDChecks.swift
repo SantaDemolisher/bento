@@ -6,7 +6,7 @@
 extension QuitProtectionHUD {
     static func progressChecks(_ suite: TestSuite) {
         let content = ContentView(frame: CGRect(origin: .zero, size: minimumSize))
-        let strings = FeatureStrings.quitProtection(.enUS)
+        let strings = FeatureStrings.quitProtection
         let title = String(format: strings.holdHUDFormat(for: .quit), "⌘Q")
 
         func layout(title: String, detail: String, progress: Bool) {
@@ -85,21 +85,19 @@ extension QuitProtectionHUD {
                          "missing or expired deadlines do not start an animation")
         }
 
-        for language in AppLanguage.allCases {
-            let localized = FeatureStrings.quitProtection(language)
-            for shortcut in QuitProtectionShortcut.allCases {
-                let formats = [localized.holdHUDFormat(for: shortcut),
-                               localized.doubleHUDFormat(for: shortcut),
-                               localized.extraHUDFormat(for: shortcut)]
-                for (index, format) in formats.enumerated() {
-                    layout(title: String(format: format, shortcut.symbol),
-                           detail: localized.cancelHint, progress: index == 0)
-                    suite.expect(labels.allSatisfy { $0.frame.width >= $0.fittingSize.width },
-                                 "\(language.rawValue) \(shortcut.rawValue) labels fit their measured width")
-                    suite.expect(index != 0 || (content.bounds.contains(track.frame)
-                                    && labels.allSatisfy { !track.frame.intersects($0.frame) }),
-                                 "\(language.rawValue) progress fits without overlapping text")
-                }
+        let localized = FeatureStrings.quitProtection
+        for shortcut in QuitProtectionShortcut.allCases {
+            let formats = [localized.holdHUDFormat(for: shortcut),
+                           localized.doubleHUDFormat(for: shortcut),
+                           localized.extraHUDFormat(for: shortcut)]
+            for (index, format) in formats.enumerated() {
+                layout(title: String(format: format, shortcut.symbol),
+                       detail: localized.cancelHint, progress: index == 0)
+                suite.expect(labels.allSatisfy { $0.frame.width >= $0.fittingSize.width },
+                             "\(shortcut.rawValue) labels fit their measured width")
+                suite.expect(index != 0 || (content.bounds.contains(track.frame)
+                                && labels.allSatisfy { !track.frame.intersects($0.frame) }),
+                             "progress fits without overlapping text")
             }
         }
         for shortcut in QuitProtectionShortcut.allCases {

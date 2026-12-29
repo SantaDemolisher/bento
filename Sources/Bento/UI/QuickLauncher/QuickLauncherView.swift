@@ -6,7 +6,6 @@ import SwiftUI
 struct QuickLauncherView: View {
     var notchSize: CGSize? = nil
     @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var keepAwake = KeepAwakeManager.shared
@@ -65,7 +64,7 @@ struct QuickLauncherView: View {
         }, trailing: {
             if notchSize != nil, launcher.activeUtility == nil {
                 NotchIconButton(symbol: launcher.isEditing ? "checkmark" : "slider.horizontal.3",
-                                title: FeatureStrings.notch(l10n.language).customizeTools, selected: launcher.isEditing) {
+                                title: FeatureStrings.notch.customizeTools, selected: launcher.isEditing) {
                     withAnimation(.easeOut(duration: 0.15)) { launcher.isEditing.toggle() }
                 }
             }
@@ -156,8 +155,8 @@ struct QuickLauncherView: View {
                                 .frame(width: 26, height: 26)
                         }
                         .buttonStyle(.plain)
-                        .help(l10n.s.launcherEditHint)
-                        .accessibilityLabel(l10n.s.menuSettings)
+                        .help(L10n.s.launcherEditHint)
+                        .accessibilityLabel(L10n.s.menuSettings)
                     }
                 }
             }
@@ -168,7 +167,7 @@ struct QuickLauncherView: View {
     }
 
     private var editHint: some View {
-        Text(l10n.s.launcherEditHint)
+        Text(L10n.s.launcherEditHint)
             .font(.system(size: 9.5))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -186,8 +185,8 @@ struct QuickLauncherView: View {
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(.plain)
-        .help(l10n.s.menuClose)
-        .accessibilityLabel(l10n.s.menuClose)
+        .help(L10n.s.menuClose)
+        .accessibilityLabel(L10n.s.menuClose)
     }
 
     private var backButton: some View {
@@ -200,8 +199,8 @@ struct QuickLauncherView: View {
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(.plain)
-        .help(l10n.s.obBack)
-        .accessibilityLabel(l10n.s.obBack)
+        .help(L10n.s.obBack)
+        .accessibilityLabel(L10n.s.obBack)
     }
 
     /// Inside the island the tiles fill the rows its height allows and run
@@ -281,15 +280,15 @@ struct QuickLauncherView: View {
                         }
                         .buttonStyle(.plain)
                         .offset(x: 7, y: -7)
-                        .help(l10n.s.panelHideItem)
-                        .accessibilityLabel(l10n.s.panelHideItem)
+                        .help(L10n.s.panelHideItem)
+                        .accessibilityLabel(L10n.s.panelHideItem)
                         if hasQuickOptions(item) {
                             Image(systemName: "gearshape.circle.fill")
                                 .font(.system(size: 14))
                                 .foregroundStyle(.white, optionsItem == item ? Color.accentColor : Color.secondary)
                                 .frame(width: notchSize == nil ? 46 : 32, height: notchSize == nil ? 46 : 32, alignment: .topLeading)
                                 .offset(x: -7, y: -7)
-                                .help(l10n.s.menuSettings)
+                                .help(L10n.s.menuSettings)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -351,7 +350,7 @@ struct QuickLauncherView: View {
 
     private var hiddenTray: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(l10n.s.launcherAddSection.uppercased())
+            Text(L10n.s.launcherAddSection.uppercased())
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.secondary)
                 .tracking(0.5)
@@ -377,7 +376,7 @@ struct QuickLauncherView: View {
     }
 
     private var emptyState: some View {
-        Text(l10n.s.launcherEmptyState)
+        Text(L10n.s.launcherEmptyState)
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -427,37 +426,37 @@ struct QuickLauncherView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(l10n.s.menuClose)
+                .accessibilityLabel(L10n.s.menuClose)
             }
             switch item {
             case .keepAwake:
                 // Same guard as the panel's Keep awake card: enabling the
                 // closed-lid rule can run an admin setup step, and flipping
                 // the switch again mid-setup would race it.
-                Toggle(l10n.s.clamshellTitle, isOn: $keepAwake.clamshellPreferred)
+                Toggle(L10n.s.clamshellTitle, isOn: $keepAwake.clamshellPreferred)
                     .disabled(keepAwake.clamshellSetupInProgress)
-                Picker(l10n.s.defaultDurationLabel, selection: $defaultDuration) {
-                    Text(l10n.s.minutes15).tag(15)
-                    Text(l10n.s.minutes30).tag(30)
-                    Text(l10n.s.hour1).tag(60)
-                    Text(l10n.s.hours2).tag(120)
-                    Text(l10n.s.hours4).tag(240)
-                    Text(l10n.s.hours8).tag(480)
-                    Text(l10n.s.indefinite).tag(0)
+                Picker(L10n.s.defaultDurationLabel, selection: $defaultDuration) {
+                    Text(L10n.s.minutes15).tag(15)
+                    Text(L10n.s.minutes30).tag(30)
+                    Text(L10n.s.hour1).tag(60)
+                    Text(L10n.s.hours2).tag(120)
+                    Text(L10n.s.hours4).tag(240)
+                    Text(L10n.s.hours8).tag(480)
+                    Text(L10n.s.indefinite).tag(0)
                 }
             case .micMute:
-                Toggle(l10n.s.micMuteMenuBarToggle, isOn: $micBadgeInMenuBar)
+                Toggle(L10n.s.micMuteMenuBarToggle, isOn: $micBadgeInMenuBar)
             case .clipboard:
-                Toggle(FeatureStrings.clipboard(l10n.language).enable, isOn: $clipboardEnabled)
+                Toggle(FeatureStrings.clipboard.enable, isOn: $clipboardEnabled)
                     // Same sync the Settings toggle performs: writing the
                     // default alone does not start or stop the watcher.
                     .onChange(of: clipboardEnabled) { _, _ in
                         ClipboardHistoryService.shared.syncWithPreferences()
                     }
                 if clipboardEnabled {
-                    Picker(FeatureStrings.clipboard(l10n.language).limit, selection: $clipboardLimit) {
+                    Picker(FeatureStrings.clipboard.limit, selection: $clipboardLimit) {
                         ForEach(Defaults.allowedClipboardHistoryLimits, id: \.self) { value in
-                            Text(value == 0 ? FeatureStrings.clipboard(l10n.language).limitUnlimited : "\(value)").tag(value)
+                            Text(value == 0 ? FeatureStrings.clipboard.limitUnlimited : "\(value)").tag(value)
                         }
                     }
                     .onChange(of: clipboardLimit) { _, value in
@@ -467,7 +466,7 @@ struct QuickLauncherView: View {
                     }
                 }
             case .colorPicker:
-                Picker(l10n.s.colorPickerFormatLabel, selection: $colorFormat) {
+                Picker(L10n.s.colorPickerFormatLabel, selection: $colorFormat) {
                     ForEach(ColorCopyFormat.allCases) { format in
                         Text(format.label).tag(format.rawValue)
                     }
@@ -475,7 +474,7 @@ struct QuickLauncherView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 if colorFormat == ColorCopyFormat.hex.rawValue {
-                    Toggle(l10n.s.colorPickerBareHexToggle, isOn: $colorBareHex)
+                    Toggle(L10n.s.colorPickerBareHexToggle, isOn: $colorBareHex)
                 }
             default:
                 EmptyView()
@@ -495,25 +494,25 @@ struct QuickLauncherView: View {
 
     private func title(for item: QuickLauncherItem) -> String {
         switch item {
-        case .keepAwake: return l10n.s.keepAwakeTitle
-        case .toggles: return FeatureStrings.quickToggles(l10n.language).pageTitle
-        case .micMute: return micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName
-        case .screenOCR: return l10n.s.ocrName
-        case .colorPicker: return l10n.s.colorPickerName
-        case .clipboard: return FeatureStrings.clipboard(l10n.language).title
-        case .windowLayout: return FeatureStrings.windowLayout(l10n.language).title
-        case .cleaning: return l10n.s.cleaningMenuItem
-        case .homebrew: return l10n.s.homebrewName
-        case .media: return l10n.s.mediaName
-        case .urlCleaner: return l10n.s.urlCleanerName
-        case .uninstaller: return l10n.s.uninstallerName
-        case .cleaner: return l10n.s.cleanerName
-        case .screenshot: return FeatureStrings.screenshot(l10n.language).pageTitle
+        case .keepAwake: return L10n.s.keepAwakeTitle
+        case .toggles: return FeatureStrings.quickToggles.pageTitle
+        case .micMute: return micMute.isMuted ? L10n.s.micUnmuteName : L10n.s.micMuteName
+        case .screenOCR: return L10n.s.ocrName
+        case .colorPicker: return L10n.s.colorPickerName
+        case .clipboard: return FeatureStrings.clipboard.title
+        case .windowLayout: return FeatureStrings.windowLayout.title
+        case .cleaning: return L10n.s.cleaningMenuItem
+        case .homebrew: return L10n.s.homebrewName
+        case .media: return L10n.s.mediaName
+        case .urlCleaner: return L10n.s.urlCleanerName
+        case .uninstaller: return L10n.s.uninstallerName
+        case .cleaner: return L10n.s.cleanerName
+        case .screenshot: return FeatureStrings.screenshot.pageTitle
         case .screenRecorder:
-            let strings = FeatureStrings.recorder(l10n.language)
+            let strings = FeatureStrings.recorder
             return recorder.isRecording ? strings.stopButton : strings.pageTitle
-        case .cameraPreview: return FeatureStrings.cameraPreview(l10n.language).pageTitle
-        case .scratchpad: return FeatureStrings.scratchpad(l10n.language).pageTitle
+        case .cameraPreview: return FeatureStrings.cameraPreview.pageTitle
+        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
         }
     }
 

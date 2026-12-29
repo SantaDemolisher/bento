@@ -9,9 +9,8 @@ struct NotchAgentSessionsCard: View {
     let rows: [AgentSessionRow]
     let title: String
     var center: AgentSessionCenter? = .shared
-    @ObservedObject private var l10n = L10n.shared
 
-    private var text: AgentSessionStrings { AgentSessionStrings.language(l10n.language) }
+    private var text: AgentSessionStrings { FeatureStrings.agentSessions }
 
     var body: some View {
         let sections = AgentSessionLayout.sections(rows)

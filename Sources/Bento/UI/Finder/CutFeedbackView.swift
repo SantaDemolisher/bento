@@ -8,7 +8,6 @@ import SwiftUI
 /// `FinderCutPaste`.
 struct CutFeedbackView: View {
     @EnvironmentObject private var service: FinderCutPaste
-    @ObservedObject private var l10n = L10n.shared
 
     private let maxRows = 5
 
@@ -42,7 +41,7 @@ struct CutFeedbackView: View {
                 Image(systemName: "scissors")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.orange)
-                Text(l10n.s.cutReadyTitle)
+                Text(L10n.s.cutReadyTitle)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text("\(service.marked.count)")
@@ -61,8 +60,8 @@ struct CutFeedbackView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(l10n.s.cutCancel)
-                .accessibilityLabel(l10n.s.cutCancel)
+                .help(L10n.s.cutCancel)
+                .accessibilityLabel(L10n.s.cutCancel)
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -85,7 +84,7 @@ struct CutFeedbackView: View {
 
             HStack(spacing: 6) {
                 ShortcutCaps(keys: ["⌘", "V"])
-                Text(l10n.s.cutReadyHint)
+                Text(L10n.s.cutReadyHint)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -101,11 +100,11 @@ struct CutFeedbackView: View {
                 Image(systemName: "arrow.forward.circle")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.blue)
-                Text(l10n.s.cutMovingTitle)
+                Text(L10n.s.cutMovingTitle)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if progress.total > 1 {
-                    Text(String(format: l10n.s.cutMovingCountFormat,
+                    Text(String(format: L10n.s.cutMovingCountFormat,
                                 CutPasteProgressSupport.displayPosition(completed: progress.completed,
                                                                         total: progress.total),
                                 progress.total))
@@ -135,13 +134,13 @@ struct CutFeedbackView: View {
                 .font(.system(size: 20))
                 .foregroundStyle(result.failed == 0 ? .green : .orange)
             VStack(alignment: .leading, spacing: 2) {
-                Text(l10n.s.cutDoneTitle)
+                Text(L10n.s.cutDoneTitle)
                     .font(.system(size: 13, weight: .semibold))
                 Text(movedText(result.moved))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 if result.failed > 0 {
-                    Text(l10n.s.cutSomeFailed)
+                    Text(L10n.s.cutSomeFailed)
                         .font(.system(size: 11))
                         .foregroundStyle(.orange)
                 }
@@ -151,6 +150,6 @@ struct CutFeedbackView: View {
     }
 
     private func movedText(_ count: Int) -> String {
-        count == 1 ? l10n.s.cutMovedSingular : String(format: l10n.s.cutMovedPluralFormat, count)
+        count == 1 ? L10n.s.cutMovedSingular : String(format: L10n.s.cutMovedPluralFormat, count)
     }
 }

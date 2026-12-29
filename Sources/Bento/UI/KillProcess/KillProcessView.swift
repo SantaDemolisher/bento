@@ -7,14 +7,13 @@ import SwiftUI
 /// Kill Process settings page: a live, searchable list of running processes
 /// with kill, force-kill, kill-all, kill-tree and restart actions.
 struct KillProcessView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = KillProcessService.shared
     @AppStorage(DefaultsKey.killProcessCommandBarEnabled) private var commandBarEnabled = true
     @Environment(\.controlActiveState) private var controlActiveState
     @State private var refreshTimer: Timer?
     @State private var pendingAction: PendingAction?
 
-    private var strings: KillProcessFeatureStrings { FeatureStrings.killProcess(l10n.language) }
+    private var strings: KillProcessFeatureStrings { FeatureStrings.killProcess }
 
     private enum PendingAction {
         case kill(KillProcessEntry, force: Bool)
@@ -42,7 +41,7 @@ struct KillProcessView: View {
         .alert(alertTitle,
                isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
                presenting: pendingAction) { action in
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
+            Button(L10n.s.uninstallerCancel, role: .cancel) {}
             Button(confirmButtonTitle(action), role: .destructive) {
                 perform(action)
                 pendingAction = nil

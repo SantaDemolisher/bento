@@ -226,11 +226,9 @@ final class CommandBarService: ObservableObject {
     /// for everyone, nothing typed or seen, and refolding it was most of the
     /// first index on every opening.
     private var emojiBaseFold: [CommandBarPreparedText]?
-    /// The Mac's own Settings panes, scanned once per launch. The language
-    /// they were built in comes with them, because the words they answer to
-    /// are translated and a change of language has to reread them.
+    /// The Mac's own Settings panes, scanned once per launch.
     private var macSettingsEntries: [CommandBarEntry] = [] { didSet { foldedSections[.macSettings] = nil } }
-    private var macSettingsLanguage: AppLanguage?
+    private var macSettingsLoaded = false
     private var macSettingsLoading = false
     /// Rows that act on what was selected when the bar opened. Read once per
     /// opening and thrown away on close: a selection is a moment, not a state.
@@ -251,9 +249,6 @@ final class CommandBarService: ObservableObject {
     private var menusLoading = false
     private var menusLoadedAt: Date?
     private var menuOwnerPID: pid_t?
-    /// The language the rows were built in, so a change of language while the
-    /// bar is open rebuilds them instead of mixing two languages in one list.
-    private var builtLanguage: AppLanguage?
     /// Cached off the main thread on show(): the Apple Event status check
     /// blocks, and the Trash row wants to be honest about a denied consent.
     private var finderAutomationDenied = false
@@ -359,7 +354,7 @@ final class CommandBarService: ObservableObject {
             menuEntries = []
             emojiEntries = []
             macSettingsEntries = []
-            macSettingsLanguage = nil
+            macSettingsLoaded = false
             CommandBarSystemSettings.clearCache()
             presentationLifecycle.hide()
             menuOwnerPID = nil
@@ -1085,7 +1080,7 @@ final class CommandBarService: ObservableObject {
         if let message = rowShortcutIssue(shortcut, for: entry) { return message }
         switch rowTakeOverDecision(shortcut, for: entry) {
         case .offer:
-            return String(format: L10n.shared.s.shortcutConflictFormat, "macOS")
+            return String(format: L10n.s.shortcutConflictFormat, "macOS")
         case .save(let clearTakeOver):
             if clearTakeOver { SystemShortcutTakeover.setTakeOver(takeOverKey, false) }
         }
@@ -1131,8 +1126,8 @@ final class CommandBarService: ObservableObject {
     /// Every Bento-side reason to refuse a combination. Whether macOS
     /// answers it is asked afterwards, so a row can offer to take it over.
     private func rowShortcutIssue(_ shortcut: GlobalShortcut, for entry: CommandBarEntry) -> String? {
-        let strings = L10n.shared.s
-        let text = FeatureStrings.commandBar(L10n.shared.language)
+        let strings = L10n.s
+        let text = FeatureStrings.commandBar
         switch CommandBarRowShortcuts.assignmentIssue(shortcut, for: entry.stableKey, in: rowShortcuts) {
         case .invalid: return strings.shortcutInvalid
         case .occupied(let owner):
@@ -1343,7 +1338,7 @@ final class CommandBarService: ObservableObject {
     /// are built synchronously, so they answer with the same filter the
     /// content path applies, hidden rows included.
     private func categoryHasContent(_ source: CommandBarSource) -> Bool {
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         switch source {
         case .apps, .macSettings:
             // Every Mac has applications and Settings panes; the scan only
@@ -1435,7 +1430,7 @@ final class CommandBarService: ObservableObject {
 
     /// Numbered ids, so nothing typed can reach a saved preference.
     private func recentSearchRows() -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let searches = recentSearches.searches
         guard !searches.isEmpty else { return [] }
         return searches.enumerated().map { index, search in
@@ -1465,14 +1460,14 @@ final class CommandBarService: ObservableObject {
     /// the rows themselves carry, because a chip is a label and not a
     /// description.
     func categoryTitle(_ source: CommandBarSource) -> String {
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         switch source {
         case .actions: return bar.sourceActions
         case .apps: return bar.sourceApps
         case .menus: return bar.kindMenu
         case .windows: return bar.sourceWindows
         case .quitApps: return bar.sourceQuitApps
-        case .uninstallApps: return L10n.shared.s.uninstallerName
+        case .uninstallApps: return L10n.s.uninstallerName
         case .settingsPages: return bar.sourceSettingsPages
         case .macSettings: return bar.sourceMacSettings
         case .snippets: return bar.sourceSnippets
@@ -1484,7 +1479,7 @@ final class CommandBarService: ObservableObject {
         case .selection: return bar.sourceSelection
         case .files: return bar.sourceFiles
         case .links: return bar.linksTitle
-        case .killProcess: return FeatureStrings.killProcess(L10n.shared.language).pageTitle
+        case .killProcess: return FeatureStrings.killProcess.pageTitle
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
              .scriptCommands, .ai, .screenHistory, .recentSearches:
@@ -1658,7 +1653,7 @@ final class CommandBarService: ObservableObject {
         guard let key = CommandBarPreferences.rowUsingAlias(alias, in: storedAliases,
                                                             excluding: entry.stableKey)
         else { return nil }
-        return entryTitle(forStableKey: key) ?? FeatureStrings.commandBar(L10n.shared.language).namedTitle
+        return entryTitle(forStableKey: key) ?? FeatureStrings.commandBar.namedTitle
     }
 
     func toggleHidden(_ entry: CommandBarEntry) {
@@ -1723,7 +1718,6 @@ final class CommandBarService: ObservableObject {
     }
 
     private struct EmojiInputs: Equatable {
-        let language: AppLanguage
         let skinTone: String
         let accessibility: Bool
     }
@@ -1750,15 +1744,12 @@ final class CommandBarService: ObservableObject {
         // catalog's other rebuild triggers touch, so they are kept until one
         // of their own inputs moves. Assigning them again would also drop
         // their folded copy and refold every one.
-        let emojiInputs = EmojiInputs(
-            language: L10n.shared.language,
-            skinTone: UserDefaults.standard.string(forKey: DefaultsKey.commandBarEmojiSkinTone) ?? "",
+        let emojiInputs = EmojiInputs(skinTone: UserDefaults.standard.string(forKey: DefaultsKey.commandBarEmojiSkinTone) ?? "",
             accessibility: Permissions.shared.accessibility)
         if emojiEntries.isEmpty || emojiInputs != builtEmojiInputs {
-            emojiEntries = CommandBarCatalog.emojiEntries(bar: FeatureStrings.commandBar(L10n.shared.language))
+            emojiEntries = CommandBarCatalog.emojiEntries(bar: FeatureStrings.commandBar)
             builtEmojiInputs = emojiInputs
         }
-        builtLanguage = L10n.shared.language
         if index { indexEntries() }
     }
 
@@ -2079,7 +2070,7 @@ final class CommandBarService: ObservableObject {
     /// opening and again once the new list lands, so the live dot stays true.
     private func rebuildRunningEntries(index: Bool = true, apps: Bool = true,
                                        readingRunningApps: Bool = true) {
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         if readingRunningApps { runningApps = Self.readRunningApps() }
         // Bento: launcher — one that quit since the list was read leaves with
         // the fresh list, moments later. Asking each app here is a question
@@ -2123,10 +2114,6 @@ final class CommandBarService: ObservableObject {
             setCompactHome(compactMode)
             return
         }
-        if let builtLanguage, builtLanguage != L10n.shared.language {
-            rebuildCatalog(index: false)
-            rebuildRunningEntries()
-        }
         switch mode {
         case .search:
             let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -2156,7 +2143,7 @@ final class CommandBarService: ObservableObject {
                     categoryChips = []
                 }
                 if let category = activeCategory {
-                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    let bar = FeatureStrings.commandBar
                     let content = CommandBarService.uniqued(categoryContent(category, bar: bar))
                     let byID = Dictionary(content.map { ($0.id, $0) },
                                           uniquingKeysWith: { first, _ in first })
@@ -2189,7 +2176,7 @@ final class CommandBarService: ObservableObject {
                 rows = CommandBarService.uniqued(searchRows(for: trimmed))
                 let fallbackHeading = fallbackStart.flatMap { start -> [Int: String]? in
                     guard start > 0, start < rows.count else { return nil }
-                    return [start: String(format: FeatureStrings.launcher(L10n.shared.language)
+                    return [start: String(format: FeatureStrings.launcher
                                             .fallbackHeadingFormat, CommandBarText.preview(trimmed, limit: 28))]
                 } ?? [:]
                 // A typed query is one ranked list, so it carries no headings
@@ -2269,7 +2256,7 @@ final class CommandBarService: ObservableObject {
     }
 
     private func suggestionRows() -> (rows: [CommandBarEntry], titles: [Int: String]) {
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         let hidden = hiddenCache
         func allowed(_ entry: CommandBarEntry) -> Bool {
             isEnabled(CommandBarPreferences.source(ofRowID: entry.id))
@@ -2465,7 +2452,6 @@ final class CommandBarService: ObservableObject {
         searchedClipboardHistory = nil
     }
 
-
     private func clipboardRows(matching query: String, bar: CommandBarFeatureStrings,
                                limit: Int = 4) -> [CommandBarEntry] {
         guard isEnabled(.clipboard), AppFeature.clipboardHistory.isAvailable else { return [] }
@@ -2525,7 +2511,7 @@ final class CommandBarService: ObservableObject {
     private func searchRows(for trimmed: String) -> [CommandBarEntry] {
         fallbackStart = nil
         intentRowIDs = []
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         // Bento: reminders — "remind me to …"
         let reminder = activeCategory == nil && isEnabled(.calendar) && !hiddenCache.contains(ReminderCommands.addRowID)
             ? ReminderCommands.addEntry(for: trimmed) : nil
@@ -2657,8 +2643,7 @@ final class CommandBarService: ObservableObject {
         // Quitting an app is a rare, heavy verb: its rows only join the list
         // when the person actually asked to quit something, so they never
         // double the length of an ordinary app search.
-        if CommandBarSearch.matchesVerb(trimmed, in: [bar.quitFormat,
-                                                      FeatureStrings.commandBar(.enUS).quitFormat]) {
+        if CommandBarSearch.matchesVerb(trimmed, in: bar.quitFormat) {
             pool.append(searchBlock(.quit))
         }
         // Menu commands are a deep list; below two letters it would bury
@@ -3064,7 +3049,7 @@ final class CommandBarService: ObservableObject {
     }
 
     private func actions(for entry: CommandBarEntry) -> [RowAction] {
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         var actions: [RowAction] = []
         if let app = installedApp(for: entry) {
             if let running = runningApplication(for: app, requireExactPath: true) {
@@ -3101,7 +3086,7 @@ final class CommandBarService: ObservableObject {
             })
         }
         if let process = killProcessEntry(for: entry), !process.isProtected {
-            let killStrings = FeatureStrings.killProcess(L10n.shared.language)
+            let killStrings = FeatureStrings.killProcess
             actions.append(RowAction(id: "forceKillProcess",
                                      title: killStrings.forceKillButton,
                                      symbolName: "exclamationmark.octagon",
@@ -3320,14 +3305,14 @@ final class CommandBarService: ObservableObject {
 
     private func confirmForceQuit(_ app: NSRunningApplication, name: String) {
         hide()
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = String(format: bar.forceQuitAppConfirmFormat, name)
         let actionTitle = String(format: bar.forceQuitAppFormat, name)
         alert.addButton(withTitle: actionTitle.hasSuffix("…")
                         ? String(actionTitle.dropLast()) : actionTitle)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.addButton(withTitle: L10n.s.uninstallerCancel)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard let running = NSRunningApplication(processIdentifier: app.processIdentifier),
@@ -3339,13 +3324,13 @@ final class CommandBarService: ObservableObject {
 
     private func confirmForceKillProcess(_ process: KillProcessEntry) {
         hide()
-        let killStrings = FeatureStrings.killProcess(L10n.shared.language)
+        let killStrings = FeatureStrings.killProcess
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = String(format: killStrings.confirmForceKillFormat, process.name)
         alert.informativeText = process.path
         alert.addButton(withTitle: killStrings.forceKillButton)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.addButton(withTitle: L10n.s.uninstallerCancel)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         KillProcessService.shared.kill(process, force: true)
@@ -3353,12 +3338,12 @@ final class CommandBarService: ObservableObject {
 
     private func confirmKillAllProcesses(_ process: KillProcessEntry) {
         hide()
-        let killStrings = FeatureStrings.killProcess(L10n.shared.language)
+        let killStrings = FeatureStrings.killProcess
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = String(format: killStrings.confirmKillAllFormat, process.name)
         alert.addButton(withTitle: killStrings.killButton)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.addButton(withTitle: L10n.s.uninstallerCancel)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         KillProcessService.shared.killAll(named: process.name, force: false)
@@ -3366,13 +3351,13 @@ final class CommandBarService: ObservableObject {
 
     private func confirmKillProcessTree(_ process: KillProcessEntry) {
         hide()
-        let killStrings = FeatureStrings.killProcess(L10n.shared.language)
+        let killStrings = FeatureStrings.killProcess
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = String(format: killStrings.confirmKillTreeFormat, process.name)
         alert.informativeText = process.path
         alert.addButton(withTitle: killStrings.killTreeButton)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.addButton(withTitle: L10n.s.uninstallerCancel)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         KillProcessService.shared.killTree(process, force: false)
@@ -3600,7 +3585,7 @@ final class CommandBarService: ObservableObject {
         guard case .naming(let entryID) = mode, let entry = entry(withID: entryID) else { return }
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !typed.isEmpty, let owner = rowAlreadyNamed(typed, excluding: entry) {
-            aliasWarning = String(format: FeatureStrings.commandBar(L10n.shared.language)
+            aliasWarning = String(format: FeatureStrings.commandBar
                                     .aliasTakenFormat, owner)
             return
         }
@@ -3670,7 +3655,7 @@ final class CommandBarService: ObservableObject {
               UserDefaults.standard.bool(forKey: DefaultsKey.uninstallerCommandBarEnabled),
               uninstaller.select(appURL: url) else {
             uninstallWarning = uninstaller.isRemoving
-                ? L10n.shared.s.uninstallerRemoving : L10n.shared.s.uninstallerSelectionUnavailable
+                ? L10n.s.uninstallerRemoving : L10n.s.uninstallerSelectionUnavailable
             refreshPanelLayout()
             return
         }
@@ -3995,20 +3980,17 @@ final class CommandBarService: ObservableObject {
     private func loadMacSettingsIfNeeded(for id: UUID) {
         let pendingShortcut = deferredRowShortcut.key(for: id)
             .map { CommandBarPreferences.source(ofRowID: $0) == .macSettings } == true
-        guard (isEnabled(.macSettings) || pendingShortcut), !macSettingsLoading,
-              macSettingsLanguage != L10n.shared.language
-        else { return }
+        guard (isEnabled(.macSettings) || pendingShortcut), !macSettingsLoading, !macSettingsLoaded else { return }
         macSettingsLoading = true
-        let language = L10n.shared.language
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let panes = CommandBarSystemSettings.panes(language: language)
+            let panes = CommandBarSystemSettings.panes()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.macSettingsLoading = false
-                self.macSettingsLanguage = language
+                self.macSettingsLoaded = true
                 self.land {
                     self.macSettingsEntries = CommandBarCatalog.macSettingsEntries(
-                        panes, bar: FeatureStrings.commandBar(language))
+                        panes, bar: FeatureStrings.commandBar)
                     return true
                 }
             }
@@ -4097,7 +4079,7 @@ final class CommandBarService: ObservableObject {
                     else { return false }
                     self.menuOwnerPID = pid
                     self.menusLoadedAt = Date()
-                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    let bar = FeatureStrings.commandBar
                     self.menuEntries = CommandBarCatalog.menuEntries(items, appName: name, bar: bar)
                     return true
                 }
@@ -4130,7 +4112,7 @@ final class CommandBarService: ObservableObject {
                 self.land { [weak self] in
                     guard let self, self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible)
                     else { return false }
-                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    let bar = FeatureStrings.commandBar
                     self.selectedText = text
                     self.selectedExactly = exact
                     self.selectionEntries = CommandBarCatalog.selectionEntries(text, exactly: exact,
@@ -4173,7 +4155,7 @@ final class CommandBarService: ObservableObject {
             self.land { [weak self] in
                 guard let self, self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible)
                 else { return false }
-                let killStrings = FeatureStrings.killProcess(L10n.shared.language)
+                let killStrings = FeatureStrings.killProcess
                 self.killProcessEntries = CommandBarCatalog.killProcessEntries(
                     KillProcessService.shared.sortedEntries, killStrings: killStrings)
                 return true
@@ -4221,7 +4203,7 @@ final class CommandBarService: ObservableObject {
                     if let entry = self.uninstallSelectionEntries.first {
                         self.run(entry)
                     } else {
-                        self.uninstallWarning = L10n.shared.s.uninstallerSelectionUnavailable
+                        self.uninstallWarning = L10n.s.uninstallerSelectionUnavailable
                         self.refreshPanelLayout()
                     }
                 }
@@ -4277,7 +4259,7 @@ final class CommandBarService: ObservableObject {
                     guard self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible)
                     else { return false }
                     self.windowsLoadedAt = Date()
-                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    let bar = FeatureStrings.commandBar
                     self.windowEntries = CommandBarCatalog.windowEntries(windows, bar: bar)
                     return true
                 }
@@ -4480,8 +4462,8 @@ final class CommandBarService: ObservableObject {
             // While a language is composing a character (Japanese, Korean,
             // Chinese, and dead keys for accents) Return confirms the
             // candidate and the arrows walk it. Taking those keys here would
-            // make the field unusable in five of the languages the app
-            // speaks, so composition always wins.
+            // make the field unusable for anyone typing in those languages, so
+            // composition always wins.
             if self.fieldIsComposing(in: panel) { return event }
 
             // Holding the Return that opened a confirmation or form cannot submit it.

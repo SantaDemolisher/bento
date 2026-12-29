@@ -84,12 +84,11 @@ enum SettingsDirectory {
     /// Keep the directory's destinations, but show the most useful groups
     /// first and separate everyday controls from the longer tool list.
     static func sidebarSections(_ s: Strings,
-                                language: AppLanguage,
                                 superKeySource: SuperKeySource = SuperKeyService.shared.source,
                                 isAvailable: (AppFeature) -> Bool) -> [SettingsSidebarSection] {
-        let hub = FeatureStrings.hub(language)
+        let hub = FeatureStrings.hub
         let grouped: [SettingsSidebarSection] = sections(
-            s, language: language, superKeySource: superKeySource,
+            s, superKeySource: superKeySource,
             state: .current
         ).enumerated().compactMap { index, section -> SettingsSidebarSection? in
                 let items = section.items.flatMap { pageItem -> [SettingsSidebarItem] in
@@ -99,12 +98,12 @@ enum SettingsDirectory {
                         includePage: !toolOnlyPages.contains(pageItem.page),
                         isAvailable: isAvailable) { feature in
                             if feature == .clipboardHistory {
-                                return FeatureStrings.commandBar(language).sourceClipboard
+                                return FeatureStrings.commandBar.sourceClipboard
                             }
-                            return feature.hubTitle(s, hub: hub, language: language)
+                            return feature.hubTitle(s, hub: hub)
                         }
                     if pageItem.page == .screenshot {
-                        rows = SettingsSidebarSupport.screenshotRows(rows, language: language)
+                        rows = SettingsSidebarSupport.screenshotRows(rows)
                     }
                     if pageItem.page == .general {
                         rows.insert(SettingsSidebarItem(
@@ -119,7 +118,7 @@ enum SettingsDirectory {
                             .shortcuts, sectionAnchor: .keyboardBrightnessShortcuts)
                         rows.append(SettingsSidebarItem(
                             id: .setting(.keyboardBrightnessShortcuts), destination: destination,
-                            title: FeatureStrings.brightness(language).keyboardLight,
+                            title: FeatureStrings.brightness.keyboardLight,
                             icon: "keyboard"))
                     }
                     return rows
@@ -128,7 +127,7 @@ enum SettingsDirectory {
                 return SettingsSidebarSection(id: index, title: section.title, items: items)
             }
         guard let essentials = grouped.first(where: { $0.id == 0 }) else { return grouped }
-        let categories = FeatureStrings.settingsCategories(language)
+        let categories = FeatureStrings.settingsCategories
         let connectionAnchors: Set<SettingsSectionAnchor> = [.wifiPanel, .bluetoothPanel]
         // Monitor keeps its tool rows, such as Fan Control, beside it.
         let core = essentials.items.filter { item in
@@ -176,19 +175,17 @@ enum SettingsDirectory {
     }
 
     static func sidebarItems(_ s: Strings,
-                             language: AppLanguage,
                              superKeySource: SuperKeySource = SuperKeyService.shared.source,
                              isAvailable: (AppFeature) -> Bool) -> [SettingsSidebarItem] {
-        sidebarSections(s, language: language, superKeySource: superKeySource,
+        sidebarSections(s, superKeySource: superKeySource,
                         isAvailable: isAvailable).flatMap(\.items)
     }
 
     /// Destination-aware rows for focused Settings and Command Bar search.
     static func searchItems(_ s: Strings,
-                            language: AppLanguage,
                              superKeySource: SuperKeySource = SuperKeyService.shared.source,
                              state: SettingsSearchState = .current) -> [SettingsSearchItem] {
-        let pageItems = sections(s, language: language, superKeySource: superKeySource,
+        let pageItems = sections(s, superKeySource: superKeySource,
                                  state: state)
             .flatMap(\.items).map { item in
                 SettingsSearchItem(id: .page(item.page),
@@ -197,9 +194,9 @@ enum SettingsDirectory {
                                    icon: item.icon,
                                    terms: item.terms)
             }
-        let hub = FeatureStrings.hub(language)
-        let featureItems = SettingsSearchSupport.featureItems(language: language) { feature in
-            feature.hubTitle(s, hub: hub, language: language)
+        let hub = FeatureStrings.hub
+        let featureItems = SettingsSearchSupport.featureItems() { feature in
+            feature.hubTitle(s, hub: hub)
         }
         var items = SettingsSearchSupport.combinedItems(pageItems: pageItems,
                                                         featureItems: featureItems)
@@ -208,11 +205,11 @@ enum SettingsDirectory {
             destination: FeatureSettingsDestination(
                 .general, sectionAnchor: .panelConfiguration),
             title: s.menuBarSection, icon: "menubar.rectangle",
-            keywords: [s.showMenuBarIcon, FeatureStrings.generalSettings(language).menuBarIconTitle,
-                       FeatureStrings.generalSettings(language).iconMissingTitle, "SF Symbols"]))
-        items.append(SettingsSearchSupport.scrollingScreenshotItem(language: language))
+            keywords: [s.showMenuBarIcon, FeatureStrings.generalSettings.menuBarIconTitle,
+                       FeatureStrings.generalSettings.iconMissingTitle, "SF Symbols"]))
+        items.append(SettingsSearchSupport.scrollingScreenshotItem())
         if state.hardware.battery {
-            let charging = ChargingSettingsStrings.localized(language)
+            let charging = FeatureStrings.chargingSettings
             items.append(SettingsSearchItem(
                 id: .setting(.charging),
                 destination: FeatureSettingsDestination(.monitor, sectionAnchor: .charging),
@@ -221,7 +218,7 @@ enum SettingsDirectory {
                            "Charge limit", "Sailing mode", "Calibration", "Low Power Mode"], feature: .monitorPower),
                 ], feature: .monitorPower))
         }
-        let alerts = FeatureStrings.monitorAlerts(language)
+        let alerts = FeatureStrings.monitorAlerts
         items.append(SettingsSearchItem(
             id: .setting(.monitorAlerts), destination: FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts),
             title: alerts.section, icon: "bell", keywords: [alerts.cooldown], terms: [
@@ -238,47 +235,46 @@ enum SettingsDirectory {
                       when: state.hardware.battery && state.on(DefaultsKey.monitorAlertBatteryTemperature)),
             ]))
         if state.hardware.keyboardLight {
-            items.append(SettingsSearchSupport.keyboardBrightnessShortcutItem(language: language))
+            items.append(SettingsSearchSupport.keyboardBrightnessShortcutItem())
         }
         // Bento: built-in-ai
         items.append(SettingsSearchItem(
             id: .setting(.aiModel), destination: FeatureSettingsDestination(.commandBar, sectionAnchor: .aiModel),
-            title: FeatureStrings.launcher(language).settingsAIProvider, icon: "sparkles",
+            title: FeatureStrings.launcher.settingsAIProvider, icon: "sparkles",
             keywords: AIModelSettings.searchWords, feature: .commandBar))
         return items
     }
 
     static func sections(_ s: Strings,
-                         language: AppLanguage,
                          superKeySource: SuperKeySource = SuperKeyService.shared.source,
                          state: SettingsSearchState)
         -> [(title: String, items: [SettingsDirectoryItem])] {
-        let categories = FeatureStrings.settingsCategories(language)
-        let quitProtection = FeatureStrings.quitProtection(language)
-        let connections = FeatureStrings.connectionPanels(language)
-        let focus = FocusSettingsStrings.localized(language)
-        let brightness = FeatureStrings.brightness(language)
-        let bluetooth = FeatureStrings.bluetoothSleep(language)
-        let barStyle = FeatureStrings.menuBarAppearance(language)
-        let previews = FeatureStrings.windowPreviewExclusions(language)
-        let notch = FeatureStrings.notch(language)
-        let notchEditor = FeatureStrings.notchEditor(language)
-        let notchMusic = FeatureStrings.notchMusicExtras(language)
-        let notchCalendar = FeatureStrings.notchCalendar(language)
-        let notchAgents = FeatureStrings.notchAgents(language)
-        let agentSessions = FeatureStrings.agentSessions(language) // Bento: agent-sessions
-        let reviewQueue = ReviewQueueStrings.language(language) // Bento: ready-to-check
-        let notchLowBattery = NotchLowBatteryStrings.localized(language)
+        let categories = FeatureStrings.settingsCategories
+        let quitProtection = FeatureStrings.quitProtection
+        let connections = FeatureStrings.connectionPanels
+        let focus = FeatureStrings.focusSettings
+        let brightness = FeatureStrings.brightness
+        let bluetooth = FeatureStrings.bluetoothSleep
+        let barStyle = FeatureStrings.menuBarAppearance
+        let previews = FeatureStrings.windowPreviewExclusions
+        let notch = FeatureStrings.notch
+        let notchEditor = FeatureStrings.notchEditor
+        let notchMusic = FeatureStrings.notchMusicExtras
+        let notchCalendar = FeatureStrings.notchCalendar
+        let notchAgents = FeatureStrings.notchAgents
+        let agentSessions = FeatureStrings.agentSessions // Bento: agent-sessions
+        let reviewQueue = FeatureStrings.reviewQueue // Bento: ready-to-check
+        let notchLowBattery = FeatureStrings.notchLowBattery
         var liquidGlass: [String] = []
 #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            liquidGlass = [FeatureStrings.appearance(language).liquidGlass,
-                           FeatureStrings.generalSettings(language).liquidGlassOtherWindows]
+            liquidGlass = [FeatureStrings.appearance.liquidGlass,
+                           FeatureStrings.generalSettings.liquidGlassOtherWindows]
         }
 #endif
-        let mascot = FeatureStrings.notchMascot(language)
-        let activities = FeatureStrings.notchActivities(language)
-        let lockScreen = FeatureStrings.notchLockScreen(language)
+        let mascot = FeatureStrings.notchMascot
+        let activities = FeatureStrings.notchActivities
+        let lockScreen = FeatureStrings.notchLockScreen
         let hover = state.on(DefaultsKey.notchOpenOnHover)
         let hideFullscreen = state.on(DefaultsKey.notchHideInFullscreen)
         let hoverDelay = hover || (hideFullscreen && state.on(DefaultsKey.notchHoverInFullscreen))
@@ -299,11 +295,11 @@ enum SettingsDirectory {
             .init([notchMusic.online], feature: .notchLyrics, notch: .module(.music), when: state.on(DefaultsKey.notchLyricsEnabled)),
             .init([notchCalendar.countdown, notchCalendar.countdownLead, notchCalendar.timeLeft, notchCalendar.weekNumbers],
                   feature: .notchCalendar, notch: .module(.calendar)),
-            .init([FeatureStrings.notchNotifications(language).hideSystemBanner], feature: .notchNotifications, notch: .module(.notifications)),
+            .init([FeatureStrings.notchNotifications.hideSystemBanner], feature: .notchNotifications, notch: .module(.notifications)),
             .init([activities.soundEnabled, activities.hideTimerCountdown], feature: .notchTimer, notch: .module(.timer)),
             .init([notch.dragReveal], feature: .shelf, notch: .module(.files), when: state.on(DefaultsKey.notchShelf)),
             .init([notch.clipboardActivity, "clipboard"], feature: .clipboardHistory, notch: .module(.clipboard)),
-            .init([FeatureStrings.notchClipboardSize(language).entrySize], feature: .clipboardHistory,
+            .init([FeatureStrings.notchClipboardSize.entrySize], feature: .clipboardHistory,
                   notch: .module(.clipboard), when: state.on(DefaultsKey.notchClipboardWindow)),
             .init(["camera"], feature: .cameraPreview, notch: .module(.camera)),
             .init([notchAgents.title, "Claude", "Codex", "OpenCode", "GitHub Copilot", "Cursor", "AI", "tokens", notchAgents.resetsCard,
@@ -312,7 +308,7 @@ enum SettingsDirectory {
             .init([notchAgents.readout], feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsLiveActivity)),
             .init([notchAgents.finishAfter], feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsFinishAlert)),
             .init([notchAgents.limitAt, notchAgents.forecastAlert], feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsLimitAlert)),
-            .init([FeatureStrings.claudeAccount(language).title], feature: .notchAgents,
+            .init([FeatureStrings.claudeAccount.title], feature: .notchAgents,
                   notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsClaude)),
             .init([notchEditor.activity, notchEditor.resting, notch.coverMenus, notchEditor.feedback, notch.inputSource,
                    notch.newTrack, lockScreen.title, lockScreen.sounds, lockScreen.show], notch: .activity),
@@ -322,7 +318,7 @@ enum SettingsDirectory {
             .init([notchLowBattery.earlyThreshold], feature: .monitorPower, notch: .activity,
                   when: tintedBattery && state.on(DefaultsKey.notchLowBatteryEarly)),
             .init([notchEditor.behavior, notchEditor.opening, s.quickToolShortcutToggle,
-                   FeatureStrings.notchGestures(language).title, notch.hapticFeedback, notchEditor.reopening,
+                   FeatureStrings.notchGestures.title, notch.hapticFeedback, notchEditor.reopening,
                    notchEditor.openActivity, notch.display, notch.hideInFullscreen, notchEditor.destinations,
                    notch.panel, notch.tools, notch.files, notch.captures, notchEditor.privacy, notch.showInCaptures,
                    notchEditor.hideMenuBarIcon], notch: .behavior),
@@ -346,9 +342,9 @@ enum SettingsDirectory {
             (categories.essentials, [
                 SettingsDirectoryItem(page: .general, title: s.tabGeneral, icon: "gearshape",
                                        keywords: [s.launchAtLogin,
-                                                  FeatureStrings.appearance(language).label,
-                                                  FeatureStrings.appearance(language).dark,
-                                                  FeatureStrings.feedback(language).sectionTitle] + liquidGlass,
+                                                  FeatureStrings.appearance.label,
+                                                  FeatureStrings.appearance.dark,
+                                                  FeatureStrings.feedback.sectionTitle] + liquidGlass,
                                        // The first title of each feature places its sidebar row,
                                        // so these follow the sidebar's order.
                                        featureKeywords: [
@@ -362,10 +358,10 @@ enum SettingsDirectory {
                                        ]),
                 // Searching any feature name lands here even when the feature
                 // is hidden, so the hub is always the way back.
-                SettingsDirectoryItem(page: .features, title: FeatureStrings.hub(language).pageTitle,
+                SettingsDirectoryItem(page: .features, title: FeatureStrings.hub.pageTitle,
                                        icon: "square.grid.2x2",
                                        featureKeywords: AppFeature.allCases.map {
-                                        ($0, [$0.hubTitle(s, hub: FeatureStrings.hub(language), language: language)])
+                                        ($0, [$0.hubTitle(s, hub: FeatureStrings.hub)])
                                        }),
                 SettingsDirectoryItem(page: .energy, title: s.tabEnergy, icon: "bolt.fill",
                                        featureKeywords: [
@@ -374,15 +370,15 @@ enum SettingsDirectory {
                                                       s.keepAwakeActiveIconLabel,
                                                       s.keepAwakeActiveIconCoffee,
                                                       s.keepAwakeActiveIconEye,
-                                                      FeatureStrings.keepAwakeAutomation(language)
+                                                      FeatureStrings.keepAwakeAutomation
                                                         .externalDisplayToggle,
-                                                      FeatureStrings.keepAwakeAutomation(language)
+                                                      FeatureStrings.keepAwakeAutomation
                                                         .powerToggle,
-                                                      FeatureStrings.keepAwakeAutomation(language)
+                                                      FeatureStrings.keepAwakeAutomation
                                                         .agentsCommand,
-                                                      FeatureStrings.keepAwakeAutomation(language)
+                                                      FeatureStrings.keepAwakeAutomation
                                                         .pauseWhenLockedToggle,
-                                                      FeatureStrings.keepAwakeDisplaySleep(language)
+                                                      FeatureStrings.keepAwakeDisplaySleep
                                                         .allowDisplaySleep,
                                                       s.keepAwakeOptions, s.keepAwakeAutoStart,
                                                       s.keepAwakeRightClickToggle, s.keepAwakeMouseJiggle]),
@@ -414,19 +410,19 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .monitor, title: s.tabMonitor, icon: "chart.line.uptrend.xyaxis",
                                        keywords: [s.menuBarSpacingLabel, s.menuBarHideIconToggle, barStyle.label,
                                                   barStyle.bars, barStyle.values, s.monitorSeparateMenuBarMetrics,
-                                                  s.monitorIntervalLabel, s.temperatures, GraphScaleStrings.localized(language).title],
+                                                  s.monitorIntervalLabel, s.temperatures, FeatureStrings.graphScale.title],
                                        featureKeywords: [
                                         (.monitorMemory, [s.monitorMemoryPressureDot, s.monitorMemoryMetricLabel]),
-                                        (.monitorNetwork, [FeatureStrings.monitorLayout(language).networkSpeedUnit]),
+                                        (.monitorNetwork, [FeatureStrings.monitorLayout.networkSpeedUnit]),
                                         (.monitorPower, ["Battery", "Charging", "Charge limit", "Calibration", "Low Power Mode"]),
-                                        (.fanControl, [FeatureStrings.fanControl(language).menuBarTitle]),
+                                        (.fanControl, [FeatureStrings.fanControl.menuBarTitle]),
                                        ], terms: [
                                         .init([s.monitorCombineTemperatures], when: !state.bars),
                                         .init([barStyle.customize, barStyle.normalColor, barStyle.mediumColor, barStyle.highColor,
                                                barStyle.mediumFrom, barStyle.highFrom], when: state.bars),
                                        ]),
                 // Bento: menubar
-                SettingsDirectoryItem(page: .menuBar, title: FeatureStrings.menuBar(language).pageTitle,
+                SettingsDirectoryItem(page: .menuBar, title: FeatureStrings.menuBar.pageTitle,
                                       icon: "menubar.rectangle",
                                       keywords: ["hide icons", "hidden items", "notch", "chevron", "clock",
                                                  "calendar", "weather", "world clock", "time zone", "today",
@@ -452,30 +448,30 @@ enum SettingsDirectory {
                                         (.mouseAcceleration, [s.mouseAccelerationName]),
                                         (.mouseNavigation, [s.mouseNavigationEnable, s.mouseNavigationSection]),
                                         (.mouseButtonShortcuts,
-                                         [FeatureStrings.mouseButtons(language).pageTitle,
-                                          FeatureStrings.mouseButtons(language).sideWheelLeftName,
-                                          FeatureStrings.mouseButtons(language).sideWheelRightName,
-                                          FeatureStrings.mouseExceptions(language).listTitle,
-                                          FeatureStrings.mouseButtons(language).enableLabel,
-                                          FeatureStrings.mouseButtons(language).spacesEnableLabel]),
+                                         [FeatureStrings.mouseButtons.pageTitle,
+                                          FeatureStrings.mouseButtons.sideWheelLeftName,
+                                          FeatureStrings.mouseButtons.sideWheelRightName,
+                                          FeatureStrings.mouseExceptions.listTitle,
+                                          FeatureStrings.mouseButtons.enableLabel,
+                                          FeatureStrings.mouseButtons.spacesEnableLabel]),
                                         (.autoClicker, ["Auto Clicker", "repeat clicks", "click interval", "autoclicker"]),
                                         (.mouseClickDebounce,
-                                         [FeatureStrings.mouseClickDebounce(language).title,
-                                          FeatureStrings.mouseClickDebounce(language).windowLabel,
+                                         [FeatureStrings.mouseClickDebounce.title,
+                                          FeatureStrings.mouseClickDebounce.windowLabel,
                                           "debounce"]),
                                        ]),
                 SettingsDirectoryItem(page: .switcher, title: s.tabSwitcher, icon: "rectangle.on.rectangle",
                                        featureKeywords: [
                                         (.switcher, [s.switcherEnable, s.switcherInstantSelection,
                                                      s.switcherIgnoreHoverSelection,
-                                                     FeatureStrings.switcherShortcuts(language).allWindows,
+                                                     FeatureStrings.switcherShortcuts.allWindows,
                                                      s.switcherWindowlessApps,
                                                      s.switcherMaxColumns,
-                                                     FeatureStrings.switcherAppRules(language).listTitle,
-                                                     FeatureStrings.switcherAppRules(language)
+                                                     FeatureStrings.switcherAppRules.listTitle,
+                                                     FeatureStrings.switcherAppRules
                                                         .showWithoutWindows,
-                                                     FeatureStrings.switcherAppRules(language).windowsOnly,
-                                                     FeatureStrings.switcherAppRules(language).hidden,
+                                                     FeatureStrings.switcherAppRules.windowsOnly,
+                                                     FeatureStrings.switcherAppRules.hidden,
                                                      s.switcherTakeOverSystemShortcuts, s.keepAwakeOptions,
                                                      s.switcherAppearanceDelay, s.switcherSearchPin,
                                                      s.switcherMergeTabs, s.switcherShowFullscreenWindows,
@@ -490,12 +486,12 @@ enum SettingsDirectory {
                                         .init([s.switcherShowShortcutHints], feature: .switcher,
                                               when: state.on(DefaultsKey.switcherSimpleMode) || state.on(DefaultsKey.switcherIconRowMode)),
                                        ]),
-                SettingsDirectoryItem(page: .dock, title: FeatureStrings.settingsPages(language).dockTitle,
+                SettingsDirectoryItem(page: .dock, title: FeatureStrings.settingsPages.dockTitle,
                                        icon: "dock.rectangle",
                                        featureKeywords: [
                                         (.dockPreview, [s.dockPreviewName, s.dockPreviewEnable, previews.sectionTitle,
                                                         s.minimalWindowPreviews, previews.listTitle]),
-                                        (.dockClick, [FeatureStrings.hub(language).titleDockClick,
+                                        (.dockClick, [FeatureStrings.hub.titleDockClick,
                                                       s.dockClickMinimize, s.dockClickHide,
                                                       s.dockClickCycleWindows]),
                                         (.spacesOrder, [s.spacesOrderName]),
@@ -506,25 +502,25 @@ enum SettingsDirectory {
                                               when: state.on(DefaultsKey.dockPreviewEnabled)),
                                        ]),
                 SettingsDirectoryItem(page: .windowLayout,
-                                      title: FeatureStrings.windowLayout(language).title,
+                                      title: FeatureStrings.windowLayout.title,
                                       icon: "rectangle.3.group",
-                                      keywords: [WindowStageManagerStrings.localized(language).title, "Stage Manager"],
+                                      keywords: [FeatureStrings.windowStageManager.title, "Stage Manager"],
                                       featureKeywords: [
                                         (.windowLayout, [s.dockClickCycleWindows,
-                                                         FeatureStrings.windowLayout(language).edgeSnapEnable,
-                                                         WindowEdgeSnapRestoreStrings.localized(language).title,
-                                                         FeatureStrings.windowLayout(language).gestureEnable,
-                                                         FeatureStrings.windowLayout(language).gestureResize,
-                                                         FeatureStrings.windowLayoutIgnoredApps(language).listTitle,
+                                                         FeatureStrings.windowLayout.edgeSnapEnable,
+                                                         FeatureStrings.windowEdgeSnapRestore.title,
+                                                         FeatureStrings.windowLayout.gestureEnable,
+                                                         FeatureStrings.windowLayout.gestureResize,
+                                                         FeatureStrings.windowLayoutIgnoredApps.listTitle,
                                                          DeskStrings().remember, DeskStrings().title]), // Bento: desks
                                         (.windowMaximizer,
                                          [s.windowMaximizeName,
-                                          FeatureStrings.windowMaximizerExclusions(language).listTitle]),
+                                          FeatureStrings.windowMaximizerExclusions.listTitle]),
                                       ]),
                 SettingsDirectoryItem(page: .autoQuit, title: s.autoQuitName, icon: "xmark.rectangle",
                                       keywords: [s.autoQuitEnable,
-                                                 FeatureStrings.autoQuitDockApps(language).listTitle,
-                                                 FeatureStrings.autoQuitDockApps(language).caption]),
+                                                 FeatureStrings.autoQuitDockApps.listTitle,
+                                                 FeatureStrings.autoQuitDockApps.caption]),
                 SettingsDirectoryItem(page: .quitProtection,
                                       title: quitProtection.name,
                                       icon: "shield.lefthalf.filled",
@@ -533,37 +529,37 @@ enum SettingsDirectory {
                                                  quitProtection.extraModifier]),
             ]),
             (categories.files, [
-                SettingsDirectoryItem(page: .clipboard, title: FeatureStrings.clipboard(language).title,
+                SettingsDirectoryItem(page: .clipboard, title: FeatureStrings.clipboard.title,
                                        icon: "doc.on.clipboard",
                                        featureKeywords: [
-                                        (.clipboardHistory, [FeatureStrings.clipboard(language).limit,
-                                                             FeatureStrings.clipboardRetention(language).title,
-                                                             FeatureStrings.clipboard(language).historyLayout,
-                                                             FeatureStrings.clipboard(language).skipSensitive,
-                                                             FeatureStrings.clipboard(language).pasteImageAsFile,
-                                                             FeatureStrings.clipboard(language).autoClearEnable,
-                                                             FeatureStrings.clipboard(language).autoClearOnSleep,
-                                                             FeatureStrings.clipboard(language)
+                                        (.clipboardHistory, [FeatureStrings.clipboard.limit,
+                                                             FeatureStrings.clipboardRetention.title,
+                                                             FeatureStrings.clipboard.historyLayout,
+                                                             FeatureStrings.clipboard.skipSensitive,
+                                                             FeatureStrings.clipboard.pasteImageAsFile,
+                                                             FeatureStrings.clipboard.autoClearEnable,
+                                                             FeatureStrings.clipboard.autoClearOnSleep,
+                                                             FeatureStrings.clipboard
                                                                 .autoClearOnDisplaySleep,
-                                                             FeatureStrings.clipboard(language)
+                                                             FeatureStrings.clipboard
                                                                 .autoClearOnScreenLock,
-                                                             FeatureStrings.clipboardIgnoredApps(language)
+                                                             FeatureStrings.clipboardIgnoredApps
                                                                 .listTitle]),
                                         (.pastePlain, [s.pastePlainName]),
                                        ]),
                 SettingsDirectoryItem(page: .cutPaste,
-                                       title: FeatureStrings.finderRename(language).pageTitle,
+                                       title: FeatureStrings.finderRename.pageTitle,
                                        icon: "filemenu.and.selection",
                                        featureKeywords: [
                                         (.finderCutPaste, [s.cutPasteEnable]),
                                         (.finderRename,
-                                         [FeatureStrings.finderRename(language).enableLabel]),
+                                         [FeatureStrings.finderRename.enableLabel]),
                                        ]),
                 SettingsDirectoryItem(page: .shelf, title: s.shelfName, icon: "tray.full",
                                       keywords: [s.shelfEnable, s.shelfDropZoneToggle, s.shelfEdgeToggle,
                                                  s.shelfClearOnClose, s.shelfShortcutFinderSelection,
-                                                 FeatureStrings.notch(language).title,
-                                                 FeatureStrings.notchEditor(language).separate]),
+                                                 FeatureStrings.notch.title,
+                                                 FeatureStrings.notchEditor.separate]),
                 SettingsDirectoryItem(page: .fileTools, title: "File Tools", icon: AppFeature.fileTools.symbolName,
                                       keywords: ["convert", "archive", "extract", "compress", "AirDrop", "optimization"]),
                 SettingsDirectoryItem(page: .selectionActions, title: "Selection Actions", icon: AppFeature.selectionActions.symbolName,
@@ -579,26 +575,26 @@ enum SettingsDirectory {
             // what is out of date, what is junk and what should go.
             (categories.appManagement, [
                 SettingsDirectoryItem(page: .appUpdates,
-                                      title: FeatureStrings.appUpdates(language).pageTitle,
+                                      title: FeatureStrings.appUpdates.pageTitle,
                                       icon: "arrow.down.app",
-                                      keywords: [FeatureStrings.appUpdates(language).checkNow,
-                                                 FeatureStrings.appUpdates(language).frequencyLabel,
-                                                 FeatureStrings.appUpdates(language).appStoreBadge,
+                                      keywords: [FeatureStrings.appUpdates.checkNow,
+                                                 FeatureStrings.appUpdates.frequencyLabel,
+                                                 FeatureStrings.appUpdates.appStoreBadge,
                                                  s.homebrewName]),
                 SettingsDirectoryItem(page: .cleaner, title: s.cleanerName, icon: "sparkles",
                                       keywords: [s.cleanerScheduleTitle,
-                                                 FeatureStrings.whatsAppDownloads(language).title,
-                                                 FeatureStrings.whatsAppDownloads(language).automatic,
-                                                 FeatureStrings.whatsAppDownloads(language).fileTypes]),
+                                                 FeatureStrings.whatsAppDownloads.title,
+                                                 FeatureStrings.whatsAppDownloads.automatic,
+                                                 FeatureStrings.whatsAppDownloads.fileTypes]),
                 SettingsDirectoryItem(page: .homebrew, title: s.homebrewName, icon: "shippingbox"),
                 SettingsDirectoryItem(page: .uninstaller, title: s.uninstallerName, icon: "trash",
                                       keywords: [s.uninstallerCommandBarToggle, s.uninstallerWatchTrashToggle]),
                 SettingsDirectoryItem(page: .killProcess,
-                                      title: FeatureStrings.killProcess(language).pageTitle,
+                                      title: FeatureStrings.killProcess.pageTitle,
                                       icon: "xmark.octagon",
                                       keywords: ["force quit", "process", "cpu", "memory", "kill"]),
                 SettingsDirectoryItem(page: .portManager,
-                                      title: FeatureStrings.portManager(language).title,
+                                      title: FeatureStrings.portManager.title,
                                       icon: "network",
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
             ]),
@@ -626,63 +622,63 @@ enum SettingsDirectory {
                                         .init([mascot.opensAs], feature: .commandBar, when: state.on(DefaultsKey.notchCommandBar)),
                                       ]),
                 SettingsDirectoryItem(page: .commandBar,
-                                      title: FeatureStrings.commandBar(language).pageTitle,
+                                      title: FeatureStrings.commandBar.pageTitle,
                                       icon: "command",
-                                      keywords: [FeatureStrings.commandBar(language).openButton,
-                                                 FeatureStrings.commandBar(language).searchPlaceholder,
-                                                 FeatureStrings.commandBar(language).appCenterTitle,
-                                                 FeatureStrings.commandBar(language).appAliasLabel]),
+                                      keywords: [FeatureStrings.commandBar.openButton,
+                                                 FeatureStrings.commandBar.searchPlaceholder,
+                                                 FeatureStrings.commandBar.appCenterTitle,
+                                                 FeatureStrings.commandBar.appAliasLabel]),
                 SettingsDirectoryItem(page: .quickTools, title: s.quickToolsTab, icon: "wand.and.rays",
                                        featureKeywords: [
                                         (.quickLauncher, [s.launcherName]),
                                         (.micMute, [s.micMuteName, s.micMuteFollowCallAppsToggle, s.micMuteMenuBarToggle]),
-                                        (.quickToggles, [FeatureStrings.quickToggles(language).pageTitle,
-                                                         FeatureStrings.quickToggles(language)
+                                        (.quickToggles, [FeatureStrings.quickToggles.pageTitle,
+                                                         FeatureStrings.quickToggles
                                                             .darkModeToDark,
-                                                         FeatureStrings.quickToggles(language)
+                                                         FeatureStrings.quickToggles
                                                             .emptyTrashTitle,
-                                                         FeatureStrings.brightness(language)
+                                                         FeatureStrings.brightness
                                                             .keyboardLight]),
                                         (.quitApps, [s.quitAppsName,
-                                                     FeatureStrings.quickToggles(language).quitAllTitle,
-                                                     FeatureStrings.quickToggles(language).quitOthersTitle,
-                                                     FeatureStrings.quickToggles(language).exceptionsTitle]),
+                                                     FeatureStrings.quickToggles.quitAllTitle,
+                                                     FeatureStrings.quickToggles.quitOthersTitle,
+                                                     FeatureStrings.quickToggles.exceptionsTitle]),
                                         (.cameraPreview,
-                                         [FeatureStrings.cameraPreview(language).pageTitle]),
+                                         [FeatureStrings.cameraPreview.pageTitle]),
                                         (.wallpaper,
-                                         [FeatureStrings.wallpaper(language).pageTitle]),
-                                        (.scratchpad, [FeatureStrings.scratchpad(language).pageTitle, "Notes", "Show in the menu bar"]),
+                                         [FeatureStrings.wallpaper.pageTitle]),
+                                        (.scratchpad, [FeatureStrings.scratchpad.pageTitle, "Notes", "Show in the menu bar"]),
                                         (.cleaningMode, [s.cleaningMenuItem, s.cleaningKeepScreenVisibleToggle]),
                                         (.dictation, [DictationStrings.current.title, "speech to text", "voice typing", "microphone"]), // Bento: dictation
                                        ]),
                 SettingsDirectoryItem(page: .screenshot,
-                                       title: FeatureStrings.screenshot(language).screenCaptureTitle,
+                                       title: FeatureStrings.screenshot.screenCaptureTitle,
                                        icon: "camera.viewfinder",
                                        featureKeywords: SettingsSearchSupport
-                                        .screenCaptureFeatureKeywords(s, language: language)),
+                                        .screenCaptureFeatureKeywords(s)),
                 SettingsDirectoryItem(page: .urlCleaner, title: s.urlCleanerName, icon: "link"),
                 SettingsDirectoryItem(page: .keyDebounce, title: s.keyDebounceName, icon: "keyboard"),
                 SettingsDirectoryItem(page: .superKey,
-                                      title: FeatureStrings.superKey(language).pageTitle,
+                                      title: FeatureStrings.superKey.pageTitle,
                                       icon: superKeySource.systemImage,
                                       keywords: SuperKeySource.allCases.map {
-                                          FeatureStrings.superKey(language).sourceLabel($0)
+                                          FeatureStrings.superKey.sourceLabel($0)
                                       }),
                 SettingsDirectoryItem(page: .textSnippets,
-                                      title: FeatureStrings.snippets(language).pageTitle,
+                                      title: FeatureStrings.snippets.pageTitle,
                                       icon: "text.append",
-                                      keywords: [FeatureStrings.snippets(language).triggerLabel,
-                                                 FeatureStrings.snippets(language).addButton,
-                                                 FeatureStrings.snippets(language).soundPickerLabel,
-                                                 FeatureStrings.snippets(language).soundToggle]),
+                                      keywords: [FeatureStrings.snippets.triggerLabel,
+                                                 FeatureStrings.snippets.addButton,
+                                                 FeatureStrings.snippets.soundPickerLabel,
+                                                 FeatureStrings.snippets.soundToggle]),
                 SettingsDirectoryItem(page: .radialMenu,
-                                      title: FeatureStrings.radialMenu(language).pageTitle,
+                                      title: FeatureStrings.radialMenu.pageTitle,
                                       icon: "circle.grid.cross",
-                                      keywords: [FeatureStrings.radialMenu(language).addButton,
-                                                 FeatureStrings.radialMenu(language).kindApp,
-                                                 FeatureStrings.radialMenu(language).kindMedia,
-                                                 FeatureStrings.radialMenu(language).kindSubmenu,
-                                                 FeatureStrings.radialMenu(language).mouseTriggerRequirement,
+                                      keywords: [FeatureStrings.radialMenu.addButton,
+                                                 FeatureStrings.radialMenu.kindApp,
+                                                 FeatureStrings.radialMenu.kindMedia,
+                                                 FeatureStrings.radialMenu.kindSubmenu,
+                                                 FeatureStrings.radialMenu.mouseTriggerRequirement,
                                                  "trackpad swipe", "active app", "AppleScript", "action sequence"]),
             ]),
             (categories.app, [

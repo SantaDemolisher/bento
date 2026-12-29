@@ -10,14 +10,6 @@ import SwiftUI
 struct CommandBarView: View {
     /// Short enough to sit on one line, chosen to show three different things
     /// the bar can do that a list of commands would never reveal.
-    ///
-    /// The battery one is the localized word, because that is the word the
-    /// answer is titled with. As a fixed English "battery" the chip matched
-    /// nothing in the other twelve languages and led to an empty list, which
-    /// teaches the opposite of what an example is for. The other three hold
-    /// everywhere: the maths is language-free, the conversion parser already
-    /// takes each language's own word for "to", and the emoji names come from
-    /// Unicode, which spells them in English on purpose.
     static func examples(_ text: CommandBarFeatureStrings) -> [String] {
         var examples = ["100 km to mi", "2+2*3"]
         if PowerSampler.hasInternalBattery {
@@ -38,7 +30,6 @@ struct CommandBarView: View {
     var presentation: CommandBarPresentation? = nil
 
     @ObservedObject private var service = CommandBarService.shared
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     // Bento: launcher
     @ObservedObject private var navigator = LauncherNavigator.shared
@@ -121,7 +112,7 @@ struct CommandBarView: View {
         colorScheme == .light ? Color(white: 0.03) : .white
     }
 
-    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
+    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar }
 
     private var shownAs: CommandBarPresentation { presentation ?? service.presentation }
 
@@ -150,7 +141,7 @@ struct CommandBarView: View {
             case .search:
                 if !service.builtChips.isEmpty {
                     CommandBarFoldingRow(content: CommandBarCategoryChips(
-                        sources: service.builtChips, active: service.activeCategory, language: l10n.language),
+                        sources: service.builtChips, active: service.activeCategory),
                                          isFolded: !showsCategoryChips, alwaysDark: shownAs != .window)
                 }
                 if service.rows.isEmpty {
@@ -463,7 +454,7 @@ struct CommandBarView: View {
         }
         // Bento: site-search
         if case .search = service.mode, let site = service.siteScope {
-            return String(format: SiteSearchStrings.current.searchFormat, site.name)
+            return String(format: FeatureStrings.siteSearch.searchFormat, site.name)
         }
         return text.searchPlaceholder
     }
@@ -483,7 +474,7 @@ struct CommandBarView: View {
 
     private var resultsList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CommandBarFoldingRow(content: CommandBarExamplesRow(language: l10n.language),
+            CommandBarFoldingRow(content: CommandBarExamplesRow(),
                                  isFolded: !service.isShowingSuggestions || service.activeCategory != nil,
                                  alwaysDark: shownAs != .window)
             CommandBarResultsList(
@@ -613,7 +604,7 @@ struct CommandBarView: View {
                     Spacer()
                     // Someone who opened the bar with the mouse has to be able
                     // to finish with the mouse.
-                    Button(l10n.s.uninstallerCancel) { service.stepBack() }
+                    Button(L10n.s.uninstallerCancel) { service.stepBack() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     Button(text.confirmButton) {
@@ -643,9 +634,9 @@ struct CommandBarView: View {
     private var uninstallReviewCard: some View {
         if uninstaller.phase == .empty {
             VStack(spacing: 12) {
-                Text(l10n.s.uninstallerSelectionUnavailable)
+                Text(L10n.s.uninstallerSelectionUnavailable)
                     .foregroundStyle(.secondary)
-                Button(l10n.s.uninstallerCancel) { service.stepBack() }
+                Button(L10n.s.uninstallerCancel) { service.stepBack() }
             }
             .padding(20)
         } else {
@@ -666,17 +657,17 @@ struct CommandBarView: View {
                         .resizable()
                         .frame(width: 26, height: 26)
                     VStack(alignment: .leading, spacing: 1.5) {
-                        Text(l10n.s.homebrewConfirmUninstallTitle)
+                        Text(L10n.s.homebrewConfirmUninstallTitle)
                             .font(.system(size: 13, weight: .semibold))
-                        Text(String(format: l10n.s.homebrewConfirmUninstallBodyFormat, package.displayName))
+                        Text(String(format: L10n.s.homebrewConfirmUninstallBodyFormat, package.displayName))
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(l10n.s.uninstallerCancel) { service.stepBack() }
+                    Button(L10n.s.uninstallerCancel) { service.stepBack() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button(l10n.s.homebrewUninstall) { service.runSelected() }
+                    Button(L10n.s.homebrewUninstall) { service.runSelected() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .tint(.red)
@@ -697,7 +688,7 @@ struct CommandBarView: View {
     /// Bento: launcher — on a page the footer names Esc, the actions and
     /// what Return does there.
     private var pageFooter: some View {
-        let launcher = FeatureStrings.launcher(l10n.language)
+        let launcher = FeatureStrings.launcher
         return HStack(spacing: 6) {
             LauncherKeyCap("Esc")
             Text(launcher.pageBack)
@@ -735,9 +726,7 @@ struct CommandBarView: View {
     }
 
     private var searchFooter: some View {
-        CommandBarSearchFooter(
-            language: l10n.language,
-            opensActions: service.canOpenActions,
+        CommandBarSearchFooter(opensActions: service.canOpenActions,
             showsArrows: service.isShowingSuggestions && !service.categoryChips.isEmpty,
             reuses: service.selectedEntry?.reusableExpression != nil,
             primary: primaryActionTitle)

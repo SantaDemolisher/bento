@@ -75,9 +75,9 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - New files start with:
   `// SPDX-License-Identifier: GPL-3.0-or-later` and
   `// Copyright (C) 2026 Bento contributors`.
-- New feature strings are English only. Follow the existing `FeatureStrings`
-  pattern but return the English struct for every `AppLanguage`; write no
-  translations. Adjust localization contract tests only as far as that requires.
+- Bento is English only. A feature's words are one `…Strings` struct of plain
+  `let name = "Text"` lines plus one line in the `FeatureStrings` table. A text
+  with placeholders also goes into the `formats` table in `LocalizationTests`.
 - No telemetry. Network only where a feature needs it (weather, currency rates,
   Hue bridge on the LAN, local Ollama), and say so in its settings.
 - Commit on your branch in small logical commits. Do not merge or rebase other

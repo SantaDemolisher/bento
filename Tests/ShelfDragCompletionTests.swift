@@ -26,8 +26,7 @@ enum ShelfDragCompletionContract {
         static func show(icon: String, message: String) {}
     }
     struct L10n {
-        static let shared = L10n()
-        var s: Self { self }
+        static let s = L10n()
         let shelfFileMissing = "Missing"
     }
 

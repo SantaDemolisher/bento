@@ -18,7 +18,6 @@ struct ScratchpadView: View {
 
     @Environment(\.bentoSurface) private var surface
     @ObservedObject private var service = ScratchpadService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.scratchpadBackgroundOpacity) private var backgroundOpacity = 0.0
     @AppStorage(DefaultsKey.scratchpadTextSize) private var storedTextSize = ScratchpadSupport.defaultTextSize
     @State private var copied = false
@@ -27,7 +26,7 @@ struct ScratchpadView: View {
 
     @State private var hoveredPadID: UUID?
 
-    private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad(l10n.language) }
+    private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad }
     private var isEmpty: Bool { service.text.isEmpty }
     private var textSize: CGFloat { CGFloat(ScratchpadSupport.sanitizedTextSize(storedTextSize)) }
 
@@ -370,8 +369,8 @@ struct ScratchpadView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(l10n.s.menuClose)
-            .accessibilityLabel(l10n.s.menuClose)
+            .help(L10n.s.menuClose)
+            .accessibilityLabel(L10n.s.menuClose)
         }
         .padding(.trailing, 12)
         .frame(height: 34)

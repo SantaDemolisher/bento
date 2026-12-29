@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct PanelSpeedTest<Accessory: View>: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var speed = SpeedTest.shared
     @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder var accessory: Accessory
@@ -14,7 +13,7 @@ struct PanelSpeedTest<Accessory: View>: View {
             HStack(spacing: 8) {
                 if speed.isRunning {
                     ProgressView().controlSize(.small)
-                    Text(l10n.s.speedTestTesting)
+                    Text(L10n.s.speedTestTesting)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Button("Stop", action: speed.cancel)
@@ -24,7 +23,7 @@ struct PanelSpeedTest<Accessory: View>: View {
                     Button {
                         speed.start()
                     } label: {
-                        Label(speed.downloadMbps == nil ? l10n.s.speedTestRun : l10n.s.speedTestAgain,
+                        Label(speed.downloadMbps == nil ? L10n.s.speedTestRun : L10n.s.speedTestAgain,
                               systemImage: "gauge.with.dots.needle.67percent")
                             .font(.system(size: 11))
                     }
@@ -41,11 +40,11 @@ struct PanelSpeedTest<Accessory: View>: View {
                 accessory
             }
             if case .failed = speed.phase {
-                Text(l10n.s.speedTestFailed)
+                Text(L10n.s.speedTestFailed)
                     .font(.system(size: 10))
                     .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
             } else if let latency = speed.latencyMs {
-                Text("\(l10n.s.speedTestLatency): \(Int(latency.rounded())) ms")
+                Text("\(L10n.s.speedTestLatency): \(Int(latency.rounded())) ms")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }

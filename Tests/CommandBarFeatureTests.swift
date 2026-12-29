@@ -13,21 +13,16 @@ import VMStatisticsCompat
 
 enum CommandBarFeatureTests {
     enum CatalogBuildHost {
-        final class L10n {
-            static let shared = L10n()
-            var language = AppLanguage.enUS
-            var s: Strings { Strings.localized(language) }
-        }
         enum CommandBarLinks {
             static func decode(_ data: Data?) -> [Int] { [] }
         }
-        static var builtLanguages: [AppLanguage] = []
-        static func builtInEntries(_ s: Strings, language: AppLanguage,
+        static var builds = 0
+        static func builtInEntries(_ s: Strings,
                                    bar: CommandBarFeatureStrings,
                                    automationDenied: Bool) -> [CommandBarEntry] {
-            builtLanguages.append(language)
+            builds += 1
             return [CommandBarEntry(id: "action.ejectDisks",
-                                    title: FeatureStrings.quickToggles(language).ejectTitle,
+                                    title: FeatureStrings.quickToggles.ejectTitle,
                                     subtitle: bar.sourceActions, icon: .symbol("eject"), run: { _ in })]
         }
         static func snippetEntries(_ bar: CommandBarFeatureStrings) -> [CommandBarEntry] { [] }
@@ -182,29 +177,27 @@ enum CommandBarFeatureTests {
         func pageVisible(_ page: SettingsPage, available: Set<AppFeature>) -> Bool {
             FeatureVisibilitySupport.isPageVisible(page) { available.contains($0) }
         }
-        CatalogBuildHost.L10n.shared.language = .enUS
-        CatalogBuildHost.builtLanguages = []
+        CatalogBuildHost.builds = 0
         let catalogRows = CatalogBuildHost.build(automationDenied: false)
-        suite.expect(CatalogBuildHost.builtLanguages == [.enUS],
+        suite.expect(CatalogBuildHost.builds == 1,
                      "the catalog builds its rows once")
-        suite.expect(catalogRows.count == 1 && catalogRows[0].title == FeatureStrings.quickToggles(.enUS).ejectTitle
+        suite.expect(catalogRows.count == 1 && catalogRows[0].title == FeatureStrings.quickToggles.ejectTitle
                      && CommandBarSearch.matches(title: catalogRows[0].title, keywords: catalogRows[0].keywords,
                                                  query: "eject"),
                      "the production catalog builder retains one searchable command")
-        let englishBar = FeatureStrings.commandBar(.enUS)
+        let englishBar = FeatureStrings.commandBar
         func searchRow(_ id: String, _ title: String, keywords: String = "") -> CommandBarEntry {
             CommandBarEntry(id: id, title: title, subtitle: "area", keywords: keywords,
                             icon: .symbol("bolt"), run: { _ in })
         }
         do {
             let bar = englishBar
-            let quitFormats = [bar.quitFormat]
             for query in ["quit safari", String(format: bar.quitFormat, "Safari")] {
-                suite.expect(CommandBarSearch.matchesVerb(query, in: quitFormats),
+                suite.expect(CommandBarSearch.matchesVerb(query, in: bar.quitFormat),
                              "quit queries pass the pool gate")
             }
-            suite.expect(!CommandBarSearch.matchesVerb("Safari", in: quitFormats)
-                         && !CommandBarSearch.matchesVerb("SafariQuitHelper", in: quitFormats),
+            suite.expect(!CommandBarSearch.matchesVerb("Safari", in: bar.quitFormat)
+                         && !CommandBarSearch.matchesVerb("SafariQuitHelper", in: bar.quitFormat),
                          "an ordinary app search never gains quit commands")
             let pairs = [
                 ("answer.battery", bar.answerBatteryLabel, "battery"),
@@ -578,27 +571,19 @@ enum CommandBarFeatureTests {
         suite.expect(!CommandBarClipboardAccess.canUseHistory(captureEnabled: false,
                                                         hasSavedItems: false),
                "an empty disabled clipboard still points to setup")
-        for language in AppLanguage.allCases {
-            let clipboard = FeatureStrings.clipboard(language)
-            let keywords = [clipboard.title, ClipboardFeatureStrings.enUS.title,
-                            ClipboardFeatureStrings.enUS.clearRecent,
-                            clipboard.recent, ClipboardFeatureStrings.enUS.recent,
-                            clipboard.clearRecentKeywords,
-                            ClipboardFeatureStrings.enUS.clearRecentKeywords].joined(separator: " ")
-            suite.expect(CommandBarSearch.matches(title: clipboard.clearRecent, keywords: keywords,
-                                                  query: clipboard.clearRecentKeywords),
-                   "the clipboard clear action keeps its former \(language) name as a search term")
-        }
-        for (language, query) in [(AppLanguage.enUS, "screen 40")] {
-            let bar = FeatureStrings.commandBar(language)
-            let split = CommandBarSearch.splitTrailingNumber(query)
-            suite.expect(split.number == 40
-                         && CommandBarSearch.matches(
-                            title: bar.brightnessTitle,
-                            keywords: FeatureStrings.brightness(language).pageTitle + " " + bar.brightnessKeywords,
-                            query: split.text),
-                         "\(query) still finds the display brightness row with its value")
-        }
+        let clipboard = FeatureStrings.clipboard
+        let keywords = [clipboard.title, clipboard.recent, clipboard.clearRecentKeywords].joined(separator: " ")
+        suite.expect(CommandBarSearch.matches(title: clipboard.clearRecent, keywords: keywords,
+                                              query: clipboard.clearRecentKeywords),
+               "the clipboard clear action keeps its former name as a search term")
+        let bar = FeatureStrings.commandBar
+        let split = CommandBarSearch.splitTrailingNumber("screen 40")
+        suite.expect(split.number == 40
+                     && CommandBarSearch.matches(
+                        title: bar.brightnessTitle,
+                        keywords: FeatureStrings.brightness.pageTitle + " " + bar.brightnessKeywords,
+                        query: split.text),
+                     "\"screen 40\" still finds the display brightness row with its value")
         let clipboardActionsCode = commandBarCatalogLines.firstIndex {
             isCodeLine($0) && $0.contains("if AppFeature.clipboardHistory.isAvailable {")
         }.map {
@@ -621,7 +606,7 @@ enum CommandBarFeatureTests {
             suite.expect(accepts
                     ? shown.map(\.icon) == ["doc.on.doc"] && shown.map(\.message) == ["42"]
                     : shown.map(\.icon) == ["exclamationmark.circle"]
-                        && shown.map(\.message) == [FeatureStrings.commandBar(L10n.shared.language).copyFailed],
+                        && shown.map(\.message) == [FeatureStrings.commandBar.copyFailed],
                    "a copied answer shows the value only when the pasteboard took it, found \(shown)")
         }
         do {
@@ -693,7 +678,7 @@ enum CommandBarFeatureTests {
             let failing = script("Copy Path", printing: "", failing: true)
             returnOnScript(failing, typed: "co", saved: [failing])
             suite.expect(runs(failing) == 1 && bar.hidden == 1
-                         && ScriptRunHost.copied == [FeatureStrings.commandBar(L10n.shared.language).scriptRunFailed],
+                         && ScriptRunHost.copied == [FeatureStrings.commandBar.scriptRunFailed],
                    "a script that fails without printing answers with the failure, as its answer row would, found \(ScriptRunHost.copied)")
             let meanwhiles: [(what: String, typed: String, action: () -> Void)] = [
                 ("the field is edited", "co", { bar.query = "cop" }),
@@ -1190,9 +1175,6 @@ enum CommandBarFeatureTests {
             "Main": ["localizableStrings": longPaneTerms],
         ]).contains("term45"),
                "important terms beyond the old forty-word cutoff remain searchable")
-        suite.expect(Set(AppLanguage.allCases.map(CommandBarSystemSettingsSupport.resourceFolder)).count
-                == AppLanguage.allCases.count,
-               "each language reads its own words, so no two share a folder")
 
         suite.expect(CommandBarPreferences.source(ofRowID: "app.x") == .apps
                 && CommandBarPreferences.source(ofRowID: "menu.1.Bold") == .menus

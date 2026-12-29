@@ -252,7 +252,6 @@ struct NotchCapsuleMusicStrip: View {
     /// The island's own capsule answers the pointer.
     var interactive = false
     @ObservedObject private var music = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var geometry: NotchGeometry { snapshot?.geometry ?? displayGeometry ?? service.geometry }
@@ -264,7 +263,7 @@ struct NotchCapsuleMusicStrip: View {
     private var playback: NotchPlayback? { shown?.playback ?? music.playback }
     private var artwork: NSImage? { shown == nil ? music.artwork : shown?.artwork }
     private var tint: NotchArtworkTint? { shown == nil ? music.artworkTint : shown?.tint }
-    private var title: String { playback?.track.title ?? FeatureStrings.radialMenu(l10n.language).mediaNowPlaying }
+    private var title: String { playback?.track.title ?? FeatureStrings.radialMenu.mediaNowPlaying }
     private var live: Bool { interactive && snapshot == nil }
     private var showsControl: Bool { live && service.musicStripShowsControl }
     /// A click's request shows at once, before the player says so.
@@ -312,7 +311,7 @@ struct NotchCapsuleMusicStrip: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([title, playback?.track.artist].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAction(named: Text(FeatureStrings.radialMenu(l10n.language).mediaPlayPause)) {
+        .accessibilityAction(named: Text(FeatureStrings.radialMenu.mediaPlayPause)) {
             if !service.toggleMusicStripSong() { service.openActivity(.music) }
         }
         .help(title)
@@ -327,7 +326,6 @@ struct NotchCapsuleTimerStrip: View {
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var timer = NotchTimerService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     private var geometry: NotchGeometry { displayGeometry ?? service.geometry }
     private var companion: NotchCompactActivity? { service.compactCompanion }
@@ -346,9 +344,9 @@ struct NotchCapsuleTimerStrip: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(FeatureStrings.notchActivities(l10n.language).phase(timer.session.phase))
+        .accessibilityLabel(FeatureStrings.notchActivities.phase(timer.session.phase))
         .accessibilityValue(NotchTimerSupport.clockText(for: timer.session, at: timer.now))
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 
     @ViewBuilder private var mark: some View {
@@ -362,7 +360,7 @@ struct NotchCapsuleTimerStrip: View {
 
     private var reading: some View {
         let text = NotchTimerSupport.compactText(for: timer.session, at: timer.now,
-                                                 locale: Locale(identifier: l10n.language.rawValue))
+                                                 locale: Locale.english)
         return Text(text)
             .font(Font(CapsuleLayout.readingFont as CTFont))
             .foregroundStyle(.orange)
@@ -397,7 +395,6 @@ private struct NotchCapsuleCompanionMark: View {
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var calendar = NotchCalendarService.shared
-    @ObservedObject private var l10n = L10n.shared
     // Bento: agent-source-app
     @ObservedObject private var sessions = AgentSessionCenter.shared
 
@@ -407,9 +404,9 @@ private struct NotchCapsuleCompanionMark: View {
             HStack(spacing: CapsuleLayout.markSpacing) {
                 NotchCapsuleSymbol(name: "arrow.down.circle.fill")
                 if let fraction = downloads.items.first(where: { $0.active && !$0.completed })?.fraction {
-                    Text(fraction, format: NotchDownloadSupport.percentFormat(l10n.language))
+                    Text(fraction, format: NotchDownloadSupport.percentFormat)
                         .font(Font(CapsuleLayout.smallFont as CTFont)).lineLimit(1)
-                        .frame(width: CapsuleLayout.downloadPercentWidth(l10n.language), alignment: .trailing)
+                        .frame(width: CapsuleLayout.downloadPercentWidth, alignment: .trailing)
                 }
             }
         case .agents:
@@ -439,7 +436,6 @@ struct NotchCapsuleAgentStrip: View {
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var usage = AgentUsageService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchAgentsReadout) private var readout = NotchAgentReadout.elapsed.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
@@ -491,9 +487,9 @@ struct NotchCapsuleAgentStrip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(working.map(\.displayName).joined(separator: ", "))
         .accessibilityValue(sessions.strip.needsYou > 0
-            ? AgentSessionStrings.language(l10n.language).needsYou + " \(sessions.strip.needsYou)"
+            ? FeatureStrings.agentSessions.needsYou + " \(sessions.strip.needsYou)"
             : reading(at: Date(), live: live))
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 
     private func reading(at now: Date, live: [AgentLiveSession]) -> String {
@@ -513,11 +509,10 @@ struct NotchCapsuleDownloadStrip: View {
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var downloads = NotchDownloadService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         let item = downloads.items.first { $0.active && !$0.completed }
-        let name = item?.name ?? FeatureStrings.notchFiles(l10n.language).downloadsTitle
+        let name = item?.name ?? FeatureStrings.notchFiles.downloadsTitle
         NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
             HStack(spacing: CapsuleLayout.spacing) {
                 NotchCapsuleSymbol(name: "arrow.down.circle.fill")
@@ -526,10 +521,10 @@ struct NotchCapsuleDownloadStrip: View {
                     NotchMeter(value: fraction, height: CapsuleLayout.meterHeight)
                         .frame(width: CapsuleLayout.downloadMeterWidth)
                         .padding(.leading, CapsuleLayout.groupSpacing - CapsuleLayout.spacing)
-                    Text(fraction, format: NotchDownloadSupport.percentFormat(l10n.language))
+                    Text(fraction, format: NotchDownloadSupport.percentFormat)
                         .font(Font(CapsuleLayout.smallFont as CTFont))
                         .lineLimit(1)
-                        .frame(width: CapsuleLayout.downloadPercentWidth(l10n.language), alignment: .trailing)
+                        .frame(width: CapsuleLayout.downloadPercentWidth, alignment: .trailing)
                 } else {
                     ProgressView().controlSize(.mini).frame(width: CapsuleLayout.spinnerWidth)
                 }
@@ -538,7 +533,7 @@ struct NotchCapsuleDownloadStrip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(item?.fraction.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "")
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 }
 
@@ -550,7 +545,6 @@ struct NotchCapsuleWatchStrip: View {
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var watch = NotchWatchService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         let geometry = displayGeometry ?? service.geometry
@@ -574,9 +568,9 @@ struct NotchCapsuleWatchStrip: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(FeatureStrings.notchWatch(l10n.language).title)
+        .accessibilityLabel(FeatureStrings.notchWatch.title)
         .accessibilityValue(watch.headline)
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 }
 
@@ -588,9 +582,8 @@ struct NotchCapsuleCalendarStrip: View {
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var calendar = NotchCalendarService.shared
-    @ObservedObject private var l10n = L10n.shared
 
-    private var text: NotchCalendarStrings { FeatureStrings.notchCalendar(l10n.language) }
+    private var text: NotchCalendarStrings { FeatureStrings.notchCalendar }
     private var geometry: NotchGeometry { displayGeometry ?? service.geometry }
 
     var body: some View {
@@ -603,7 +596,7 @@ struct NotchCapsuleCalendarStrip: View {
         if let countdown {
             let companion = service.compactCompanion
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                let title = CapsuleLayout.calendarTitle(countdown, language: l10n.language)
+                let title = CapsuleLayout.calendarTitle(countdown)
                 let remaining = NotchCalendarSupport.countdownText(until: countdown.target, now: context.date)
                 NotchCapsuleRow(size: size, geometry: geometry,
                                 leading: companion == .music ? CapsuleLayout.artworkInset(geometry) : CapsuleLayout.endPadding) {
@@ -623,7 +616,7 @@ struct NotchCapsuleCalendarStrip: View {
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: CapsuleLayout.markSpacing) {
                                     Self.clock(remaining, ongoing: countdown.ongoing)
-                                    Text(NotchCalendarSupport.timeText(countdown, locale: l10n.language.formattingLocale()))
+                                    Text(NotchCalendarSupport.timeText(countdown, locale: Locale.interface()))
                                         .font(Font(CapsuleLayout.smallFont as CTFont))
                                         .foregroundStyle(.white.opacity(0.55))
                                         .lineLimit(1).fixedSize()
@@ -638,8 +631,8 @@ struct NotchCapsuleCalendarStrip: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(countdown.ongoing ? text.ongoing : text.next): \(title)")
                 .accessibilityValue(NotchCalendarSupport.countdownAccessibilityText(
-                    until: countdown.target, now: context.date, locale: l10n.language.formattingLocale()))
-                .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+                    until: countdown.target, now: context.date, locale: Locale.interface()))
+                .accessibilityHint(FeatureStrings.notch.open)
                 .help(title)
             }
             .accessibilityIdentifier("notch.calendarCountdown")
@@ -679,7 +672,6 @@ struct NotchCapsuleKeepAwakeStrip: View {
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var awake = KeepAwakeManager.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         // Ending a session clears its end before the strip has left.
@@ -707,7 +699,7 @@ struct NotchCapsuleKeepAwakeStrip: View {
                     .capsuleCentred(NotchKeepAwakeSupport.symbol)
                 if let end {
                     let text = NotchKeepAwakeSupport.compactText(until: end, now: now,
-                                                                locale: Locale(identifier: l10n.language.rawValue))
+                                                                locale: Locale.english)
                     Text(text)
                         .font(Font(CapsuleLayout.readingFont as CTFont))
                         .foregroundStyle(.yellow)
@@ -726,9 +718,9 @@ struct NotchCapsuleKeepAwakeStrip: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Strings.localized(l10n.language).keepAwakeTitle)
-        .accessibilityValue(NotchKeepAwakeStrip.status(end: end, language: l10n.language))
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityLabel(L10n.s.keepAwakeTitle)
+        .accessibilityValue(NotchKeepAwakeStrip.status(end: end))
+        .accessibilityHint(FeatureStrings.notch.open)
         .accessibilityIdentifier("notch.keepAwake")
     }
 }

@@ -86,7 +86,3 @@ enum NotchClipboardCardSize: String, CaseIterable, Identifiable {
         NotchClipboardCardSize(stored: defaults.string(forKey: DefaultsKey.notchClipboardCardSize))
     }
 }
-
-extension FeatureStrings {
-    static func notchClipboardSize(_ language: AppLanguage) -> NotchClipboardSizeStrings { NotchClipboardSizeStrings() }
-}

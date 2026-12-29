@@ -86,7 +86,7 @@ enum SelfUninstall {
         }
         DispatchQueue.main.async {
             guard suspendInputInterceptors() else {
-                stop(L10n.shared.s.advancedUninstallFailedBody)
+                stop(L10n.s.advancedUninstallFailedBody)
                 return
             }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -95,25 +95,25 @@ enum SelfUninstall {
                 // Space arrangement marker goes with the preferences, so that
                 // setting is put back first too.
                 guard SpacesOrderHold.restoreForRemoval(), restoreSleepBeforeRemoval() else {
-                    stop(L10n.shared.s.advancedUninstallFailedBody)
+                    stop(L10n.s.advancedUninstallFailedBody)
                     return
                 }
                 removeSudoersRuleIfPresent { ruleRemoved in
                     guard ruleRemoved else {
-                        stop(L10n.shared.s.advancedClearFailed, sleepRestored: true)
+                        stop(L10n.s.advancedClearFailed, sleepRestored: true)
                         return
                     }
                     // A rule may have started a closed-lid session during the
                     // password prompt; nothing else could end it later.
                     guard restoreSleepBeforeRemoval() else {
-                        stop(L10n.shared.s.advancedUninstallFailedBody, sleepRestored: true)
+                        stop(L10n.s.advancedUninstallFailedBody, sleepRestored: true)
                         return
                     }
                     // The helper must be safely removed before permissions go;
                     // a failure here keeps the app's existing grants intact.
                     let fanHelperWasRegistered = FanControlService.hasRegisteredHelperForRemoval
                     guard detachFanControl() else {
-                        stop(L10n.shared.s.advancedUninstallFailedBody, sleepRestored: true)
+                        stop(L10n.s.advancedUninstallFailedBody, sleepRestored: true)
                         return
                     }
                     guard resetTCC() else {
@@ -122,10 +122,10 @@ enum SelfUninstall {
                         let fanReady = !fanHelperWasRegistered
                             || FanControlService.restoreRegistrationAfterFailedRemoval()
                         if fanReady {
-                            stop(L10n.shared.s.advancedClearFailed, sleepRestored: true)
+                            stop(L10n.s.advancedClearFailed, sleepRestored: true)
                         } else {
-                            let warning = FeatureStrings.fanControl(L10n.shared.language).helperUnavailable
-                            stop("\(L10n.shared.s.advancedClearFailed)\n\(warning)", sleepRestored: true)
+                            let warning = FeatureStrings.fanControl.helperUnavailable
+                            stop("\(L10n.s.advancedClearFailed)\n\(warning)", sleepRestored: true)
                         }
                         return
                     }
@@ -258,7 +258,7 @@ enum SelfUninstall {
         }
         if Sudoers.pmsetDisableSleep(false) { return true }
         guard AdminShell.runSync("pmset disablesleep 0",
-                                 prompt: L10n.shared.s.adminPromptRecover) else { return false }
+                                 prompt: L10n.s.adminPromptRecover) else { return false }
         let verification = Shell.run("/usr/bin/pmset", ["-g"])
         return verification.status == 0
             && !SudoersSupport.sleepDisabled(inPmsetOutput: verification.output)

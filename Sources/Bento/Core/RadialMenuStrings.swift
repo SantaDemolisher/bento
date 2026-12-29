@@ -106,11 +106,3 @@ struct RadialMenuFeatureStrings {
     let trackpadTapConflict = "Middle click already uses the four-finger tap, so the tap does not open this wheel."
     let profileNoTrigger = "Picking a profile here only edits it. Give this one a shortcut, a mouse button or the four-finger tap below to open it."
 }
-
-extension FeatureStrings {
-    static func radialMenu(_ language: AppLanguage) -> RadialMenuFeatureStrings { .enUS }
-}
-
-extension RadialMenuFeatureStrings {
-    static let enUS = RadialMenuFeatureStrings()
-}

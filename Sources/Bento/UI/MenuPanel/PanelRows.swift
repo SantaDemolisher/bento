@@ -110,20 +110,20 @@ struct PanelRowList<Item: PanelRowItem, Row: View>: View {
 /// A permission a row can't work without and Bento doesn't have yet.
 struct PanelNeed {
     let name: String
-    var button = L10n.shared.s.permissionRequest
+    var button = L10n.s.permissionRequest
     let fix: () -> Void
 
-    var caption: String { "\(L10n.shared.s.permissionRequired): \(name)" }
+    var caption: String { "\(L10n.s.permissionRequired): \(name)" }
 
     static var accessibility: PanelNeed? {
         let permissions = Permissions.shared
         return permissions.accessibility ? nil
-            : PanelNeed(name: L10n.shared.s.permissionAccessibility, fix: permissions.guideToAccessibility)
+            : PanelNeed(name: L10n.s.permissionAccessibility, fix: permissions.guideToAccessibility)
     }
 
     static func screenRecording(opensSettings: Bool = false) -> PanelNeed? {
         let permissions = Permissions.shared
-        return permissions.screenRecording ? nil : PanelNeed(name: L10n.shared.s.permissionScreenRecording) {
+        return permissions.screenRecording ? nil : PanelNeed(name: L10n.s.permissionScreenRecording) {
             permissions.requestScreenRecording()
             if opensSettings { permissions.openScreenRecordingSettings() }
         }

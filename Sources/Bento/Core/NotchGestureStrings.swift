@@ -8,7 +8,3 @@ struct NotchGestureStrings {
     let description = "Open and close the Dynamic Island with scrolling, and swipe to change tracks."
     let hint = "Scroll down to open. Scroll up over the top row to close. Swipe left or right over the music to change tracks. Lists keep their own scrolling."
 }
-
-extension FeatureStrings {
-    static func notchGestures(_ language: AppLanguage) -> NotchGestureStrings { NotchGestureStrings() }
-}

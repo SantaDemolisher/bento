@@ -2,11 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 struct ConnectionPanelStrings {
-    let wifi: String
-    let bluetooth: String
-    let sound: String
-}
-
-extension FeatureStrings {
-    static func connectionPanels(_ language: AppLanguage) -> ConnectionPanelStrings { .init(wifi: "Wi-Fi", bluetooth: "Bluetooth", sound: "Sound") }
+    let wifi = "Wi-Fi"
+    let bluetooth = "Bluetooth"
+    let sound = "Sound"
 }

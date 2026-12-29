@@ -339,7 +339,7 @@ struct ShortcutToggle: View {
 }
 
 struct ShortcutUnavailable: View {
-    var body: some View { Caption(L10n.shared.s.shortcutUnavailable, .orange) }
+    var body: some View { Caption(L10n.s.shortcutUnavailable, .orange) }
 }
 
 /// Asks for a permission the page's feature is on without. Shows nothing once
@@ -365,7 +365,7 @@ struct NeededPermission<Extra: View>: View {
 
     var body: some View {
         if isNeeded, !permissions.has(kind) {
-            let title = L10n.shared.s.permissionRequired
+            let title = L10n.s.permissionRequired
             switch place {
             case .row: PermissionRow(kind: kind)
             case .card: SettingsCard { PermissionRow(kind: kind) }
@@ -559,7 +559,7 @@ struct SaveFolderRow: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.borderless)
-                .screenshotSafeHelp(L10n.shared.s.shortcutReset)
+                .screenshotSafeHelp(L10n.s.shortcutReset)
             }
             Button(chooseTitle) { if let url = NSOpenPanel.pickFolder() { folder = url.path } }
         }

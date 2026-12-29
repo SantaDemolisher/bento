@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct AppUpdatesSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = AppUpdatesService.shared
     @AppStorage(DefaultsKey.appUpdatesCheckFrequency)
     private var frequencyRaw = AppUpdatesSupport.CheckFrequency.off.rawValue
@@ -15,7 +14,7 @@ struct AppUpdatesSettings: View {
     private var includeOnlineCatalog = true
     @AppStorage(DefaultsKey.panelUtilityAppUpdates) private var showInPanel = true
 
-    private var text: AppUpdateStrings { FeatureStrings.appUpdates(l10n.language) }
+    private var text: AppUpdateStrings { FeatureStrings.appUpdates }
 
     var body: some View {
         Form {

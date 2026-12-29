@@ -10,17 +10,16 @@ import SwiftUI
 struct RecorderEditorView: View {
     @ObservedObject var model: RecorderEditorModel
     let controller: RecorderEditorController
-    @ObservedObject private var l10n = L10n.shared
     /// The area being drawn for a blur, in the stage's own points, while the
     /// mouse is down.
     @State private var blurDraft: CGRect?
 
     private var strings: RecorderFeatureStrings {
-        FeatureStrings.recorder(l10n.language)
+        FeatureStrings.recorder
     }
 
     private var recentCapturesTitle: String {
-        FeatureStrings.recentCaptures(l10n.language).title
+        FeatureStrings.recentCaptures.title
     }
 
     var body: some View {
@@ -496,7 +495,7 @@ struct RecorderEditorView: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
-        .screenshotSafeHelp(l10n.s.cleanerRevealInFinder)
+        .screenshotSafeHelp(L10n.s.cleanerRevealInFinder)
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .transition(.opacity)
     }
@@ -509,7 +508,7 @@ private struct RecorderAudioLane: View {
     let source: RecorderAudioSource
 
     private var strings: RecorderFeatureStrings {
-        FeatureStrings.recorder(L10n.shared.language)
+        FeatureStrings.recorder
     }
 
     private var isKept: Bool { model.keepsAudio(source) }

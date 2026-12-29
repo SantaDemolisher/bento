@@ -13,13 +13,10 @@ extension FeatureStrings {
         let restore = "You can turn them back on in the same place."
         let openSettings = "Open System Settings"
     }
-
-    static func duplicateMenuBar(_ language: AppLanguage) -> DuplicateMenuBarStrings { .init() }
 }
 
 struct DuplicateMenuBarReviewCard: View {
     typealias Review = DuplicateMenuBarReview
-    @ObservedObject private var l10n = L10n.shared
     @State private var review = Review()
     @State private var fallback: String?
     @State private var active = NSApp.isActive
@@ -31,7 +28,7 @@ struct DuplicateMenuBarReviewCard: View {
     var fixture: Review? = nil
     var onCheck: (_ hasContent: Bool) -> Void = { _ in }
 
-    private var text: FeatureStrings.DuplicateMenuBarStrings { FeatureStrings.duplicateMenuBar(l10n.language) }
+    private var text: FeatureStrings.DuplicateMenuBarStrings { FeatureStrings.duplicateMenuBar }
     private var isCurrent: Bool { current || fixture != nil }
     private var page: Review.SettingsPage { .init(majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion) }
 

@@ -23,7 +23,6 @@ enum BreakdownKind {
 /// Tapping CPU, GPU or Memory expands the top consumers of that resource;
 /// CPU also shows the load of each core.
 struct SystemSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
@@ -42,7 +41,7 @@ struct SystemSection: View {
     @AppStorage(DefaultsKey.monitorSysCPUCores) private var sysCPUCores = true
 
     var body: some View {
-        PanelSection(.system, title: l10n.s.systemSection, collapsible: collapsible,
+        PanelSection(.system, title: L10n.s.systemSection, collapsible: collapsible,
                      supportsEditing: true, resetAction: Block.resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
                 PanelBlockList<Block, _>(editing: editing) { block in
@@ -121,7 +120,7 @@ struct SystemSection: View {
 
         var feature: AppFeature { self == .cpu ? .monitorCPU : .monitorGPU }
         var kind: BreakdownKind { self == .cpu ? .cpu : .gpu }
-        var label: String { self == .cpu ? L10n.shared.s.cpuLabel : L10n.shared.s.gpuLabel }
+        var label: String { self == .cpu ? L10n.s.cpuLabel : L10n.s.gpuLabel }
         var symbol: String { self == .cpu ? "cpu" : "memorychip" }
         var visibility: Binding<Bool> {
             .saved(self == .cpu ? DefaultsKey.monitorSysCPU : DefaultsKey.monitorSysGPU, default: true)
@@ -131,7 +130,7 @@ struct SystemSection: View {
     // MARK: Connected devices
 
     private var connectedDevicesRow: some View {
-        let strings = FeatureStrings.connectedDevices(l10n.language)
+        let strings = FeatureStrings.connectedDevices
         let count = monitor.snapshot.connectedDevices.count
         return PanelBlockButton(action: showConnectedDevices) {
             HStack(spacing: 8) {
@@ -205,7 +204,7 @@ struct SystemSection: View {
         if expanded == kind {
             VStack(alignment: .leading, spacing: 4) {
                 if breakdownRows.isEmpty {
-                    Text(breakdownIsLoading ? l10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
+                    Text(breakdownIsLoading ? L10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 38)
@@ -222,7 +221,7 @@ struct SystemSection: View {
     }
 
     private func emptyBreakdownText(for kind: BreakdownKind) -> String {
-        kind == .energy ? l10n.s.energyAppsIdle : l10n.s.breakdownMeasuring
+        kind == .energy ? L10n.s.energyAppsIdle : L10n.s.breakdownMeasuring
     }
 
     private func breakdownValue(_ row: ProcessUsage, for kind: BreakdownKind) -> String {
@@ -234,7 +233,7 @@ struct SystemSection: View {
 
     private var temperatureGrid: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PanelBlockHeader(title: l10n.s.temperatures)
+            PanelBlockHeader(title: L10n.s.temperatures)
             HStack(spacing: 8) {
                 ForEach(Meter.available, id: \.self) { meter in
                     temperatureCell(meter, meter == .cpu ? monitor.snapshot.cpuTemperature
@@ -243,7 +242,7 @@ struct SystemSection: View {
             }
             if monitor.snapshot.cpuTemperature == nil,
                monitor.snapshot.gpuTemperature == nil {
-                Text(l10n.s.monitorUnavailable)
+                Text(L10n.s.monitorUnavailable)
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
@@ -279,7 +278,7 @@ struct SystemSection: View {
     private func usageRows(editing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                PanelBlockTitle(text: l10n.s.usageSection)
+                PanelBlockTitle(text: L10n.s.usageSection)
                 Spacer(minLength: 0)
                 if !editing {
                     ActivityMonitorButton()
@@ -317,7 +316,7 @@ struct SystemSection: View {
             Button(action: toggleCPUApps) {
                 HStack(spacing: 8) {
                     PanelChevron(isOpen: cpuAppsExpanded)
-                    PanelBlockTitle(text: FeatureStrings.cpuCores(l10n.language).apps)
+                    PanelBlockTitle(text: FeatureStrings.cpuCores.apps)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -355,7 +354,7 @@ struct SystemSection: View {
             Image(systemName: "clock")
                 .font(.system(size: 9))
                 .foregroundStyle(.secondary)
-            Text("\(l10n.s.systemUptime) \(Self.uptimeString())")
+            Text("\(L10n.s.systemUptime) \(Self.uptimeString())")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -378,11 +377,11 @@ struct SystemSection: View {
 
     private var memoryRows: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PanelBlockHeader(title: l10n.s.memorySection)
+            PanelBlockHeader(title: L10n.s.memorySection)
             PanelBlockButton { toggleBreakdown(.memory) } label: { memoryRow }
-            memorySecondaryRow(l10n.s.memoryCompressed, monitor.snapshot.memoryCompressed)
-            memorySecondaryRow(l10n.s.memoryCachedFiles, monitor.snapshot.memoryCached)
-            memorySecondaryRow(l10n.s.memorySwapUsed, monitor.snapshot.memorySwapUsed)
+            memorySecondaryRow(L10n.s.memoryCompressed, monitor.snapshot.memoryCompressed)
+            memorySecondaryRow(L10n.s.memoryCachedFiles, monitor.snapshot.memoryCached)
+            memorySecondaryRow(L10n.s.memorySwapUsed, monitor.snapshot.memorySwapUsed)
             if graphMemory {
                 PanelHistoryGraph(values: MonitorMemoryMetric.current.history(in: monitor.snapshot),
                                   color: PanelMetricColor.mint(for: colorScheme))
@@ -394,7 +393,7 @@ struct SystemSection: View {
     private var memoryRow: some View {
         HStack(spacing: 8) {
             PanelChevron(isOpen: expanded == .memory)
-            Text(l10n.s.memoryPressure)
+            Text(L10n.s.memoryPressure)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             PressureIndicator(pressure: monitor.snapshot.memoryPressure)
@@ -460,7 +459,6 @@ struct UsageBar: View {
 /// Traffic-light pill for memory pressure: green = normal, yellow = caution,
 /// red = critical.
 struct PressureIndicator: View {
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     let pressure: MemoryPressure
 
@@ -490,9 +488,9 @@ struct PressureIndicator: View {
 
     private var label: String {
         switch pressure {
-        case .normal: return l10n.s.pressureNormal
-        case .warning: return l10n.s.pressureWarning
-        case .critical: return l10n.s.pressureCritical
+        case .normal: return L10n.s.pressureNormal
+        case .warning: return L10n.s.pressureWarning
+        case .critical: return L10n.s.pressureCritical
         case .unknown: return "-"
         }
     }

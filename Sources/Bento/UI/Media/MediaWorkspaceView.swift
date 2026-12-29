@@ -51,7 +51,6 @@ private enum MediaCompressionLevel: String, CaseIterable, Identifiable {
 }
 
 struct MediaWorkspaceView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var media: MediaService
     @ObservedObject private var featureRuntime = FeatureRuntime.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -169,11 +168,11 @@ struct MediaWorkspaceView: View {
         "{time}", "{datetime}", "{width}", "{height}", "{format}",
     ]
     private var imageText: MediaImageConverterStrings {
-        MediaImageConverterStrings.localized(l10n.language)
+        FeatureStrings.mediaImageConverter
     }
 
     private var screenshotText: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
+        FeatureStrings.screenshot
     }
 
     private var selectedTool: MediaTool {
@@ -281,14 +280,14 @@ struct MediaWorkspaceView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            Label(l10n.s.mediaName, systemImage: "photo.on.rectangle.angled")
+            Label(L10n.s.mediaName, systemImage: "photo.on.rectangle.angled")
                 .font(.system(size: compact ? 12 : 16, weight: .semibold))
             Spacer(minLength: 0)
-            Text(l10n.s.mediaLocalNote)
+            Text(L10n.s.mediaLocalNote)
                 .font(.system(size: compact ? 9.5 : 11, weight: .medium))
                 .foregroundStyle(.secondary)
             if let onClose {
-                PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
+                PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
             }
         }
     }
@@ -333,7 +332,7 @@ struct MediaWorkspaceView: View {
                             .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(l10n.s.mediaDropHint)
+                        Text(L10n.s.mediaDropHint)
                             .font(.system(size: compact ? 9.5 : 10.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -359,7 +358,7 @@ struct MediaWorkspaceView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help(l10n.s.mediaCancel)
+                .help(L10n.s.mediaCancel)
                 .padding(.trailing, compact ? 8 : 10)
             }
         }
@@ -380,10 +379,10 @@ struct MediaWorkspaceView: View {
             inputDropTarget
 
             HStack(spacing: 7) {
-                Text(l10n.s.mediaOutput)
+                Text(L10n.s.mediaOutput)
                     .font(.system(size: compact ? 9.5 : 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text(outputURL?.lastPathComponent ?? l10n.s.mediaOutputAutomatic)
+                Text(outputURL?.lastPathComponent ?? L10n.s.mediaOutputAutomatic)
                     .font(.system(size: compact ? 10 : 11))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -391,7 +390,7 @@ struct MediaWorkspaceView: View {
                 Button {
                     chooseOutput()
                 } label: {
-                    Label(l10n.s.mediaChooseOutput, systemImage: "folder")
+                    Label(L10n.s.mediaChooseOutput, systemImage: "folder")
                 }
                 .controlSize(.small)
                 .disabled(inputURLs.isEmpty || isRunning)
@@ -414,7 +413,7 @@ struct MediaWorkspaceView: View {
                 sizingPicker(selection: $videoSizingRaw)
                 if videoSizing == .resolution {
                     compressionRow(value: $videoQuality)
-                    stepperInt(l10n.s.mediaMaxSize, value: $videoMaxDimension, range: 640...3840, step: 320, suffix: "px")
+                    stepperInt(L10n.s.mediaMaxSize, value: $videoMaxDimension, range: 640...3840, step: 320, suffix: "px")
                 } else {
                     targetSizeRow(value: $videoTargetMegabytes)
                 }
@@ -427,12 +426,12 @@ struct MediaWorkspaceView: View {
                 if gifSizing == .resolution {
                     fpsSliderRow(value: $gifFPS.sanitized { min(max($0, 1), 30) }, range: 1...30)
                     HStack(spacing: 10) {
-                        stepperInt(l10n.s.mediaWidth, value: $gifWidth, range: 160...1600, step: 80, suffix: "px")
+                        stepperInt(L10n.s.mediaWidth, value: $gifWidth, range: 160...1600, step: 80, suffix: "px")
                     }
                 } else {
                     targetSizeRow(value: $gifTargetMegabytes)
                 }
-                Toggle(l10n.s.mediaLoopGIF, isOn: $gifLoops)
+                Toggle(L10n.s.mediaLoopGIF, isOn: $gifLoops)
                     .toggleStyle(.checkbox)
             }
             .panelCard()
@@ -440,7 +439,7 @@ struct MediaWorkspaceView: View {
             VStack(alignment: .leading, spacing: 10) {
                 imageQuickPresetsRow
                 imagePreviewSection
-                Picker(l10n.s.mediaFormat, selection: $imageFormatRaw) {
+                Picker(L10n.s.mediaFormat, selection: $imageFormatRaw) {
                     Text("JPEG").tag(MediaImageFormat.jpeg.rawValue)
                     Text("PNG").tag(MediaImageFormat.png.rawValue)
                     Text("HEIC").tag(MediaImageFormat.heic.rawValue)
@@ -459,7 +458,7 @@ struct MediaWorkspaceView: View {
                         // PDF output never carries EXIF (the image is re-encoded
                         // into the document), so the toggle would be a dead control.
                         if MediaImageFormat.sanitized(imageFormatRaw) != .pdf {
-                            Toggle(l10n.s.mediaStripMetadata, isOn: $imageStripMetadata)
+                            Toggle(L10n.s.mediaStripMetadata, isOn: $imageStripMetadata)
                                 .toggleStyle(.checkbox)
                         }
                         imageBackgroundSection
@@ -475,9 +474,9 @@ struct MediaWorkspaceView: View {
             .panelCard()
         case .textExtractor:
             VStack(alignment: .leading, spacing: 10) {
-                Picker(l10n.s.mediaOCRMode, selection: $textAccurate) {
-                    Text(l10n.s.mediaOCRAccurate).tag(true)
-                    Text(l10n.s.mediaOCRFast).tag(false)
+                Picker(L10n.s.mediaOCRMode, selection: $textAccurate) {
+                    Text(L10n.s.mediaOCRAccurate).tag(true)
+                    Text(L10n.s.mediaOCRFast).tag(false)
                 }
                 .pickerStyle(.segmented)
             }
@@ -512,7 +511,7 @@ struct MediaWorkspaceView: View {
                 Button {
                     media.cancel()
                 } label: {
-                    Label(l10n.s.mediaCancel, systemImage: "xmark")
+                    Label(L10n.s.mediaCancel, systemImage: "xmark")
                 }
             }
 
@@ -531,7 +530,7 @@ struct MediaWorkspaceView: View {
         case let .running(progress, _):
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label(l10n.s.mediaRunning, systemImage: "gearshape.2")
+                    Label(L10n.s.mediaRunning, systemImage: "gearshape.2")
                         .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold))
                     Spacer()
                     Text("\(Int((progress * 100).rounded()))%")
@@ -546,21 +545,21 @@ struct MediaWorkspaceView: View {
         case let .failed(failure):
             messageCard(message(for: failure), systemImage: "exclamationmark.triangle.fill", color: .orange)
         case .cancelled:
-            messageCard(l10n.s.mediaCancelled, systemImage: "xmark.circle.fill", color: .secondary)
+            messageCard(L10n.s.mediaCancelled, systemImage: "xmark.circle.fill", color: .secondary)
         }
     }
 
     private func resultCard(_ result: MediaResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(l10n.s.mediaCompleted, systemImage: "checkmark.circle.fill")
+            Label(L10n.s.mediaCompleted, systemImage: "checkmark.circle.fill")
                 .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold))
                 .foregroundStyle(.green)
             if let outputURL = result.outputURL {
-                Text(result.imageBatchItems.count > 1 ? batchSummary(result) : String(format: l10n.s.mediaResultSavedFormat, outputURL.lastPathComponent))
+                Text(result.imageBatchItems.count > 1 ? batchSummary(result) : String(format: L10n.s.mediaResultSavedFormat, outputURL.lastPathComponent))
                     .font(.system(size: compact ? 10 : 11))
                     .lineLimit(2)
                     .truncationMode(.middle)
-                Text(String(format: l10n.s.mediaResultSizeFormat,
+                Text(String(format: L10n.s.mediaResultSizeFormat,
                             result.originalBytes.fileSize,
                             result.outputBytes.fileSize))
                     .font(.system(size: compact ? 9.5 : 10.5))
@@ -572,7 +571,7 @@ struct MediaWorkspaceView: View {
                 }
                 if MediaSupport.outputGrew(originalBytes: result.originalBytes,
                                            outputBytes: result.outputBytes) {
-                    Text(l10n.s.mediaResultGrewCaption)
+                    Text(L10n.s.mediaResultGrewCaption)
                         .font(.system(size: compact ? 9.5 : 10.5))
                         .foregroundStyle(.secondary)
                 }
@@ -586,7 +585,7 @@ struct MediaWorkspaceView: View {
                 }
             }
             if let text = result.text {
-                Text(text.isEmpty ? l10n.s.mediaEmptyText : text)
+                Text(text.isEmpty ? L10n.s.mediaEmptyText : text)
                     .font(.system(size: compact ? 10 : 11, design: .monospaced))
                     .lineLimit(compact ? 5 : 8)
                     .textSelection(.enabled)
@@ -599,14 +598,14 @@ struct MediaWorkspaceView: View {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting(result.outputURLs.isEmpty ? [outputURL] : result.outputURLs)
                     } label: {
-                        Label(l10n.s.mediaOpenInFinder, systemImage: "folder")
+                        Label(L10n.s.mediaOpenInFinder, systemImage: "folder")
                     }
                 }
                 if let text = result.text {
                     Button {
                         copy(text)
                     } label: {
-                        Label(l10n.s.mediaCopyText, systemImage: "doc.on.doc")
+                        Label(L10n.s.mediaCopyText, systemImage: "doc.on.doc")
                     }
                 }
                 if result.imageBatchItems.count > 1 {
@@ -619,7 +618,7 @@ struct MediaWorkspaceView: View {
                 Button {
                     run()
                 } label: {
-                    Label(l10n.s.mediaRunAgain, systemImage: "arrow.clockwise")
+                    Label(L10n.s.mediaRunAgain, systemImage: "arrow.clockwise")
                 }
             }
             .controlSize(.small)
@@ -855,14 +854,14 @@ struct MediaWorkspaceView: View {
             case .none:
                 EmptyView()
             case .maxDimension:
-                stepperInt(l10n.s.mediaMaxSize, value: $imageMaxDimension, range: 64...20_000, step: 128, suffix: "px")
+                stepperInt(L10n.s.mediaMaxSize, value: $imageMaxDimension, range: 64...20_000, step: 128, suffix: "px")
             case .width:
-                stepperInt(l10n.s.mediaWidth, value: $imageResizeWidth, range: 1...20_000, step: 64, suffix: "px")
+                stepperInt(L10n.s.mediaWidth, value: $imageResizeWidth, range: 1...20_000, step: 64, suffix: "px")
             case .height:
                 stepperInt(imageText.height, value: $imageResizeHeight, range: 1...20_000, step: 64, suffix: "px")
             case .exact:
                 HStack(spacing: 10) {
-                    stepperInt(l10n.s.mediaWidth, value: $imageResizeWidth, range: 1...20_000, step: 64, suffix: "px")
+                    stepperInt(L10n.s.mediaWidth, value: $imageResizeWidth, range: 1...20_000, step: 64, suffix: "px")
                     stepperInt(imageText.height, value: $imageResizeHeight, range: 1...20_000, step: 64, suffix: "px")
                 }
                 Picker("", selection: $imageExactResizeModeRaw) {
@@ -968,8 +967,8 @@ struct MediaWorkspaceView: View {
 
     private func timeRangeRow(start: Binding<Double>, end: Binding<Double>) -> some View {
         HStack(spacing: 10) {
-            numberField(l10n.s.mediaStartTime, value: start, suffix: "s")
-            numberField(l10n.s.mediaEndTime, value: end, suffix: "s")
+            numberField(L10n.s.mediaStartTime, value: start, suffix: "s")
+            numberField(L10n.s.mediaEndTime, value: end, suffix: "s")
         }
     }
 
@@ -983,8 +982,8 @@ struct MediaWorkspaceView: View {
 
     private func sizingPicker(selection: Binding<String>) -> some View {
         Picker("", selection: selection) {
-            Text(l10n.s.mediaSizingResolution).tag(MediaSizingMode.resolution.rawValue)
-            Text(l10n.s.mediaSizingFileSize).tag(MediaSizingMode.targetSize.rawValue)
+            Text(L10n.s.mediaSizingResolution).tag(MediaSizingMode.resolution.rawValue)
+            Text(L10n.s.mediaSizingFileSize).tag(MediaSizingMode.targetSize.rawValue)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -992,10 +991,10 @@ struct MediaWorkspaceView: View {
 
     private func targetSizeRow(value: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            integerField(l10n.s.mediaTargetSize,
+            integerField(L10n.s.mediaTargetSize,
                          value: value,
-                         suffix: l10n.s.mediaMegabytesSuffix)
-            Text(l10n.s.mediaTargetSizeHint)
+                         suffix: L10n.s.mediaMegabytesSuffix)
+            Text(L10n.s.mediaTargetSizeHint)
                 .font(.system(size: compact ? 9.5 : 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1004,7 +1003,7 @@ struct MediaWorkspaceView: View {
 
     private func compressionRow(value: Binding<Double>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(l10n.s.mediaQuality)
+            Text(L10n.s.mediaQuality)
                 .font(.system(size: compact ? 10 : 11, weight: .semibold))
             HStack(spacing: 6) {
                 ForEach(MediaCompressionLevel.allCases) { level in
@@ -1049,7 +1048,7 @@ struct MediaWorkspaceView: View {
     private func fpsSliderRow(value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(l10n.s.mediaFPS)
+                Text(L10n.s.mediaFPS)
                     .font(.system(size: compact ? 10 : 11, weight: .semibold))
                 Spacer()
                 Text("\(Int(value.wrappedValue.rounded()))")
@@ -1136,7 +1135,7 @@ struct MediaWorkspaceView: View {
     }
 
     private var inputTitle: String {
-        guard !inputURLs.isEmpty else { return l10n.s.mediaSelectFile }
+        guard !inputURLs.isEmpty else { return L10n.s.mediaSelectFile }
         if selectedTool == .imageCompressor, inputURLs.count > 1 {
             return String(format: imageText.filesSelectedFormat, inputURLs.count)
         }
@@ -1196,10 +1195,10 @@ struct MediaWorkspaceView: View {
     }
 
     private var previewOutputName: String {
-        guard let inputURL else { return l10n.s.mediaOutputAutomatic }
+        guard let inputURL else { return L10n.s.mediaOutputAutomatic }
         if let outputURL { return outputURL.lastPathComponent }
         return defaultOutputURL(for: [inputURL], tool: .imageCompressor)?.lastPathComponent
-            ?? l10n.s.mediaOutputAutomatic
+            ?? L10n.s.mediaOutputAutomatic
     }
 
     private var previewOutputSize: CGSize {
@@ -1256,40 +1255,40 @@ struct MediaWorkspaceView: View {
 
     private var actionTitle: String {
         switch selectedTool {
-        case .videoCompressor: return l10n.s.mediaStartVideo
-        case .gifMaker: return l10n.s.mediaStartGIF
+        case .videoCompressor: return L10n.s.mediaStartVideo
+        case .gifMaker: return L10n.s.mediaStartGIF
         case .imageCompressor:
             // Choosing PDF changes the file's kind, so the button says what
             // will actually happen instead of promising compression.
             return MediaImageFormat.sanitized(imageFormatRaw) == .pdf
-                ? l10n.s.mediaStartConvertPDF
-                : l10n.s.mediaStartImage
-        case .textExtractor: return l10n.s.mediaStartText
+                ? L10n.s.mediaStartConvertPDF
+                : L10n.s.mediaStartImage
+        case .textExtractor: return L10n.s.mediaStartText
         }
     }
 
     private func title(for tool: MediaTool) -> String {
         switch tool {
-        case .videoCompressor: return l10n.s.mediaToolVideo
-        case .gifMaker: return l10n.s.mediaToolGIF
-        case .imageCompressor: return l10n.s.mediaToolImage
-        case .textExtractor: return l10n.s.mediaToolText
+        case .videoCompressor: return L10n.s.mediaToolVideo
+        case .gifMaker: return L10n.s.mediaToolGIF
+        case .imageCompressor: return L10n.s.mediaToolImage
+        case .textExtractor: return L10n.s.mediaToolText
         }
     }
 
     private func compressionDescription(for level: MediaCompressionLevel) -> String {
         switch level {
-        case .low: return l10n.s.mediaCompressionLowDescription
-        case .medium: return l10n.s.mediaCompressionMediumDescription
-        case .high: return l10n.s.mediaCompressionHighDescription
+        case .low: return L10n.s.mediaCompressionLowDescription
+        case .medium: return L10n.s.mediaCompressionMediumDescription
+        case .high: return L10n.s.mediaCompressionHighDescription
         }
     }
 
     private func compressionTitle(for level: MediaCompressionLevel) -> String {
         switch level {
-        case .low: return l10n.s.mediaCompressionLow
-        case .medium: return l10n.s.mediaCompressionMedium
-        case .high: return l10n.s.mediaCompressionHigh
+        case .low: return L10n.s.mediaCompressionLow
+        case .medium: return L10n.s.mediaCompressionMedium
+        case .high: return L10n.s.mediaCompressionHigh
         }
     }
 
@@ -1502,7 +1501,7 @@ struct MediaWorkspaceView: View {
             guard hasVideo else {
                 isImportingVideo = false
                 videoImportTask = nil
-                localMessage = l10n.s.mediaErrorNoVideo
+                localMessage = L10n.s.mediaErrorNoVideo
                 return
             }
             let take = await Task.detached(priority: .userInitiated) {
@@ -1517,7 +1516,7 @@ struct MediaWorkspaceView: View {
             isImportingVideo = false
             videoImportTask = nil
             guard let take else {
-                localMessage = l10n.s.mediaErrorUnsupported
+                localMessage = L10n.s.mediaErrorUnsupported
                 return
             }
             if !ScreenRecorderService.shared.openEditor(with: take, owner: .mediaTools) {
@@ -1536,12 +1535,12 @@ struct MediaWorkspaceView: View {
 
     private func run() {
         guard let inputURL, !inputURLs.isEmpty else {
-            localMessage = l10n.s.mediaErrorNoFile
+            localMessage = L10n.s.mediaErrorNoFile
             return
         }
         let outputURL = outputURL ?? defaultOutputURL(for: inputURLs, tool: selectedTool)
         guard let outputURL else {
-            localMessage = l10n.s.mediaErrorNoFile
+            localMessage = L10n.s.mediaErrorNoFile
             return
         }
         workspace.pendingDrop = nil
@@ -1641,18 +1640,18 @@ struct MediaWorkspaceView: View {
 
     private func message(for failure: MediaFailure) -> String {
         switch failure {
-        case .noInput: return l10n.s.mediaErrorNoFile
-        case .noVideoTrack: return l10n.s.mediaErrorNoVideo
-        case .sameOutput: return l10n.s.mediaErrorSameOutput
-        case .unsupported: return l10n.s.mediaErrorUnsupported
+        case .noInput: return L10n.s.mediaErrorNoFile
+        case .noVideoTrack: return L10n.s.mediaErrorNoVideo
+        case .sameOutput: return L10n.s.mediaErrorSameOutput
+        case .unsupported: return L10n.s.mediaErrorUnsupported
         case .imageTooLarge: return imageText.tooLarge
         case let .gifTooLong(maxSeconds):
-            return String(format: FeatureStrings.recorder(l10n.language).gifTooLongFormat,
+            return String(format: FeatureStrings.recorder.gifTooLongFormat,
                           maxSeconds)
-        case .targetTooSmall: return l10n.s.mediaErrorTargetTooSmall
+        case .targetTooSmall: return L10n.s.mediaErrorTargetTooSmall
         case .watermarkUnavailable: return imageText.noLogo
-        case .cancelled: return l10n.s.mediaCancelled
-        case let .failed(message): return message.isEmpty ? l10n.s.mediaErrorUnsupported : message
+        case .cancelled: return L10n.s.mediaCancelled
+        case let .failed(message): return message.isEmpty ? L10n.s.mediaErrorUnsupported : message
         }
     }
 

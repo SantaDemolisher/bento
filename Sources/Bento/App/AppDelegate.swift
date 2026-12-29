@@ -230,13 +230,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             .store(in: &cancellables)
 
-        // Keep the menu titles in step with the in-app language.
-        L10n.shared.$language
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.installMainMenu() }
-            .store(in: &cancellables)
-
         let defaults = UserDefaults.standard
         // Startup windows wait a run-loop turn so the icon is up first, and are skipped
         // when the previous start never finished.
@@ -489,14 +482,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func bindManagers() {
         KeepAwakeManager.shared.onSessionEnded = { reason in
-            let strings = L10n.shared.s
+            let strings = L10n.s
             switch reason {
             case .timer:
                 Notifier.post(title: strings.notifySessionEndedTitle, body: strings.notifySessionEndedBody)
             case .battery:
                 Notifier.post(title: strings.notifyBatteryTitle, body: strings.notifyBatteryBody)
             case .heat:
-                let strings = FeatureStrings.keepAwakeAutomation(L10n.shared.language)
+                let strings = FeatureStrings.keepAwakeAutomation
                 Notifier.post(title: strings.heatTitle, body: strings.heatBody)
             default:
                 break
@@ -1526,7 +1519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func presentContextMenu(from button: NSStatusBarButton?) {
         let manager = KeepAwakeManager.shared
-        let strings = L10n.shared.s
+        let strings = L10n.s
         let menu = NSMenu()
 
         if AppFeature.keepAwake.isAvailable {
@@ -1675,7 +1668,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @objc private func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         let credits = NSAttributedString(
-            string: L10n.shared.s.aboutDescription,
+            string: L10n.s.aboutDescription,
             attributes: [.font: NSFont.systemFont(ofSize: 11)]
         )
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
@@ -1685,7 +1678,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     /// Installs the standard App / Edit / Go / Window menu so key equivalents work in our windows.
     func installMainMenu() {
-        let strings = L10n.shared.s
+        let strings = L10n.s
         let mainMenu = NSMenu()
 
         // Application menu (the bold, app-named first menu).
@@ -1735,7 +1728,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // Drivers and other running copies of Bento may translate side buttons
         // into menu commands before this process ever receives a raw mouse event.
         let navigationMenuItem = NSMenuItem()
-        navigationMenuItem.submenu = SettingsWindow.navigationMenu(language: L10n.shared.language)
+        navigationMenuItem.submenu = SettingsWindow.navigationMenu()
         mainMenu.addItem(navigationMenuItem)
 
         // Window menu (Minimize / Zoom / Close). Settings is .miniaturizable so
@@ -1803,7 +1796,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.delegate = self
             settingsWindow = window
         }
-        settingsWindow?.title = L10n.shared.s.settingsTitle
+        settingsWindow?.title = L10n.s.settingsTitle
         if let window = settingsWindow {
             positionSettingsWindow(window, force: createdWindow, on: targetScreen)
         }
@@ -1989,7 +1982,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             if MenuBarAllowanceSupport.currentAllowance() == .disallowed {
                 self.isReshowingStatusItem = false
                 self.logStatusItemPlacement("disallowed by system")
-                let s = L10n.shared.s
+                let s = L10n.s
                 NSApp.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
                 alert.messageText = s.menuBarIconStillHiddenTitle
@@ -2008,7 +2001,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             self.isReshowingStatusItem = false
             self.logStatusItemPlacement("still hidden")
-            let s = L10n.shared.s
+            let s = L10n.s
             var body = s.menuBarIconStillHiddenBody
             if let manager = Self.runningMenuBarManagerName() {
                 body += "\n\n" + String(format: s.menuBarIconManagerHintFormat, manager, manager)
@@ -2060,7 +2053,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         host.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: host)
         let isFirstRun = !UserDefaults.standard.bool(forKey: DefaultsKey.hasOnboarded)
-        window.title = mode.title(L10n.shared.s)
+        window.title = mode.title(L10n.s)
         window.styleMask = isFirstRun
             ? [.titled, .fullSizeContentView]
             : [.titled, .closable, .fullSizeContentView]
@@ -2110,13 +2103,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             defaults.set(BrightnessUpdatePromptInfo.handled, forKey: DefaultsKey.brightnessUpdatePromptState)
             return
         }
-        let language = L10n.shared.language
-        let strings = FeatureStrings.brightness(language)
+        let strings = FeatureStrings.brightness
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = strings.islandPromptTitle
         alert.informativeText = strings.islandPromptMessage
-        alert.addButton(withTitle: FeatureStrings.commandBar(language).actionOpenSettings)
+        alert.addButton(withTitle: FeatureStrings.commandBar.actionOpenSettings)
         // The invitation is not repeated, so the other choice says what stays.
         alert.addButton(withTitle: strings.islandPromptKeepOff)
         NSApp.activate(ignoringOtherApps: true)
@@ -2179,7 +2171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         ))
         host.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: host)
-        window.title = L10n.shared.s.tabReleaseNotes
+        window.title = L10n.s.tabReleaseNotes
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

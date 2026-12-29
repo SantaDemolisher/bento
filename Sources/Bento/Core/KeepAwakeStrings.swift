@@ -69,24 +69,6 @@ struct KeepAwakeAutomationStrings {
 }
 
 struct KeepAwakeDisplaySleepStrings {
-    let allowDisplaySleep: String
-    let allowDisplaySleepCaption: String
-}
-
-extension FeatureStrings {
-    static func keepAwakeAutomation(_ language: AppLanguage) -> KeepAwakeAutomationStrings { .enUS }
-
-    static func keepAwakeDisplaySleep(_ language: AppLanguage) -> KeepAwakeDisplaySleepStrings { .enUS }
-}
-
-extension KeepAwakeDisplaySleepStrings {
-    static let enUS = KeepAwakeDisplaySleepStrings(
-        allowDisplaySleep: "Allow the display to sleep",
-        allowDisplaySleepCaption: "Keeps the Mac awake while the display follows its normal sleep timer."
-    )
-
-}
-
-extension KeepAwakeAutomationStrings {
-    static let enUS = KeepAwakeAutomationStrings()
+    let allowDisplaySleep = "Allow the display to sleep"
+    let allowDisplaySleepCaption = "Keeps the Mac awake while the display follows its normal sleep timer."
 }

@@ -27,8 +27,8 @@ struct WindowLayoutSettings: View {
     @AppStorage(DefaultsKey.windowLayoutMarginPercent) private var marginPercent = WindowLayoutMargin.defaultPercent
     @State private var directionalError: String?
     @State private var systemTilingEnabled = WindowEdgeSnapSupport.isSystemTilingEnabled
-    private let s = L10n.shared.s
-    private let text = FeatureStrings.windowLayout(L10n.shared.language)
+    private let s = L10n.s
+    private let text = FeatureStrings.windowLayout
 
     var body: some View {
         let hasLayout = AppFeature.windowLayout.isAvailable
@@ -46,7 +46,7 @@ struct WindowLayoutSettings: View {
             // when it is the only one of the two still switched on in the hub.
             if hasMaximizer { maximizerSection }
             if hasLayout || hasMaximizer {
-                let stageManager = WindowStageManagerStrings.localized(L10n.shared.language)
+                let stageManager = FeatureStrings.windowStageManager
                 Section {
                     SettingsToggle(stageManager.title, DefaultsKey.windowReserveStageManagerSpace,
                                    caption: stageManager.caption)
@@ -55,8 +55,8 @@ struct WindowLayoutSettings: View {
             if hasLayout {
                 DeskSettings() // Bento: desks
                 gestureSection
-                Section(FeatureStrings.windowLayoutIgnoredApps(L10n.shared.language).sectionTitle) {
-                    AppBundleList(FeatureStrings.windowLayoutIgnoredApps(L10n.shared.language),
+                Section(FeatureStrings.windowLayoutIgnoredApps.sectionTitle) {
+                    AppBundleList(FeatureStrings.windowLayoutIgnoredApps,
                                   bundleIDs: ignored.apps, reachesEveryApp: true, acceptsExecutables: true,
                                   onAdd: { ignored.add($0); service.syncWithPreferences() },
                                   onRemove: { ignored.remove($0); service.syncWithPreferences() })
@@ -93,14 +93,14 @@ struct WindowLayoutSettings: View {
             SettingsToggle(s.windowMaximizeName, DefaultsKey.windowMaximizeEnabled, caption: s.windowMaximizeCaption,
                            changed: maximizer.syncWithPreferences)
             if maximizeEnabled, maximizer.isRunning { ActiveNowLabel(s.windowMaximizeActiveNow) }
-            StoredAppList(FeatureStrings.windowMaximizerExclusions(L10n.shared.language),
+            StoredAppList(FeatureStrings.windowMaximizerExclusions,
                           key: DefaultsKey.windowMaximizeExcludedApps)
         }
         .settingsFormSectionAnchor(.windowMaximizer)
     }
 
     private var gestureSection: some View {
-        let restore = WindowEdgeSnapRestoreStrings.localized(L10n.shared.language)
+        let restore = FeatureStrings.windowEdgeSnapRestore
         return Section(text.gestureSection) {
             SettingsToggle(text.edgeSnapEnable, DefaultsKey.windowEdgeSnapEnabled, caption: text.edgeSnapCaption,
                            changed: service.syncWithPreferences)
@@ -144,7 +144,7 @@ struct WindowLayoutSettings: View {
     // MARK: - Shortcuts
 
     private var shortcutsSection: some View {
-        let directional = WindowDirectionalStrings.localized(L10n.shared.language)
+        let directional = FeatureStrings.windowDirectional
         let trigger = WindowDirectionalTrigger(storageValue: directionalShortcut) ?? .key(.windowDirectionalDefault)
         return Section(text.shortcuts) {
             SettingsToggle(text.shortcuts, DefaultsKey.windowLayoutShortcutsEnabled, caption: text.shortcutsCaption,
@@ -188,7 +188,7 @@ struct WindowLayoutSettings: View {
     /// The pointer moves without Accessibility, so this sits outside the
     /// window shortcuts toggle and works before that grant.
     private var pointerSection: some View {
-        let pointer = PointerDisplayStrings.localized(L10n.shared.language)
+        let pointer = FeatureStrings.pointerDisplay
         return Section {
             // Also syncs the pointer key, and starts or stops watching app
             // switches for Ignore apps.

@@ -54,7 +54,7 @@ final class EventKitReminderStore: ReminderStoring {
     func add(_ draft: ReminderDraft) throws {
         let named = draft.list.flatMap { store.calendar(withIdentifier: $0.id) }
         guard let list = named ?? store.defaultCalendarForNewReminders() else {
-            throw ReminderError(errorDescription: ReminderStrings.current.noList)
+            throw ReminderError(errorDescription: FeatureStrings.reminders.noList)
         }
         let reminder = EKReminder(eventStore: store)
         reminder.title = draft.title
@@ -85,7 +85,7 @@ final class EventKitReminderStore: ReminderStoring {
 
     private func find(_ id: String) throws -> EKReminder {
         guard let found = store.calendarItem(withIdentifier: id) as? EKReminder else {
-            throw ReminderError(errorDescription: ReminderStrings.current.gone)
+            throw ReminderError(errorDescription: FeatureStrings.reminders.gone)
         }
         return found
     }

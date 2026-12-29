@@ -24,13 +24,3 @@ extension MenuBarFeatureStrings {
         canHide ? managerHubDescription : managerHubDescriptionWithoutHiding
     }
 }
-
-extension FeatureStrings {
-    static func menuBar(_ language: AppLanguage) -> MenuBarFeatureStrings {
-        .english
-    }
-}
-
-extension MenuBarFeatureStrings {
-    static let english = MenuBarFeatureStrings()
-}

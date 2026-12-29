@@ -28,7 +28,7 @@ enum PanelHomebrewFilterPickerTests {
 
     /// The words and the package kinds the panel and Settings share.
     private static func actionWords(_ suite: TestSuite) {
-        let s = L10n.shared.s
+        let s = L10n.s
         let package = HomebrewPackage(kind: .formula, name: "wget", displayName: "Wget")
         let expected: [(HomebrewOperation.Action, title: String, question: String, explanation: String, running: String)] = [
             (.install, s.homebrewInstall, s.homebrewConfirmInstallTitle,
@@ -76,7 +76,7 @@ enum PanelHomebrewFilterPickerTests {
         func picker(_ strings: Strings, _ casks: Int, _ formulae: Int) -> Fixture {
             Fixture(model: model, strings: strings, casks: casks, formulae: formulae)
         }
-        var host = NSHostingView(rootView: picker(.enUS, 0, 0))
+        var host = NSHostingView(rootView: picker(L10n.s, 0, 0))
         window.contentView = host
         func draw(_ view: Fixture, width: CGFloat) {
             host.rootView = view
@@ -96,32 +96,31 @@ enum PanelHomebrewFilterPickerTests {
         }
 
         // The card's content in the minimum custom island, menu and floating launcher.
-        for (language, strings) in LocalizationTests.languages {
-            for (casks, formulae) in [(0, 0), (27, 269), (1_234, 8_765)] {
-                let view = picker(strings, casks, formulae)
-                let labels = view.labels
-                for width: CGFloat in [280, 288, 368] {
-                    draw(view, width: width)
-                    let context = "\(language.rawValue), \(labels), \(width) pt"
-                    if let control = segments(in: host) {
-                        let frame = control.convert(control.bounds, to: host)
-                        let titles = (0..<control.segmentCount).map { control.label(forSegment: $0) }
-                        suite.expect(titles == labels && control.accessibilityLabel() == strings.homebrewInstalled,
-                                     "the native filter presents the full names and counts: \(context)")
-                        suite.expect(control.segmentDistribution == .fit && frame.width >= control.intrinsicContentSize.width - 1
-                                     && frame.minX >= -1 && frame.maxX <= width + 1,
-                                     "the segments fit their labels and stay inside the card: \(context), "
-                                     + "frame \(frame), intrinsic width \(control.intrinsicContentSize.width)")
-                    } else {
-                        checkRadios(in: host, window: window, title: strings.homebrewInstalled,
-                                    labels: labels, suite: suite, context: context)
-                    }
+        let strings = L10n.s
+        for (casks, formulae) in [(0, 0), (27, 269), (1_234, 8_765)] {
+            let view = picker(strings, casks, formulae)
+            let labels = view.labels
+            for width: CGFloat in [280, 288, 368] {
+                draw(view, width: width)
+                let context = "\(labels), \(width) pt"
+                if let control = segments(in: host) {
+                    let frame = control.convert(control.bounds, to: host)
+                    let titles = (0..<control.segmentCount).map { control.label(forSegment: $0) }
+                    suite.expect(titles == labels && control.accessibilityLabel() == strings.homebrewInstalled,
+                                 "the native filter presents the full names and counts: \(context)")
+                    suite.expect(control.segmentDistribution == .fit && frame.width >= control.intrinsicContentSize.width - 1
+                                 && frame.minX >= -1 && frame.maxX <= width + 1,
+                                 "the segments fit their labels and stay inside the card: \(context), "
+                                 + "frame \(frame), intrinsic width \(control.intrinsicContentSize.width)")
+                } else {
+                    checkRadios(in: host, window: window, title: strings.homebrewInstalled,
+                                labels: labels, suite: suite, context: context)
                 }
             }
         }
 
         model.selection = .formula
-        mount(picker(.enUS, 0, 0), width: 368)
+        mount(picker(L10n.s, 0, 0), width: 368)
         guard let native = segments(in: host) else {
             suite.expect(false, "the roomy Homebrew filter uses native segments")
             return
@@ -132,7 +131,7 @@ enum PanelHomebrewFilterPickerTests {
         suite.expect(focused && window.firstResponder === native,
                      "the mounted segments take keyboard focus before counts change")
         for (casks, formulae) in [(27, 269), (1_234, 8_765)] {
-            let updated = picker(.enUS, casks, formulae)
+            let updated = picker(L10n.s, casks, formulae)
             draw(updated, width: 368)
             let current = segments(in: host)
             suite.expect(current === native && window.firstResponder === native,
@@ -146,13 +145,12 @@ enum PanelHomebrewFilterPickerTests {
                      "activating a segment selects its package kind")
 
         // A width that holds the longest individual title but forces the list.
-        let strings = Strings.enUS
         let changed = picker(strings, 1_234, 8_765)
         let labels = changed.labels
         draw(changed, width: 140)
         suite.expect(segments(in: host) == nil, "a narrow filter draws the radio choices")
         let choices = checkRadios(in: host, window: window, title: strings.homebrewInstalled,
-                                  labels: labels, suite: suite, context: "narrow Turkish filter")
+                                  labels: labels, suite: suite, context: "narrow filter")
         func selectsOnly(_ title: String) -> Bool {
             let radios = Self.radios(in: host)
             return radios.count == 3 && radios.allSatisfy { radio in

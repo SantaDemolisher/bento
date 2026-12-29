@@ -65,9 +65,8 @@ enum DockPreviewScrollTests {
     struct NativeWindowDragHandle: View {
         var body: some View { Color.clear }
     }
-    final class L10n: ObservableObject {
-        static let shared = L10n()
-        var s: L10n { self }
+    struct L10n {
+        static let s = L10n()
         let panelQuit = "Quit"
         let dockPreviewCloseWindow = "Close window"
         let dockPreviewUnpinPanel = "Unpin"
@@ -177,12 +176,12 @@ enum DockPreviewScrollTests {
             }
             model.preview(model.windows[0])
             settle()
-            navigate(L10n.shared.dockPreviewPreviousWindow, expectedIndex: 11)
-            navigate(L10n.shared.dockPreviewNextWindow, expectedIndex: 0)
-            navigate(L10n.shared.dockPreviewNextWindow, expectedIndex: 1)
+            navigate(L10n.s.dockPreviewPreviousWindow, expectedIndex: 11)
+            navigate(L10n.s.dockPreviewNextWindow, expectedIndex: 0)
+            navigate(L10n.s.dockPreviewNextWindow, expectedIndex: 1)
             model.preview(model.windows[10])
             settle()
-            navigate(L10n.shared.dockPreviewNextWindow, expectedIndex: 11)
+            navigate(L10n.s.dockPreviewNextWindow, expectedIndex: 11)
         }
         suite.expect(!window.isVisible, "\(name): tests never show a window")
     }

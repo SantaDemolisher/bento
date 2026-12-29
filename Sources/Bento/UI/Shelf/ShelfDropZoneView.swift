@@ -6,7 +6,6 @@ import SwiftUI
 /// The shelf docked under the menu bar icon or at the top center of the screen.
 struct DockedShelfView: View {
     @EnvironmentObject private var shelf: ShelfService
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         // No open/close animation on purpose: the panel resize and the SwiftUI
@@ -14,7 +13,7 @@ struct DockedShelfView: View {
         Group {
             if shelf.dockedExpanded {
                 ShelfView(dismissSystemImage: "chevron.up",
-                          dismissHelp: l10n.s.shelfCollapse,
+                          dismissHelp: L10n.s.shelfCollapse,
                           onDismiss: { shelf.collapseDocked() },
                           brandWatermark: true)
             } else if shelf.dockedPlacement == .topCenter {
@@ -30,11 +29,9 @@ struct DockedShelfView: View {
 /// expand.
 private struct ShelfPill: View {
     @EnvironmentObject private var shelf: ShelfService
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     private var targeted: Bool { shelf.dropTargeted }
     @State private var hovered = false
-
 
     var body: some View {
         HStack(spacing: 7) {
@@ -65,7 +62,7 @@ private struct ShelfPill: View {
         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onHover { hovered = $0 }
         .onTapGesture { shelf.expandDocked() }
-        .help(l10n.s.shelfOpenNow)
+        .help(L10n.s.shelfOpenNow)
         .animation(.easeOut(duration: 0.13), value: targeted)
         .animation(.easeOut(duration: 0.15), value: shelf.dockedJustCaught)
         .padding(8)
@@ -92,7 +89,6 @@ private struct ShelfPill: View {
 /// since there is no menu bar icon above to explain it.
 private struct ShelfTopCenterBadge: View {
     @EnvironmentObject private var shelf: ShelfService
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     private var targeted: Bool { shelf.dropTargeted }
     @State private var hovered = false
@@ -107,7 +103,7 @@ private struct ShelfTopCenterBadge: View {
             } else {
                 BrandMark(width: 18, tint: foreground)
             }
-            Text(l10n.s.shelfTitle)
+            Text(L10n.s.shelfTitle)
                 .font(.system(.callout, weight: .medium))
                 .lineLimit(1)
                 .frame(maxWidth: 150, alignment: .leading)
@@ -137,9 +133,9 @@ private struct ShelfTopCenterBadge: View {
         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onHover { hovered = $0 }
         .onTapGesture { shelf.expandDocked() }
-        .help(l10n.s.shelfOpenNow)
+        .help(L10n.s.shelfOpenNow)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(l10n.s.shelfTitle)
+        .accessibilityLabel(L10n.s.shelfTitle)
         .accessibilityValue("\(shelf.itemCount)")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { shelf.expandDocked() }

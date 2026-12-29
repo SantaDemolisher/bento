@@ -77,13 +77,13 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .diskUsage: return strings.monitorItemDiskUsage
         case .diskActivity: return strings.monitorItemDiskActivity
         case .battery: return strings.batteryLabel
-        case .batteryTime: return FeatureStrings.batteryTime(L10n.shared.language).title
+        case .batteryTime: return FeatureStrings.batteryTime.title
         case .peripheralBattery: return strings.monitorShowPeripheralBattery
-        case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).title
+        case .connectedDevices: return FeatureStrings.connectedDevices.title
         case .power: return strings.monitorShowPowerLabel
-        case .fanSpeed: return FeatureStrings.fanControl(L10n.shared.language).menuBarTitle
+        case .fanSpeed: return FeatureStrings.fanControl.menuBarTitle
         // Bento: refine
-        case .wifi: return FeatureStrings.connectionPanels(L10n.shared.language).wifi
+        case .wifi: return FeatureStrings.connectionPanels.wifi
         }
     }
 
@@ -566,7 +566,7 @@ enum MenuBarRenderer {
                 }
             case .connectedDevices:
                 let count = snapshot.connectedDevices.count
-                groups.append([.metricBlock(label: FeatureStrings.connectedDevices(L10n.shared.language).menuBarLabel,
+                groups.append([.metricBlock(label: FeatureStrings.connectedDevices.menuBarLabel,
                                             value: "\(count)",
                                             minimumValue: "99",
                                             style: style,

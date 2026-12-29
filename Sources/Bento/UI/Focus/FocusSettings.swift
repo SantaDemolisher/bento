@@ -10,12 +10,11 @@ enum FocusSettingsTab: String, CaseIterable, Identifiable {
 
 struct FocusSettings: View {
     @ObservedObject var service = FocusService.shared
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var hard = FocusHardBlockClient.shared
     var readsHelperStatus = true
 
-    private var text: FocusSettingsStrings { .localized(l10n.language) }
+    private var text: FocusSettingsStrings { FeatureStrings.focusSettings }
 
     static func open(_ tab: FocusSettingsTab = .session) {
         FocusService.shared.settingsTab = tab
@@ -185,7 +184,6 @@ enum FocusDisplay {
         else { panel.begin(completionHandler: choose) }
     }
 }
-
 
 struct FocusDurationPicker: View {
     @Binding var minutes: Int

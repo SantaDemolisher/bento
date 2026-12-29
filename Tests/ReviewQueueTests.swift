@@ -196,7 +196,7 @@ enum ReviewQueueTests {
                      "empty, checking and missing git each say so")
         suite.expect(content([]).height == 66 && content(Array(rows.prefix(2)), older: 1).height == 44 + 34 * 2 + 2 + 22,
                      "the height is what the card draws")
-        let text = ReviewQueueStrings.enUS
+        let text = FeatureStrings.reviewQueue
         var row = rows[0]
         (row.result.files, row.result.commits, row.result.notOn) = (6, 1, nil)
         suite.expect(text.summary(row) == "6 files changed · 1 commit not pushed", "a row says what is left")

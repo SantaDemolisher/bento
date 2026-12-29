@@ -51,7 +51,7 @@ enum SettingsSidebarSupport {
     }
 
     /// Scrolling capture shares screenshot ownership but has its own destination.
-    static func screenshotRows(_ rows: [SettingsSidebarItem], language: AppLanguage)
+    static func screenshotRows(_ rows: [SettingsSidebarItem])
         -> [SettingsSidebarItem] {
         guard let index = rows.firstIndex(where: { $0.id == .feature(.screenshot) }) else {
             return rows
@@ -60,7 +60,7 @@ enum SettingsSidebarSupport {
         result.insert(SettingsSidebarItem(
             id: .setting(.screenshotScrolling),
             destination: ScreenCaptureTool.scrolling.settingsDestination,
-            title: FeatureStrings.screenshot(language).scrollingCaptureTitle,
+            title: FeatureStrings.screenshot.scrollingCaptureTitle,
             icon: ScreenCaptureTool.scrolling.systemImageName), at: index + 1)
         return result
     }

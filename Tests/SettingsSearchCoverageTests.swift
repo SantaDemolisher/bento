@@ -70,15 +70,15 @@ enum SettingsSearchCoverageTests {
         let sample = SwiftSource(path: "Sample.swift", text: """
             struct Sample: View {
                 @AppStorage("size") private var size = 1
-                private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
+                private var text: NotchStrings { FeatureStrings.notch }
                 var body: some View {
                     SettingsCard(title: text.size) {
                         // SettingsRow(symbol: "x", title: text.hidden) {}
-                        let size = SampleStrings.localized(l10n.language)
+                        let size = SampleStrings.current
                         SettingsChoiceRow(symbol: "a.b(", selection: $value,
                                           title: size
                                               .entrySize) { Text("}") }
-                        switchRow("c", l10n.s.launchAtLogin, isOn: $isOn)
+                        switchRow("c", L10n.s.launchAtLogin, isOn: $isOn)
                         SettingsRow(symbol: "d", title: item.name) {}
                     }
                 }
@@ -104,8 +104,8 @@ enum SettingsSearchCoverageTests {
         let built = SwiftSource(path: "Built.swift", text: """
             static func sections() -> [[String]] {
                 var left: [String] = []
-                left = [FeatureStrings.notch(language).size]
-                let kept = [FeatureStrings.notch(language).title]
+                left = [FeatureStrings.notch.size]
+                let kept = [FeatureStrings.notch.title]
                 return [kept]
             }
             """)
@@ -127,16 +127,16 @@ enum SettingsSearchCoverageTests {
     /// same name whichever alias reaches it.
     struct Resolver {
         let sourceRoot: String
-        /// The type each `FeatureStrings.name(language)` provider returns.
+        /// The type each `FeatureStrings.name` holds.
         private let providers: [String: Set<String>]
 
         init(sourceRoot: String) {
             self.sourceRoot = sourceRoot
             var providers: [String: Set<String>] = [:]
-            let declaration = try! NSRegularExpression(pattern: #"static func (\w+)\(_ \w+: AppLanguage\) -> (\w+)"#)
+            let declaration = try! NSRegularExpression(pattern: #"static let (\w+) = (\w+Strings)\(\)"#)
             for path in Self.swiftFiles(in: sourceRoot) {
                 guard let text = try? String(contentsOfFile: path, encoding: .utf8),
-                      text.contains("AppLanguage) ->") else { continue }
+                      text.contains("Strings()") else { continue }
                 let nsText = text as NSString
                 for match in declaration.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
                     providers[nsText.substring(with: match.range(at: 1)), default: []]
@@ -223,20 +223,15 @@ enum SettingsSearchCoverageTests {
             return [Label(reference: "\(type).\(member)", offset: start)]
         }
 
-        /// The strings type a receiver evaluates to: `l10n.s`, a
-        /// `FeatureStrings` provider, a `localized(_:)` factory, or a value
+        /// The strings type a receiver evaluates to: `L10n.s`, a
+        /// `FeatureStrings` provider, a type's `current` texts, or a value
         /// declared as one of those.
         private func type(of links: [SwiftSource.Link], at offset: Int, in source: SwiftSource,
                           depth: Int = 0) -> String? {
-            if links == [.name("l10n"), .name("s")] || links == [.name("L10n"), .name("shared"), .name("s")] {
-                return "Strings"
-            }
-            if links.count == 3, links[2] == .call, case .name(let root) = links[0],
-               case .name(let factory) = links[1] {
-                if root == "FeatureStrings", let types = providers[factory], types.count == 1 {
-                    return types.first
-                }
-                return factory == "localized" ? Self.stringsType(root) : nil
+            if links == [.name("L10n"), .name("s")] { return "Strings" }
+            if links.count == 2, case .name(let root) = links[0], case .name(let table) = links[1] {
+                if root == "FeatureStrings", let types = providers[table], types.count == 1 { return types.first }
+                return table == "current" ? Self.stringsType(root) : nil
             }
             guard depth < 4, links.count == 1, case .name(let name) = links[0] else { return nil }
             switch source.declaration(of: name, visibleAt: offset) {
@@ -415,7 +410,7 @@ extension SettingsSearchCoverageTests {
             }
         }
 
-        /// A postfix chain such as `FeatureStrings.notch(l10n.language).title`,
+        /// A postfix chain such as `FeatureStrings.notch.title`,
         /// with the line breaks Swift allows before its dots.
         func chain(from start: Int) -> (links: [Link], end: Int) {
             let head = identifier(at: start)

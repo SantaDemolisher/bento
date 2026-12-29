@@ -23,8 +23,8 @@ enum CleanerLastRunContract {
         func notifyIfWanted(freed: Int64, failed: Int) {}
         func scheduleNext() {}
     }
-    final class Localization {
-        let s = Text()
+    enum L10n {
+        static let s = Text()
         struct Text {
             let cleanerScheduleLastFormat = "Freed %@."
             let cleanerScheduleRanFormat = "Ran %@."
@@ -32,7 +32,6 @@ enum CleanerLastRunContract {
         }
     }
     class CardState {
-        let l10n = Localization()
         var lastAutoRun = 0.0
         var lastAutoFreed = 0
         var lastAutoFailed = 0

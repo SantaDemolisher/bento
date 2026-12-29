@@ -435,7 +435,7 @@ final class QuitProtectionService: ObservableObject {
                          configuration: QuitProtectionConfiguration,
                          extraModifierOnly: Bool) {
         guard configuration.showFeedback else { return }
-        let strings = FeatureStrings.quitProtection(L10n.shared.language)
+        let strings = FeatureStrings.quitProtection
         let title: String
         if extraModifierOnly {
             title = String(format: strings.extraHUDFormat(for: shortcut),
@@ -481,7 +481,7 @@ final class QuitProtectionService: ObservableObject {
     /// The same panel the tap uses, so both places ask for the second press
     /// in the same words and the same place.
     func showSelectionHUD(for shortcut: QuitProtectionShortcut, on screen: NSScreen?) {
-        let strings = FeatureStrings.quitProtection(L10n.shared.language)
+        let strings = FeatureStrings.quitProtection
         hud.show(title: String(format: strings.doubleHUDFormat(for: shortcut), shortcut.character.uppercased()),
                  detail: strings.cancelHint,
                  on: screen)

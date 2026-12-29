@@ -279,26 +279,26 @@ enum UpdateFeatureTests {
                "without keywords the same query stays a miss")
         suite.expect(SettingsSearchSupport.matches(
             query: "preview position",
-            title: FeatureStrings.screenshot(.enUS).pageTitle,
-            keywords: [FeatureStrings.screenshot(.enUS).previewPositionLabel]),
+            title: FeatureStrings.screenshot.pageTitle,
+            keywords: [FeatureStrings.screenshot.previewPositionLabel]),
                "preview position is a searchable Screenshot keyword")
         suite.expect(SettingsSearchSupport.matches(query: "hide",
-                                             title: Strings.enUS.tabSwitcher,
-                                             keywords: [Strings.enUS.dockClickHide]),
+                                             title: L10n.s.tabSwitcher,
+                                             keywords: [L10n.s.dockClickHide]),
                "Dock hiding is findable through a localized Settings keyword")
         let captureSearchKeywords = SettingsSearchSupport.screenCaptureKeywords(
-            Strings.enUS, language: .enUS)
+            L10n.s)
         suite.expect(SettingsSearchSupport.matches(
                     query: "screenshot",
-                    title: FeatureStrings.screenshot(.enUS).screenCaptureTitle,
+                    title: FeatureStrings.screenshot.screenCaptureTitle,
                     keywords: captureSearchKeywords)
                 && SettingsSearchSupport.matches(
                     query: "screen recording",
-                    title: FeatureStrings.screenshot(.enUS).screenCaptureTitle,
+                    title: FeatureStrings.screenshot.screenCaptureTitle,
                     keywords: captureSearchKeywords)
                 && SettingsSearchSupport.matches(
                     query: "line breaks",
-                    title: FeatureStrings.screenshot(.enUS).screenCaptureTitle,
+                    title: FeatureStrings.screenshot.screenCaptureTitle,
                     keywords: captureSearchKeywords),
                "Screen capture tools and their options find the one settings page")
 
@@ -403,7 +403,7 @@ enum UpdateFeatureTests {
                "tools sharing a section keep separate named rows")
         let keyboardDestination = FeatureSettingsDestination(
             .shortcuts, sectionAnchor: .keyboardBrightnessShortcuts)
-        let keyboardShortcutItem = SettingsSearchSupport.keyboardBrightnessShortcutItem(language: .enUS)
+        let keyboardShortcutItem = SettingsSearchSupport.keyboardBrightnessShortcutItem()
         let shortcutPageItem = SettingsSearchItem(
             id: .page(.shortcuts), destination: FeatureSettingsDestination(.shortcuts),
             title: "Shortcuts", icon: "command")
@@ -423,12 +423,10 @@ enum UpdateFeatureTests {
             SettingsSearchSupport.route(for: $0, isAvailable: { _ in true }).destination
         } == keyboardDestination,
                "searching the sidebar label also opens keyboard brightness shortcuts")
-        suite.expect(AppLanguage.allCases.allSatisfy { language in
-            let item = SettingsSearchSupport.keyboardBrightnessShortcutItem(language: language)
-            return SettingsSearchSupport.matches(
-                query: FeatureStrings.brightness(language).keyboardLight,
-                title: item.title, keywords: item.keywords)
-        }, "search finds keyboard brightness shortcuts by their sidebar name in every language")
+        let keyboardLightItem = SettingsSearchSupport.keyboardBrightnessShortcutItem()
+        suite.expect(SettingsSearchSupport.matches(query: FeatureStrings.brightness.keyboardLight,
+                                                   title: keyboardLightItem.title, keywords: keyboardLightItem.keywords),
+                     "search finds keyboard brightness shortcuts by their sidebar name")
 
         let settingsFeatureTitles: [AppFeature: String] = [
             .homebrew: "Homebrew",
@@ -437,7 +435,7 @@ enum UpdateFeatureTests {
             .micMute: "Mic Mute",
             .diskImageInstaller: "Disk Image Installer",
         ]
-        let featureSearchItems = SettingsSearchSupport.featureItems(language: .enUS) { feature in
+        let featureSearchItems = SettingsSearchSupport.featureItems() { feature in
             settingsFeatureTitles[feature] ?? feature.rawValue
         }
         let expectedFeatureSearchDestinations: [(AppFeature, FeatureSettingsDestination)] = [
@@ -458,25 +456,23 @@ enum UpdateFeatureTests {
                 && Set(featureSearchItems.map(\.id)).count == AppFeature.allCases.count,
                "generated Settings feature results have one stable identity per feature")
 
-        for language in AppLanguage.allCases {
-            let pageTitle = FeatureStrings.clipboard(language).title
-            let clipboardPage = SettingsSearchItem(
-                id: .page(.clipboard), destination: FeatureSettingsDestination(.clipboard),
-                title: pageTitle, icon: "doc.on.clipboard")
-            let featureItems = SettingsSearchSupport.featureItems(language: language) {
-                $0 == .clipboardHistory ? pageTitle : $0.rawValue
-            }
-            let items = SettingsSearchSupport.combinedItems(
-                pageItems: [clipboardPage], featureItems: featureItems)
-            let clipboardHistory = items.first { $0.id == .feature(.clipboardHistory) }
-            suite.expect(clipboardHistory?.title == FeatureStrings.commandBar(language).sourceClipboard
-                    && clipboardHistory?.destination
-                        == FeatureSettingsDestination(.clipboard, sectionAnchor: .clipboardHistory),
-                   "\(language.rawValue) labels and routes Clipboard history as a section result")
-            suite.expect(items.contains { $0.id == .page(.clipboard) }
-                    && clipboardPage.title != clipboardHistory?.title,
-                   "\(language.rawValue) distinguishes Clipboard page and history search labels")
+        let pageTitle = FeatureStrings.clipboard.title
+        let clipboardPage = SettingsSearchItem(
+            id: .page(.clipboard), destination: FeatureSettingsDestination(.clipboard),
+            title: pageTitle, icon: "doc.on.clipboard")
+        let featureItems = SettingsSearchSupport.featureItems() {
+            $0 == .clipboardHistory ? pageTitle : $0.rawValue
         }
+        let items = SettingsSearchSupport.combinedItems(
+            pageItems: [clipboardPage], featureItems: featureItems)
+        let clipboardHistory = items.first { $0.id == .feature(.clipboardHistory) }
+        suite.expect(clipboardHistory?.title == FeatureStrings.commandBar.sourceClipboard
+                && clipboardHistory?.destination
+                    == FeatureSettingsDestination(.clipboard, sectionAnchor: .clipboardHistory),
+               "labels and routes Clipboard history as a section result")
+        suite.expect(items.contains { $0.id == .page(.clipboard) }
+                && clipboardPage.title != clipboardHistory?.title,
+               "distinguishes Clipboard page and history search labels")
 
         // MARK: Settings search structural deduplication
         let structuralPage = SettingsSearchItem(
@@ -497,7 +493,7 @@ enum UpdateFeatureTests {
         let monitorPage = SettingsSearchItem(id: .page(.monitor),
                                              destination: FeatureSettingsDestination(.monitor),
                                              title: "Monitor", icon: "display")
-        let monitorCPUFeature = SettingsSearchSupport.featureItems(language: .enUS) {
+        let monitorCPUFeature = SettingsSearchSupport.featureItems() {
             $0 == .monitorCPU ? "Generated CPU Monitor" : $0.rawValue
         }.first { $0.id == .feature(.monitorCPU) }!
         let multiFeatureMerged = SettingsSearchSupport.combinedItems(
@@ -517,7 +513,7 @@ enum UpdateFeatureTests {
             SettingsSearchItem(id: .page(page), destination: FeatureSettingsDestination(page),
                                title: "Dedicated \(feature.rawValue) Page", icon: "gearshape")
         }
-        let actionCoveredFeatures = SettingsSearchSupport.featureItems(language: .enUS) {
+        let actionCoveredFeatures = SettingsSearchSupport.featureItems() {
             "Generated \($0.rawValue) Feature"
         }.filter { item in
             actionCoveredMappings.contains { _, feature in item.id == .feature(feature) }
@@ -623,10 +619,10 @@ enum UpdateFeatureTests {
             title: "Window Layout", icon: "rectangle.3.group",
             terms: [.init(["Snap to edges"], feature: .windowLayout),
                     .init(["Keep full screen in these apps"], feature: .windowMaximizer),
-                    .init([WindowStageManagerStrings.localized(.enUS).title])])
+                    .init([FeatureStrings.windowStageManager.title])])
         let windowLayoutItems = SettingsSearchSupport.combinedItems(
             pageItems: [windowLayoutPage],
-            featureItems: SettingsSearchSupport.featureItems(language: .enUS) { $0.rawValue })
+            featureItems: SettingsSearchSupport.featureItems() { $0.rawValue })
         let mergedWindowLayout = windowLayoutItems.first { $0.id == .page(.windowLayout) }!
         let maximizerOnly: (AppFeature) -> Bool = { $0 == .windowMaximizer }
         let stageManagerMatches = SettingsSearchSupport.groupedMatchingItems(

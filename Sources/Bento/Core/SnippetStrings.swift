@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Strings for the text snippets feature. Same contract as the other
-/// FeatureStrings structs: memberwise init in declaration order, one static
-/// per language, all in this file.
+/// Strings for the text snippets feature.
 struct SnippetFeatureStrings {
     let pageTitle = "Text snippets"
     let hubDescription = "Short triggers expand into full text"
@@ -71,13 +69,4 @@ struct SnippetFeatureStrings {
     let soundCaption = "A short system sound plays each time a typed trigger expands."
     let soundPickerLabel = "Sound"
     let soundUnavailable = "Sound unavailable"
-}
-
-extension FeatureStrings {
-    static func snippets(_ language: AppLanguage) -> SnippetFeatureStrings { .enUS }
-}
-
-
-extension SnippetFeatureStrings {
-    static let enUS = SnippetFeatureStrings()
 }

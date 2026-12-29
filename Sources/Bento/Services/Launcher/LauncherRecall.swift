@@ -55,7 +55,7 @@ enum LauncherRecall {
     }
 
     static func openSearch(_ query: String) {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let model = LauncherListModel(primaryActionTitle: text.primaryCopy) { typed, done in
             let term = typed.trimmingCharacters(in: .whitespaces)
             guard !term.isEmpty else { return done([], nil) }

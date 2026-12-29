@@ -8,7 +8,7 @@ struct QuitProtectionSettings: View {
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.quitProtectionQuitEnabled) private var quitEnabled = false
     @AppStorage(DefaultsKey.quitProtectionCloseEnabled) private var closeEnabled = false
-    private let text = FeatureStrings.quitProtection(L10n.shared.language)
+    private let text = FeatureStrings.quitProtection
 
     var body: some View {
         Form {
@@ -43,7 +43,7 @@ private struct ProtectedShortcutSection: View {
     @AppStorage private var doubleInterval: Double
     @AppStorage private var extraModifier: QuitProtectionExtraModifier
     @AppStorage private var scope: QuitProtectionScope
-    private let text = FeatureStrings.quitProtection(L10n.shared.language)
+    private let text = FeatureStrings.quitProtection
 
     init(shortcut: QuitProtectionShortcut) {
         self.shortcut = shortcut
@@ -90,7 +90,7 @@ private struct ProtectedShortcutSection: View {
             Text(text.exceptions).font(.subheadline.weight(.semibold))
             let listed = service.exceptions(for: shortcut)
             if listed.isEmpty { Caption(text.noExceptions) }
-            AppRows(bundleIDs: listed, iconSize: 20, removeLabel: L10n.shared.s.actionRemove) {
+            AppRows(bundleIDs: listed, iconSize: 20, removeLabel: L10n.s.actionRemove) {
                 service.removeException($0, for: shortcut)
             }
             AppAddButton(title: text.addApp, listed: listed) { service.addException($0, for: shortcut) }

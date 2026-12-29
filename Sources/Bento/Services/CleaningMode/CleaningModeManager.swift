@@ -307,7 +307,7 @@ final class CleaningModeManager: ObservableObject {
     }
 
     private func promptForAccessibility() {
-        let strings = L10n.shared.s
+        let strings = L10n.s
         let alert = NSAlert()
         alert.messageText = strings.cleaningNeedsAxTitle
         alert.informativeText = strings.cleaningNeedsAxBody

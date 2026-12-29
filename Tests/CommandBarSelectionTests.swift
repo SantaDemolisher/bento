@@ -31,16 +31,14 @@ enum CommandBarSelectionTests {
         func copy(_ text: String) {}
     }
     typealias Strings = L10n.Strings
-    struct L10n {
-        static let shared = Self()
-        let s = Strings()
+    enum L10n {
         struct Strings {
-            static let enUS = Self()
             let urlCleanerName = "cleaner"
             let urlCleanerCleaned = "cleaned"
             let urlCleanerRemovedFormat = "%@"
             let shelfName = "shelf"
         }
+        static let s = Strings()
     }
     struct Permissions {
         static let shared = Self()
@@ -61,7 +59,7 @@ enum CommandBarSelectionTests {
     }
 
     static func run(_ suite: TestSuite) {
-        let strings = FeatureStrings.commandBar(.enUS)
+        let strings = FeatureStrings.commandBar
         defer { Catalog.typed = []; Catalog.copied = [] }
         var searched: [String] = []
         let selected = " \tHello world\n"
@@ -75,23 +73,16 @@ enum CommandBarSelectionTests {
         suite.expect(Catalog.copied == ["Hello world"] && searched == ["Hello world"],
                      "copy and search continue to use the trimmed selection")
 
-        let english = FeatureStrings.commandBar(.enUS)
-        for language in [AppLanguage.enUS] {
-            let localized = FeatureStrings.commandBar(language)
-            let rows = Catalog.selectionEntries("Hello wORLD", bar: localized, useInSearch: { _ in })
-            for (id, title, englishTitle) in [
-                ("selection.copy", localized.selectionCopy, english.selectionCopy),
-                ("selection.search", localized.selectionSearch, english.selectionSearch),
-                ("selection.upper", localized.selectionUpper, english.selectionUpper),
-                ("selection.lower", localized.selectionLower, english.selectionLower),
-                ("selection.titleCase", localized.selectionTitleCase, english.selectionTitleCase),
-                ("selection.count", localized.selectionCount, english.selectionCount),
-            ] {
-                let row = rows.first { $0.id == id }
-                suite.expect(row?.title == title && row.map {
-                    CommandBarSearch.matches(title: $0.title, keywords: $0.keywords, query: englishTitle)
-                } == true, "selection action \(id) keeps its localized title and English search in \(language)")
-            }
+        let named = Catalog.selectionEntries("Hello wORLD", bar: strings, useInSearch: { _ in })
+        for (id, title) in [
+            ("selection.copy", strings.selectionCopy), ("selection.search", strings.selectionSearch),
+            ("selection.upper", strings.selectionUpper), ("selection.lower", strings.selectionLower),
+            ("selection.titleCase", strings.selectionTitleCase), ("selection.count", strings.selectionCount),
+        ] {
+            let row = named.first { $0.id == id }
+            suite.expect(row?.title == title && row.map {
+                CommandBarSearch.matches(title: $0.title, keywords: $0.keywords, query: title)
+            } == true, "selection action \(id) has its title and is found by it")
         }
 
         let caseIDs: Set<String> = ["selection.upper", "selection.lower", "selection.titleCase"]

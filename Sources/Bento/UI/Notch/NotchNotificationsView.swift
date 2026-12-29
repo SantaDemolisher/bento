@@ -8,8 +8,7 @@ struct NotchNotificationsView: View {
     let size: CGSize
     @ObservedObject private var service = NotchNotificationService.shared
     @ObservedObject private var permissions = Permissions.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var text: NotchNotificationStrings { FeatureStrings.notchNotifications(l10n.language) }
+    private var text: NotchNotificationStrings { FeatureStrings.notchNotifications }
 
     var body: some View {
         Group {
@@ -43,7 +42,7 @@ struct NotchNotificationsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .environment(\.locale, l10n.language.formattingLocale())
+        .environment(\.locale, Locale.interface())
     }
 }
 
@@ -51,10 +50,9 @@ struct NotchNotificationsView: View {
 /// like the captures page's.
 struct NotchClearNotificationsButton: View {
     @ObservedObject private var notifications = NotchNotificationService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        NotchIconButton(symbol: "trash", title: FeatureStrings.notchNotifications(l10n.language).clearAll,
+        NotchIconButton(symbol: "trash", title: FeatureStrings.notchNotifications.clearAll,
                         action: Self.confirmClearAboveIsland)
             .disabled(notifications.items.isEmpty || notifications.openingID != nil)
     }
@@ -64,10 +62,9 @@ struct NotchClearNotificationsButton: View {
     /// island can hold the only copy.
     static func confirmClearAboveIsland() {
         DispatchQueue.main.async {
-            let l10n = L10n.shared
-            let title = FeatureStrings.notchNotifications(l10n.language).clearAll
+            let title = FeatureStrings.notchNotifications.clearAll
             guard NSAlert.confirmAboveIsland(title, message: "", action: title, destructive: true,
-                                             cancel: l10n.s.uninstallerCancel) else { return }
+                                             cancel: L10n.s.uninstallerCancel) else { return }
             NotchNotificationService.shared.clearAll()
         }
     }
@@ -131,8 +128,7 @@ struct NotchNotificationPreviewView: View {
     let content: NotchNotificationContent
     @ObservedObject var service: NotchService
     @ObservedObject private var notifications = NotchNotificationService.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var text: NotchNotificationStrings { FeatureStrings.notchNotifications(l10n.language) }
+    private var text: NotchNotificationStrings { FeatureStrings.notchNotifications }
     private var item: NotchSystemNotification? {
         notifications.items.first { $0.id == notice.notificationID }
     }
@@ -207,7 +203,7 @@ struct NotchNotificationPreviewView: View {
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(notice.accessibilityText)
-        .environment(\.locale, l10n.language.formattingLocale())
+        .environment(\.locale, Locale.interface())
     }
 }
 

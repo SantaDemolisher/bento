@@ -27,39 +27,37 @@ enum NotchAgentLimitReadingTests {
         defer { window.contentView = nil; window.close() }
         // Two cards at the pairing threshold, each with 12-point side padding.
         let smallestPairedWidth = (NotchAgentSupport.pairWidth - NotchAgentSupport.spacing) / 2 - 24
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.notchAgents(language)
-            let locale = language.formattingLocale()
-            for display in NotchAgentLimitDisplay.allCases {
-                let limit = AgentLimitWindow(id: "reading", kind: .weekly, minutes: 10_080, scope: "Sonnet",
-                                             usedPercent: display == .remaining ? 0 : 100, resetsAt: nil)
-                let share = NotchAgentSupport.limitShare(limit, display: display, text: text)
-                let full = NSHostingView(rootView: Text(share)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().fixedSize())
-                let required = full.fittingSize.width
-                for width: CGFloat in [smallestPairedWidth, 183, 223] {
-                    for title in [text.session, "\(text.weekly) · Sonnet"] {
-                        for countdown in [nil, AgentFormat.duration(6 * 86_400 + 23 * 3600, locale: locale),
-                                          "≈ " + AgentFormat.duration(4 * 3600 + 59 * 60, locale: locale)] {
-                            let host = NSHostingView(rootView: NotchAgentLimitReading(
-                                title: title, share: share, countdown: countdown, tint: .white)
-                                .environment(\.locale, locale).frame(width: width, height: 24))
-                            window.contentView = host
-                            window.setContentSize(CGSize(width: width, height: 24))
-                            settle(host)
-                            let readings = elements(host)
-                                .filter { $0.accessibilityIdentifier?() == "notch.agentLimitShare" }
-                            let context = "\(language.rawValue), \(width) pt, \(title), \(share), reset \(countdown ?? "none")"
-                            suite.expect(readings.count == 1, "one visible limit reading: \(context)")
-                            guard let reading = readings.first else { continue }
-                            suite.expect(readingText(reading) == share,
-                                         "the visible limit names remaining or used: \(context)")
-                            let frame = reading.accessibilityFrame?() ?? .zero
-                            let bounds = window.convertToScreen(host.convert(host.bounds, to: nil))
-                            suite.expect(frame.width >= required - 1 && frame.minX >= bounds.minX - 1
-                                         && frame.maxX <= bounds.maxX + 1 && frame.height > 0,
-                                         "the whole worded limit stays inside its card: \(context)")
-                        }
+        let text = FeatureStrings.notchAgents
+        let locale = Locale.interface()
+        for display in NotchAgentLimitDisplay.allCases {
+            let limit = AgentLimitWindow(id: "reading", kind: .weekly, minutes: 10_080, scope: "Sonnet",
+                                         usedPercent: display == .remaining ? 0 : 100, resetsAt: nil)
+            let share = NotchAgentSupport.limitShare(limit, display: display, text: text)
+            let full = NSHostingView(rootView: Text(share)
+                .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().fixedSize())
+            let required = full.fittingSize.width
+            for width: CGFloat in [smallestPairedWidth, 183, 223] {
+                for title in [text.session, "\(text.weekly) · Sonnet"] {
+                    for countdown in [nil, AgentFormat.duration(6 * 86_400 + 23 * 3600, locale: locale),
+                                      "≈ " + AgentFormat.duration(4 * 3600 + 59 * 60, locale: locale)] {
+                        let host = NSHostingView(rootView: NotchAgentLimitReading(
+                            title: title, share: share, countdown: countdown, tint: .white)
+                            .environment(\.locale, locale).frame(width: width, height: 24))
+                        window.contentView = host
+                        window.setContentSize(CGSize(width: width, height: 24))
+                        settle(host)
+                        let readings = elements(host)
+                            .filter { $0.accessibilityIdentifier?() == "notch.agentLimitShare" }
+                        let context = "\(width) pt, \(title), \(share), reset \(countdown ?? "none")"
+                        suite.expect(readings.count == 1, "one visible limit reading: \(context)")
+                        guard let reading = readings.first else { continue }
+                        suite.expect(readingText(reading) == share,
+                                     "the visible limit names remaining or used: \(context)")
+                        let frame = reading.accessibilityFrame?() ?? .zero
+                        let bounds = window.convertToScreen(host.convert(host.bounds, to: nil))
+                        suite.expect(frame.width >= required - 1 && frame.minX >= bounds.minX - 1
+                                     && frame.maxX <= bounds.maxX + 1 && frame.height > 0,
+                                     "the whole worded limit stays inside its card: \(context)")
                     }
                 }
             }
@@ -80,9 +78,8 @@ enum NotchAgentLimitReadingTests {
     }
 
     @MainActor private static func costReadings(_ suite: TestSuite, in window: NSWindow) {
-        let language = AppLanguage.enUS
-        let text = FeatureStrings.notchAgents(language)
-        let locale = language.formattingLocale()
+        let text = FeatureStrings.notchAgents
+        let locale = Locale.interface()
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!

@@ -8,7 +8,6 @@ import SwiftUI
 /// The capture surface: one borderless panel per screen, above everything,
 /// where the user drags a region, clicks a window or confirms a full screen.
 final class ScreenshotSelectionController {
-
     struct Capture {
         let image: CGImage
         /// Pixels per point of the source display, for 1x export math.
@@ -160,7 +159,7 @@ final class ScreenshotSelectionController {
         return session.panels.contains { $0.windowNumber == windowNumber }
     }
 
-    private let strings = FeatureStrings.screenshot(L10n.shared.language)
+    private let strings = FeatureStrings.screenshot
     /// Named at the head of the hint bar so the surface never leaves the
     /// person guessing what the area they are about to pick is for.
     private let purpose: String?
@@ -1779,7 +1778,6 @@ private final class ScreenshotOverlayView: NSView {
         path.fill()
         text.draw(at: CGPoint(x: rect.minX + 7, y: rect.minY + 3), withAttributes: attributes)
     }
-
 }
 
 private final class FullScreenControlHoverRelay {
@@ -1815,12 +1813,11 @@ private final class PassThroughHostingView<Content: View>: NSHostingView<Content
 private struct FullScreenCaptureButton: View {
     let action: () -> Void
     let hoverChanged: (Bool) -> Void
-    @ObservedObject private var l10n = L10n.shared
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            Label(FeatureStrings.screenshot(l10n.language).fullScreenCaptureButton,
+            Label(FeatureStrings.screenshot.fullScreenCaptureButton,
                   systemImage: "rectangle.inset.filled")
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
@@ -1846,8 +1843,8 @@ private struct FullScreenCaptureButton: View {
             hoverChanged($0)
         }
         .shadow(color: .black.opacity(0.20), radius: 12, y: 5)
-        .help(FeatureStrings.screenshot(l10n.language).fullScreenShortcutTitle)
-        .accessibilityLabel(FeatureStrings.screenshot(l10n.language).fullScreenCaptureButton)
+        .help(FeatureStrings.screenshot.fullScreenShortcutTitle)
+        .accessibilityLabel(FeatureStrings.screenshot.fullScreenCaptureButton)
     }
 }
 
@@ -1974,14 +1971,12 @@ private struct CaptureGuideView: View {
             : strings.scrollingCaptureHintOff
         return base + "  ·  " + scrolling
     }
-
 }
 
 private struct UnifiedCaptureGuideContent: View {
     let strings: ScreenshotFeatureStrings
     let isFrozen: Bool
     @ObservedObject var options: ScreenCaptureSelectionOptions
-    @ObservedObject private var l10n = L10n.shared
     let offersScrollingCapture: Bool
     let offersRepeatLastRegion: Bool
     let scrollingCaptureEnabled: Bool
@@ -2016,7 +2011,7 @@ private struct UnifiedCaptureGuideContent: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .help(options.selectedTool == .text ? l10n.s.ocrCaption : subtitle)
+                .help(options.selectedTool == .text ? L10n.s.ocrCaption : subtitle)
             if options.availableTools.count > 1 {
                 CaptureKeyHint(key: options.availableTools.map(\.shortcutKey).joined(separator: " "), icon: "keyboard")
             }
@@ -2072,7 +2067,7 @@ private struct UnifiedCaptureGuideContent: View {
     private func captureModeButton(_ tool: ScreenCaptureTool) -> some View {
         let selected = options.selectedTool == tool
         let hovered = hoveredTool == tool
-        let title = tool.settingsTitle(l10n.s, language: l10n.language)
+        let title = tool.settingsTitle(L10n.s)
         return Button {
             // Animating this publishes the new tool through the hosting view
             // that fills the display.
@@ -2128,12 +2123,12 @@ private struct UnifiedCaptureGuideContent: View {
         case .scrolling:
             return strings.scrollingCaptureSelectionHint + "  ·  " + strings.hintClick
         case .recording:
-            return FeatureStrings.recorder(l10n.language).selectionPurpose
+            return FeatureStrings.recorder.selectionPurpose
                 + "  ·  " + strings.hintDrag + "  ·  " + strings.hintClick
         case .text:
-            return isFrozen ? l10n.s.ocrName + "  ·  " + strings.frozenSelectionHint : l10n.s.ocrCaption
+            return isFrozen ? L10n.s.ocrName + "  ·  " + strings.frozenSelectionHint : L10n.s.ocrCaption
         case .color:
-            return l10n.s.colorPickerCaption
+            return L10n.s.colorPickerCaption
         }
     }
 }
@@ -2159,9 +2154,8 @@ private struct CaptureKeyHint: View {
 
 private struct RecorderSelectionAudioControls: View {
     @ObservedObject var options: RecorderSelectionAudioOptions
-    @ObservedObject private var l10n = L10n.shared
 
-    private var strings: RecorderFeatureStrings { FeatureStrings.recorder(l10n.language) }
+    private var strings: RecorderFeatureStrings { FeatureStrings.recorder }
 
     var body: some View {
         HStack(spacing: 8) {

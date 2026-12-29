@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-/// Bento: onboarding — the first-run walkthrough's own text. English for
-/// every language, like the rest of Bento's new features.
+/// The first-run walkthrough's own text.
 struct OnboardingStrings {
     struct Card {
         let title: String
@@ -87,17 +86,6 @@ struct OnboardingStrings {
         switch optIn {
         case .recall: return recallNote
         case .selectionActions: return selectionActionsNote
-        }
-    }
-
-    static let english = OnboardingStrings()
-}
-
-extension FeatureStrings {
-    static func onboarding(_ language: AppLanguage) -> OnboardingStrings {
-        switch language {
-        case .enUS:
-            return .english
         }
     }
 }

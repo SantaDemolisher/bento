@@ -6,7 +6,6 @@ import SwiftUI
 
 /// The AI page's options, under its row in the Dynamic Island settings.
 struct NotchAgentsSettingsControls: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @AppStorage(DefaultsKey.notchAgentsClaude) private var claude = true
     @AppStorage(DefaultsKey.notchAgentsClaudeProfile) private var claudeProfile = ""
@@ -32,8 +31,8 @@ struct NotchAgentsSettingsControls: View {
     /// Read from the file while the section is off and the service is idle.
     @State private var claudeAppFileCheck: Date?
 
-    private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
-    private var locale: Locale { l10n.language.formattingLocale() }
+    private var text: NotchAgentStrings { FeatureStrings.notchAgents }
+    private var locale: Locale { Locale.interface() }
 
     private var providers: [(AgentProvider, Binding<Bool>)] {
         [(.claude, $claude), (.codex, $codex), (.opencode, $opencode), (.copilot, $copilot), (.cursor, $cursor),
@@ -59,8 +58,8 @@ struct NotchAgentsSettingsControls: View {
                                         included: $hiddenCards.shows(card)) {
                             $hiddenCards.shows(card).wrappedValue.toggle()
                         }
-                        .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveUp) { moveCard(card, by: -1) }
-                        .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveDown) { moveCard(card, by: 1) }
+                        .accessibilityAction(named: FeatureStrings.clipboard.moveUp) { moveCard(card, by: -1) }
+                        .accessibilityAction(named: FeatureStrings.clipboard.moveDown) { moveCard(card, by: 1) }
                     }
                 }
             }
@@ -201,7 +200,7 @@ struct NotchAgentsSettingsControls: View {
                 Spacer(minLength: 0)
             } else if !claudeProfile.isEmpty {
                 Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
-                Text(failure ?? FeatureStrings.claudeAccount(l10n.language).noLimits)
+                Text(failure ?? FeatureStrings.claudeAccount.noLimits)
                 Spacer(minLength: 0)
             } else if let checked, now.timeIntervalSince(checked) < AgentClaudeAppUsage.freshness {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)

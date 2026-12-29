@@ -99,7 +99,7 @@ final class CommandBarScriptRunner {
     }
 
     private var failureText: String {
-        FeatureStrings.commandBar(L10n.shared.language).scriptRunFailed
+        FeatureStrings.commandBar.scriptRunFailed
     }
 
     private func key(_ linkID: UUID, _ argument: String) -> String {

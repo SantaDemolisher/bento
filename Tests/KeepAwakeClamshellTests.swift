@@ -116,8 +116,7 @@ extension KeepAwakeLidSleepContract {
         }
     }
     enum L10n {
-        static let shared = Localized()
-        struct Localized { let s = Strings() }
+        static let s = Strings()
         struct Strings {
             let adminPromptClamshellOff = "restore"
             let adminPromptRecover = "recover"

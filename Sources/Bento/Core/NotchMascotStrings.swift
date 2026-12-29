@@ -102,21 +102,21 @@ struct NotchMascotStrings {
 
     /// A moment's name. Those the island already names elsewhere say it the
     /// same way here.
-    func moment(_ moment: NotchMascotMoment, language: AppLanguage) -> String {
+    func moment(_ moment: NotchMascotMoment) -> String {
         switch moment {
         case .visit: return visitMoment
         case .timerStarted: return timerStarted
-        case .timeIsUp: return FeatureStrings.notchActivities(language).finished
-        case .music: return FeatureStrings.radialMenu(language).mediaNowPlaying
-        case .agents: return FeatureStrings.notchAgents(language).title
-        case .eventStarts: return FeatureStrings.notchCalendar(language).ongoing
-        case .downloadFinished: return FeatureStrings.notchFiles(language).completed
+        case .timeIsUp: return FeatureStrings.notchActivities.finished
+        case .music: return FeatureStrings.radialMenu.mediaNowPlaying
+        case .agents: return FeatureStrings.notchAgents.title
+        case .eventStarts: return FeatureStrings.notchCalendar.ongoing
+        case .downloadFinished: return FeatureStrings.notchFiles.completed
         case .downloadFailed: return downloadFailed
-        case .screenshot: return FeatureStrings.screenshot(language).pageTitle
-        case .micMuted: return Strings.localized(language).micMutedHUD
-        case .keepAwake: return Strings.localized(language).keepAwakeTitle
-        case .charging: return FeatureStrings.notch(language).charging
-        case .lowBattery: return FeatureStrings.notch(language).lowBattery
+        case .screenshot: return FeatureStrings.screenshot.pageTitle
+        case .micMuted: return L10n.s.micMutedHUD
+        case .keepAwake: return L10n.s.keepAwakeTitle
+        case .charging: return FeatureStrings.notch.charging
+        case .lowBattery: return FeatureStrings.notch.lowBattery
         case .unlocked: return unlocked
         }
     }
@@ -134,8 +134,4 @@ struct NotchMascotStrings {
         case .frequent: return frequent
         }
     }
-}
-
-extension FeatureStrings {
-    static func notchMascot(_ language: AppLanguage) -> NotchMascotStrings { NotchMascotStrings() }
 }

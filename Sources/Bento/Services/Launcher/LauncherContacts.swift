@@ -24,7 +24,7 @@ final class LauncherContactsProvider: LauncherProvider {
     }
 
     private func refresh(status: CNAuthorizationStatus) {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         switch status {
         case .authorized:
             break
@@ -71,7 +71,7 @@ final class LauncherContactsProvider: LauncherProvider {
     }
 
     private static func readRows() -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let keys: [CNKeyDescriptor] = [
             CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
             CNContactEmailAddressesKey as CNKeyDescriptor,

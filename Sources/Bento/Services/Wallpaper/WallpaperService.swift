@@ -221,7 +221,7 @@ final class WallpaperService: ObservableObject {
         let url = entry.imageURL.standardizedFileURL
         let chosen = targetScreens()
         guard !chosen.isEmpty else {
-            lastError = FeatureStrings.wallpaper(L10n.shared.language).applyFailed
+            lastError = FeatureStrings.wallpaper.applyFailed
             return
         }
 
@@ -241,7 +241,7 @@ final class WallpaperService: ObservableObject {
             let localOK = await self.ensureLocalFile(url, token: token)
             guard self.isAvailable, self.applyToken == token else { return }
             if !localOK {
-                self.lastError = FeatureStrings.wallpaper(L10n.shared.language).downloadFailed
+                self.lastError = FeatureStrings.wallpaper.downloadFailed
                 return
             }
 
@@ -260,7 +260,7 @@ final class WallpaperService: ObservableObject {
                 }
                 // store patch miss keeps current-space apply; do not banner as failure
                 if !allOK && !currentOK {
-                    self.lastError = FeatureStrings.wallpaper(L10n.shared.language).applyFailed
+                    self.lastError = FeatureStrings.wallpaper.applyFailed
                 }
                 return
             }
@@ -268,7 +268,7 @@ final class WallpaperService: ObservableObject {
             if currentOK {
                 self.appliedPath = url.path
             } else {
-                self.lastError = FeatureStrings.wallpaper(L10n.shared.language).applyFailed
+                self.lastError = FeatureStrings.wallpaper.applyFailed
             }
         }
     }
@@ -363,7 +363,7 @@ final class WallpaperService: ObservableObject {
         // match gallery extensions so a pick always gets a cell
         let types = WallpaperSupport.imageExtensions.compactMap { UTType(filenameExtension: $0) }
         panel.allowedContentTypes = types.isEmpty ? [.image] : types
-        panel.message = FeatureStrings.wallpaper(L10n.shared.language).addImagePrompt
+        panel.message = FeatureStrings.wallpaper.addImagePrompt
         present(panel, inNotch: inNotch) { [weak self] urls in
             self?.remember(urls: urls)
         }
@@ -376,7 +376,7 @@ final class WallpaperService: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = FeatureStrings.wallpaper(L10n.shared.language).addFolderPrompt
+        panel.message = FeatureStrings.wallpaper.addFolderPrompt
         present(panel, inNotch: inNotch) { [weak self] urls in
             self?.remember(urls: urls)
         }
@@ -522,7 +522,7 @@ final class WallpaperService: ObservableObject {
     }
 
     private func rebuildOwnSources(from resolved: [ResolvedBookmark]? = nil) {
-        let unavailable = FeatureStrings.wallpaper(L10n.shared.language).sourceUnavailable
+        let unavailable = FeatureStrings.wallpaper.sourceUnavailable
         var byData: [Data: URL] = [:]
         if let resolved {
             for item in resolved {

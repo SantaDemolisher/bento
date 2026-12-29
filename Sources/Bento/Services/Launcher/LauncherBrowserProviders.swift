@@ -156,7 +156,7 @@ enum LauncherBrowserRows {
     }
 
     private static func row(for page: LauncherWebPage, id: String, kind: Kind) -> CommandBarEntry {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let host = LauncherBrowserData.host(page.url)
         let url = URL(string: page.url)
         let caption = String(format: kind == .bookmark ? text.bookmarkCaptionFormat : text.historyCaptionFormat,
@@ -175,7 +175,7 @@ enum LauncherBrowserRows {
     }
 
     static func row(for tab: LauncherTab) -> CommandBarEntry {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let host = LauncherBrowserData.host(tab.url)
         var row = CommandBarEntry(
             id: "tab.\(tab.bundleID).\(tab.window).\(tab.index)",
@@ -201,7 +201,7 @@ enum LauncherBrowserRows {
     }
 
     static func allowRow(_ browser: LauncherBrowser) -> CommandBarEntry {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         return CommandBarEntry(
             id: "tab.allow.\(browser.bundleID)",
             title: String(format: text.allowTabsFormat, browser.name),

@@ -7,8 +7,7 @@ import SwiftUI
 struct NotchCameraView: View {
     let size: CGSize
     @ObservedObject private var service = CameraPreviewService.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var text: NotchActivityStrings { FeatureStrings.notchActivities(l10n.language) }
+    private var text: NotchActivityStrings { FeatureStrings.notchActivities }
 
     var body: some View {
         ZStack {
@@ -49,8 +48,7 @@ struct NotchCameraView: View {
 /// camera, over a native menu of them all.
 struct NotchCameraChooser: View {
     @ObservedObject private var service = CameraPreviewService.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var strings: CameraPreviewFeatureStrings { FeatureStrings.cameraPreview(l10n.language) }
+    private var strings: CameraPreviewFeatureStrings { FeatureStrings.cameraPreview }
 
     private var current: String {
         service.devices.first { $0.uniqueID == service.selectedDeviceID }?.localizedName ?? strings.cameraMenuLabel
@@ -75,12 +73,11 @@ struct NotchCameraChooser: View {
 /// where a word may not fit, and the word itself across a full row.
 struct NotchCameraStopButton: View {
     @ObservedObject private var service = CameraPreviewService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchBand) private var band
 
     var body: some View {
         if service.isEmbeddedPresented {
-            let title = FeatureStrings.notchActivities(l10n.language).stopCamera
+            let title = FeatureStrings.notchActivities.stopCamera
             if band.besideCamera {
                 NotchIconButton(symbol: "video.slash", title: title, action: service.hideEmbedded)
             } else {

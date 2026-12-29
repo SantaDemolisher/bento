@@ -37,15 +37,9 @@ struct SuperKeyStrings {
     }
 }
 
-extension FeatureStrings {
-    static func superKey(_ language: AppLanguage) -> SuperKeyStrings { .enUS }
-}
-
 extension SuperKeyStrings {
     func sourceLabel(_ source: SuperKeySource) -> String {
         guard let symbol = source.symbol else { return capsLockKey }
         return String(format: rightKeyFormat, symbol)
     }
-
-    static let enUS = SuperKeyStrings()
 }

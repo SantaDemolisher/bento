@@ -12,7 +12,7 @@ struct DiskExclusionsList: View {
     @State private var customDraft = ""
     @State private var showingCustomField = false
 
-    private let strings = FeatureStrings.diskExclusions(L10n.shared.language)
+    private let strings = FeatureStrings.diskExclusions
 
     init() {
         _isExpanded = State(initialValue: !(UserDefaults.standard.stringArray(forKey: DefaultsKey.diskEjectExcludedVolumes) ?? []).isEmpty)
@@ -41,7 +41,7 @@ struct DiskExclusionsList: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(customDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button(L10n.shared.s.uninstallerCancel) {
+                    Button(L10n.s.uninstallerCancel) {
                         customDraft = ""
                         showingCustomField = false
                     }

@@ -52,7 +52,3 @@ struct NotchMusicExtrasStrings {
     let browserCovers = "Find covers for Firefox and Zen"
     let browserCoversHint = "When Firefox, Zen or another Firefox-based browser plays without a sharp cover, read its saved session on this Mac to find the song’s YouTube tab and load its thumbnail from i.ytimg.com. If no tab shows the song but a YouTube Music tab is open, send the song title, artist and region to itunes.apple.com and load the album art from mzstatic.com."
 }
-
-extension FeatureStrings {
-    static func notchMusicExtras(_ language: AppLanguage) -> NotchMusicExtrasStrings { NotchMusicExtrasStrings() }
-}

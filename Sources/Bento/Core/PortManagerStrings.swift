@@ -22,12 +22,3 @@ struct PortManagerFeatureStrings {
     let allInterfaces = "All interfaces"
     let allInterfacesHelp = "Listening on every network interface, so other devices on the network may be able to connect."
 }
-
-extension FeatureStrings {
-    static func portManager(_ language: AppLanguage) -> PortManagerFeatureStrings { .enUS }
-}
-
-extension PortManagerFeatureStrings {
-
-    static let enUS = PortManagerFeatureStrings()
-}

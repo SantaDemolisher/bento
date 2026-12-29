@@ -44,7 +44,3 @@ struct NotchCalendarStrings {
     /// Heads the per-calendar checkboxes in Settings.
     let calendars = "Calendars shown"
 }
-
-extension FeatureStrings {
-    static func notchCalendar(_ language: AppLanguage) -> NotchCalendarStrings { NotchCalendarStrings() }
-}

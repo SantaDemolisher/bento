@@ -325,9 +325,9 @@ final class AppUninstaller: ObservableObject {
             // During a non-atomic update the install path can be empty too.
             let alert = NSAlert()
             alert.messageText = target?.name ?? move.selection.url.lastPathComponent
-            alert.informativeText = L10n.shared.s.uninstallerConfirmTrashCleanup
-            alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
-            alert.addButton(withTitle: L10n.shared.s.uninstallerRemove)
+            alert.informativeText = L10n.s.uninstallerConfirmTrashCleanup
+            alert.addButton(withTitle: L10n.s.uninstallerCancel)
+            alert.addButton(withTitle: L10n.s.uninstallerRemove)
             guard alert.runModal() == .alertSecondButtonReturn,
                   canRemoveSelected, targetTrashMove == move, items.filter(\.include) == chosen else { return }
             phase = .removing
@@ -368,7 +368,7 @@ final class AppUninstaller: ObservableObject {
             } else {
                 self.phase = .results
                 QuickToolHUD.show(icon: "exclamationmark.circle",
-                                  message: String(format: L10n.shared.s.uninstallerStillOpenFormat,
+                                  message: String(format: L10n.s.uninstallerStillOpenFormat,
                                                   self.target?.name ?? selection.url.lastPathComponent))
             }
         }
@@ -536,7 +536,7 @@ final class AppUninstaller: ObservableObject {
               selectedHomebrewPackage?.id == confirmation.package.id,
               Set(items.filter(\.include).map(\.id)) == confirmation.selectedIDs else {
             QuickToolHUD.show(icon: "exclamationmark.circle",
-                              message: L10n.shared.s.uninstallerConfirmationExpired)
+                              message: L10n.s.uninstallerConfirmationExpired)
             return
         }
         let package = confirmation.package

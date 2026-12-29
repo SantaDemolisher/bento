@@ -7,7 +7,6 @@ import SwiftUI
 /// clickable Unlock button (the mouse is never locked).
 struct CleaningOverlayView: View {
     @ObservedObject private var manager = CleaningModeManager.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.cleaningModeKeepScreenVisible) private var keepScreenVisible = false
 
     var body: some View {
@@ -28,11 +27,11 @@ struct CleaningOverlayView: View {
                 .font(.system(size: 48, weight: .regular))
                 .foregroundStyle(.white)
 
-            Text(l10n.s.cleaningOverlayTitle)
+            Text(L10n.s.cleaningOverlayTitle)
                 .font(.system(size: 23, weight: .semibold))
                 .foregroundStyle(.white)
 
-            Text(l10n.s.cleaningOverlaySubtitle)
+            Text(L10n.s.cleaningOverlaySubtitle)
                 .font(.system(size: 15))
                 .foregroundStyle(.white.opacity(0.75))
                 .multilineTextAlignment(.center)
@@ -41,7 +40,7 @@ struct CleaningOverlayView: View {
                 .padding(.top, 2)
 
             Button(action: { manager.deactivate() }) {
-                Text(l10n.s.cleaningOverlayUnlock)
+                Text(L10n.s.cleaningOverlayUnlock)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.black)
                     .frame(minWidth: 130)
@@ -55,7 +54,7 @@ struct CleaningOverlayView: View {
             .buttonStyle(.plain)
             .padding(.top, 6)
 
-            Text(l10n.s.cleaningOverlayMouseHint)
+            Text(L10n.s.cleaningOverlayMouseHint)
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.5))
         }
@@ -76,12 +75,12 @@ struct CleaningOverlayView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(l10n.s.cleaningOverlayTitle)
+                    Text(L10n.s.cleaningOverlayTitle)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.primary)
 
                     HStack(spacing: 8) {
-                        Text(l10n.s.cleaningOverlaySubtitle)
+                        Text(L10n.s.cleaningOverlaySubtitle)
                             .font(.system(size: 11))
                             .foregroundStyle(Color.secondary)
 
@@ -90,7 +89,7 @@ struct CleaningOverlayView: View {
                 }
 
                 Button(action: { manager.deactivate() }) {
-                    Text(l10n.s.cleaningOverlayUnlock)
+                    Text(L10n.s.cleaningOverlayUnlock)
                         .font(.system(size: 11, weight: .semibold))
                 }
                 .buttonStyle(.borderedProminent)

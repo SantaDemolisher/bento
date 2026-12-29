@@ -245,7 +245,7 @@ enum NotchTimerSupport {
     }
 
     /// The start capsule in the top row; the test measures it against a side
-    /// beside the camera, with the pin, in every language.
+    /// beside the camera, with the pin.
     enum StartButton {
         static let labelSize: CGFloat = 12
         static let padding: CGFloat = 10

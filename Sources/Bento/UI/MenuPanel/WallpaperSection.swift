@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Wallpaper tab in the menu panel.
 struct WallpaperSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = WallpaperService.shared
     @Environment(\.notchPresentation) private var inNotch
     @State private var page = 1
@@ -16,7 +15,7 @@ struct WallpaperSection: View {
     var collapsible = true
 
     private var text: WallpaperFeatureStrings {
-        FeatureStrings.wallpaper(l10n.language)
+        FeatureStrings.wallpaper
     }
 
     private var allItems: [WallpaperSupport.Entry] { service.visibleEntries }
@@ -276,7 +275,6 @@ struct WallpaperSection: View {
         }
         .frame(height: 22)
     }
-
 
     private var emptyMessage: String {
         switch service.filter {

@@ -848,23 +848,7 @@ enum CommandBarSearch {
     }
 
     /// Whether the query names the verb of a format like "Quit %@". Used to
-    /// keep a heavy, rare command out of the list until it is asked for, in
-    /// every language: the verb is whatever the format says around the name,
-    /// and languages written without spaces match by containment.
-    static func matchesVerb(_ query: String, in formats: [String]) -> Bool {
-        formats.contains { format in
-            if matchesVerb(query, in: format) { return true }
-            // Japanese can place the verb directly after the app name. Match
-            // the format's fixed ends too, without admitting a name alone.
-            let pieces = format.components(separatedBy: "%@")
-            guard pieces.count == 2 else { return false }
-            let prefix = normalized(pieces[0]), suffix = normalized(pieces[1])
-            guard !prefix.isEmpty || !suffix.isEmpty else { return false }
-            let text = normalized(query)
-            return text.hasPrefix(prefix) && text.hasSuffix(suffix)
-        }
-    }
-
+    /// keep a heavy, rare command out of the list until it is asked for.
     static func matchesVerb(_ query: String, in format: String) -> Bool {
         let verb = normalized(format.replacingOccurrences(of: "%@", with: " "))
             .trimmingCharacters(in: .whitespaces)
@@ -875,8 +859,6 @@ enum CommandBarSearch {
             for word in verb.split(separator: " ").map(String.init) {
                 if word.hasPrefix(token) || token.hasPrefix(word) { return true }
             }
-            // Japanese, Chinese and Korean write the verb against the name
-            // with no space to split on.
             if verb.contains(token) { return true }
         }
         return false

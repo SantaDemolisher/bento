@@ -791,47 +791,47 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .shelf: return strings.shelfName
         case .switcher: return strings.switcherShortcutHintApps
         case .switcherWindow: return strings.switcherShortcutHintWindows
-        case .switcherAllWindows: return FeatureStrings.switcherShortcuts(L10n.shared.language).allWindows
-        case .clipboard: return FeatureStrings.clipboard(L10n.shared.language).title
+        case .switcherAllWindows: return FeatureStrings.switcherShortcuts.allWindows
+        case .clipboard: return FeatureStrings.clipboard.title
         case .soundOutputSwitcher: return strings.soundOutputSwitcherTitle
         case .pastePlain: return strings.pastePlainName
-        case .finderRename: return FeatureStrings.finderRename(L10n.shared.language).hubTitle
+        case .finderRename: return FeatureStrings.finderRename.hubTitle
         case .colorPicker: return strings.colorPickerName
         case .screenOCR: return strings.ocrName
         case .micMute: return strings.micMuteName
-        case .quitAll: return FeatureStrings.quickToggles(L10n.shared.language).quitAllTitle
+        case .quitAll: return FeatureStrings.quickToggles.quitAllTitle
         case .quitAllExceptFront:
-            return FeatureStrings.quickToggles(L10n.shared.language).quitOthersTitle
+            return FeatureStrings.quickToggles.quitOthersTitle
         case .quickLauncher: return strings.launcherName
         case .screenshot:
-            return FeatureStrings.screenshot(L10n.shared.language).pageTitle
+            return FeatureStrings.screenshot.pageTitle
         case .screenshotScrolling:
-            return FeatureStrings.screenshot(L10n.shared.language).scrollingCaptureTitle
+            return FeatureStrings.screenshot.scrollingCaptureTitle
         case .screenshotFullScreen:
-            return FeatureStrings.screenshot(L10n.shared.language).fullScreenShortcutTitle
+            return FeatureStrings.screenshot.fullScreenShortcutTitle
         case .screenshotLastCapture:
-            return FeatureStrings.screenshot(L10n.shared.language).editLastCapture
+            return FeatureStrings.screenshot.editLastCapture
         case .recentCaptures:
-            return FeatureStrings.recentCaptures(L10n.shared.language).title
+            return FeatureStrings.recentCaptures.title
         case .screenshotClipboard:
-            return FeatureStrings.screenshot(L10n.shared.language).editClipboardImage
-        case .cameraPreview: return FeatureStrings.cameraPreview(L10n.shared.language).pageTitle
-        case .radialMenu: return FeatureStrings.radialMenu(L10n.shared.language).pageTitle
+            return FeatureStrings.screenshot.editClipboardImage
+        case .cameraPreview: return FeatureStrings.cameraPreview.pageTitle
+        case .radialMenu: return FeatureStrings.radialMenu.pageTitle
         case .autoClicker: return "Start / Stop Auto Clicker"
-        case .scratchpad: return FeatureStrings.scratchpad(L10n.shared.language).pageTitle
-        case .snippetLibrary: return FeatureStrings.snippets(L10n.shared.language).libraryTitle
-        case .commandBar: return FeatureStrings.commandBar(L10n.shared.language).pageTitle
-        case .screenRecorder: return FeatureStrings.recorder(L10n.shared.language).pageTitle
+        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
+        case .snippetLibrary: return FeatureStrings.snippets.libraryTitle
+        case .commandBar: return FeatureStrings.commandBar.pageTitle
+        case .screenRecorder: return FeatureStrings.recorder.pageTitle
         case .displayBrightnessDecrease:
-            return FeatureStrings.brightness(L10n.shared.language).displayBrightnessDecrease
+            return FeatureStrings.brightness.displayBrightnessDecrease
         case .displayBrightnessIncrease:
-            return FeatureStrings.brightness(L10n.shared.language).displayBrightnessIncrease
+            return FeatureStrings.brightness.displayBrightnessIncrease
         case .keyboardBrightnessDecrease:
-            return FeatureStrings.brightness(L10n.shared.language).keyboardBrightnessDecrease
+            return FeatureStrings.brightness.keyboardBrightnessDecrease
         case .keyboardBrightnessIncrease:
-            return FeatureStrings.brightness(L10n.shared.language).keyboardBrightnessIncrease
-        case .pointerNextDisplay: return PointerDisplayStrings.localized(L10n.shared.language).title
-        case .notch: return FeatureStrings.notch(L10n.shared.language).title
+            return FeatureStrings.brightness.keyboardBrightnessIncrease
+        case .pointerNextDisplay: return FeatureStrings.pointerDisplay.title
+        case .notch: return FeatureStrings.notch.title
         case .menuBarReveal: return "Show Hidden Menu Bar Items" // Bento: menubar
         case .dictation: return DictationStrings.current.title // Bento: dictation
         }

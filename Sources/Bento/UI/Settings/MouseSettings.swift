@@ -29,12 +29,12 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.mouseClickDebounceWindowMs)
     private var debounceWindow = Defaults.defaultMouseClickDebounceWindowMs
     @State private var showsSmoothScrollOptions = false
-    private let s = L10n.shared.s
-    private let debounceText = FeatureStrings.mouseClickDebounce(L10n.shared.language)
+    private let s = L10n.s
+    private let debounceText = FeatureStrings.mouseClickDebounce
 
     var body: some View {
         SettingsPageScroll {
-            PageHeader(s.tabMouse, FeatureStrings.settingsPages(L10n.shared.language).mouseDescription)
+            PageHeader(s.tabMouse, FeatureStrings.settingsPages.mouseDescription)
             if !Self.legendFeatures.isEmpty { legendCard }
             if AppFeature.scrollInverter.isAvailable || AppFeature.scrollHorizontal.isAvailable {
                 scrollCard.settingsSectionAnchor(.scrollDirection, cornerRadius: 16)
@@ -147,7 +147,7 @@ struct MouseSettings: View {
     }
 
     private var zoomCard: some View {
-        let keys = FeatureStrings.quitProtection(L10n.shared.language)
+        let keys = FeatureStrings.quitProtection
         return SettingsCard(title: s.zoomSection) {
             HStack(spacing: 16) {
                 Text(s.pinchZoom).frame(width: 180, alignment: .leading)
@@ -176,7 +176,7 @@ struct MouseSettings: View {
 
     /// The key to hold, as keycaps: one glance says which key, no menu.
     private func modifierKeys(_ selection: Binding<ScrollHorizontalModifier>) -> some View {
-        let keys = FeatureStrings.quitProtection(L10n.shared.language)
+        let keys = FeatureStrings.quitProtection
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let choices: [(ScrollHorizontalModifier, String, String)] = [
             (.shift, "⇧", keys.shiftKey), (.option, "⌥", keys.optionKey),

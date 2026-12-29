@@ -163,9 +163,9 @@ final class ProcessUsageService {
 
     func confirmForceQuit(_ row: ProcessUsage, inNotch: Bool) {
         guard canForceQuit(row), let startedAt = row.startedAt else { return }
-        let strings = FeatureStrings.killProcess(L10n.shared.language)
+        let strings = FeatureStrings.killProcess
         let title = String(format: strings.confirmForceKillFormat, row.name)
-        let cancel = L10n.shared.s.uninstallerCancel
+        let cancel = L10n.s.uninstallerCancel
         if inNotch {
             DispatchQueue.main.async { [weak self] in
                 guard NSAlert.confirmAboveIsland(title, message: "", action: strings.forceKillButton,
@@ -178,7 +178,7 @@ final class ProcessUsageService {
         alert.alertStyle = .critical
         alert.messageText = title
         alert.addButton(withTitle: strings.forceKillButton).hasDestructiveAction = true
-        // Escape cancels in every language, as in the island's confirmation.
+        // Escape cancels, as in the island's confirmation.
         alert.addButton(withTitle: cancel).keyEquivalent = "\u{1b}"
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -767,5 +767,4 @@ final class ProcessUsageService {
         let digits = creator.dropFirst(4).prefix { $0.isNumber }
         return pid_t(digits)
     }
-
 }

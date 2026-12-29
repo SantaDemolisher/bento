@@ -7,7 +7,6 @@ import SwiftUI
 /// worth changing.
 struct RecorderInspector: View {
     @ObservedObject var model: RecorderEditorModel
-    @ObservedObject private var l10n = L10n.shared
     @State private var showsBackdropPopover = false
     @State private var tab: Tab = .look
     @State private var hoveredLook: RecorderEditDocument.Look?
@@ -15,11 +14,11 @@ struct RecorderInspector: View {
     @FocusState private var textFieldFocused: Bool
 
     private var strings: RecorderFeatureStrings {
-        FeatureStrings.recorder(l10n.language)
+        FeatureStrings.recorder
     }
 
     private var screenshotStrings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
+        FeatureStrings.screenshot
     }
 
     private enum Tab: String, CaseIterable {
@@ -183,7 +182,7 @@ struct RecorderInspector: View {
                         }
                     Text(model.showsBackdrop
                          ? strings.backgroundSectionLabel
-                         : FeatureStrings.screenshot(l10n.language).backdropNone)
+                         : FeatureStrings.screenshot.backdropNone)
                         .font(.system(size: 12))
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
@@ -749,5 +748,4 @@ struct RecorderInspector: View {
                     model.document = next
                 })
     }
-
 }

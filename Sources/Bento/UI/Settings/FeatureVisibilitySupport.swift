@@ -130,13 +130,13 @@ enum NotchSettingsLocation: Hashable {
         }
     }
 
-    func title(_ language: AppLanguage) -> String {
-        let editor = FeatureStrings.notchEditor(language)
+    var title: String {
+        let editor = FeatureStrings.notchEditor
         switch self {
         case .layout: return editor.layout
         case .activity: return editor.activity
         case .behavior: return editor.behavior
-        case .module(let module): return module.title(language)
+        case .module(let module): return module.title
         }
     }
 }

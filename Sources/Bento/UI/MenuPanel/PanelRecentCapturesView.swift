@@ -18,7 +18,6 @@ struct PanelRecentCapturesView: View {
 /// The same history surface is used by the menu panel and by the floating
 /// palette opened from editors and the Command Bar.
 struct RecentCapturesView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var history = RecentCaptureService.shared
     @Environment(\.notchPresentation) private var inNotch
     @State private var confirmingClear = false
@@ -30,7 +29,7 @@ struct RecentCapturesView: View {
     var notchSize: CGSize? = nil
 
     private var text: RecentCaptureStrings {
-        FeatureStrings.recentCaptures(l10n.language)
+        FeatureStrings.recentCaptures
     }
 
     private var visibleEntries: [RecentCaptureEntry] { Self.visible(history.entries) }
@@ -65,7 +64,7 @@ struct RecentCapturesView: View {
             Button(text.clear, role: .destructive) {
                 history.clear()
             }
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
+            Button(L10n.s.uninstallerCancel, role: .cancel) {}
         }
     }
 
@@ -86,8 +85,8 @@ struct RecentCapturesView: View {
             .accessibilityLabel(text.clear)
             .disabled(visibleEntries.isEmpty)
             if let onClose {
-                PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
-                .accessibilityLabel(l10n.s.uninstallerCancel)
+                PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
+                .accessibilityLabel(L10n.s.uninstallerCancel)
             }
         }
     }
@@ -116,10 +115,9 @@ struct RecentCapturesView: View {
     /// The dialog would hang from the island as a sheet; there it asks on its own.
     static func confirmClearAboveIsland() {
         DispatchQueue.main.async {
-            let l10n = L10n.shared
-            let text = FeatureStrings.recentCaptures(l10n.language)
+            let text = FeatureStrings.recentCaptures
             guard NSAlert.confirmAboveIsland(text.clear, message: "", action: text.clear, destructive: true,
-                                             cancel: l10n.s.uninstallerCancel) else { return }
+                                             cancel: L10n.s.uninstallerCancel) else { return }
             RecentCaptureService.shared.clear()
         }
     }
@@ -202,8 +200,8 @@ struct RecentCapturesView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
-                        .help(FeatureStrings.screenshotNaming(l10n.language).useDatedName)
-                        .accessibilityLabel(FeatureStrings.screenshotNaming(l10n.language).useDatedName)
+                        .help(FeatureStrings.screenshotNaming.useDatedName)
+                        .accessibilityLabel(FeatureStrings.screenshotNaming.useDatedName)
                     }
                     Button {
                         history.remove(entry)

@@ -8,7 +8,6 @@ struct NotchMusicView: View {
     /// Room lyrics or the queue may add below the player.
     let extrasHeight: CGFloat
     @ObservedObject private var service = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var shuffle = NotchShuffleService.shared
     @AppStorage(DefaultsKey.notchLyricsEnabled) private var lyricsEnabled = true
@@ -19,7 +18,7 @@ struct NotchMusicView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchSettingsPreview) private var preview
     @Environment(\.notchBand) private var band
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     /// The cover's own colour, used for the moving parts that belong to this
     /// track.
     private var accent: Color { service.artworkTint?.color ?? .white }
@@ -182,7 +181,7 @@ struct NotchMusicView: View {
                         NotchMusicIdleTransport(openTitle: openTitle, slot: slot)
                     }
                 } else {
-                    Text(FeatureStrings.notch(l10n.language).musicHint)
+                    Text(FeatureStrings.notch.musicHint)
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
@@ -207,10 +206,10 @@ struct NotchMusicView: View {
     /// Lyrics and the queue are toggles, named by their glyphs as a player's own are.
     @ViewBuilder private var extraButtons: some View {
         if showsLyrics {
-            extraButton(.lyrics, title: FeatureStrings.notchMusicExtras(l10n.language).lyrics, symbol: "quote.bubble")
+            extraButton(.lyrics, title: FeatureStrings.notchMusicExtras.lyrics, symbol: "quote.bubble")
         }
         if showsQueue {
-            extraButton(.queue, title: FeatureStrings.notchMusicExtras(l10n.language).queue, symbol: "list.bullet")
+            extraButton(.queue, title: FeatureStrings.notchMusicExtras.queue, symbol: "list.bullet")
         }
     }
 
@@ -227,7 +226,7 @@ struct NotchMusicView: View {
 
     /// The player's own shuffle switch.
     private var shuffleButton: some View {
-        let strings = FeatureStrings.notchMusicExtras(l10n.language)
+        let strings = FeatureStrings.notchMusicExtras
         let consent = shuffle.availability?.access == .consent
         return NotchMusicSideButton(symbol: "shuffle", title: strings.shuffle, hint: consent ? strings.allowPlayback : nil,
                                     active: shuffle.enabled == true, tint: accent) { shuffle.toggle() }
@@ -271,7 +270,7 @@ struct NotchMusicView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .help(playback.track.title ?? text.mediaNowPlaying)
-                    Text(service.commandFailed ? FeatureStrings.notchMusicExtras(l10n.language).playbackFailed
+                    Text(service.commandFailed ? FeatureStrings.notchMusicExtras.playbackFailed
                          : playback.track.artist ?? playback.track.album ?? text.mediaNowPlaying)
                         .font(.system(size: 13))
                         .foregroundStyle(service.commandFailed ? .orange : .secondary)
@@ -306,7 +305,7 @@ struct NotchMusicView: View {
 
     /// The player the buttons drive, as its icon, opening the same choice.
     private func sourceMenu(_ playback: NotchPlayback) -> some View {
-        let extras = FeatureStrings.notchMusicExtras(l10n.language)
+        let extras = FeatureStrings.notchMusicExtras
         let current = service.sources.first { $0.pid == playback.track.appPID }
         let app = playback.track.appPID.map { NotchPlayerApps.app(pid: $0, bundle: playback.track.appBundleIdentifier) }
         let name = current?.displayName ?? app?.name ?? playback.track.appBundleIdentifier ?? extras.playbackSource
@@ -336,7 +335,7 @@ struct NotchMusicView: View {
     }
 
     private func sourcePicker(_ playback: NotchPlayback?) -> some View {
-        let extras = FeatureStrings.notchMusicExtras(l10n.language)
+        let extras = FeatureStrings.notchMusicExtras
         let pid = playback?.track.appPID
         let name = service.sources.first(where: { $0.pid == pid })?.displayName
             ?? pid.flatMap { RadialNowPlayingApplication.playerApplication(bundleIdentifier: nil, pid: $0)?.localizedName }
@@ -427,10 +426,9 @@ private enum NotchPlayerApps {
 private struct NotchMusicOutputButton: View {
     @ObservedObject private var notch = NotchService.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var l10n = L10n.shared
 
     private var deviceName: String {
-        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerSystemOutputTitle
+        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? L10n.s.mixerSystemOutputTitle
     }
 
     /// The kind of output playing now: this Mac, headphones or a speaker.
@@ -445,7 +443,7 @@ private struct NotchMusicOutputButton: View {
     }
 
     var body: some View {
-        NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
+        NotchMenuButton(title: L10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
@@ -456,7 +454,7 @@ private struct NotchMusicOutputButton: View {
         .accessibilityValue(deviceName)
     }
 
-    private var items: [NotchMenuItem] { NotchAudioControls.outputItems(mixer: mixer, notch: notch, l10n: l10n) }
+    private var items: [NotchMenuItem] { NotchAudioControls.outputItems(mixer: mixer, notch: notch) }
 }
 
 /// The transport as it looks with nothing playing.
@@ -465,8 +463,7 @@ struct NotchMusicIdleTransport: View {
     let openTitle: String
     /// The player's row gives each button an equal place across the island.
     var slot: CGFloat? = nil
-    @ObservedObject private var l10n = L10n.shared
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     private var height: CGFloat { compact ? 36 : 44 }
 
     var body: some View {
@@ -504,13 +501,12 @@ private struct NotchMusicTransport: View {
     // Automation discovery and consent finish after the first render while the
     // track stays the same, so this row must observe the service itself.
     @ObservedObject private var service = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchSettingsPreview) private var preview
     /// What a tap on play or pause asked for, shown at once while the player
     /// takes its round trip to say so.
     @State private var requestedPlaying: Bool?
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     private var height: CGFloat { compact ? 36 : 44 }
     private var showsPlaying: Bool { requestedPlaying ?? playback.isPlaying }
 
@@ -519,15 +515,15 @@ private struct NotchMusicTransport: View {
             HStack(spacing: 10) {
                 toggleButton
                 if service.automationAvailability?.access == .consent {
-                    Button(FeatureStrings.notchMusicExtras(l10n.language).allowPlayback) { service.requestAutomationAccess() }
+                    Button(FeatureStrings.notchMusicExtras.allowPlayback) { service.requestAutomationAccess() }
                         .disabled(service.requestingAutomation)
                     if service.requestingAutomation { ProgressView().controlSize(.small) }
                 } else if service.automationAvailability?.access == .denied {
-                    Button(l10n.s.permissionOpenSettings) { Permissions.shared.openAutomationSettings() }
+                    Button(L10n.s.permissionOpenSettings) { Permissions.shared.openAutomationSettings() }
                     Button { service.refreshAutomation() } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel(FeatureStrings.notchMusicExtras(l10n.language).refresh)
+                        .accessibilityLabel(FeatureStrings.notchMusicExtras.refresh)
                 } else {
-                    Button(FeatureStrings.notchMusicExtras(l10n.language).openPlayer) { RadialNowPlayingApplication.open(playback.track) }
+                    Button(FeatureStrings.notchMusicExtras.openPlayer) { RadialNowPlayingApplication.open(playback.track) }
                 }
             }
             .buttonStyle(.borderless).font(.caption).frame(height: height)
@@ -589,7 +585,7 @@ private struct NotchMusicTransport: View {
         .keyboardShortcut(preview ? nil : KeyboardShortcut(.space, modifiers: []))
         .accessibilityLabel(text.mediaPlayPause)
         .help(service.automationAvailability?.access == .consent
-              ? FeatureStrings.notchMusicExtras(l10n.language).allowPlayback : text.mediaPlayPause)
+              ? FeatureStrings.notchMusicExtras.allowPlayback : text.mediaPlayPause)
     }
 
     private func playbackButton(_ symbol: String, title: String, command: NotchMusicService.Command) -> some View {
@@ -614,7 +610,6 @@ struct NotchMusicTimeline: View {
     /// The island's player sets the times beside the bar, as a phone's
     /// island does, which leaves its short row room for the artist.
     var timesBeside = false
-    @ObservedObject private var l10n = L10n.shared
     @State private var scrubPosition: Double?
     @State private var scrubTrack: RadialNowPlayingSnapshot?
     @State private var scrubContext: NotchPlaybackContext?
@@ -682,7 +677,7 @@ struct NotchMusicTimeline: View {
                     }
                     scrubPosition = $0
                 }),
-                label: FeatureStrings.notch(l10n.language).playbackPosition,
+                label: FeatureStrings.notch.playbackPosition,
                 range: 0...playback.duration,
                 tint: tint,
                 valueLabel: timestamp(position),
@@ -725,9 +720,8 @@ struct NotchMusicControlsView: View {
     @ObservedObject var notch: NotchService
     var height: CGFloat = NotchLayout.cardHeight
     @ObservedObject private var music = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     private var isIdle: Bool {
         !preview && music.playback == nil && !music.awaitingPlayback
     }
@@ -776,9 +770,9 @@ struct NotchMusicControlsView: View {
                 Text(music.playback?.track.title ?? (music.awaitingPlayback ? text.mediaNowPlaying : text.mediaNothingPlaying))
                     .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if artist {
-                    Text(music.commandFailed ? FeatureStrings.notchMusicExtras(l10n.language).playbackFailed
+                    Text(music.commandFailed ? FeatureStrings.notchMusicExtras.playbackFailed
                          : music.playback?.track.artist ?? music.playback?.track.album
-                            ?? (music.awaitingPlayback ? "" : FeatureStrings.notch(l10n.language).musicHint))
+                            ?? (music.awaitingPlayback ? "" : FeatureStrings.notch.musicHint))
                         .font(.system(size: 11))
                         .foregroundStyle(music.commandFailed ? .orange : .secondary)
                         .lineLimit(1)

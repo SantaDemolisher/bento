@@ -121,21 +121,20 @@ enum SettingsSearchSupport {
     /// Every feature contributes a localized label and exact Settings
     /// destination. Clipboard History uses its section name so it stays
     /// distinguishable from the containing Clipboard page.
-    static func featureItems(language: AppLanguage,
-                             title: (AppFeature) -> String) -> [SettingsSearchItem] {
+    static func featureItems(title: (AppFeature) -> String) -> [SettingsSearchItem] {
         AppFeature.allCases.map { feature in
             SettingsSearchItem(id: .feature(feature),
                                destination: feature.settingsDestination,
                                title: feature == .clipboardHistory
-                                   ? FeatureStrings.commandBar(language).sourceClipboard
+                                   ? FeatureStrings.commandBar.sourceClipboard
                                    : title(feature),
                                icon: feature.symbolName,
                                feature: feature)
         }
     }
 
-    static func scrollingScreenshotItem(language: AppLanguage) -> SettingsSearchItem {
-        let strings = FeatureStrings.screenshot(language)
+    static func scrollingScreenshotItem() -> SettingsSearchItem {
+        let strings = FeatureStrings.screenshot
         return SettingsSearchItem(
             id: .setting(.screenshotScrolling),
             destination: ScreenCaptureTool.scrolling.settingsDestination,
@@ -145,8 +144,8 @@ enum SettingsSearchSupport {
             feature: .screenshot)
     }
 
-    static func keyboardBrightnessShortcutItem(language: AppLanguage) -> SettingsSearchItem {
-        let brightness = FeatureStrings.brightness(language)
+    static func keyboardBrightnessShortcutItem() -> SettingsSearchItem {
+        let brightness = FeatureStrings.brightness
         return SettingsSearchItem(
             id: .setting(.keyboardBrightnessShortcuts),
             destination: FeatureSettingsDestination(
@@ -367,16 +366,14 @@ enum SettingsSearchSupport {
 
     /// Every former screen-tool page remains discoverable after those settings
     /// move behind the single Screen capture destination.
-    static func screenCaptureKeywords(_ strings: Strings,
-                                       language: AppLanguage) -> [String] {
-        screenCaptureFeatureKeywords(strings, language: language).flatMap(\.titles)
+    static func screenCaptureKeywords(_ strings: Strings) -> [String] {
+        screenCaptureFeatureKeywords(strings).flatMap(\.titles)
     }
 
-    static func screenCaptureFeatureKeywords(_ strings: Strings,
-                                              language: AppLanguage)
+    static func screenCaptureFeatureKeywords(_ strings: Strings)
         -> [(feature: AppFeature, titles: [String])] {
-        let screenshot = FeatureStrings.screenshot(language)
-        let recorder = FeatureStrings.recorder(language)
+        let screenshot = FeatureStrings.screenshot
+        let recorder = FeatureStrings.recorder
         return [
             (.screenshot, [screenshot.pageTitle, screenshot.freezeToggle,
                            screenshot.highlightWindowsToggle, screenshot.highlightWindowsCaption,
@@ -387,7 +384,7 @@ enum SettingsSearchSupport {
                            screenshot.copyImageOnlyToggle,
                            screenshot.pinButton, screenshot.toolPixelate, screenshot.toolBlur,
                            screenshot.toolArrow, screenshot.addToShelfToggle,
-                           FeatureStrings.screenshotNaming(language).toggle]),
+                           FeatureStrings.screenshotNaming.toggle]),
             (.screenRecorder, [recorder.pageTitle, recorder.startButton,
                                recorder.systemAudioToggle, recorder.microphoneToggle,
                                recorder.qualityLabel, recorder.frameRateLabel]),

@@ -44,10 +44,6 @@ enum NotchWatchChoiceTests {
         static let shared = PermissionsState()
         final class PermissionsState { func requestScreenRecording() {} }
     }
-    enum L10n {
-        static let shared = Language()
-        struct Language { let language = AppLanguage.enUS }
-    }
 
     final class ScreenshotSelectionController {
         enum Mode { case geometry }

@@ -7,7 +7,6 @@ struct NotchSystemView: View {
     let size: CGSize
     let select: (MetricDetailKind) -> Void
     @ObservedObject private var monitor = SystemMonitor.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.networkSpeedUnit) private var networkSpeedUnit = NetworkSpeedUnit.bytes
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -28,12 +27,12 @@ struct NotchSystemView: View {
         let snapshot = monitor.snapshot
         var cards: [Card] = []
         if AppFeature.monitorCPU.isAvailable {
-            cards.append(Card(kind: .cpu, title: l10n.s.cpuLabel, symbol: "cpu",
+            cards.append(Card(kind: .cpu, title: L10n.s.cpuLabel, symbol: "cpu",
                               value: percent(snapshot.cpuUsage), level: snapshot.cpuUsage,
                               wantsAttention: isBusy(snapshot.cpuUsage)))
         }
         if AppFeature.monitorGPU.isAvailable {
-            cards.append(Card(kind: .gpu, title: l10n.s.gpuLabel, symbol: "rectangle.connected.to.line.below",
+            cards.append(Card(kind: .gpu, title: L10n.s.gpuLabel, symbol: "rectangle.connected.to.line.below",
                               value: percent(snapshot.gpuUsage), level: snapshot.gpuUsage,
                               wantsAttention: isBusy(snapshot.gpuUsage)))
         }
@@ -41,11 +40,11 @@ struct NotchSystemView: View {
             let ratio = snapshot.memoryUsed.flatMap { used in
                 snapshot.memoryTotal.flatMap { total in total > 0 ? Double(used) / Double(total) : nil }
             }
-            cards.append(Card(kind: .memory, title: l10n.s.memorySection, symbol: "memorychip",
+            cards.append(Card(kind: .memory, title: L10n.s.memorySection, symbol: "memorychip",
                               value: percent(ratio), level: ratio, wantsAttention: isBusy(ratio)))
         }
         if AppFeature.monitorPower.isAvailable, let power = snapshot.power, power.hasBattery {
-            cards.append(Card(kind: .battery, title: l10n.s.batteryLabel,
+            cards.append(Card(kind: .battery, title: L10n.s.batteryLabel,
                               symbol: power.externalConnected ? "battery.100percent.bolt" : "battery.100percent",
                               value: power.chargePercent.map { "\($0)%" },
                               level: power.chargePercent.map { Double($0) / 100 },
@@ -54,14 +53,14 @@ struct NotchSystemView: View {
         if AppFeature.monitorNetwork.isAvailable {
             // The observed unit, so a switch redraws the card at once, not on the next sample.
             let inBits = networkSpeedUnit == .bits
-            cards.append(Card(kind: .network, title: l10n.s.networkSection, symbol: "network",
+            cards.append(Card(kind: .network, title: L10n.s.networkSection, symbol: "network",
                               value: snapshot.netDownBytesPerSec.map { "↓ " + MetricFormat.networkRate($0, inBits: inBits) },
                               detail: snapshot.netUpBytesPerSec.map { "↑ " + MetricFormat.networkRate($0, inBits: inBits) }))
         }
         if AppFeature.monitorDisk.isAvailable {
             let disk = snapshot.disk?.devices.first(where: { $0.mountPath == "/" })
                 ?? snapshot.disk?.devices.first(where: \.isInternal)
-            cards.append(Card(kind: .disk, title: l10n.s.diskAvailable.localizedCapitalized, symbol: "internaldrive",
+            cards.append(Card(kind: .disk, title: L10n.s.diskAvailable.localizedCapitalized, symbol: "internaldrive",
                               value: disk.map { MetricFormat.diskBytes($0.freeBytes) },
                               level: disk.map { 1 - $0.usedFraction },
                               wantsAttention: disk.map { 1 - $0.usedFraction < 0.1 } ?? false))
@@ -69,17 +68,17 @@ struct NotchSystemView: View {
         // The panel's power and fan sections, as cards opening the same details.
         if AppFeature.monitorPower.isAvailable {
             let power = snapshot.power
-            cards.append(Card(kind: .power, title: l10n.s.powerSection, symbol: "powerplug.fill",
+            cards.append(Card(kind: .power, title: L10n.s.powerSection, symbol: "powerplug.fill",
                               value: power?.systemWatts.map(MetricFormat.wattsCompact),
                               detail: power?.externalConnected == true ? power?.adapterWatts.map(MetricFormat.watts) : nil))
         }
         if AppFeature.fanControl.isAvailable, !snapshot.fanSpeeds.isEmpty {
-            let strings = FeatureStrings.fanControl(l10n.language)
+            let strings = FeatureStrings.fanControl
             cards.append(Card(kind: .fan, title: strings.title, symbol: "fanblades",
                               value: snapshot.fanSpeeds.first.map { String(format: strings.rpmFormat, Int($0.rounded())) }))
         }
         if AppFeature.connectedDevices.isAvailable {
-            let strings = FeatureStrings.connectedDevices(l10n.language)
+            let strings = FeatureStrings.connectedDevices
             cards.append(Card(kind: .connectedDevices, title: strings.title, symbol: "cable.connector",
                               value: "\(snapshot.connectedDevices.count)"))
         }
@@ -94,7 +93,7 @@ struct NotchSystemView: View {
     var body: some View {
         let cards = cards
         if cards.isEmpty {
-            NotchEmptyView(symbol: "gauge.with.dots.needle.50percent", message: l10n.s.monitorUnavailable)
+            NotchEmptyView(symbol: "gauge.with.dots.needle.50percent", message: L10n.s.monitorUnavailable)
         } else {
             let inset = NotchLayout.systemHoverInset(width: size.width)
             let rows = NotchLayout.systemRowRanges(count: cards.count, width: size.width - inset * 2)

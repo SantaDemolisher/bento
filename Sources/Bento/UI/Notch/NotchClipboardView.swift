@@ -10,7 +10,6 @@ struct NotchClipboardView: View {
     @ObservedObject var service: NotchService
     let size: CGSize
     @ObservedObject private var history = ClipboardHistoryService.shared
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @State private var query = ""
@@ -41,7 +40,7 @@ struct NotchClipboardView: View {
     @Environment(\.notchSettingsPreview) private var preview
     @Environment(\.notchGlassSurface) private var glassSurface
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard(l10n.language) }
+    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard }
     private static let listSpace = "notch.clipboard.list"
 
     private var entries: [ClipboardHistoryEntry] {
@@ -429,7 +428,7 @@ struct NotchClipboardView: View {
             HStack(spacing: 5) {
                 sourceBadge(entry)
                 Text(entry.copiedAt, format: .dateTime.month(.abbreviated).day().hour().minute())
-                    .environment(\.locale, l10n.language.formattingLocale())
+                    .environment(\.locale, Locale.interface())
                     .font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1)
                 Spacer(minLength: 0)
                 if place < 9, service.panelIsKey {
@@ -458,7 +457,7 @@ struct NotchClipboardView: View {
     /// move within the list and delete.
     @ViewBuilder private func actions(_ entry: ClipboardHistoryEntry) -> some View {
         if permissions.accessibility {
-            Button(l10n.s.menuPaste) { paste(entry) }
+            Button(L10n.s.menuPaste) { paste(entry) }
         }
         Button(text.copy) { copy(entry) }
         Divider()
@@ -747,8 +746,7 @@ private enum ClipboardFileIcons {
 struct NotchClipboardHeaderActions: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var history = ClipboardHistoryService.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard(l10n.language) }
+    private var text: ClipboardFeatureStrings { FeatureStrings.clipboard }
 
     var body: some View {
         // A filter's glyph: the row's pin keeps the island open.
@@ -767,7 +765,7 @@ struct NotchClipboardHeaderActions: View {
     /// Clearing the recent entries asks first, above the island.
     static func confirmClearRecent() {
         let history = ClipboardHistoryService.shared
-        let text = FeatureStrings.clipboard(L10n.shared.language)
+        let text = FeatureStrings.clipboard
         let ids = history.recentEntriesSnapshot
         guard !ids.isEmpty else { return }
         DispatchQueue.main.async {

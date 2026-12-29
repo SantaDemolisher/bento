@@ -5,7 +5,6 @@ import AppKit
 import SwiftUI
 
 struct DiskSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var protection = DiskProtectionService.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -43,11 +42,11 @@ struct DiskSection: View {
     }
 
     var body: some View {
-        PanelSection(.disk, title: l10n.s.diskSection, collapsible: collapsible,
+        PanelSection(.disk, title: L10n.s.diskSection, collapsible: collapsible,
                      supportsEditing: true, resetAction: Block.resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
                 if disks.isEmpty {
-                    Text(l10n.s.diskNoDisks)
+                    Text(L10n.s.diskNoDisks)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 } else {
@@ -110,7 +109,7 @@ struct DiskSection: View {
     @ViewBuilder
     private var diskSelector: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(l10n.s.diskSelect)
+            Text(L10n.s.diskSelect)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.tertiary)
             LazyVGrid(columns: diskSelectorColumns, alignment: .leading, spacing: 6) {
@@ -139,7 +138,7 @@ struct DiskSection: View {
                             .font(.system(size: 10.5, weight: .semibold))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text("\(MetricFormat.percent(disk.usedFraction)) \(l10n.s.diskUsed)")
+                        Text("\(MetricFormat.percent(disk.usedFraction)) \(L10n.s.diskUsed)")
                             .font(.system(size: 9))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -155,10 +154,10 @@ struct DiskSection: View {
             .buttonStyle(.plain)
             if disk.canEject {
                 DiskSelectorEjectButton(state: protection.state(for: disk),
-                                        idleHelp: l10n.s.diskEject,
-                                        busyHelp: l10n.s.diskEjecting,
-                                        readyHelp: l10n.s.diskReadyToRemove,
-                                        failedHelp: l10n.s.diskEjectFailed) {
+                                        idleHelp: L10n.s.diskEject,
+                                        busyHelp: L10n.s.diskEjecting,
+                                        readyHelp: L10n.s.diskReadyToRemove,
+                                        failedHelp: L10n.s.diskEjectFailed) {
                     protection.eject(disk)
                 }
                 .padding(.trailing, 5)
@@ -178,9 +177,9 @@ struct DiskSection: View {
             diskTitleRow(disk)
             DiskUsageBar(fraction: disk.usedFraction)
             HStack(spacing: 6) {
-                Text("\(MetricFormat.percent(disk.usedFraction)) \(l10n.s.diskUsed)")
+                Text("\(MetricFormat.percent(disk.usedFraction)) \(L10n.s.diskUsed)")
                 Spacer()
-                Text("\(MetricFormat.diskBytes(disk.freeBytes)) \(l10n.s.diskAvailable)")
+                Text("\(MetricFormat.diskBytes(disk.freeBytes)) \(L10n.s.diskAvailable)")
             }
             .font(.system(size: 10.5, weight: .medium))
             .monospacedDigit()
@@ -189,7 +188,7 @@ struct DiskSection: View {
                 Text("\(MetricFormat.diskBytes(disk.usedBytes)) / \(MetricFormat.diskBytes(disk.totalBytes))")
                 if let purgeable = disk.purgeableBytes, purgeable >= 500_000_000 {
                     Spacer()
-                    Text("\(MetricFormat.diskBytes(purgeable)) \(l10n.s.diskPurgeable)")
+                    Text("\(MetricFormat.diskBytes(purgeable)) \(L10n.s.diskPurgeable)")
                 }
             }
             .font(.system(size: 10))
@@ -201,10 +200,10 @@ struct DiskSection: View {
     @ViewBuilder
     private func activityBlock(_ disk: DiskDeviceReading) -> some View {
         HStack(spacing: 10) {
-            PanelRate(icon: "arrow.down", label: l10n.s.diskRead,
+            PanelRate(icon: "arrow.down", label: L10n.s.diskRead,
                       value: disk.readBytesPerSec.map { MetricFormat.bytesPerSec($0) }, color: .accentColor)
             Divider().frame(height: 28)
-            PanelRate(icon: "arrow.up", label: l10n.s.diskWrite,
+            PanelRate(icon: "arrow.up", label: L10n.s.diskWrite,
                       value: disk.writeBytesPerSec.map { MetricFormat.bytesPerSec($0) },
                       color: PanelMetricColor.pink(for: colorScheme))
         }
@@ -212,7 +211,7 @@ struct DiskSection: View {
             PanelHistoryGraph.disk(monitor.snapshot, write: PanelMetricColor.pink(for: colorScheme))
         }
         HStack(spacing: 6) {
-            Text(l10n.s.networkThisSession)
+            Text(L10n.s.networkThisSession)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
             Spacer()
@@ -230,7 +229,7 @@ struct DiskSection: View {
             if let smart = disk.smart {
                 smartRows(smart)
             } else {
-                Text(l10n.s.diskSMARTUnavailable)
+                Text(L10n.s.diskSMARTUnavailable)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             }
@@ -240,25 +239,25 @@ struct DiskSection: View {
     @ViewBuilder
     private func smartRows(_ smart: DiskSMARTReading) -> some View {
         if let status = smart.status {
-            smartRow(l10n.s.diskSMARTStatus, status)
+            smartRow(L10n.s.diskSMARTStatus, status)
         }
         if let written = smart.totalWrittenBytes {
-            smartRow(l10n.s.diskTotalWritten, MetricFormat.diskBytesPrecise(written))
+            smartRow(L10n.s.diskTotalWritten, MetricFormat.diskBytesPrecise(written))
         }
         if let read = smart.totalReadBytes {
-            smartRow(l10n.s.diskTotalRead, MetricFormat.diskBytesPrecise(read))
+            smartRow(L10n.s.diskTotalRead, MetricFormat.diskBytesPrecise(read))
         }
         if let temp = smart.temperatureCelsius {
-            smartRow(l10n.s.diskTemperature, MetricFormat.temperature(temp, unit: temperatureUnit))
+            smartRow(L10n.s.diskTemperature, MetricFormat.temperature(temp, unit: temperatureUnit))
         }
         if let health = smart.healthPercent {
-            smartRow(l10n.s.diskHealth, "\(health)%")
+            smartRow(L10n.s.diskHealth, "\(health)%")
         }
         if let cycles = smart.powerCycles {
-            smartRow(l10n.s.diskPowerCycles, "\(cycles)")
+            smartRow(L10n.s.diskPowerCycles, "\(cycles)")
         }
         if let hours = smart.powerOnHours {
-            smartRow(l10n.s.diskPowerOnHours, "\(hours)")
+            smartRow(L10n.s.diskPowerOnHours, "\(hours)")
         }
     }
 
@@ -281,7 +280,7 @@ struct DiskSection: View {
             Button {
                 protection.eject(disk)
             } label: {
-                Label(l10n.s.diskEject, systemImage: "eject.fill")
+                Label(L10n.s.diskEject, systemImage: "eject.fill")
                     .font(.system(size: 10.5, weight: .medium))
             }
             .buttonStyle(.bordered)
@@ -291,14 +290,14 @@ struct DiskSection: View {
             Button {
                 protection.ejectAll(disks)
             } label: {
-                Label(l10n.s.diskEjectAll, systemImage: "eject.fill")
+                Label(L10n.s.diskEjectAll, systemImage: "eject.fill")
                     .font(.system(size: 10.5, weight: .medium))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(ejectableDisks.isEmpty)
         }
-        Text(disk.canEject ? ejectCaption(for: disk) : l10n.s.diskNoExternal)
+        Text(disk.canEject ? ejectCaption(for: disk) : L10n.s.diskNoExternal)
             .font(.system(size: 9.5))
             .foregroundStyle(disk.canEject ? ejectCaptionColor(for: disk) : .secondary)
             .lineLimit(2)
@@ -306,10 +305,10 @@ struct DiskSection: View {
 
     private func ejectCaption(for disk: DiskDeviceReading) -> String {
         switch protection.state(for: disk) {
-        case .ejecting: return l10n.s.diskEjecting
-        case .ready: return l10n.s.diskReadyToRemove
-        case .failed: return l10n.s.diskEjectFailed
-        case .none: return l10n.s.diskProtectionCaption
+        case .ejecting: return L10n.s.diskEjecting
+        case .ready: return L10n.s.diskReadyToRemove
+        case .failed: return L10n.s.diskEjectFailed
+        case .none: return L10n.s.diskProtectionCaption
         }
     }
 
@@ -332,7 +331,7 @@ struct DiskSection: View {
             Button {
                 NSWorkspace.shared.open(URL(fileURLWithPath: disk.mountPath))
             } label: {
-                Label(l10n.s.diskOpenInFinder, systemImage: "folder")
+                Label(L10n.s.diskOpenInFinder, systemImage: "folder")
                     .font(.system(size: 10.5))
             }
             .buttonStyle(.bordered)
@@ -343,7 +342,7 @@ struct DiskSection: View {
                 NSWorkspace.shared.open(url)
             }
         } label: {
-            Label(l10n.s.diskStorageSettings, systemImage: "gearshape")
+            Label(L10n.s.diskStorageSettings, systemImage: "gearshape")
                 .font(.system(size: 10.5, weight: .medium))
         }
         .buttonStyle(.bordered)
@@ -364,7 +363,7 @@ struct DiskSection: View {
                 if let fileSystem = disk.fileSystem {
                     titleTag(fileSystem)
                 }
-                titleTag(disk.isInternal ? l10n.s.diskInternal : l10n.s.diskExternal)
+                titleTag(disk.isInternal ? L10n.s.diskInternal : L10n.s.diskExternal)
             }
         }
     }

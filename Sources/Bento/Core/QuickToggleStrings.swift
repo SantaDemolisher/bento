@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Strings for the quick toggles tab. Same contract as the other
-/// FeatureStrings structs: memberwise init in declaration order, one static
-/// per language, all in this file.
+/// Strings for the quick toggles tab.
 struct QuickToggleFeatureStrings {
     let pageTitle = "Quick toggles"
     let hubDescription = "One-click actions like dark mode and Trash"
@@ -43,12 +41,4 @@ struct QuickToggleFeatureStrings {
     let screenSaverTitle = "Start the screen saver"
     let screenSaverCaption = "Starts right away, on every display."
     let actionFailed = "Could not complete."
-}
-
-extension FeatureStrings {
-    static func quickToggles(_ language: AppLanguage) -> QuickToggleFeatureStrings { .enUS }
-}
-
-extension QuickToggleFeatureStrings {
-    static let enUS = QuickToggleFeatureStrings()
 }

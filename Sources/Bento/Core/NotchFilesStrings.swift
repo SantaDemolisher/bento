@@ -21,7 +21,3 @@ struct NotchFilesStrings {
     let optimizeDropHint = "Drag images or one video onto the island, then drop on Optimize media to choose how to save a copy."
     let resumeMedia = "Return to media"
 }
-
-extension FeatureStrings {
-    static func notchFiles(_ language: AppLanguage) -> NotchFilesStrings { NotchFilesStrings() }
-}

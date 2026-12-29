@@ -160,7 +160,7 @@ final class CleanerScheduler: ObservableObject {
     /// Posts even when nothing was found, as proof of life.
     private func notifyIfWanted(freed: Int64, failed: Int) {
         guard UserDefaults.standard.bool(forKey: DefaultsKey.cleanerScheduleNotify) else { return }
-        let strings = L10n.shared.s
+        let strings = L10n.s
         var sentences: [String] = []
         if freed > 0 {
             sentences.append(String(format: strings.cleanerAutoNotificationFormat,

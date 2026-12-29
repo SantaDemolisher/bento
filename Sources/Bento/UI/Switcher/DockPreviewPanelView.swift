@@ -58,7 +58,6 @@ private struct DockPreviewPanelContent: View {
     let onUpdateDrag: () -> Void
     let onEndDrag: (SwitcherItem) -> Void
 
-    @ObservedObject private var l10n = L10n.shared
     @State private var draggingWindowID: CGWindowID?
     @State private var viewport = CGSize.zero
     @AppStorage(DefaultsKey.minimalWindowPreviews) private var minimalPreviews = false
@@ -67,8 +66,8 @@ private struct DockPreviewPanelContent: View {
 
     private var closeActionTitle: String {
         DockPreviewSupport.closeAction(quitAppOnClose: quitAppOnClose) == .quitApp
-            ? l10n.s.panelQuit
-            : l10n.s.dockPreviewCloseWindow
+            ? L10n.s.panelQuit
+            : L10n.s.dockPreviewCloseWindow
     }
 
     var body: some View {
@@ -188,8 +187,8 @@ private struct DockPreviewPanelContent: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
-                .help(l10n.s.dockPreviewUnpinPanel)
-                .accessibilityLabel(l10n.s.dockPreviewUnpinPanel)
+                .help(L10n.s.dockPreviewUnpinPanel)
+                .accessibilityLabel(L10n.s.dockPreviewUnpinPanel)
                 Button {
                     onClosePanel()
                 } label: {
@@ -199,8 +198,8 @@ private struct DockPreviewPanelContent: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.secondary)
-                .help(l10n.s.dockPreviewClosePanel)
-                .accessibilityLabel(l10n.s.dockPreviewClosePanel)
+                .help(L10n.s.dockPreviewClosePanel)
+                .accessibilityLabel(L10n.s.dockPreviewClosePanel)
             }
         }
         .focusEffectDisabled()
@@ -246,7 +245,7 @@ private struct DockPreviewPanelContent: View {
                     .background(Capsule().fill(Color.white.opacity(0.10)))
                 }
                 if isPinned {
-                    Text(l10n.s.dockPreviewPinned)
+                    Text(L10n.s.dockPreviewPinned)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
@@ -272,8 +271,8 @@ private struct DockPreviewPanelContent: View {
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: 18, height: 18)
                 }
-                .help(l10n.s.dockPreviewPreviousWindow)
-                .accessibilityLabel(l10n.s.dockPreviewPreviousWindow)
+                .help(L10n.s.dockPreviewPreviousWindow)
+                .accessibilityLabel(L10n.s.dockPreviewPreviousWindow)
 
                 Button {
                     revealSelection(onSelectNext(), proxy: proxy)
@@ -282,8 +281,8 @@ private struct DockPreviewPanelContent: View {
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: 18, height: 18)
                 }
-                .help(l10n.s.dockPreviewNextWindow)
-                .accessibilityLabel(l10n.s.dockPreviewNextWindow)
+                .help(L10n.s.dockPreviewNextWindow)
+                .accessibilityLabel(L10n.s.dockPreviewNextWindow)
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.secondary)
@@ -338,7 +337,6 @@ private struct DockPreviewCard: View {
     let onMiddleClick: () -> Void
     let onToggleMinimized: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.minimalWindowPreviews) private var minimalPreviews = false
     @State private var isHovering = false
     @State private var isCloseHovering = false
@@ -442,9 +440,9 @@ private struct DockPreviewCard: View {
             onCommit()
         }
         .onHover { isHovering = $0 }
-        .accessibilityLabel(window.spokenLabel(noOpenWindow: l10n.s.switcherNoOpenWindow,
-                                               hiddenApp: l10n.s.panelHiddenItem,
-                                               otherDesktop: l10n.s.switcherOtherDesktop))
+        .accessibilityLabel(window.spokenLabel(noOpenWindow: L10n.s.switcherNoOpenWindow,
+                                               hiddenApp: L10n.s.panelHiddenItem,
+                                               otherDesktop: L10n.s.switcherOtherDesktop))
     }
 
     @ViewBuilder
@@ -452,13 +450,13 @@ private struct DockPreviewCard: View {
         Button {
             onCommit()
         } label: {
-            Label(l10n.s.dockPreviewOpenWindow, systemImage: "macwindow")
+            Label(L10n.s.dockPreviewOpenWindow, systemImage: "macwindow")
         }
         if !window.isFullscreen {
             Button {
                 onToggleMinimized()
             } label: {
-                Label(window.isMinimized ? l10n.s.dockPreviewRestoreWindow : l10n.s.dockPreviewMinimizeWindow,
+                Label(window.isMinimized ? L10n.s.dockPreviewRestoreWindow : L10n.s.dockPreviewMinimizeWindow,
                       systemImage: window.isMinimized ? "plus.rectangle" : "minus.rectangle")
             }
         }
@@ -466,7 +464,7 @@ private struct DockPreviewCard: View {
         Button {
             onTogglePinned()
         } label: {
-            Label(isPanelPinned ? l10n.s.dockPreviewUnpinPanel : l10n.s.dockPreviewPinPanel,
+            Label(isPanelPinned ? L10n.s.dockPreviewUnpinPanel : L10n.s.dockPreviewPinPanel,
                   systemImage: isPanelPinned ? "pin.slash" : "pin")
         }
         Divider()
@@ -576,8 +574,8 @@ private struct DockPreviewCard: View {
         .opacity(showsPreviewControls && !window.isFullscreen ? 1 : 0)
         .allowsHitTesting(showsPreviewControls && !window.isFullscreen)
         .onHover { isMinimizeHovering = $0 }
-        .help(window.isMinimized ? l10n.s.dockPreviewRestoreWindow : l10n.s.dockPreviewMinimizeWindow)
-        .accessibilityLabel(window.isMinimized ? l10n.s.dockPreviewRestoreWindow : l10n.s.dockPreviewMinimizeWindow)
+        .help(window.isMinimized ? L10n.s.dockPreviewRestoreWindow : L10n.s.dockPreviewMinimizeWindow)
+        .accessibilityLabel(window.isMinimized ? L10n.s.dockPreviewRestoreWindow : L10n.s.dockPreviewMinimizeWindow)
     }
 }
 

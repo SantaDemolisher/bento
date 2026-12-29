@@ -15,11 +15,3 @@ struct CameraPreviewFeatureStrings {
     let permName = "Camera"
     let permExplain = "Shows your camera only in the preview window, so you can check how you look before a call. Nothing is recorded or leaves your Mac."
 }
-
-extension FeatureStrings {
-    static func cameraPreview(_ language: AppLanguage) -> CameraPreviewFeatureStrings { .enUS }
-}
-
-extension CameraPreviewFeatureStrings {
-    static let enUS = CameraPreviewFeatureStrings()
-}

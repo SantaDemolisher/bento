@@ -38,10 +38,9 @@ enum UpdateAdminInstallContract {
         func terminate(_ sender: Any?) { events.append("quit") }
     }
     static let NSApp = Application()
-    struct L10n {
+    enum L10n {
         struct Text { let adminPromptUpdate = "update" }
-        static let shared = L10n()
-        let s = Text()
+        static let s = Text()
     }
     class Fixture {
         func abortInstall(dmgPath: String, offered: String?) { events.append("offer \(offered ?? "")") }

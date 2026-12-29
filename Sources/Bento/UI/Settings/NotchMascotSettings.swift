@@ -9,7 +9,6 @@ import SwiftUI
 struct NotchMascotSettings: View {
     /// Shown as a tab of the Dynamic Island page, which keeps its own margins.
     var embedded = false
-    @ObservedObject private var l10n = L10n.shared
     /// Redraws when the island or the Command Bar is installed or removed.
     @ObservedObject private var features = FeatureRuntime.shared
     @AppStorage(DefaultsKey.notchEnabled) private var islandEnabled = false
@@ -27,8 +26,8 @@ struct NotchMascotSettings: View {
     @AppStorage(DefaultsKey.notchCommandBarStyle) private var commandBarStyle = NotchCommandBarStyle.droplet.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var text: NotchMascotStrings { FeatureStrings.notchMascot(l10n.language) }
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
+    private var text: NotchMascotStrings { FeatureStrings.notchMascot }
+    private var editor: NotchEditorStrings { FeatureStrings.notchEditor }
 
     private var look: NotchMascotLook {
         NotchMascotLook(style: NotchMascotStyle(rawValue: style) ?? .minimal,
@@ -55,8 +54,7 @@ struct NotchMascotSettings: View {
                 header
                 if !islandOn { islandNote }
                 NotchMascotStageCard(look: look, side: restingSide, awake: enabled, canGreet: enabled && islandOn,
-                                     visits: visits, reactions: reactions, hides: hidesWhenIdle, text: text,
-                                     language: l10n.language)
+                                     visits: visits, reactions: reactions, hides: hidesWhenIdle, text: text)
                 appearance
                 behavior
                 commandBarCard
@@ -78,13 +76,13 @@ struct NotchMascotSettings: View {
     /// so the page says so and offers the way to bring the island back.
     private var islandNote: some View {
         let installed = features.isAvailable(.notch)
-        let notch = FeatureStrings.notch(l10n.language)
+        let notch = FeatureStrings.notch
         return HStack(spacing: 12) {
             RowIcon(AppFeature.notch.symbolName, size: 13)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.livesInIsland)
                 if !installed {
-                    Caption(AppFeature.notch.enableReason(l10n))
+                    Caption(AppFeature.notch.enableReason)
                 }
             }
             Spacer(minLength: 12)
@@ -224,7 +222,7 @@ struct NotchMascotSettings: View {
 
     private var commandBarCard: some View {
         let available = features.isAvailable(.commandBar)
-        let bar = FeatureStrings.commandBar(l10n.language)
+        let bar = FeatureStrings.commandBar
         return SettingsCard(title: bar.pageTitle) {
             SettingsFeatureSwitchRow(symbol: "command", title: text.commandBar, caption: text.commandBarHint,
                                      isOn: $commandBar, feature: .commandBar)
@@ -266,7 +264,6 @@ private struct NotchMascotStageCard: View {
     let reactions: Bool
     let hides: Bool
     let text: NotchMascotStrings
-    let language: AppLanguage
     @State private var visit: NotchMascotVisit?
     @State private var reaction: NotchMascotReactionEvent?
     @State private var playing: NotchMascotMoment?
@@ -282,7 +279,7 @@ private struct NotchMascotStageCard: View {
         VStack(alignment: .leading, spacing: 14) {
             GeometryReader { proxy in
                 NotchMascotStage(look: look, side: side, awake: awake, visit: visit, reaction: reaction,
-                                 caption: playing.map { (text.moment($0, language: language), $0.symbol) },
+                                 caption: playing.map { (text.moment($0), $0.symbol) },
                                  width: proxy.size.width)
                     .contentShape(Rectangle())
                     .onTapGesture { playNext() }
@@ -306,7 +303,7 @@ private struct NotchMascotStageCard: View {
             }
             FlowLayoutLite(spacing: 6) {
                 ForEach(NotchMascotMoment.allCases) { moment in
-                    NotchMascotMomentChip(title: text.moment(moment, language: language), symbol: moment.symbol,
+                    NotchMascotMomentChip(title: text.moment(moment), symbol: moment.symbol,
                                           playing: playing == moment) { play(moment) }
                         .opacity(visit != nil && playing != moment ? 0.45 : 1)
                         .disabled(!awake)

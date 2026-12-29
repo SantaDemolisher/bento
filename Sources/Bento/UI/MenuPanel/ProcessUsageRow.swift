@@ -10,14 +10,13 @@ struct ProcessUsageRow: View {
     var leadingPadding: CGFloat = 0
 
     @Environment(\.notchPresentation) private var inNotch
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         Group {
             if AppFeature.killProcess.isAvailable {
                 activatableContent
                     .contextMenu {
-                        Button(FeatureStrings.killProcess(l10n.language).forceKillButton,
+                        Button(FeatureStrings.killProcess.forceKillButton,
                                role: .destructive) {
                             ProcessUsageService.shared.confirmForceQuit(row, inNotch: inNotch)
                         }

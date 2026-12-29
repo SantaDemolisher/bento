@@ -81,7 +81,6 @@ struct CommandBarFoldingRow<Content: View & Equatable>: NSViewRepresentable {
 struct CommandBarCategoryChips: View, Equatable {
     let sources: [CommandBarSource]
     let active: CommandBarSource?
-    let language: AppLanguage
 
     private static let homeChipID = "category.all"
 
@@ -96,7 +95,7 @@ struct CommandBarCategoryChips: View, Equatable {
         ScrollViewReader { chips in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
-                    chip(nil, label: FeatureStrings.commandBar(language).categoryAll)
+                    chip(nil, label: FeatureStrings.commandBar.categoryAll)
                         .id(Self.homeChipID)
                     ForEach(sources, id: \.self) { source in
                         chip(source, label: CommandBarService.shared.categoryTitle(source))
@@ -161,10 +160,8 @@ struct CommandBarCategoryChips: View, Equatable {
 /// another app's menus. Examples do, and clicking one fills the field so it
 /// can be tried on the spot.
 struct CommandBarExamplesRow: View, Equatable {
-    let language: AppLanguage
-
     var body: some View {
-        let text = FeatureStrings.commandBar(language)
+        let text = FeatureStrings.commandBar
         HStack(spacing: 5) {
             Text(text.tryTheseLabel)
                 .font(.system(size: 9, weight: .bold))
@@ -192,7 +189,6 @@ struct CommandBarExamplesRow: View, Equatable {
 
 /// The keys that work right now, and what Return does.
 struct CommandBarSearchFooter: View, Equatable {
-    let language: AppLanguage
     let opensActions: Bool
     let showsArrows: Bool
     let reuses: Bool
@@ -200,7 +196,7 @@ struct CommandBarSearchFooter: View, Equatable {
     var shortcut = GlobalShortcut.saved(for: DefaultsKey.commandBarShortcut, fallback: .commandBarDefault).displayString
 
     var body: some View {
-        let text = FeatureStrings.commandBar(language)
+        let text = FeatureStrings.commandBar
         HStack(spacing: 5) {
             Image(systemName: "keyboard")
                 .font(.system(size: 8.5))

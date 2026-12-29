@@ -299,8 +299,5 @@ enum AppUpdateRulesContract {
         suite.expect(AppUpdateFeedSupport.update(app: app, releases: release, format: .manifest,
                      operatingSystemVersion: "15.0", kernelVersion: "24.0", architecture: "arm64")?.bundleID == app.bundleID,
                      "publisher findings preserve portable app identity")
-        let text = FeatureStrings.appUpdates(.enUS)
-        suite.expect(text.skipVersionFormat.contains("%@") && text.skippedVersionFormat.contains("%@"),
-                     "skip actions identify the exact release")
     }
 }

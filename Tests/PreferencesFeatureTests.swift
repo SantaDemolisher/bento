@@ -301,28 +301,21 @@ enum PreferencesFeatureTests {
                 && automationEditor.contains(".controlSize(compact ? .small : .regular)"),
                "the match mode picker follows the compact layout of the panel card")
         let matchModeWidth = 308.0 - 20 - 19 - 22
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.keepAwakeAutomation(language)
-            suite.expect(strings.activeStatus(for: [], waitingForPower: true) == strings.waitingForPower
-                   && strings.activeStatus(for: [.externalDisplay], waitingForPower: true) == strings.waitingForPower
-                   && strings.activeStatus(for: [.externalDisplay], waitingForPower: false) == strings.externalDisplayActive
-                   && strings.activeStatus(for: [], waitingForPower: false) == strings.automationActive,
-                   "\(language.rawValue): only a session waiting for power shows the waiting message")
-            if language != .enUS {
-                suite.expect(strings.powerDisconnectDelay != KeepAwakeAutomationStrings.enUS.powerDisconnectDelay
-                       && strings.waitingForPower != KeepAwakeAutomationStrings.enUS.waitingForPower,
-                       "\(language.rawValue): the power disconnect delay and waiting message are translated")
-            }
-            let control = NSSegmentedControl(labels: [strings.matchAny, strings.matchAll],
-                                             trackingMode: .selectOne, target: nil, action: nil)
-            control.controlSize = .small
-            control.font = NSFont.systemFont(ofSize: 10, weight: .medium)
-            control.sizeToFit()
-            let width = Double(control.fittingSize.width)
-            suite.expect(width > 0 && width <= matchModeWidth,
-                   "\(language.rawValue): the match mode labels fit the panel card "
-                   + "(\(Int(width))pt of \(Int(matchModeWidth))pt)")
-        }
+        let strings = FeatureStrings.keepAwakeAutomation
+        suite.expect(strings.activeStatus(for: [], waitingForPower: true) == strings.waitingForPower
+               && strings.activeStatus(for: [.externalDisplay], waitingForPower: true) == strings.waitingForPower
+               && strings.activeStatus(for: [.externalDisplay], waitingForPower: false) == strings.externalDisplayActive
+               && strings.activeStatus(for: [], waitingForPower: false) == strings.automationActive,
+               "only a session waiting for power shows the waiting message")
+        let control = NSSegmentedControl(labels: [strings.matchAny, strings.matchAll],
+                                         trackingMode: .selectOne, target: nil, action: nil)
+        control.controlSize = .small
+        control.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        control.sizeToFit()
+        let width = Double(control.fittingSize.width)
+        suite.expect(width > 0 && width <= matchModeWidth,
+               "the match mode labels fit the panel card "
+               + "(\(Int(width))pt of \(Int(matchModeWidth))pt)")
         suite.expect(!KeepAwakeAutomationSupport.conditionsSatisfied(
             matching: [.externalDisplay], enabled: bothDockConditions, requireAll: true
         ), "a timer running out on battery hands nothing over to an All automation")

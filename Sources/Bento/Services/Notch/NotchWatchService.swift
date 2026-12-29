@@ -93,7 +93,7 @@ final class NotchWatchService: ObservableObject {
         let controller = ScreenshotSelectionController(
             freeze: false, includePointer: false, showLastRegion: false, hideBentoWindows: true,
             protectedWindowIDs: { notch.protectedWindowIDs.union(notch.captureChromeWindowIDs) },
-            purpose: FeatureStrings.notchWatch(L10n.shared.language).purpose, mode: .geometry)
+            purpose: FeatureStrings.notchWatch.purpose, mode: .geometry)
         let choice = UUID()
         choiceGeneration = choice
         selection = controller
@@ -137,7 +137,7 @@ final class NotchWatchService: ObservableObject {
             guard choiceGeneration == choice, NotchWatchSupport.isEnabled() else { return }
             regionCapture = capture
             target = NotchWatchTarget(windowID: nil, displayID: region.displayID, crop: region.pixelRect,
-                                      appName: FeatureStrings.notchWatch(L10n.shared.language).title,
+                                      appName: FeatureStrings.notchWatch.title,
                                       processID: nil, windowTitle: nil)
         }
         // Another area has other lines: its reading starts automatic again.
@@ -204,7 +204,7 @@ final class NotchWatchService: ObservableObject {
     /// Read as the page writes numbers, so 1.000 is a thousand where a
     /// comma starts the decimals.
     func setMatchNumber(_ text: String) {
-        let value = NotchWatchSupport.typedNumber(text, locale: L10n.shared.language.formattingLocale())
+        let value = NotchWatchSupport.typedNumber(text, locale: Locale.interface())
         guard value != matchNumber else { return }
         matchNumber = value
         if condition == .reaches { resetTracker() }
@@ -356,7 +356,7 @@ final class NotchWatchService: ObservableObject {
         guard let target, isActive else { return }
         cancelLoop()
         state = .finished(outcome)
-        let strings = FeatureStrings.notchWatch(L10n.shared.language)
+        let strings = FeatureStrings.notchWatch
         let title = strings.outcome(outcome)
         if UserDefaults.standard.bool(forKey: DefaultsKey.notchWatchSound) {
             if let tone { tone.stop(); tone.play() } else { NSSound.beep() }

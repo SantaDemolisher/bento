@@ -496,7 +496,7 @@ enum AgentFormat {
         return value.formatted(.percent.precision(.fractionLength(0)).locale(locale))
     }
 
-    /// "4m 12s", "1h 05m", "2d 3h", in the app's language.
+    /// "4m 12s", "1h 05m", "2d 3h".
     static func duration(_ seconds: TimeInterval, locale: Locale, units: Int = 2,
                          style: DateComponentsFormatter.UnitsStyle = .abbreviated) -> String {
         let formatter = DateComponentsFormatter()
@@ -509,7 +509,7 @@ enum AgentFormat {
         return formatter.string(from: max(0, seconds.isFinite ? seconds : 0)) ?? ""
     }
 
-    /// "13 weeks" or "30 days", spelled out in the app's language.
+    /// "13 weeks" or "30 days", spelled out.
     static func span(days: Int, locale: Locale) -> String {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .full

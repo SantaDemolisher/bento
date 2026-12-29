@@ -14,11 +14,3 @@ struct CPUCoreFeatureStrings {
     /// Settings switch for the per-core bars under CPU.
     let perCore = "Per core"
 }
-
-extension FeatureStrings {
-    static func cpuCores(_ language: AppLanguage) -> CPUCoreFeatureStrings { .enUS }
-}
-
-extension CPUCoreFeatureStrings {
-    static let enUS = CPUCoreFeatureStrings()
-}

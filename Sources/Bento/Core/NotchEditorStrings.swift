@@ -98,7 +98,3 @@ struct NotchEditorStrings {
         }
     }
 }
-
-extension FeatureStrings {
-    static func notchEditor(_ language: AppLanguage) -> NotchEditorStrings { NotchEditorStrings() }
-}

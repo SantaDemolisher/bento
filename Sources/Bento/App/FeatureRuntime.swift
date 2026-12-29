@@ -414,7 +414,7 @@ extension AppFeature {
         switch self {
         case .fanControl:
             return FanControlHardware.hasControllableFan
-                ? nil : FeatureStrings.fanControl(L10n.shared.language).noFans
+                ? nil : FeatureStrings.fanControl.noFans
         case .dictation: // Bento: dictation
             guard #available(macOS 26.0, *) else { return DictationStrings.current.systemUnsupported }
             return DictationModel.runsHere ? nil : DictationStrings.current.macUnsupported

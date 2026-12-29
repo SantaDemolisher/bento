@@ -5,7 +5,6 @@ import SwiftUI
 
 struct CommandBarAppShortcutsView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = CommandBarService.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @AppStorage(DefaultsKey.commandBarRowShortcuts) private var shortcutsRaw = ""
@@ -18,7 +17,7 @@ struct CommandBarAppShortcutsView: View {
     @State private var sortOrder = [AppColumnOrder(column: .name)]
 
     private enum AppFilter { case all, pinned, shortcuts }
-    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar(l10n.language) }
+    private var text: CommandBarFeatureStrings { FeatureStrings.commandBar }
 
     var body: some View {
         let shortcuts = CommandBarRowShortcuts.decode(shortcutsRaw)
@@ -40,9 +39,9 @@ struct CommandBarAppShortcutsView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField(l10n.s.uninstallerPickerSearch, text: $query)
+                    TextField(L10n.s.uninstallerPickerSearch, text: $query)
                         .textFieldStyle(.plain)
-                        .accessibilityLabel(l10n.s.uninstallerPickerSearch)
+                        .accessibilityLabel(L10n.s.uninstallerPickerSearch)
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -133,7 +132,7 @@ struct CommandBarAppShortcutsView: View {
                     },
                     onDismiss: {
                         self.pendingTakeOver = nil
-                        report(String(format: l10n.s.shortcutConflictFormat, "macOS"), for: pendingTakeOver.entry)
+                        report(String(format: L10n.s.shortcutConflictFormat, "macOS"), for: pendingTakeOver.entry)
                     })
             }
 
@@ -143,7 +142,7 @@ struct CommandBarAppShortcutsView: View {
                     .foregroundStyle(message == nil ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button(l10n.s.supportIntroDoneButton) { dismiss() }
+                Button(L10n.s.supportIntroDoneButton) { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
         }
@@ -181,20 +180,20 @@ struct CommandBarAppShortcutsView: View {
             ShortcutRecorderButton(
                 shortcut: shortcut ?? .commandBarDefault,
                 isEnabled: AppFeature.commandBar.isAvailable,
-                waitingTitle: l10n.s.shortcutPressKeys,
+                waitingTitle: L10n.s.shortcutPressKeys,
                 emptyTitle: shortcut == nil ? text.appShortcutRecord : nil,
                 clearAction: { report(service.setRowShortcut(nil, for: entry), for: entry) },
-                notCapturedAction: { report(l10n.s.shortcutNotCaptured, for: entry) },
+                notCapturedAction: { report(L10n.s.shortcutNotCaptured, for: entry) },
                 recordingChanged: { if $0 { message = nil; pendingTakeOver = nil } },
-                invalidAction: { report(l10n.s.shortcutInvalid, for: entry) },
+                invalidAction: { report(L10n.s.shortcutInvalid, for: entry) },
                 captureAction: { record($0, for: entry) })
                 .frame(width: 140)
                 .accessibilityLabel("\(entry.title): \(text.appShortcutLabel)")
             if service.refusedRowShortcutKeys.contains(entry.stableKey) {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
-                    .help(l10n.s.shortcutUnavailable)
-                    .accessibilityLabel(l10n.s.shortcutUnavailable)
+                    .help(L10n.s.shortcutUnavailable)
+                    .accessibilityLabel(L10n.s.shortcutUnavailable)
             }
             if shortcut != nil {
                 Button { report(service.setRowShortcut(nil, for: entry), for: entry) } label: {

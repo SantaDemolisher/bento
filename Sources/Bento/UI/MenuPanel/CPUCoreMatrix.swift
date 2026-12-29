@@ -6,14 +6,13 @@ import SwiftUI
 /// One bar per logical core, grouped by core class (Performance, Efficiency…)
 /// and wrapped to the available width.
 struct CPUCoreMatrix: View {
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var width: CGFloat = 280
     let usage: [Double?]
 
     var body: some View {
-        let strings = FeatureStrings.cpuCores(l10n.language)
+        let strings = FeatureStrings.cpuCores
         let layout: [[CPUCoreSegment]] = CPUCoreLayout.rows(groups: CPUCoreTopology.groups(for: usage.count),
                                                             width: max(70, width - 16))
         let rowCount = CGFloat(layout.count)

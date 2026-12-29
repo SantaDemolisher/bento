@@ -11,13 +11,12 @@ struct NotchIslandPreview: View {
     /// The section is switched off, or the feature behind it is.
     var hidden = false
     @ObservedObject private var notch = NotchService.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var monitoring = false
     @State private var windowVisible = false
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
+    private var editor: NotchEditorStrings { FeatureStrings.notchEditor }
     private static let captionHeight: CGFloat = 28
     private static let margin: CGFloat = 16
 
@@ -41,7 +40,7 @@ struct NotchIslandPreview: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: module)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(editor.preview)
-            .accessibilityValue(module.title(l10n.language) + (hidden ? ", " + editor.hiddenInIsland : ""))
+            .accessibilityValue(module.title + (hidden ? ", " + editor.hiddenInIsland : ""))
             .onAppear { monitor(windowVisible && module == .system) }
             .onChange(of: module) { _, value in monitor(windowVisible && value == .system) }
             .onChange(of: windowVisible) { _, visible in monitor(visible && module == .system) }
@@ -148,7 +147,6 @@ struct NotchPagePreview: View {
     let module: NotchModule
     let size: CGSize
     @ObservedObject private var notch = NotchService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         switch module {
@@ -174,7 +172,7 @@ struct NotchPagePreview: View {
             if NotchAgentSupport.isEnabled() {
                 NotchAgentsView(size: size)
             } else {
-                NotchEmptyView(symbol: "sparkles", message: FeatureStrings.notchEditor(l10n.language).agentsSummary)
+                NotchEmptyView(symbol: "sparkles", message: FeatureStrings.notchEditor.agentsSummary)
             }
         // The live area belongs to the island; the preview explains it instead.
         case .watch: NotchWatchView(size: size)
@@ -186,7 +184,7 @@ struct NotchPagePreview: View {
             Image(systemName: "person.crop.rectangle")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(.white.opacity(0.5))
-            Text(FeatureStrings.notchEditor(l10n.language).cameraPreview)
+            Text(FeatureStrings.notchEditor.cameraPreview)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -201,12 +199,11 @@ struct NotchPagePreview: View {
 /// the page puts them there.
 private struct NotchScratchpadStill: View {
     @ObservedObject private var pad = ScratchpadService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchBand) private var band
     @AppStorage(DefaultsKey.scratchpadTextSize) private var storedTextSize = ScratchpadSupport.defaultTextSize
 
     var body: some View {
-        let text = FeatureStrings.scratchpad(l10n.language)
+        let text = FeatureStrings.scratchpad
         Text(pad.text.isEmpty ? text.placeholder : pad.text)
             .font(.system(size: ScratchpadSupport.sanitizedTextSize(storedTextSize)))
             .foregroundStyle(.white.opacity(pad.text.isEmpty ? 0.35 : 0.9))
@@ -281,10 +278,9 @@ struct NotchSectionListRow: View {
     @Binding var order: [NotchModule]
     @Binding var dragging: NotchModule?
     let select: () -> Void
-    @ObservedObject private var l10n = L10n.shared
     @State private var hovering = false
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
-    private var title: String { module.title(l10n.language) }
+    private var editor: NotchEditorStrings { FeatureStrings.notchEditor }
+    private var title: String { module.title }
 
     var body: some View {
         PanelReorderableItem(item: module, order: $order, dragging: $dragging) {
@@ -312,8 +308,8 @@ struct NotchSectionListRow: View {
                 .accessibilityLabel(title)
                 .accessibilityValue(editor.summary(module))
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveUp) { move(by: -1) }
-                .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveDown) { move(by: 1) }
+                .accessibilityAction(named: FeatureStrings.clipboard.moveUp) { move(by: -1) }
+                .accessibilityAction(named: FeatureStrings.clipboard.moveDown) { move(by: 1) }
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 32)
@@ -339,14 +335,13 @@ struct NotchSectionHeader: View {
     /// Why an unavailable section cannot show.
     let reason: String?
     let openFeatures: () -> Void
-    @ObservedObject private var l10n = L10n.shared
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
+    private var editor: NotchEditorStrings { FeatureStrings.notchEditor }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             NotchSectionTile(module: module, shown: shown, side: 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text(module.title(l10n.language)).font(.title3.weight(.semibold))
+                Text(module.title).font(.title3.weight(.semibold))
                 Text(editor.summary(module))
                     .font(.callout)
                     .foregroundStyle(.secondary)

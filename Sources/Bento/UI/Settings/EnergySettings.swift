@@ -25,10 +25,10 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var activeIcon = KeepAwakeActiveIcon.bento.rawValue
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var jiggleInterval = 5
     @State private var showsMoreOptions = false
-    private let s = L10n.shared.s
-    private let displayText = FeatureStrings.brightness(L10n.shared.language)
-    private let bluetoothText = FeatureStrings.bluetoothSleep(L10n.shared.language)
-    private let automationText = FeatureStrings.keepAwakeAutomation(L10n.shared.language)
+    private let s = L10n.s
+    private let displayText = FeatureStrings.brightness
+    private let bluetoothText = FeatureStrings.bluetoothSleep
+    private let automationText = FeatureStrings.keepAwakeAutomation
 
     var body: some View {
         SettingsPageScroll {
@@ -66,13 +66,13 @@ struct EnergySettings: View {
     }
 
     private var header: PageHeader {
-        let hub = FeatureStrings.hub(L10n.shared.language)
+        let hub = FeatureStrings.hub
         switch focus {
         case .keepAwake: return PageHeader(s.keepAwakeTitle, hub.descKeepAwake)
         case .brightness: return PageHeader(displayText.pageTitle, displayText.hubDescription)
         case .extraBrightness: return PageHeader(s.extraBrightnessName, hub.descExtraBrightness)
         case .bluetoothSleep: return PageHeader(bluetoothText.pageTitle, bluetoothText.hubDescription)
-        default: return PageHeader(s.tabEnergy, FeatureStrings.settingsPages(L10n.shared.language).energyDescription)
+        default: return PageHeader(s.tabEnergy, FeatureStrings.settingsPages.energyDescription)
         }
     }
 
@@ -142,7 +142,7 @@ struct EnergySettings: View {
 
     /// Everything else Keep Awake can do, one row each.
     private var keepAwakeOptionsCard: some View {
-        let displaySleep = FeatureStrings.keepAwakeDisplaySleep(L10n.shared.language)
+        let displaySleep = FeatureStrings.keepAwakeDisplaySleep
         return SettingsCard(title: s.keepAwakeOptions) {
             SettingsSwitch(symbol: "play.circle", title: s.keepAwakeAutoStart, caption: s.keepAwakeAutoStartCaption,
                            key: DefaultsKey.keepAwakeAutoStart)
@@ -218,7 +218,7 @@ struct EnergySettings: View {
                 DisclosureGroup(isExpanded: $showsMoreOptions) {
                     VStack(alignment: .leading, spacing: 13) { displayOptions }.padding(.top, 10)
                 } label: {
-                    MinorHeading(FeatureStrings.recorder(L10n.shared.language).moreOptions)
+                    MinorHeading(FeatureStrings.recorder.moreOptions)
                 }
             }
         }

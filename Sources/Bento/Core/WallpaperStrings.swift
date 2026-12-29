@@ -30,11 +30,3 @@ struct WallpaperFeatureStrings {
     let previousPage = "Previous"
     let nextPage = "Next"
 }
-
-extension FeatureStrings {
-    static func wallpaper(_ language: AppLanguage) -> WallpaperFeatureStrings { .enUS }
-}
-
-extension WallpaperFeatureStrings {
-    static let enUS = WallpaperFeatureStrings()
-}

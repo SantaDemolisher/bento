@@ -815,7 +815,7 @@ final class KeepAwakeManager: ObservableObject {
     private func disableClamshell() {
         clamshellActive = false
         guard UserDefaults.standard.bool(forKey: DefaultsKey.sleepDisabledFlag) else { return }
-        restoreSleep(prompt: L10n.shared.s.adminPromptClamshellOff)
+        restoreSleep(prompt: L10n.s.adminPromptClamshellOff)
     }
 
     /// Turns lid sleep back on through the rule, or with the administrator
@@ -925,7 +925,7 @@ final class KeepAwakeManager: ObservableObject {
                     UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
                     self.finishRecovery(completion)
                 } else {
-                    self.restoreSleep(prompt: L10n.shared.s.adminPromptRecover) { self.finishRecovery(completion) }
+                    self.restoreSleep(prompt: L10n.s.adminPromptRecover) { self.finishRecovery(completion) }
                 }
             }
         }

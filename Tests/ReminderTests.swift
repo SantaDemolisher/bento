@@ -113,8 +113,8 @@ enum ReminderTests {
         suite.expect(row("remind me in 20 minutes") == nil && row("remind me in 90 seconds") == nil, "a reminder of nothing is still a timer")
         suite.expect(row("remind me to go in 5 minutes")?.title == "go" && row("remind me to go in 5 minutes", .denied) == nil,
                      "something to do makes it a reminder, once Bento may add one")
-        suite.expect(row("remind me to call", .notDetermined)?.launcher?.primaryActionTitle == ReminderStrings.current.allow
-                        && row("remind me to call", .denied)?.launcher?.primaryActionTitle == ReminderStrings.current.openPrivacy
+        suite.expect(row("remind me to call", .notDetermined)?.launcher?.primaryActionTitle == FeatureStrings.reminders.allow
+                        && row("remind me to call", .denied)?.launcher?.primaryActionTitle == FeatureStrings.reminders.openPrivacy
                         && row("todo list", .denied) == nil, "without access only “remind me” offers to allow it")
         suite.expect(form.map { !CommandBarPreferences.acceptsPin(rowID: $0.id) && CommandBarPreferences.source(ofRowID: $0.id) == .calendar } == true,
                      "a reminder's row belongs to Calendar and can't be pinned")

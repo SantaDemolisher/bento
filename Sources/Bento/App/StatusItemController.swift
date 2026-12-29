@@ -167,11 +167,6 @@ final class StatusItemController {
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
 
-        L10n.shared.$language
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refresh() }
-            .store(in: &cancellables)
-
         SystemMonitor.shared.$snapshot
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -449,7 +444,7 @@ final class StatusItemController {
     private func performRefresh() {
         guard let button = statusItem?.button else { return }
         let manager = KeepAwakeManager.shared
-        let strings = L10n.shared.s
+        let strings = L10n.s
         let defaults = UserDefaults.standard
         let snapshot = SystemMonitor.shared.snapshot
         let metrics = MenuBarMetric.enabled(in: defaults)
@@ -757,7 +752,7 @@ final class StatusItemController {
         for section in wanted {
             let item = sectionStatusItems[section] ?? installSectionStatusItem(for: section)
             guard let button = item.button else { continue }
-            let title = section.title(L10n.shared.s)
+            let title = section.title(L10n.s)
             if button.toolTip != title {
                 button.toolTip = title
                 button.setAccessibilityLabel(title)

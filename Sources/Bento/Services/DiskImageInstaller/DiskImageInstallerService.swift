@@ -180,12 +180,12 @@ final class DiskImageInstallerService {
         pending.removeFirst()
         promptActive = true
 
-        let strings = FeatureStrings.diskImageInstaller(L10n.shared.language)
+        let strings = FeatureStrings.diskImageInstaller
         let alert = NSAlert()
         alert.messageText = strings.promptTitle
         alert.icon = NSWorkspace.shared.icon(forFile: candidate.appURL.path)
         alert.addButton(withTitle: strings.installButton)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.addButton(withTitle: L10n.s.uninstallerCancel)
 
         let defaults = UserDefaults.standard
         let trashDownload = NSButton(checkboxWithTitle: strings.trashDownloadOption, target: nil, action: nil)
@@ -401,7 +401,7 @@ final class DiskImageInstallerService {
 
     private func present(result: InstallResult, candidate: Candidate,
                          completion: @escaping () -> Void) {
-        let strings = FeatureStrings.diskImageInstaller(L10n.shared.language)
+        let strings = FeatureStrings.diskImageInstaller
         let alert = NSAlert()
         let folder = result.destinationURL?.deletingLastPathComponent().path == "/Applications"
             ? strings.applicationsFolder : strings.userApplicationsFolder

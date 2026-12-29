@@ -910,7 +910,6 @@ enum PointerInputFeatureTests {
                 && abs(sixtyHertzEngine.remainingHorizontal - oneTwentyHertzEngine.remainingHorizontal) < 0.000001,
                "equal elapsed time produces the same glide at 60 and 120 Hz")
 
-
         suite.expect(FocusFollowsMouseSupport.sanitizedDelay(0)
                 == FocusFollowsMouseSupport.delayRange.lowerBound
                 && FocusFollowsMouseSupport.sanitizedDelay(4_000)
@@ -1804,15 +1803,15 @@ enum PointerInputFeatureTests {
                "hub-off, switch-off and unmapped buttons all stay inert")
         suite.expect(!MouseButtonShortcutSupport.claimsButton(3) && !MouseButtonShortcutSupport.claimsButton(4),
                "with the feature off no button is claimed away from navigation")
-        suite.expect(MouseButtonShortcutSupport.buttonName(for: 3, strings: .enUS)
-                == MouseButtonFeatureStrings.enUS.backButtonName
-                && MouseButtonShortcutSupport.buttonName(for: 4, strings: .enUS)
-                == MouseButtonFeatureStrings.enUS.forwardButtonName
+        suite.expect(MouseButtonShortcutSupport.buttonName(for: 3, strings: FeatureStrings.mouseButtons)
+                == FeatureStrings.mouseButtons.backButtonName
+                && MouseButtonShortcutSupport.buttonName(for: 4, strings: FeatureStrings.mouseButtons)
+                == FeatureStrings.mouseButtons.forwardButtonName
                 && MouseButtonShortcutSupport.buttonName(
-                    for: MouseButtonShortcutSupport.sideWheelLeftInput, strings: .enUS) == "Side wheel left"
+                    for: MouseButtonShortcutSupport.sideWheelLeftInput, strings: FeatureStrings.mouseButtons) == "Side wheel left"
                 && MouseButtonShortcutSupport.buttonName(
-                    for: MouseButtonShortcutSupport.sideWheelRightInput, strings: .enUS) == "Side wheel right"
-                && MouseButtonShortcutSupport.buttonName(for: 5, strings: .enUS) == "Button 6",
+                    for: MouseButtonShortcutSupport.sideWheelRightInput, strings: FeatureStrings.mouseButtons) == "Side wheel right"
+                && MouseButtonShortcutSupport.buttonName(for: 5, strings: FeatureStrings.mouseButtons) == "Button 6",
                "buttons and side-wheel directions have clear names")
 
         // MARK: Spaces and Mission Control drag (issue #1012)
@@ -1896,12 +1895,9 @@ enum PointerInputFeatureTests {
                 && !MouseSpacesGestureSupport.canBind(MouseButtonShortcutSupport.sideWheelRightInput),
                "the drag accepts middle and extra buttons, leaving primary buttons and side-wheel ticks alone")
 
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.mouseButtons(language)
-            suite.expect(!strings.middleButtonName.isEmpty
-                    && MouseButtonShortcutSupport.buttonName(for: 2, strings: strings) == strings.middleButtonName,
-                   "the middle button has a clear name in \(language.rawValue)")
-        }
+        let strings = FeatureStrings.mouseButtons
+        suite.expect(MouseButtonShortcutSupport.buttonName(for: 2, strings: strings) == strings.middleButtonName,
+               "the middle button has a clear name")
 
         suite.expect(MouseSpacesGestureSupport.boundButton(isAvailable: true, isEnabled: true, button: 4,
                                                      hasShortcut: { _ in false },
@@ -1925,7 +1921,6 @@ enum PointerInputFeatureTests {
                "the drag never takes a button from a shortcut, from the wheel, or from a switched-off hub")
         suite.expect(MouseButtonShortcutSupport.spacesGestureButton() == nil,
                "with nothing configured the drag claims no button away from navigation")
-
 
         // A synthesized press has to carry the same flags a finger produces,
         // or the system matches it against no shortcut of its own (issue #401).
@@ -2296,7 +2291,6 @@ enum PointerInputFeatureTests {
         _ = soloState.decide(.otherModifier)
         suite.expect(soloState.decide(.triggerUp(timestamp: 4_000_000_000)) == .swallow,
                "holding it together with another modifier is not a tap either")
-
 
         var noRepeatHoldState = SuperKeySupport.State()
         _ = noRepeatHoldState.decide(.triggerDown(
@@ -3051,28 +3045,19 @@ enum PointerInputFeatureTests {
                    "off the Dock the pointer thread keeps hands off until main answers, never handing the app the Dock's answer")
         }
 
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.mouseExceptions(language)
-            suite.expect(Set(MouseExceptionScope.allCases.map { strings.caption(for: $0) }).count
-                    == MouseExceptionScope.allCases.count,
-                   "each list explains its own feature, never the same line twice (\(language.rawValue))")
-        }
+        suite.expect(Set(MouseExceptionScope.allCases.map { FeatureStrings.mouseExceptions.caption(for: $0) }).count
+                == MouseExceptionScope.allCases.count,
+               "each list explains its own feature, never the same line twice")
 
-
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.switcherAppRules(language)
-            suite.expect(Set([strings.showWithoutWindows, strings.windowsOnly, strings.hidden]).count == 3,
-                   "each per-app switcher choice is distinct for \(language.rawValue)")
-        }
+        let switcherRules = FeatureStrings.switcherAppRules
+        suite.expect(Set([switcherRules.showWithoutWindows, switcherRules.windowsOnly, switcherRules.hidden]).count == 3,
+               "each per-app switcher choice is distinct")
 
         suite.expect(FinderRenameSupport.acceptsFocusedRole("AXOutline")
                 && !FinderRenameSupport.acceptsFocusedRole("AXTextField")
                 && !FinderRenameSupport.acceptsFocusedRole("AXTextArea")
                 && !FinderRenameSupport.acceptsFocusedRole(nil),
                "Finder rename only acts outside editable fields with a known focus")
-
-
-
 
         // MARK: Precise volume roller
 
@@ -3404,16 +3389,14 @@ enum PointerInputFeatureTests {
         suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: Set<String>(quitProtectionKeys)),
                "quit and close protection settings are included in portable backup")
 
-        for language in AppLanguage.allCases {
-            let quitProtection = FeatureStrings.quitProtection(language)
-            for shortcut in QuitProtectionShortcut.allCases {
-                expectFormat(quitProtection.holdHUDFormat(for: shortcut), ["@"],
-                             "\(language.rawValue) \(shortcut.rawValue) protection hold HUD format")
-                expectFormat(quitProtection.doubleHUDFormat(for: shortcut), ["@"],
-                             "\(language.rawValue) \(shortcut.rawValue) protection double HUD format")
-                expectFormat(quitProtection.extraHUDFormat(for: shortcut), ["@"],
-                             "\(language.rawValue) \(shortcut.rawValue) protection modifier HUD format")
-            }
+        let quitProtection = FeatureStrings.quitProtection
+        for shortcut in QuitProtectionShortcut.allCases {
+            expectFormat(quitProtection.holdHUDFormat(for: shortcut), ["@"],
+                         "\(shortcut.rawValue) protection hold HUD format")
+            expectFormat(quitProtection.doubleHUDFormat(for: shortcut), ["@"],
+                         "\(shortcut.rawValue) protection double HUD format")
+            expectFormat(quitProtection.extraHUDFormat(for: shortcut), ["@"],
+                         "\(shortcut.rawValue) protection modifier HUD format")
         }
 
         GlobalShortcut.refreshLayoutLabels()
@@ -3572,12 +3555,12 @@ enum MiddleClickTrackpadContract {
         let blocked = Service()
         blocked.systemDragGestureConflict = true
         blocked.touchDeviceMissing = true
-        suite.expect(blocked.problem(.enUS) == Strings.enUS.middleClickNoTrackpad,
+        suite.expect(blocked.problem(L10n.s) == L10n.s.middleClickNoTrackpad,
                      "the quick controls row says the trackpad cannot be read, ahead of the drag conflict")
         blocked.touchDeviceMissing = false
-        suite.expect(blocked.problem(.enUS) == Strings.enUS.middleClickDragConflict,
+        suite.expect(blocked.problem(L10n.s) == L10n.s.middleClickDragConflict,
                      "the quick controls row falls back to the drag conflict once a trackpad is read")
         blocked.systemDragGestureConflict = false
-        suite.expect(blocked.problem(.enUS) == nil, "and to its description once nothing is in the way")
+        suite.expect(blocked.problem(L10n.s) == nil, "and to its description once nothing is in the way")
     }
 }

@@ -17,12 +17,3 @@ struct SettingsPageStrings {
     let switcherLayoutIcons = "Large icons"
     let switcherLayoutSimple = "Simple list"
 }
-
-extension FeatureStrings {
-    static func settingsPages(_ language: AppLanguage) -> SettingsPageStrings { .enUS }
-}
-
-extension SettingsPageStrings {
-
-    static let enUS = SettingsPageStrings()
-}

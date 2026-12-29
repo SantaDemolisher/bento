@@ -569,8 +569,8 @@ private struct ScreenshotQuickPreviewView: View {
         .modifier(ScreenshotPreviewActionStyle(embedded: embedded))
         .controlSize(.small)
         .tint(.accentColor)
-        .screenshotSafeHelp(L10n.shared.s.qrResultTitle)
-        .accessibilityLabel(L10n.shared.s.qrResultTitle)
+        .screenshotSafeHelp(L10n.s.qrResultTitle)
+        .accessibilityLabel(L10n.s.qrResultTitle)
     }
 
     /// Runs OCR against the full-resolution capture and copies its text.

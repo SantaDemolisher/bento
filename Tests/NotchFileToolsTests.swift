@@ -29,13 +29,11 @@ enum NotchFileToolsTests {
         defaults.set(false, forKey: AppFeature.notchDownloads.availabilityKey)
         suite.expect(!NotchSupport.routes(.download, in: defaults), "uninstalled downloads cannot present")
 
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.notchFiles(language)
-            suite.expect(Mirror(reflecting: strings).children.allSatisfy {
-                guard let value = $0.value as? String else { return false }
-                return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !value.contains("—")
-            }, "file tools and downloads have complete human-facing strings for \(language.rawValue)")
-        }
+        let strings = FeatureStrings.notchFiles
+        suite.expect(Mirror(reflecting: strings).children.allSatisfy {
+            guard let value = $0.value as? String else { return false }
+            return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !value.contains("—")
+        }, "file tools and downloads have complete human-facing strings")
         suite.expect(NotchDownloadSupport.fraction(completed: 30, total: 100, reportedFraction: 0.3,
                                             indeterminate: false) == 0.3,
                "download percent follows the publisher's real progress")

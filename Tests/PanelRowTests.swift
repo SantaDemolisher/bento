@@ -110,7 +110,7 @@ enum PanelRowTests {
                      && action(stays: true).showsCaption && action(editing: true).showsCaption,
                      "news, a problem and edit mode print it on the row")
         suite.expect(toggle(need: need).showsCaption && action(need: need).showsCaption
-                     && toggle(need: need).shownCaption == "\(Strings.enUS.permissionRequired): Accessibility"
+                     && toggle(need: need).shownCaption == "\(L10n.s.permissionRequired): Accessibility"
                      && action(need: need).shownCaption == toggle(need: need).shownCaption
                      && toggle(attention: true).shownCaption == "What it does",
                      "a missing permission is named in place of the caption")

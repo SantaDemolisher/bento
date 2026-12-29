@@ -26,7 +26,7 @@ enum LauncherAnswers {
     // MARK: - Currency
 
     private static func currencyEntries(_ query: LauncherAnswerParsing.CurrencyQuery) -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let local = Locale.current.currency?.identifier ?? "USD"
         var targets: [String]
         if let to = query.to {
@@ -81,7 +81,7 @@ enum LauncherAnswers {
     // MARK: - Time zones
 
     private static func timeEntry(place: String, zone: TimeZone) -> CommandBarEntry {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let now = Date()
         let time = DateFormatter()
         time.timeZone = zone
@@ -116,7 +116,7 @@ enum LauncherAnswers {
 
     private static func defineEntry(_ term: String) -> CommandBarEntry? {
         guard let definition = definition(of: term) else { return nil }
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         var row = CommandBarEntry(
             id: "math.define", title: term,
             subtitle: CommandBarText.preview(definition.replacingOccurrences(of: "\n", with: " "), limit: 110),

@@ -12,7 +12,6 @@ struct NotchCaptureControlsView: View {
     @ObservedObject var options: ScreenCaptureSelectionOptions
     let service: NotchService
     let layout: NotchCaptureControlsLayout
-    @ObservedObject private var l10n = L10n.shared
     @FocusState private var focusedControl: NotchCaptureControl?
 
     var body: some View {
@@ -23,7 +22,7 @@ struct NotchCaptureControlsView: View {
             HStack(spacing: 6) {
                 ForEach(options.showsCaptureMenu ? options.availableTools : [options.selectedTool], id: \.self) { tool in
                     NotchActionTile(symbol: tool.systemImageName,
-                                    title: tool.settingsTitle(l10n.s, language: l10n.language),
+                                    title: tool.settingsTitle(L10n.s),
                                     active: options.selectedTool == tool) { options.select(tool) }
                         .focused($focusedControl, equals: .tool(tool))
                 }
@@ -66,7 +65,7 @@ struct NotchCaptureControlsView: View {
 
     /// The layout measures this title with the same font.
     private var title: some View {
-        Text(FeatureStrings.screenshot(l10n.language).screenCaptureTitle)
+        Text(FeatureStrings.screenshot.screenCaptureTitle)
             .font(Font(NotchCaptureControlsLayout.titleFont as CTFont))
             .lineLimit(1)
     }
@@ -85,10 +84,10 @@ struct NotchCaptureControlsView: View {
                 .frame(height: 26)
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
             }
-            NotchIconButton(symbol: "chevron.up", title: FeatureStrings.notch(l10n.language).collapse,
+            NotchIconButton(symbol: "chevron.up", title: FeatureStrings.notch.collapse,
                             action: service.collapseCaptureControls)
                 .focused($focusedControl, equals: .collapse)
-            NotchIconButton(symbol: "xmark", title: l10n.s.menuClose, action: service.cancelCaptureControls)
+            NotchIconButton(symbol: "xmark", title: L10n.s.menuClose, action: service.cancelCaptureControls)
                 .focused($focusedControl, equals: .close)
         }
     }
@@ -96,13 +95,12 @@ struct NotchCaptureControlsView: View {
 
 private struct NotchRecordingAudioOptions: View {
     @ObservedObject var options: RecorderSelectionAudioOptions
-    @ObservedObject private var l10n = L10n.shared
     var focusedControl: FocusState<NotchCaptureControl?>.Binding
     var body: some View {
         HStack(spacing: 16) {
-            Toggle(FeatureStrings.recorder(l10n.language).systemAudioTrackLabel, isOn: $options.systemAudio)
+            Toggle(FeatureStrings.recorder.systemAudioTrackLabel, isOn: $options.systemAudio)
                 .focused(focusedControl, equals: .systemAudio)
-            Toggle(FeatureStrings.recorder(l10n.language).microphoneTrackLabel, isOn: $options.microphone)
+            Toggle(FeatureStrings.recorder.microphoneTrackLabel, isOn: $options.microphone)
                 .focused(focusedControl, equals: .microphone)
         }
         .toggleStyle(.switch)

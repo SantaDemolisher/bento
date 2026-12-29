@@ -61,10 +61,4 @@ struct MediaImageConverterStrings {
     let batchPartialFormat = "%d saved, %d failed"
     let batchSummaryHeaderFormat = "%d saved, %d failed"
     let batchSummaryItemFormat = "%@ -> %@"
-
-    static func localized(_ language: AppLanguage) -> MediaImageConverterStrings { .enUS }
-}
-
-extension MediaImageConverterStrings {
-    static let enUS = MediaImageConverterStrings()
 }

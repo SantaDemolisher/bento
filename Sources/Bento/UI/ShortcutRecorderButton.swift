@@ -285,7 +285,7 @@ struct ShortcutSlot {
     static func role(_ role: GlobalShortcutRole,
                      additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
                      sync: @escaping () -> Void) -> ShortcutSlot {
-        func inUse(by title: String) -> String { String(format: L10n.shared.s.shortcutConflictFormat, title) }
+        func inUse(by title: String) -> String { String(format: L10n.s.shortcutConflictFormat, title) }
         return ShortcutSlot(
             key: role.storageKey, fallback: role.defaultShortcut, canClear: role.supportsClearing,
             takesOver: role.supportsTakeOver,
@@ -361,7 +361,7 @@ struct ShortcutRecording {
 
     mutating func refuse() {
         offered = nil
-        error = String(format: L10n.shared.s.shortcutConflictFormat, "macOS")
+        error = String(format: L10n.s.shortcutConflictFormat, "macOS")
     }
 
     private mutating func store(_ value: String, takingOver: Bool?, in slot: ShortcutSlot) {
@@ -403,7 +403,7 @@ struct ShortcutRecorderRow<Label: View>: View {
     }
 
     var body: some View {
-        let s = L10n.shared.s
+        let s = L10n.s
         let assigned = slot.assigned(stored)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: alignment, spacing: 8) {
@@ -441,7 +441,7 @@ struct ShortcutRecorderRow<Label: View>: View {
                             .disabled(!isEnabled || assigned == slot.fallback)
                     }
                     if let alternative = superKeyAlternative(to: assigned) {
-                        Text(String(format: FeatureStrings.shortcuts(L10n.shared.language)
+                        Text(String(format: FeatureStrings.shortcuts
                             .superKeyAlternativeFormat, alternative))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -473,7 +473,7 @@ struct ShortcutRecorderRow<Label: View>: View {
     private func superKeyAlternative(to shortcut: GlobalShortcut?) -> String? {
         guard let superKeyModifiers else { return nil }
         return shortcut?.superKeyAlternative(
-            sourceLabel: FeatureStrings.superKey(L10n.shared.language).sourceLabel(superKey.source),
+            sourceLabel: FeatureStrings.superKey.sourceLabel(superKey.source),
             superKeyModifiers: superKeyModifiers)
     }
 }
@@ -495,7 +495,7 @@ struct ShortcutPreferenceRow: View {
                 if let symbolName {
                     Image(systemName: symbolName).foregroundStyle(Color.accentColor).frame(width: 18)
                 }
-                Text(label ?? L10n.shared.s.shelfHotkeyLabel)
+                Text(label ?? L10n.s.shelfHotkeyLabel)
             }
         }
     }
@@ -509,7 +509,7 @@ struct ShortcutRowLabel: View {
     let isActive: Bool
 
     var body: some View {
-        let text = FeatureStrings.shortcuts(L10n.shared.language)
+        let text = FeatureStrings.shortcuts
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: symbolName).foregroundStyle(Color.accentColor).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {

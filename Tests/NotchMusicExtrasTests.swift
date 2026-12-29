@@ -908,10 +908,8 @@ enum NotchMusicExtrasTests {
                                                                  DefaultsKey.notchQueueEnabled, DefaultsKey.notchLiveEqualizer, AppFeature.notchLyrics.availabilityKey,
                                                                  AppFeature.notchQueue.availabilityKey]),
                "music feature choices and online consent are accounted for by settings backup")
-        for language in AppLanguage.allCases {
-            let strings = Mirror(reflecting: FeatureStrings.notchMusicExtras(language)).children.compactMap { $0.value as? String }
-            suite.expect(strings.count == 45 && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "music extras have complete user-facing strings in \(language.rawValue)")
-        }
+        let strings = Mirror(reflecting: FeatureStrings.notchMusicExtras).children.compactMap { $0.value as? String }
+        suite.expect(strings.count == 45 && strings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
+               "music extras have complete user-facing strings")
     }
 }

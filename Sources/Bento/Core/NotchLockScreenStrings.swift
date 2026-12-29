@@ -13,7 +13,3 @@ struct NotchLockScreenStrings {
     /// Beside the names of the agents working while the Mac is locked.
     let working = "Working"
 }
-
-extension FeatureStrings {
-    static func notchLockScreen(_ language: AppLanguage) -> NotchLockScreenStrings { NotchLockScreenStrings() }
-}

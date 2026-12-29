@@ -10,7 +10,7 @@ enum ReviewQueueCommands {
         LauncherCommands.register(id: "ready-to-check") { entries() }
     }
 
-    private static var text: ReviewQueueStrings { ReviewQueueStrings.language(L10n.shared.language) }
+    private static var text: ReviewQueueStrings { FeatureStrings.reviewQueue }
 
     static func entries() -> [CommandBarEntry] {
         guard NotchAgentSupport.reviewShows() else { return [] }

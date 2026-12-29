@@ -10,8 +10,8 @@ struct DisplayBrightnessShortcutControls: View {
     var showsSettingsRow = false
 
     var body: some View {
-        let s = L10n.shared.s
-        let strings = FeatureStrings.brightness(L10n.shared.language)
+        let s = L10n.s
+        let strings = FeatureStrings.brightness
         let inset = showsSettingsRow ? settingsRowTextInset : 0
         Group {
             if showsSettingsRow {

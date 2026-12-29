@@ -10,7 +10,6 @@ import SwiftUI
 /// boosts, with the slider and percentage turning amber in the boost range.
 struct MixerSection: View {
     @Environment(\.notchPresentation) private var inNotch
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var mixer: AppVolumeMixer
     @ObservedObject private var inputManager: AudioInputDeviceManager
     private let interactive: Bool
@@ -47,11 +46,11 @@ struct MixerSection: View {
     var body: some View {
         Group {
             if settingsMode {
-                SettingsCard(title: l10n.s.mixerSection) {
+                SettingsCard(title: L10n.s.mixerSection) {
                     mixerControls
                 }
             } else {
-                PanelSection(.mixer, title: PanelSectionID.mixer.title(l10n.s), collapsible: collapsible) {
+                PanelSection(.mixer, title: PanelSectionID.mixer.title(L10n.s), collapsible: collapsible) {
                     soundPanel
                 }
             }
@@ -75,7 +74,7 @@ struct MixerSection: View {
                 Divider()
                 equalizerPicker
                 if let error = mixer.outputSwitchError {
-                    MixerMessage(text: String(format: l10n.s.mixerSystemOutputErrorFormat, error),
+                    MixerMessage(text: String(format: L10n.s.mixerSystemOutputErrorFormat, error),
                                  systemImage: "exclamationmark.triangle")
                 }
             }
@@ -115,11 +114,11 @@ struct MixerSection: View {
     @ViewBuilder
     private var appControls: some View {
         if !AppVolumeMixer.isSupported {
-            emptyLabel(l10n.s.mixerUnavailable)
+            emptyLabel(L10n.s.mixerUnavailable)
         } else if mixer.needsPermission {
             permissionHint
         } else if visibleApps.isEmpty {
-            emptyLabel(l10n.s.mixerEmpty)
+            emptyLabel(L10n.s.mixerEmpty)
         } else {
             mixerRows
         }
@@ -148,7 +147,7 @@ struct MixerSection: View {
             systemSoundOutputPicker
             microphonePicker
             if let outputSwitchError = mixer.outputSwitchError {
-                MixerMessage(text: String(format: l10n.s.mixerSystemOutputErrorFormat, outputSwitchError),
+                MixerMessage(text: String(format: L10n.s.mixerSystemOutputErrorFormat, outputSwitchError),
                              systemImage: "exclamationmark.triangle")
             }
         }
@@ -173,7 +172,7 @@ struct MixerSection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Label {
-                    Text(l10n.s.mixerSystemOutputTitle)
+                    Text(L10n.s.mixerSystemOutputTitle)
                         .font(.system(size: 11.5, weight: .medium))
                 } icon: {
                     Image(systemName: "speaker.wave.2.fill")
@@ -184,9 +183,9 @@ struct MixerSection: View {
 
                 Spacer(minLength: 6)
 
-                Picker(l10n.s.mixerSystemOutputTooltip, selection: defaultOutputSelectionBinding) {
+                Picker(L10n.s.mixerSystemOutputTooltip, selection: defaultOutputSelectionBinding) {
                     if mixer.currentOutputDeviceUID == nil {
-                        Text(l10n.s.mixerOutputUnavailable)
+                        Text(L10n.s.mixerOutputUnavailable)
                             .tag(MixerRoutingSupport.systemDefaultSelectionID)
                     }
                     ForEach(universalOutputDevices) { device in
@@ -195,7 +194,7 @@ struct MixerSection: View {
                     }
                     if let selected = mixer.currentOutputDeviceUID,
                        !universalOutputDevices.contains(where: { $0.uid == selected }) {
-                        Text(l10n.s.mixerOutputUnavailable)
+                        Text(L10n.s.mixerOutputUnavailable)
                             .tag(selected)
                     }
                 }
@@ -204,7 +203,7 @@ struct MixerSection: View {
                 .controlSize(.small)
                 .frame(width: 164)
                 .disabled(universalOutputDevices.isEmpty)
-                .help(l10n.s.mixerSystemOutputTooltip)
+                .help(L10n.s.mixerSystemOutputTooltip)
             }
 
             if let volume = mixer.systemOutputVolume {
@@ -229,14 +228,14 @@ struct MixerSection: View {
                                       accentRevision: accentRevision,
                                       glassEnabled: glassEnabled,
                                       maximum: 1,
-                                      accessibilityLabel: l10n.s.mixerSystemOutputTitle)
+                                      accessibilityLabel: L10n.s.mixerSystemOutputTitle)
 
                     EditableVolumePercent(currentPercent: MixerRoutingSupport.displayPercent(forVolume: volume),
                                           maximumPercent: 100,
                                           width: 36,
                                           editorID: "system-output",
                                           editingID: $editingVolumeID,
-                                          accessibilityLabel: l10n.s.mixerSystemOutputTitle) {
+                                          accessibilityLabel: L10n.s.mixerSystemOutputTitle) {
                         Text("\(MixerRoutingSupport.displayPercent(forVolume: volume))%")
                             .font(.system(size: 10.5, weight: .medium))
                             .monospacedDigit()
@@ -248,7 +247,7 @@ struct MixerSection: View {
             }
 
             if universalOutputDevices.isEmpty {
-                MixerMessage(text: l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
+                MixerMessage(text: L10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
             } else if !settingsMode, mixer.currentOutputDeviceUID != nil, mixer.systemOutputVolume == nil {
                 MixerMessage(text: "Volume is controlled by the output device.", systemImage: "speaker")
             }
@@ -259,7 +258,7 @@ struct MixerSection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Label {
-                    Text(l10n.s.mixerSoundEffectsOutputTitle)
+                    Text(L10n.s.mixerSoundEffectsOutputTitle)
                         .font(.system(size: 11.5, weight: .medium))
                 } icon: {
                     Image(systemName: "bell.fill")
@@ -272,10 +271,10 @@ struct MixerSection: View {
 
                 Spacer(minLength: 6)
 
-                Picker(l10n.s.mixerSoundEffectsOutputTooltip,
+                Picker(L10n.s.mixerSoundEffectsOutputTooltip,
                        selection: systemSoundOutputSelectionBinding) {
                     if mixer.currentSystemSoundOutputDeviceUID == nil {
-                        Text(l10n.s.mixerOutputUnavailable)
+                        Text(L10n.s.mixerOutputUnavailable)
                             .tag(MixerRoutingSupport.systemDefaultSelectionID)
                     }
                     ForEach(systemSoundOutputDevices) { device in
@@ -284,7 +283,7 @@ struct MixerSection: View {
                     }
                     if let selected = mixer.currentSystemSoundOutputDeviceUID,
                        !systemSoundOutputDevices.contains(where: { $0.uid == selected }) {
-                        Text(l10n.s.mixerOutputUnavailable)
+                        Text(L10n.s.mixerOutputUnavailable)
                             .tag(selected)
                     }
                 }
@@ -293,11 +292,11 @@ struct MixerSection: View {
                 .controlSize(.small)
                 .frame(width: 164)
                 .disabled(systemSoundOutputDevices.isEmpty)
-                .help(l10n.s.mixerSoundEffectsOutputTooltip)
+                .help(L10n.s.mixerSoundEffectsOutputTooltip)
             }
 
             if systemSoundOutputDevices.isEmpty {
-                MixerMessage(text: l10n.s.mixerSystemOutputNoDevices, systemImage: "bell.slash")
+                MixerMessage(text: L10n.s.mixerSystemOutputNoDevices, systemImage: "bell.slash")
             }
         }
     }
@@ -354,15 +353,15 @@ struct MixerSection: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     microphoneBadge
-                    Text(l10n.s.mixerInputTitle).font(.system(size: 11.5, weight: .medium))
+                    Text(L10n.s.mixerInputTitle).font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 6)
-                Picker(l10n.s.mixerInputTooltip, selection: inputSelectionBinding) {
+                Picker(L10n.s.mixerInputTooltip, selection: inputSelectionBinding) {
                     if settingsMode || inputManager.currentInputDeviceUID == nil {
-                        Text(l10n.s.mixerOutputDefault).tag(MixerRoutingSupport.systemDefaultSelectionID)
+                        Text(L10n.s.mixerOutputDefault).tag(MixerRoutingSupport.systemDefaultSelectionID)
                     }
                     ForEach(inputManager.inputDevices) { device in
                         Text(settingsMode ? inputDeviceTitle(device) : device.name)
@@ -371,7 +370,7 @@ struct MixerSection: View {
                     if settingsMode, !audioPriority.inputPriorityEnabled,
                        let selected = inputManager.preferredInputDeviceUID,
                        inputManager.preferredUnavailable {
-                        Text(l10n.s.mixerInputUnavailable)
+                        Text(L10n.s.mixerInputUnavailable)
                             .tag(selected)
                     }
                 }
@@ -380,7 +379,7 @@ struct MixerSection: View {
                 .controlSize(.small)
                 .frame(width: 164)
                 .disabled(inputManager.inputDevices.isEmpty)
-                .help(l10n.s.mixerInputTooltip)
+                .help(L10n.s.mixerInputTooltip)
             }
 
             if let volume = inputManager.inputVolume {
@@ -398,7 +397,7 @@ struct MixerSection: View {
                                       accentRevision: accentRevision,
                                       glassEnabled: glassEnabled,
                                       maximum: 1,
-                                      accessibilityLabel: l10n.s.mixerInputTitle,
+                                      accessibilityLabel: L10n.s.mixerInputTitle,
                                       valueLabel: valueLabel)
 
                     EditableVolumePercent(currentPercent: MixerRoutingSupport.displayPercent(forVolume: volume),
@@ -406,7 +405,7 @@ struct MixerSection: View {
                                           width: 36,
                                           editorID: "microphone-input",
                                           editingID: $editingVolumeID,
-                                          accessibilityLabel: l10n.s.mixerInputTitle,
+                                          accessibilityLabel: L10n.s.mixerInputTitle,
                                           valueLabel: valueLabel, inputVolume: volume) {
                         Text(valueLabel)
                             .font(.system(size: 10.5, weight: .medium))
@@ -420,11 +419,11 @@ struct MixerSection: View {
             }
 
             if inputManager.inputDevices.isEmpty {
-                MixerMessage(text: l10n.s.mixerInputNoDevices, systemImage: "mic.slash")
+                MixerMessage(text: L10n.s.mixerInputNoDevices, systemImage: "mic.slash")
             } else if !audioPriority.inputPriorityEnabled, inputManager.preferredUnavailable {
-                MixerMessage(text: l10n.s.mixerInputFallback, systemImage: "mic.badge.xmark")
+                MixerMessage(text: L10n.s.mixerInputFallback, systemImage: "mic.badge.xmark")
             } else if let lastError = inputManager.lastError {
-                MixerMessage(text: String(format: l10n.s.mixerInputErrorFormat, lastError),
+                MixerMessage(text: String(format: L10n.s.mixerInputErrorFormat, lastError),
                              systemImage: "exclamationmark.triangle")
             }
             if let warning = micMute.warning {
@@ -491,16 +490,16 @@ struct MixerSection: View {
     }
 
     private func inputDeviceTitle(_ device: MixerInputDevice) -> String {
-        device.isDefault ? "\(device.name) (\(l10n.s.mixerOutputCurrent))" : device.name
+        device.isDefault ? "\(device.name) (\(L10n.s.mixerOutputCurrent))" : device.name
     }
 
     private func outputDeviceTitle(_ device: MixerOutputDevice) -> String {
-        device.isDefault ? "\(device.name) (\(l10n.s.mixerOutputCurrent))" : device.name
+        device.isDefault ? "\(device.name) (\(L10n.s.mixerOutputCurrent))" : device.name
     }
 
     private func systemSoundOutputDeviceTitle(_ device: MixerOutputDevice) -> String {
         device.uid == mixer.currentSystemSoundOutputDeviceUID
-            ? "\(device.name) (\(l10n.s.mixerOutputCurrent))"
+            ? "\(device.name) (\(L10n.s.mixerOutputCurrent))"
             : device.name
     }
 
@@ -597,11 +596,11 @@ struct MixerSection: View {
 
     private var permissionHint: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(l10n.s.mixerPermissionBody)
+            Text(L10n.s.mixerPermissionBody)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(l10n.s.permissionOpenSettings) {
+            Button(L10n.s.permissionOpenSettings) {
                 Permissions.shared.openAudioCaptureSettings()
             }
             .controlSize(.small)
@@ -627,7 +626,6 @@ private struct MixerMessage: View {
 /// both surfaces offer the same switches: idle rows, the headphone guard, the
 /// precise roller, the output switcher and the hidden apps.
 struct MixerOptionsControls: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var preciseVolumeRoller = PreciseVolumeRollerService.shared
     @ObservedObject private var permissions = Permissions.shared
@@ -663,12 +661,12 @@ struct MixerOptionsControls: View {
 
     private var headphoneDisconnectProtectionToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Toggle(l10n.s.mixerLowerOnHeadphonesDisconnect,
+            Toggle(L10n.s.mixerLowerOnHeadphonesDisconnect,
                    isOn: $lowerOnHeadphonesDisconnect)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
 
-            Text(l10n.s.mixerLowerOnHeadphonesDisconnectCaption)
+            Text(L10n.s.mixerLowerOnHeadphonesDisconnectCaption)
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -678,7 +676,7 @@ struct MixerOptionsControls: View {
                     Stepper(value: headphonesDisconnectVolumeBinding,
                             in: Defaults.minimumMixerHeadphonesDisconnectVolumePercent...100,
                             step: 5) {
-                        Text(l10n.s.mixerHeadphonesDisconnectVolume)
+                        Text(L10n.s.mixerHeadphonesDisconnectVolume)
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .controlSize(.small)
@@ -706,7 +704,7 @@ struct MixerOptionsControls: View {
 
     private var preciseVolumeRollerToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Toggle(l10n.s.preciseVolumeRollerEnable, isOn: $preciseVolumeRollerEnabled)
+            Toggle(L10n.s.preciseVolumeRollerEnable, isOn: $preciseVolumeRollerEnabled)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
                 .onChange(of: preciseVolumeRollerEnabled) { _, enabled in
@@ -714,7 +712,7 @@ struct MixerOptionsControls: View {
                     PreciseVolumeRollerService.shared.syncWithPreferences()
                 }
 
-            Text(l10n.s.preciseVolumeRollerCaption)
+            Text(L10n.s.preciseVolumeRollerCaption)
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -723,12 +721,12 @@ struct MixerOptionsControls: View {
                 Button {
                     Permissions.shared.openAccessibilitySettings()
                 } label: {
-                    Label(l10n.s.permissionOpenSettings, systemImage: "hand.raised")
+                    Label(L10n.s.permissionOpenSettings, systemImage: "hand.raised")
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 10.5, weight: .medium))
             } else if preciseVolumeRoller.tapFailed {
-                MixerMessage(text: l10n.s.preciseVolumeRollerTapFailed,
+                MixerMessage(text: L10n.s.preciseVolumeRollerTapFailed,
                              systemImage: "exclamationmark.triangle")
             }
         }
@@ -779,13 +777,13 @@ struct MixerOptionsControls: View {
                 showListChooser.toggle()
             } label: {
                 HStack(spacing: 8) {
-                    Text(l10n.s.mixerVisibleApps)
+                    Text(L10n.s.mixerVisibleApps)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 6)
                     Text(mixer.hiddenApps.isEmpty
-                         ? l10n.s.mixerAllShown
-                         : "\(l10n.s.mixerHiddenCountLabel): \(mixer.hiddenApps.count)")
+                         ? L10n.s.mixerAllShown
+                         : "\(L10n.s.mixerHiddenCountLabel): \(mixer.hiddenApps.count)")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     Image(systemName: "chevron.right")
@@ -796,10 +794,10 @@ struct MixerOptionsControls: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(l10n.s.mixerVisibleApps)
+            .accessibilityLabel(L10n.s.mixerVisibleApps)
             .accessibilityValue(mixer.hiddenApps.isEmpty
-                                ? l10n.s.mixerAllShown
-                                : "\(l10n.s.mixerHiddenCountLabel): \(mixer.hiddenApps.count)")
+                                ? L10n.s.mixerAllShown
+                                : "\(L10n.s.mixerHiddenCountLabel): \(mixer.hiddenApps.count)")
 
             if showListChooser {
                 ForEach(listChoices) { choice in
@@ -831,7 +829,7 @@ struct MixerOptionsControls: View {
     }
 
     private var inactiveAppsVisibilityToggle: some View {
-        let label = FeatureStrings.mixer(l10n.language).hideInactiveApps
+        let label = FeatureStrings.mixer.hideInactiveApps
         return HStack(spacing: 8) {
             Text(label)
                 .font(.system(size: 10))
@@ -848,7 +846,6 @@ struct MixerOptionsControls: View {
 
 /// The same output-switcher preferences in the menu panel and Settings.
 struct SoundOutputSwitcherControls: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var outputSwitcher = SoundOutputSwitcher.shared
     @AppStorage(DefaultsKey.soundOutputSwitcherEnabled)
@@ -857,7 +854,7 @@ struct SoundOutputSwitcherControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Toggle(l10n.s.soundOutputSwitcherEnable, isOn: $enabled)
+            Toggle(L10n.s.soundOutputSwitcherEnable, isOn: $enabled)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
                 .onChange(of: enabled) { _, isEnabled in
@@ -869,7 +866,7 @@ struct SoundOutputSwitcherControls: View {
                     outputSwitcher.syncWithPreferences()
                 }
 
-            Text(l10n.s.soundOutputSwitcherCaption)
+            Text(L10n.s.soundOutputSwitcherCaption)
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -881,20 +878,20 @@ struct SoundOutputSwitcherControls: View {
                     outputSwitcher.syncWithPreferences()
                 }
                 if outputSwitcher.registrationFailed {
-                    MixerMessage(text: l10n.s.shortcutUnavailable, systemImage: "keyboard.badge.ellipsis")
+                    MixerMessage(text: L10n.s.shortcutUnavailable, systemImage: "keyboard.badge.ellipsis")
                 }
                 if outputSwitcher.lastSwitchFailed {
-                    MixerMessage(text: l10n.s.soundOutputSwitcherNoAvailableSelection,
+                    MixerMessage(text: L10n.s.soundOutputSwitcherNoAvailableSelection,
                                  systemImage: "speaker.badge.exclamationmark")
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(l10n.s.soundOutputSwitcherDevices)
+                    Text(L10n.s.soundOutputSwitcherDevices)
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
 
                     if universalOutputDevices.isEmpty {
-                        MixerMessage(text: l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
+                        MixerMessage(text: L10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
                     } else {
                         ForEach(universalOutputDevices) { device in
                             Toggle(isOn: selectionBinding(for: device.uid)) {
@@ -922,7 +919,7 @@ struct SoundOutputSwitcherControls: View {
     }
 
     private func outputDeviceTitle(_ device: MixerOutputDevice) -> String {
-        device.isDefault ? "\(device.name) (\(l10n.s.mixerOutputCurrent))" : device.name
+        device.isDefault ? "\(device.name) (\(L10n.s.mixerOutputCurrent))" : device.name
     }
 
     private func selectionBinding(for uid: String) -> Binding<Bool> {
@@ -952,7 +949,6 @@ struct SoundOutputSwitcherControls: View {
 
 private struct MixerRow: View {
     @ObservedObject var mixer: AppVolumeMixer
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     let app: MixerApp
     let normalTint: Color
@@ -964,8 +960,8 @@ private struct MixerRow: View {
     let moveUp: (() -> Void)?
     let moveDown: (() -> Void)?
 
-    private var arrangementStrings: MixerFeatureStrings { FeatureStrings.mixer(l10n.language) }
-    private var sharingStrings: MixerScreenSharingStrings { .localized(l10n.language) }
+    private var arrangementStrings: MixerFeatureStrings { FeatureStrings.mixer }
+    private var sharingStrings: MixerScreenSharingStrings { FeatureStrings.mixerScreenSharing }
 
     /// Warm accent to flag the boost range, darkened in Light Mode for contrast.
     private var boostColor: Color { PanelMetricColor.orange(for: colorScheme) }
@@ -1027,7 +1023,7 @@ private struct MixerRow: View {
                 }
 
                 if app.isBypassed {
-                    Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : l10n.s.mixerBypassedCaption)
+                    Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : L10n.s.mixerBypassedCaption)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(app.supportsVolumeOverride ? nil : 2)
@@ -1073,7 +1069,7 @@ private struct MixerRow: View {
                                 .frame(width: 14)
                         }
                         .buttonStyle(.plain)
-                        .help(l10n.s.mixerResetTooltip)
+                        .help(L10n.s.mixerResetTooltip)
                         .opacity(isAtUnity ? 0 : 1)
                         .disabled(isAtUnity)
 
@@ -1097,7 +1093,7 @@ private struct MixerRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if app.outputDeviceUnavailable {
-                        Label(l10n.s.mixerOutputFallback, systemImage: "speaker.badge.exclamationmark")
+                        Label(L10n.s.mixerOutputFallback, systemImage: "speaker.badge.exclamationmark")
                             .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -1113,7 +1109,7 @@ private struct MixerRow: View {
             if app.persistenceID != nil {
                 arrangementActions
                 Divider()
-                Button(l10n.s.mixerHideFromList) {
+                Button(L10n.s.mixerHideFromList) {
                     mixer.hideFromList(app)
                 }
             }
@@ -1143,8 +1139,8 @@ private struct MixerRow: View {
     }
 
     private var outputPicker: some View {
-        Picker(l10n.s.mixerOutputTooltip, selection: outputSelectionBinding) {
-            Text(l10n.s.mixerOutputDefault)
+        Picker(L10n.s.mixerOutputTooltip, selection: outputSelectionBinding) {
+            Text(L10n.s.mixerOutputDefault)
                 .tag(MixerRoutingSupport.systemDefaultSelectionID)
             ForEach(mixer.outputDevices) { device in
                 Text(outputDeviceTitle(device))
@@ -1154,12 +1150,12 @@ private struct MixerRow: View {
                MixerRoutingSupport.needsUnavailableOutputRow(selectedUID: selected,
                                                              isUnavailable: app.outputDeviceUnavailable,
                                                              listedUIDs: mixer.outputDevices.map(\.uid)) {
-                Text(l10n.s.mixerOutputUnavailable)
+                Text(L10n.s.mixerOutputUnavailable)
                     .tag(selected)
             }
             if mixer.outputDevices.contains(where: { MixerRoutingSupport.isAirPlaySentinel($0.uid) }) {
                 Divider()
-                Text(l10n.s.mixerAirPlayChooseSpeaker)
+                Text(L10n.s.mixerAirPlayChooseSpeaker)
                     .tag(MixerRoutingSupport.airPlaySpeakerChoiceID)
             }
         }
@@ -1167,7 +1163,7 @@ private struct MixerRow: View {
         .pickerStyle(.menu)
         .controlSize(.small)
         .frame(width: 112)
-        .help(l10n.s.mixerOutputTooltip)
+        .help(L10n.s.mixerOutputTooltip)
     }
 
     private var outputSelectionBinding: Binding<String> {
@@ -1181,7 +1177,7 @@ private struct MixerRow: View {
     }
 
     private func outputDeviceTitle(_ device: MixerOutputDevice) -> String {
-        device.isDefault ? "\(device.name) (\(l10n.s.mixerOutputCurrent))" : device.name
+        device.isDefault ? "\(device.name) (\(L10n.s.mixerOutputCurrent))" : device.name
     }
 }
 

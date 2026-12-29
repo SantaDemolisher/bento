@@ -7,7 +7,6 @@ import SwiftUI
 /// to/from the battery. Rows that the hardware cannot report are simply hidden;
 /// a Mac that reports nothing shows a short note instead.
 struct PowerSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
@@ -26,7 +25,7 @@ struct PowerSection: View {
                 content(editing: false)
             }
         } else {
-            PanelSection(.power, title: l10n.s.powerSection, collapsible: collapsible,
+            PanelSection(.power, title: L10n.s.powerSection, collapsible: collapsible,
                          supportsEditing: true, resetAction: Block.resetPanelDefaults) { editing in
                 content(editing: editing)
             }
@@ -37,7 +36,7 @@ struct PowerSection: View {
     private func content(editing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PanelBlockList<Block, _>(editing: editing, fixed: batteryDetail ? Block.detailOrder : nil,
-                                     emptyText: l10n.s.powerUnavailable, hasContent: isReported) { block in
+                                     emptyText: L10n.s.powerUnavailable, hasContent: isReported) { block in
                 blockContent(block, editing: editing)
             }
         }
@@ -136,7 +135,7 @@ struct PowerSection: View {
         case .battery:
             if let flow = power?.batteryWatts {
                 row(block, MetricFormat.watts(abs(flow)), color: flow >= 0 ? green : .secondary,
-                    caption: flow == 0 ? "Idle" : (flow > 0 ? l10n.s.powerCharging : l10n.s.powerOnBattery),
+                    caption: flow == 0 ? "Idle" : (flow > 0 ? L10n.s.powerCharging : L10n.s.powerOnBattery),
                     icon: flow >= 0 ? block.symbol : "battery.50")
             }
         case .health:
@@ -147,7 +146,7 @@ struct PowerSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let health = power.healthPercent {
                         row(block, "\(Int(health.rounded()))%", color: PanelMetricColor.pink(for: colorScheme),
-                            caption: power.cycleCount.map { "\($0) \(l10n.s.powerCycles)" })
+                            caption: power.cycleCount.map { "\($0) \(L10n.s.powerCycles)" })
                     }
                     if !editing, let battery = power.battery {
                         BatteryPackDetails(telemetry: battery, cycles: power.cycleCount)
@@ -155,7 +154,7 @@ struct PowerSection: View {
                 }
             }
         case .remaining:
-            let strings = FeatureStrings.batteryTime(l10n.language)
+            let strings = FeatureStrings.batteryTime
             if let power, power.isCharging {
                 if let minutes = power.battery?.timeToFullMinutes,
                    let value = BatteryTimeSupport.formatted(seconds: Double(minutes) * 60) {
@@ -189,7 +188,7 @@ struct PowerSection: View {
 
     private var peripheralBatteryRows: some View {
         VStack(alignment: .leading, spacing: 5) {
-            PanelBlockHeader(title: l10n.s.monitorShowPeripheralBattery)
+            PanelBlockHeader(title: L10n.s.monitorShowPeripheralBattery)
             let devices = PeripheralBatterySupport.sorted(snapshot.peripheralBatteries)
             ForEach(devices.prefix(batteryDetail ? devices.count : 5)) { device in
                 HStack(spacing: 8) {
@@ -235,9 +234,9 @@ struct PowerSection: View {
 
     private func adapterCaption(_ power: PowerReading) -> String {
         if let rated = power.adapterMaxWatts {
-            return String(format: l10n.s.powerAdapterMaxFormat, MetricFormat.watts(rated))
+            return String(format: L10n.s.powerAdapterMaxFormat, MetricFormat.watts(rated))
         }
-        return l10n.s.powerPluggedIn
+        return L10n.s.powerPluggedIn
     }
 
     private func row(_ block: Block, _ value: String, color: Color = .secondary, caption: String? = nil,
@@ -269,7 +268,6 @@ struct PowerSection: View {
 }
 
 private struct EnergyAppsBreakdown: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
     @State private var expanded = false
@@ -285,7 +283,7 @@ private struct EnergyAppsBreakdown: View {
             DisclosureGroup(isExpanded: Binding(get: { expanded }, set: setExpanded)) {
                 Group {
                     if rows.isEmpty {
-                        Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
+                        Text(loading ? L10n.s.breakdownMeasuring : L10n.s.energyAppsIdle)
                             .foregroundStyle(.tertiary)
                     } else {
                         SignificantEnergyRows(rows: rows)
@@ -293,7 +291,7 @@ private struct EnergyAppsBreakdown: View {
                 }
                 .padding(.top, 4)
             } label: {
-                Text(l10n.s.energyAppsTitle)
+                Text(L10n.s.energyAppsTitle)
             }
         }
         .font(.system(size: 10.5))

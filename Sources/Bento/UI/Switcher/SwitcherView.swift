@@ -21,7 +21,6 @@ private func rounded(_ radius: CGFloat) -> RoundedRectangle {
 /// thumbnails, or a row of icons with the selected app's windows above it.
 struct SwitcherView: View {
     @EnvironmentObject private var switcher: AppSwitcher
-    @ObservedObject private var l10n = L10n.shared
     /// The entry whose close button was just pressed: that click must not
     /// also switch to the window.
     @State private var closingID: String?
@@ -64,7 +63,7 @@ struct SwitcherView: View {
     @ViewBuilder
     private var emptyState: some View {
         if switcher.searchQuery.isEmpty {
-            Text(l10n.s.switcherNoWindows)
+            Text(L10n.s.switcherNoWindows)
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -94,7 +93,7 @@ struct SwitcherView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 10, weight: .bold))
                     .fixedSize()
-                Text(switcher.searchQuery.isEmpty ? l10n.s.switcherSearchPin : switcher.searchQuery)
+                Text(switcher.searchQuery.isEmpty ? L10n.s.switcherSearchPin : switcher.searchQuery)
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -160,16 +159,16 @@ struct SwitcherView: View {
     private var shortcutHintBar: some View {
         HStack(spacing: 12) {
             if switcher.sessionScope == .allWindows {
-                shortcutHint(FeatureStrings.switcherShortcuts(l10n.language).allWindows,
+                shortcutHint(FeatureStrings.switcherShortcuts.allWindows,
                              switcher.sessionShortcut ?? GlobalShortcutRole.switcherAllWindows.savedShortcut)
             } else if usesWindowRow {
-                shortcutHint(l10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcher.savedShortcut)
+                shortcutHint(L10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcher.savedShortcut)
             } else {
-                shortcutHint(l10n.s.switcherShortcutHintApps, GlobalShortcutRole.switcher.savedShortcut)
+                shortcutHint(L10n.s.switcherShortcutHintApps, GlobalShortcutRole.switcher.savedShortcut)
                 Divider()
                     .frame(height: 16)
                     .overlay(Color.primary.opacity(0.18))
-                shortcutHint(l10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcherWindow.savedShortcut)
+                shortcutHint(L10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcherWindow.savedShortcut)
             }
         }
         .padding(.horizontal, 12)
@@ -463,14 +462,14 @@ struct RevealingScrollView<ID: Hashable, Content: View>: View {
 
 private extension SwitcherItem {
     /// The line under an app's name.
-    var detail: String? { windowDetail(noOpenWindow: L10n.shared.s.switcherNoOpenWindow) }
+    var detail: String? { windowDetail(noOpenWindow: L10n.s.switcherNoOpenWindow) }
 }
 
 private extension View {
     /// The selectable shape every entry sits on.
     func switcherTile(_ shape: some InsettableShape, for window: SwitcherItem, fill: Color, stroke: Color,
                       lineWidth: CGFloat, onCommit: @escaping () -> Void) -> some View {
-        let strings = L10n.shared.s
+        let strings = L10n.s
         return background(shape.fill(fill))
             .overlay(shape.strokeBorder(stroke, lineWidth: lineWidth))
             .contentShape(shape)
@@ -494,7 +493,7 @@ private struct SwitcherWindowTitleChip: View {
             if window.isOnHiddenSpace {
                 Image(systemName: "rectangle.stack").font(.system(size: 9, weight: .semibold))
             }
-            Text(window.windowLabel(noOpenWindow: L10n.shared.s.switcherNoOpenWindow))
+            Text(window.windowLabel(noOpenWindow: L10n.s.switcherNoOpenWindow))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -520,8 +519,8 @@ private struct SwitcherIconTile: View {
 
     /// An icon that stands for an app names no window.
     private var spokenApp: String {
-        [window.appName, window.isAppHidden ? L10n.shared.s.panelHiddenItem : nil,
-         windowCount == 1 && window.isOnHiddenSpace ? L10n.shared.s.switcherOtherDesktop : nil]
+        [window.appName, window.isAppHidden ? L10n.s.panelHiddenItem : nil,
+         windowCount == 1 && window.isOnHiddenSpace ? L10n.s.switcherOtherDesktop : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -649,7 +648,7 @@ private struct WindowCard: View {
                     // An app with no window has nothing to take a thumbnail of.
                     VStack(spacing: 9) {
                         SwitcherAppIcon(window: window, size: 84 * scale, badge: 22 * scale)
-                        Text(L10n.shared.s.switcherNoOpenWindow)
+                        Text(L10n.s.switcherNoOpenWindow)
                             .font(.system(size: 11 * scale, weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -851,7 +850,7 @@ private struct SwitcherCloseButton: View {
         .opacity(isShown ? 1 : 0)
         .animation(animates ? .easeOut(duration: 0.12) : nil, value: isShown)
         .allowsHitTesting(isShown)
-        .help(L10n.shared.s.dockPreviewCloseWindow)
-        .accessibilityLabel(L10n.shared.s.dockPreviewCloseWindow)
+        .help(L10n.s.dockPreviewCloseWindow)
+        .accessibilityLabel(L10n.s.dockPreviewCloseWindow)
     }
 }

@@ -39,7 +39,4 @@ struct ReminderStrings {
 
     func added(_ title: String) -> String { "Added “\(title)”" }
     func more(_ count: Int) -> String { "\(count) more" }
-
-    static func language(_: AppLanguage) -> ReminderStrings { ReminderStrings() }
-    static var current: ReminderStrings { language(L10n.shared.language) }
 }

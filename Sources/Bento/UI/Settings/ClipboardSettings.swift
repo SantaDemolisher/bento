@@ -22,9 +22,9 @@ struct ClipboardSettings: View {
     @AppStorage(DefaultsKey.clipboardAutoClearOnDelay) private var autoClearOnDelay = false
     @AppStorage(DefaultsKey.clipboardAutoClearDelay)
     private var autoClearDelay = Defaults.defaultClipboardAutoClearDelay
-    private let s = L10n.shared.s
-    private let text = FeatureStrings.clipboard(L10n.shared.language)
-    private let retentionText = FeatureStrings.clipboardRetention(L10n.shared.language)
+    private let s = L10n.s
+    private let text = FeatureStrings.clipboard
+    private let retentionText = FeatureStrings.clipboardRetention
 
     var body: some View {
         Form {
@@ -123,7 +123,7 @@ struct ClipboardSettings: View {
                     .disabled(!enabled)
                 Caption(text.skipSensitiveCaption)
                 // The apps the history never saves from (issue #423).
-                AppBundleList(FeatureStrings.clipboardIgnoredApps(L10n.shared.language), bundleIDs: ignored.apps,
+                AppBundleList(FeatureStrings.clipboardIgnoredApps, bundleIDs: ignored.apps,
                               onAdd: ignored.add, onRemove: ignored.remove)
                     .disabled(!enabled)
             }

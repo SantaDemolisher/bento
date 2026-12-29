@@ -44,11 +44,8 @@ enum CommandBarSystemSettingsSupport {
 
     /// The words a pane answers to, out of the index Apple ships beside it.
     ///
-    /// This is the part that IS translated: the pane names macOS resolves are
-    /// English whatever the Mac speaks, but every pane carries a `.searchTerms`
-    /// file per language holding the words its own settings are searched by.
-    /// Reading those in the app's language is what lets "impresora" find
-    /// Printers & Scanners on a Mac that only ever says "Printers & Scanners".
+    /// Every pane carries a `.searchTerms` file holding the words its own
+    /// settings are searched by.
     /// The file groups its strings under one key per section of the pane, and
     /// the names of those keys are the pane's own business: Appearance calls
     /// its only one "Main", Displays ships six. So every top-level group is
@@ -80,7 +77,7 @@ enum CommandBarSystemSettingsSupport {
     }
 
     /// The old preference pane a Settings pane grew out of, when it says so.
-    /// Several panes keep their translated index words only in that older
+    /// Several panes keep their index words only in that older
     /// bundle, and it is named right there in the newer one.
     static func legacyPaneName(info: [String: Any]) -> String? {
         guard let attributes = info["EXAppExtensionAttributes"] as? [String: Any],
@@ -90,9 +87,4 @@ enum CommandBarSystemSettingsSupport {
         else { return nil }
         return name
     }
-
-    /// The folder Apple files a language's resources under. Their names are
-    /// not the language tags the app uses, and the two Chinese variants are
-    /// the pair that would silently fall back to English if this guessed.
-    static func resourceFolder(for language: AppLanguage) -> String { "en" }
 }

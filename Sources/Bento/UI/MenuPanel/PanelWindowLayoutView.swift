@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct PanelWindowLayoutView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = WindowLayoutService.shared
     @AppStorage(DefaultsKey.windowLayoutShortcutsEnabled) private var shortcutsEnabled = true
@@ -20,7 +19,7 @@ struct PanelWindowLayoutView: View {
     var onClose: () -> Void
 
     private var text: WindowLayoutFeatureStrings {
-        FeatureStrings.windowLayout(l10n.language)
+        FeatureStrings.windowLayout
     }
 
     private let columns = [
@@ -87,10 +86,10 @@ struct PanelWindowLayoutView: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .help(l10n.s.menuSettings)
-            .accessibilityLabel(l10n.s.menuSettings)
-            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
-            .accessibilityLabel(l10n.s.menuClose)
+            .help(L10n.s.menuSettings)
+            .accessibilityLabel(L10n.s.menuSettings)
+            PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
+            .accessibilityLabel(L10n.s.menuClose)
         }
     }
 
@@ -121,7 +120,7 @@ struct PanelWindowLayoutView: View {
                 WindowEdgeSnapZonePicker(disabledZonesStorage: $edgeSnapDisabledZones,
                                          zoneActionsStorage: $edgeSnapZoneActions,
                                          text: text,
-                                         resetTitle: l10n.s.shortcutReset,
+                                         resetTitle: L10n.s.shortcutReset,
                                          compact: true)
                     .onChange(of: edgeSnapDisabledZones) { _, _ in
                         WindowLayoutService.shared.syncWithPreferences()

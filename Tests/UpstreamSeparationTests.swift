@@ -163,12 +163,10 @@ enum UpstreamSeparationTests {
             suite.expect(FileManager.default.fileExists(atPath: ".github/ISSUE_TEMPLATE/\(form.rawValue)"),
                          "\(form.rawValue) is a form the repository has")
         }
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.feedback(language)
-            for text in [strings.sectionCaption, strings.publicNote] {
-                suite.expect(text.contains("GitHub") && text.contains("public"),
-                             "people learn that feedback opens GitHub and is public (\(language.rawValue))")
-            }
+        let strings = FeatureStrings.feedback
+        for text in [strings.sectionCaption, strings.publicNote] {
+            suite.expect(text.contains("GitHub") && text.contains("public"),
+                         "people learn that feedback opens GitHub and is public")
         }
     }
 

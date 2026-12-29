@@ -78,11 +78,7 @@ enum NotchPresentationRefreshContract {
         static func current() -> Self { Self() }
     }
     enum FeatureStrings {
-        static func notch(_ language: Int) -> (collapse: String, open: String) { ("Close", "Open") }
-    }
-    enum L10n {
-        static let shared = SelfValue()
-        struct SelfValue { let language = 0 }
+        static let notch = (collapse: "Close", open: "Open")
     }
     final class Panel {
         var isVisible = true

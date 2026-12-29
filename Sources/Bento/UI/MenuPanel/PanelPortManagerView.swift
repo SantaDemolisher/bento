@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct PanelPortManagerView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = PortManagerService.shared
     @Environment(\.notchPresentation) private var inNotch
     @State private var pending: PortManagerEntry?
@@ -12,7 +11,7 @@ struct PanelPortManagerView: View {
 
     var onClose: () -> Void
 
-    private var strings: PortManagerFeatureStrings { FeatureStrings.portManager(l10n.language) }
+    private var strings: PortManagerFeatureStrings { FeatureStrings.portManager }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,7 +34,7 @@ struct PanelPortManagerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .alert(pending.map { String(format: strings.terminateFormat, $0.processName) } ?? "",
                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
-            Button(l10n.s.uninstallerCancel, role: .cancel) { pending = nil }
+            Button(L10n.s.uninstallerCancel, role: .cancel) { pending = nil }
             Button(force ? strings.forceKill : strings.kill, role: .destructive) {
                 if let pending { service.terminate(pending, force: force) }
                 pending = nil
@@ -61,9 +60,9 @@ struct PanelPortManagerView: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .help(l10n.s.menuSettings)
-            .accessibilityLabel(l10n.s.menuSettings)
-            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
+            .help(L10n.s.menuSettings)
+            .accessibilityLabel(L10n.s.menuSettings)
+            PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
         }
     }
 
@@ -196,7 +195,7 @@ struct PanelPortManagerView: View {
         .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .contextMenu {
-            PortManagerRowActions(entry: entry, language: l10n.language)
+            PortManagerRowActions(entry: entry)
         }
     }
 
@@ -211,7 +210,7 @@ struct PanelPortManagerView: View {
             guard NSAlert.confirmAboveIsland(String(format: strings.terminateFormat, entry.processName),
                                              message: String(format: strings.terminateMessageFormat, entry.port, entry.pid),
                                              action: force ? strings.forceKill : strings.kill, destructive: true,
-                                             cancel: l10n.s.uninstallerCancel) else { return }
+                                             cancel: L10n.s.uninstallerCancel) else { return }
             service.terminate(entry, force: force)
         }
     }

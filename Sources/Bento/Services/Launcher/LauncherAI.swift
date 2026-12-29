@@ -391,7 +391,7 @@ final class LauncherChatSession: ObservableObject {
         return modelName
     }
 
-    var errorMessage: String? { failure?.message(FeatureStrings.launcher(L10n.shared.language)) }
+    var errorMessage: String? { failure?.message(FeatureStrings.launcher) }
 
     func send(_ text: String, displayAs label: String? = nil) {
         stop()
@@ -481,7 +481,7 @@ final class LauncherChatSession: ObservableObject {
     /// The first pastes and the second copies, for Return and ⌘Return.
     var actions: [CommandBarService.RowAction] {
         guard let answer = finishedAnswer, !answer.isEmpty else { return otherWays }
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         return [
             CommandBarService.RowAction(id: "paste", title: text.actionPaste,
                                         symbolName: "doc.on.clipboard") { [margins] in
@@ -497,7 +497,7 @@ final class LauncherChatSession: ObservableObject {
     /// These only run when picked by name, never from a key.
     var otherWays: [CommandBarService.RowAction] {
         guard !streaming else { return [] }
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let settings = failure == .apple(.off)
             ? [CommandBarService.RowAction(id: "settings", title: text.aiOpenAppleSettings, symbolName: "gear") {
                 LauncherActions.open(AppleModel.settingsURL)

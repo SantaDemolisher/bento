@@ -220,14 +220,6 @@ struct ScreenshotFeatureStrings {
     }
 }
 
-extension FeatureStrings {
-    static func screenshot(_ language: AppLanguage) -> ScreenshotFeatureStrings { .enUS }
-}
-
-extension ScreenshotFeatureStrings {
-    static let enUS = ScreenshotFeatureStrings()
-}
-
 extension ScreenshotFeatureStrings {
     func blurStyleTitle(_ style: ScreenshotSupport.BlurStyleID) -> String {
         switch style {

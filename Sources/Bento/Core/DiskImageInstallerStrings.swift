@@ -25,11 +25,3 @@ struct DiskImageInstallerStrings {
     let installedKeptDownloadBodyFormat = "%@ is ready in %@. The disk image was ejected and its download kept."
     let installingFormat = "Installing %@…"
 }
-
-extension FeatureStrings {
-    static func diskImageInstaller(_ language: AppLanguage) -> DiskImageInstallerStrings { .enUS }
-}
-
-extension DiskImageInstallerStrings {
-    static let enUS = DiskImageInstallerStrings()
-}

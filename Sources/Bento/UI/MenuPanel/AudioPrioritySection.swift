@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 /// is a complete ordered list of discovered devices, and its position is the
 /// priority used by automatic selection.
 struct AudioPriorityDisclosure: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var priority = AudioPriorityService.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var inputManager = AudioInputDeviceManager.shared
@@ -32,7 +31,7 @@ struct AudioPriorityDisclosure: View {
                         Image(systemName: "list.number")
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        Text(l10n.s.audioPrioritySection)
+                        Text(L10n.s.audioPrioritySection)
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -49,7 +48,7 @@ struct AudioPriorityDisclosure: View {
 
             if expanded {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(l10n.s.audioPriorityCaption)
+                    Text(L10n.s.audioPriorityCaption)
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -66,16 +65,16 @@ struct AudioPriorityDisclosure: View {
 
     private var outputPrioritySubsection: some View {
         VStack(alignment: .leading, spacing: 5) {
-            priorityHeader(title: l10n.s.audioPriorityOutputList,
+            priorityHeader(title: L10n.s.audioPriorityOutputList,
                            systemImage: "speaker.wave.2.fill",
                            enabled: outputPriorityEnabledBinding,
-                           help: l10n.s.audioPriorityOutputEnable)
+                           help: L10n.s.audioPriorityOutputEnable)
             PriorityDeviceList(
                 priorityUIDs: priority.outputPriorityUIDs,
                 isAvailable: priority.isOutputAvailable,
                 displayName: priority.displayName,
                 currentUID: mixer.currentOutputDeviceUID,
-                emptyText: l10n.s.mixerSystemOutputNoDevices,
+                emptyText: L10n.s.mixerSystemOutputNoDevices,
                 onMove: { priority.setOutputPriorityUIDs($0) },
                 onRemove: { priority.removeOutputPriorityUID($0) })
         }
@@ -103,16 +102,16 @@ struct AudioPriorityDisclosure: View {
 
     private var inputPrioritySubsection: some View {
         VStack(alignment: .leading, spacing: 5) {
-            priorityHeader(title: l10n.s.audioPriorityInputList,
+            priorityHeader(title: L10n.s.audioPriorityInputList,
                            systemImage: "mic.fill",
                            enabled: inputPriorityEnabledBinding,
-                           help: l10n.s.audioPriorityInputEnable)
+                           help: L10n.s.audioPriorityInputEnable)
             PriorityDeviceList(
                 priorityUIDs: priority.inputPriorityUIDs,
                 isAvailable: priority.isInputAvailable,
                 displayName: priority.displayName,
                 currentUID: inputManager.currentInputDeviceUID,
-                emptyText: l10n.s.mixerInputNoDevices,
+                emptyText: L10n.s.mixerInputNoDevices,
                 onMove: { priority.setInputPriorityUIDs($0) },
                 onRemove: { priority.removeInputPriorityUID($0) })
         }
@@ -140,7 +139,6 @@ struct AudioPriorityDisclosure: View {
 /// button. The visible control is a drag handle, and VoiceOver gets matching
 /// move actions.
 private struct PriorityDeviceList: View {
-    @ObservedObject private var l10n = L10n.shared
     let priorityUIDs: [String]
     let isAvailable: (String) -> Bool
     let displayName: (String) -> String?
@@ -188,14 +186,14 @@ private struct PriorityDeviceList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(available ? .primary : .secondary)
                     if isCurrent {
-                        Text(l10n.s.audioPriorityCurrent)
+                        Text(L10n.s.audioPriorityCurrent)
                             .font(.system(size: 9))
                             .foregroundStyle(Color.accentColor)
                             .fixedSize()
                     }
                 }
                 if !available {
-                    Text(l10n.s.audioPriorityUnavailable)
+                    Text(L10n.s.audioPriorityUnavailable)
                         .font(.system(size: 9))
                         .foregroundStyle(.orange)
                         .lineLimit(1)
@@ -214,8 +212,8 @@ private struct PriorityDeviceList: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(l10n.s.audioPriorityRemove)
-                .accessibilityLabel(l10n.s.audioPriorityRemove)
+                .help(L10n.s.audioPriorityRemove)
+                .accessibilityLabel(L10n.s.audioPriorityRemove)
                 .accessibilityValue(name)
             }
 
@@ -253,15 +251,15 @@ private struct PriorityDeviceList: View {
                 .background(.regularMaterial,
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .accessibilityAction(named: Text(l10n.s.audioPriorityMoveUp)) {
+        .accessibilityAction(named: Text(L10n.s.audioPriorityMoveUp)) {
             move(uid, by: -1)
         }
-        .accessibilityAction(named: Text(l10n.s.audioPriorityMoveDown)) {
+        .accessibilityAction(named: Text(L10n.s.audioPriorityMoveDown)) {
             move(uid, by: 1)
         }
         .contextMenu {
             if !available {
-                Button(l10n.s.audioPriorityRemove) { onRemove(uid) }
+                Button(L10n.s.audioPriorityRemove) { onRemove(uid) }
             }
         }
         .onDrop(of: [UTType.text],
@@ -313,11 +311,10 @@ private struct PriorityDeviceDropDelegate: DropDelegate {
 /// Volume mixer is not. The complete ordered lists are the control surface;
 /// manual Output/Microphone pickers remain part of Volume mixer.
 struct AudioPrioritySection: View {
-    @ObservedObject private var l10n = L10n.shared
     var collapsible = true
 
     var body: some View {
-        PanelSection(.mixer, title: l10n.s.audioPrioritySection, collapsible: collapsible) {
+        PanelSection(.mixer, title: L10n.s.audioPrioritySection, collapsible: collapsible) {
             AudioPriorityDisclosure(initiallyExpanded: true, showsHeader: false)
                 .panelCard()
         }

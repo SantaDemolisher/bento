@@ -16,10 +16,10 @@ struct QuickToolsSettings: View {
     @AppStorage(DefaultsKey.scratchpadRetention) private var scratchpadRetention = ScratchpadRetention.never
     @AppStorage(DefaultsKey.scratchpadBackgroundOpacity) private var scratchpadBackgroundOpacity = 0.0
     @AppStorage(DefaultsKey.scratchpadTextSize) private var scratchpadTextSize = ScratchpadSupport.defaultTextSize
-    private let s = L10n.shared.s
-    private let toggleText = FeatureStrings.quickToggles(L10n.shared.language)
-    private let cameraText = FeatureStrings.cameraPreview(L10n.shared.language)
-    private let padText = FeatureStrings.scratchpad(L10n.shared.language)
+    private let s = L10n.s
+    private let toggleText = FeatureStrings.quickToggles
+    private let cameraText = FeatureStrings.cameraPreview
+    private let padText = FeatureStrings.scratchpad
 
     var body: some View {
         Form {
@@ -59,7 +59,7 @@ struct QuickToolsSettings: View {
             action(colorScheme == .dark ? toggleText.darkModeToLight : toggleText.darkModeToDark,
                    colorScheme == .dark ? "sun.max.fill" : "moon.fill") { quickToggles.toggleDarkMode() }
             if let lightOn = brightness.keyboardLightEnabled {
-                let title = FeatureStrings.brightness(L10n.shared.language).keyboardLight
+                let title = FeatureStrings.brightness.keyboardLight
                 let level = Double(brightness.keyboardLightLevel ?? 0)
                 Toggle(isOn: Binding(get: { lightOn }, set: brightness.setKeyboardLightEnabled)) {
                     Label(title, systemImage: "keyboard")
@@ -147,7 +147,7 @@ struct QuickToolsSettings: View {
     }
 
     private var wallpaper: some View {
-        let text = FeatureStrings.wallpaper(L10n.shared.language)
+        let text = FeatureStrings.wallpaper
         let service = WallpaperService.shared
         return Section(text.pageTitle) {
             Toggle(text.applyAllDisplays, isOn: Binding(get: { service.applyAllDisplays },

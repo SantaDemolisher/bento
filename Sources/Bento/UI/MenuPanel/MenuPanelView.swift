@@ -62,7 +62,6 @@ struct MenuPanelView: View {
     var overviewFixture: [PanelOverviewRow]? = nil
     /// Bento: compact — fixed tabs for offscreen snapshots of the navigation.
     var navigationFixture: [PanelSectionID]? = nil
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -496,8 +495,8 @@ struct MenuPanelView: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isActive ? navigationActiveFill(id) : Color.clear)
         )
-        .help(id.title(l10n.s))
-        .accessibilityLabel(id.title(l10n.s))
+        .help(id.title(L10n.s))
+        .accessibilityLabel(id.title(L10n.s))
         .accessibilityAddTraits(isActive ? .isSelected : [])
         // Bento: pin — a tab with a menu bar readout drags onto the bar.
         .menuBarPinSource(MenuBarPinSupport.primaryPin(forSection: id.rawValue, isOffered: menuBarPins.isOffered),
@@ -531,7 +530,7 @@ struct MenuPanelView: View {
                     .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
             )
 
-            Label(kind.title(l10n.s), systemImage: kind.symbolName)
+            Label(kind.title(L10n.s), systemImage: kind.symbolName)
                 .font(.system(size: 12.5, weight: .semibold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -555,7 +554,7 @@ struct MenuPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            footerButton(l10n.s.panelSettings,
+            footerButton(L10n.s.panelSettings,
                          systemImage: "gearshape",
                          horizontalPadding: 7) {
                 // Bento: settingslinks — what is on screen, not General.
@@ -567,7 +566,7 @@ struct MenuPanelView: View {
                 Button("General Settings…") { openSettings(FeatureSettingsDestination(.general)) }
             }
 
-            footerButton(l10n.s.panelQuit,
+            footerButton(L10n.s.panelQuit,
                          systemImage: "power",
                          horizontalPadding: 7) {
                 NSApp.terminate(nil)
@@ -628,7 +627,6 @@ struct MenuPanelView: View {
 private struct MenuPanelHeader: View {
     var showsGlance = true
     @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         ZStack {
@@ -642,7 +640,7 @@ private struct MenuPanelHeader: View {
 
             if AppInfo.isBeta {
                 HStack {
-                    Text(l10n.s.betaBadgeLabel.uppercased())
+                    Text(L10n.s.betaBadgeLabel.uppercased())
                         .font(.system(size: 9, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -652,7 +650,7 @@ private struct MenuPanelHeader: View {
 
                     Spacer()
 
-                    let feedback = FeatureStrings.feedback(l10n.language)
+                    let feedback = FeatureStrings.feedback
                     Menu {
                         IssueFormMenuItems(strings: feedback)
                     } label: {
@@ -835,7 +833,6 @@ private extension UpdateService.State {
 /// Discreet "update available" row shown above everything when a newer release
 /// is found. Tapping it installs the update (which quits and relaunches).
 struct UpdateBanner: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
 
     var body: some View {
@@ -852,18 +849,18 @@ struct UpdateBanner: View {
                         .font(.system(size: 16))
                         .foregroundStyle(.white)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(l10n.s.updateBannerTitle)
+                        Text(L10n.s.updateBannerTitle)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.white)
                         // The title above already says an update is waiting,
                         // so this line carries the version instead of saying
                         // the same words a second time.
-                        Text("\(l10n.s.versionPrefix) \(version)")
+                        Text("\(L10n.s.versionPrefix) \(version)")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer()
-                    Text(l10n.s.updateBannerAction)
+                    Text(L10n.s.updateBannerAction)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(tintColor)
                         .padding(.horizontal, 10)
@@ -879,9 +876,9 @@ struct UpdateBanner: View {
             }
             .buttonStyle(.plain)
         case let .downloading(progress):
-            progressRow(l10n.s.updateDownloading, fraction: progress)
+            progressRow(L10n.s.updateDownloading, fraction: progress)
         case .installing:
-            progressRow(l10n.s.updateInstalling)
+            progressRow(L10n.s.updateInstalling)
         default:
             EmptyView()
         }
@@ -918,7 +915,6 @@ struct UpdateBanner: View {
 // MARK: - Keep awake
 
 struct KeepAwakeCard: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.defaultDuration) private var defaultDuration: Int = 0
@@ -955,7 +951,7 @@ struct KeepAwakeCard: View {
     var body: some View {
         // The collapsible header supplies the "Keep awake" title, so the card's
         // first row is just the live status and the on/off switch.
-        PanelSection(.keepAwake, title: l10n.s.keepAwakeTitle, collapsible: collapsible) {
+        PanelSection(.keepAwake, title: L10n.s.keepAwakeTitle, collapsible: collapsible) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     if awake.isActive, awake.endDate != nil {
@@ -969,7 +965,7 @@ struct KeepAwakeCard: View {
                         Spacer(minLength: 4)
                         HStack(spacing: 4) {
                             ForEach([15, 30, 60], id: \.self) { minutes in
-                                Button("+" + DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language)) {
+                                Button("+" + DurationPicker.shortTitle(for: minutes, L10n.s)) {
                                     awake.extend(minutes: minutes)
                                 }
                                 .buttonStyle(KeepAwakeChipStyle())
@@ -982,7 +978,7 @@ struct KeepAwakeCard: View {
                         statusLine
                         Spacer(minLength: 4)
                     }
-                    Toggle(l10n.s.keepAwakeTitle, isOn: activeBinding)
+                    Toggle(L10n.s.keepAwakeTitle, isOn: activeBinding)
                         .toggleStyle(.switch)
                         .labelsHidden()
                 }
@@ -1027,7 +1023,7 @@ struct KeepAwakeCard: View {
 
                 Divider()
 
-                optionRow(title: l10n.s.clamshellTitle,
+                optionRow(title: L10n.s.clamshellTitle,
                           caption: clamshellCaption,
                           isOn: $awake.clamshellPreferred,
                           disabled: awake.clamshellSetupInProgress,
@@ -1055,20 +1051,20 @@ struct KeepAwakeCard: View {
             )
             compactOptionToggle(
                 icon: "play.circle",
-                title: l10n.s.keepAwakeAutoStart,
+                title: L10n.s.keepAwakeAutoStart,
                 isOn: $keepAwakeAutoStart
             )
             automationDisclosure
             compactOptionToggle(
                 icon: "cursorarrow.motionlines",
-                title: l10n.s.keepAwakeMouseJiggle,
+                title: L10n.s.keepAwakeMouseJiggle,
                 isOn: $keepAwakeMouseJiggle,
                 errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
             )
             if keepAwakeMouseJiggle {
                 mouseJiggleIntervalRow
                 if mouseJiggleNeedsAccessibility {
-                    Button(l10n.s.permissionRequest) {
+                    Button(L10n.s.permissionRequest) {
                         grantAccessibility()
                     }
                     .buttonStyle(.bordered)
@@ -1187,7 +1183,7 @@ struct KeepAwakeCard: View {
 
     private var mouseJiggleIntervalRow: some View {
         HStack(spacing: 8) {
-            Text(l10n.s.keepAwakeMouseJiggleInterval)
+            Text(L10n.s.keepAwakeMouseJiggleInterval)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
@@ -1201,8 +1197,8 @@ struct KeepAwakeCard: View {
 
     private var mouseJiggleCaption: String {
         mouseJiggleNeedsAccessibility
-            ? "\(l10n.s.permissionRequired): \(l10n.s.permissionAccessibility)"
-            : l10n.s.keepAwakeMouseJiggleCaption
+            ? "\(L10n.s.permissionRequired): \(L10n.s.permissionAccessibility)"
+            : L10n.s.keepAwakeMouseJiggleCaption
     }
 
     private var statusLine: some View {
@@ -1212,13 +1208,13 @@ struct KeepAwakeCard: View {
                     Text(awake.automationStatus)
                 } else if let end = awake.endDate {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text("\(l10n.s.keepAwakeEndsIn) \(Self.remainingText(until: end))")
+                        Text("\(L10n.s.keepAwakeEndsIn) \(Self.remainingText(until: end))")
                     }
                 } else {
-                    Text(l10n.s.keepAwakeUntilDisabled)
+                    Text(L10n.s.keepAwakeUntilDisabled)
                 }
             } else {
-                Text(l10n.s.keepAwakeNormalRules)
+                Text(L10n.s.keepAwakeNormalRules)
             }
         }
         .font(.system(size: 11))
@@ -1237,7 +1233,7 @@ struct KeepAwakeCard: View {
             // Every timed chip reserves "0:00:00", so ViewThatFits measures the
             // countdown and neither a start nor an extend can overflow the row.
             ZStack {
-                Text(DurationPicker.shortTitle(for: minutes, l10n.s, l10n.language))
+                Text(DurationPicker.shortTitle(for: minutes, L10n.s))
                 if minutes > 0 {
                     Text("0:00:00").hidden()
                 }
@@ -1253,7 +1249,7 @@ struct KeepAwakeCard: View {
                 }
         }
         .buttonStyle(KeepAwakeChipStyle(isSelected: selected))
-        .accessibilityLabel(DurationPicker.title(for: minutes, l10n.s))
+        .accessibilityLabel(DurationPicker.title(for: minutes, L10n.s))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -1281,39 +1277,33 @@ struct KeepAwakeCard: View {
     }
 
     private func batteryNote(_ percent: Int) -> String {
-        switch l10n.language {
-        case .enUS: return "Battery at \(percent)%. Plug in or lower the battery limit to start"
-        }
+        "Battery at \(percent)%. Plug in or lower the battery limit to start"
     }
 
-    private var chipHint: String {
-        switch l10n.language {
-        case .enUS: return "Click a chip to start. Click it again to stop"
-        }
-    }
+    private var chipHint: String { "Click a chip to start. Click it again to stop" }
 
     private var automationStrings: KeepAwakeAutomationStrings {
-        FeatureStrings.keepAwakeAutomation(l10n.language)
+        FeatureStrings.keepAwakeAutomation
     }
 
     private var displaySleepStrings: KeepAwakeDisplaySleepStrings {
-        FeatureStrings.keepAwakeDisplaySleep(l10n.language)
+        FeatureStrings.keepAwakeDisplaySleep
     }
 
     private var clamshellCaption: String {
         if awake.clamshellSetupInProgress {
-            return l10n.s.configuring
+            return L10n.s.configuring
         }
         if awake.clamshellSetupFailed {
-            return l10n.s.sudoersFailed
+            return L10n.s.sudoersFailed
         }
         if awake.clamshellActive {
-            return l10n.s.clamshellOnCaption
+            return L10n.s.clamshellOnCaption
         }
         if awake.clamshellPreferred {
-            return l10n.s.clamshellNeedsSession
+            return L10n.s.clamshellNeedsSession
         }
-        return awake.passwordlessClamshell ? l10n.s.clamshellReady : l10n.s.clamshellNeedsPassword
+        return awake.passwordlessClamshell ? L10n.s.clamshellReady : L10n.s.clamshellNeedsPassword
     }
 
     private var activeBinding: Binding<Bool> {
@@ -1391,11 +1381,11 @@ enum DurationPicker {
     }
 
     /// Chip-sized label ("15m", "1h" in English), localized by Foundation.
-    static func shortTitle(for minutes: Int, _ s: Strings, _ language: AppLanguage) -> String {
+    static func shortTitle(for minutes: Int, _ s: Strings) -> String {
         guard minutes > 0 else { return "∞" }
         let formatter = DateComponentsFormatter()
         var calendar = Calendar.current
-        calendar.locale = Locale(identifier: language.rawValue)
+        calendar.locale = Locale.english
         formatter.calendar = calendar
         formatter.unitsStyle = .abbreviated
         formatter.allowedUnits = [.hour, .minute]

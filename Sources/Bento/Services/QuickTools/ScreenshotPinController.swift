@@ -70,7 +70,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
     private let scale: CGFloat
     private unowned let controller: ScreenshotPinController
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(L10n.shared.language)
+        FeatureStrings.screenshot
     }
 
     init(image: CGImage, scale: CGFloat, controller: ScreenshotPinController) {
@@ -204,7 +204,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
         required init?(coder: NSCoder) { nil }
 
         private var strings: ScreenshotFeatureStrings {
-            FeatureStrings.screenshot(L10n.shared.language)
+            FeatureStrings.screenshot
         }
 
         override func mouseDown(with event: NSEvent) {
@@ -248,7 +248,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
             menu.addItem(clickThrough)
             menu.addItem(.separator())
 
-            menu.addItem(withTitle: L10n.shared.s.menuClose,
+            menu.addItem(withTitle: L10n.s.menuClose,
                          action: #selector(menuClose), keyEquivalent: "").target = self
             menu.addItem(withTitle: strings.pinCloseAll,
                          action: #selector(menuCloseAll), keyEquivalent: "").target = self

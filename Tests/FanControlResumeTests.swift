@@ -444,7 +444,6 @@ enum FanControlResumeContract {
         suite.expect(service.applied.isEmpty && service.proxy.statusReads == 1 && service.proxy.restores == 0,
                      "without resume, waking only refreshes a visible panel")
 
-
         let retryableRefusal = FanControlResponse.failure(.controlFailed, retryableApply: true)
         // A resume can fail for a moment right after a wake, before the fans and sensors answer
         // again.
@@ -929,7 +928,7 @@ enum FanControlResumeContract {
                               styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.contentView = nil; window.close() }
-        let strings = FanControlFeatureStrings.enUS
+        let strings = FeatureStrings.fanControl
         func texts(_ node: AnyObject) -> [(id: String?, text: String)] {
             let value = NSSelectorFromString("accessibilityValue")
             if node.accessibilityRole?() == .staticText, let object = node as? NSObject,
@@ -1255,7 +1254,7 @@ enum FanControlResumeContract {
                                                          poll: () -> Void) {
         let service = Service.shared
         let defaults = UserDefaults.standard
-        let strings = FanControlFeatureStrings.enUS
+        let strings = FeatureStrings.fanControl
         let manual = FanControlConfiguration.manual(level: 65)
         let controller = FanControlRecoveryContract.Controller()
         controller.isCooling = false
@@ -2193,7 +2192,7 @@ enum FanControlResumeContract {
         let connection = service.connection
         let reading = FanControlTemperatureReading(source: .hottestSoC, celsius: 60)
         let curve = FanControlConfiguration.curve([FanControlConfiguration.defaultCurve])
-        let strings = FanControlFeatureStrings.enUS
+        let strings = FeatureStrings.fanControl
         let defaults = UserDefaults.standard
         defaults.set(FanControlMode.curve.rawValue, forKey: DefaultsKey.fanControlMode)
         helper.hardware?.temperatures = [reading]
@@ -2268,7 +2267,7 @@ enum FanControlResumeContract {
                                                             poll: () -> Void) {
         let service = Service.shared
         let defaults = UserDefaults.standard
-        let strings = FanControlFeatureStrings.enUS
+        let strings = FeatureStrings.fanControl
         let controller = FanControlRecoveryContract.Controller()
         controller.isCooling = false
         controller.owner = nil
@@ -2374,7 +2373,7 @@ enum FanControlResumeContract {
                                                       poll: () -> Void) {
         let service = Service.shared
         let defaults = UserDefaults.standard
-        let strings = FanControlFeatureStrings.enUS
+        let strings = FeatureStrings.fanControl
         let manual = FanControlConfiguration.manual(level: 65)
         let controller = FanControlRecoveryContract.Controller()
         controller.isCooling = false
@@ -2459,7 +2458,7 @@ enum FanControlResumeContract {
                                                     expect: (String, String?, String) -> Void,
                                                     poll: () -> Void) {
         let service = Service.shared
-        let strings = FanControlFeatureStrings.enUS
+        let strings = FeatureStrings.fanControl
         let controller = FanControlRecoveryContract.Controller()
         let curve = FanControlConfiguration.curve([FanControlConfiguration.defaultCurve])
         controller.activeConfiguration = curve

@@ -7,7 +7,6 @@ import SwiftUI
 /// Claude Code session tracking under the AI page: the hooks Bento adds to
 /// Claude Code, only on an explicit click, and which session changes alert.
 struct AgentSessionSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var center = AgentSessionCenter.shared
     @AppStorage(DefaultsKey.agentSessionsAnswer) private var answer = false
     @State private var muted: [String] = []
@@ -15,7 +14,7 @@ struct AgentSessionSettings: View {
     @State private var failure: String?
     @State private var backup: URL?
 
-    private var text: AgentSessionStrings { AgentSessionStrings.language(l10n.language) }
+    private var text: AgentSessionStrings { FeatureStrings.agentSessions }
     private var status: AgentHookInstaller.Status { center.hookStatus }
 
     var body: some View {

@@ -12,7 +12,6 @@ struct NotchKeepAwakeStrip: View {
     /// another display's when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var awake = KeepAwakeManager.shared
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         // Ending a session clears its end before the strip has left.
@@ -51,7 +50,7 @@ struct NotchKeepAwakeStrip: View {
                     if wing >= 42 {
                         if let end {
                             reading(NotchKeepAwakeSupport.compactText(
-                                until: end, now: now, locale: Locale(identifier: l10n.language.rawValue)), size: textSize)
+                                until: end, now: now, locale: Locale.english), size: textSize)
                         } else {
                             Image(systemName: NotchKeepAwakeSupport.openSymbol)
                                 .font(.system(size: textSize, weight: .medium))
@@ -67,13 +66,13 @@ struct NotchKeepAwakeStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(Self.status(end: end, language: l10n.language))
+        .help(Self.status(end: end))
         .padding(.horizontal, geometry.compactActivityHorizontalPadding)
         .padding(.top, geometry.compactActivityTopPadding)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(l10n.s.keepAwakeTitle)
-        .accessibilityValue(Self.status(end: end, language: l10n.language))
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityLabel(L10n.s.keepAwakeTitle)
+        .accessibilityValue(Self.status(end: end))
+        .accessibilityHint(FeatureStrings.notch.open)
         .accessibilityIdentifier("notch.keepAwake")
     }
 
@@ -89,8 +88,8 @@ struct NotchKeepAwakeStrip: View {
     }
 
     /// What the menu bar panel says about the session, read aloud.
-    static func status(end: Date?, language: AppLanguage) -> String {
-        let strings = Strings.localized(language)
+    static func status(end: Date?) -> String {
+        let strings = L10n.s
         if let end { return "\(strings.keepAwakeEndsIn) \(KeepAwakeCard.remainingText(until: end))" }
         let awake = KeepAwakeManager.shared
         if awake.sessionTrigger == .automation { return awake.automationStatus }

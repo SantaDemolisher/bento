@@ -1415,13 +1415,11 @@ enum RecorderFeatureTests {
         suite.expect(RecorderSupport.takeID(fromFolderName: "Downloads") == nil,
                "an unrelated folder is never mistaken for a recording")
 
-        for language in AppLanguage.allCases {
-            // The battery example chip types this word into the bar, and the answer it must reach
-            // is titled with it.
-            let batteryExample = FeatureStrings.commandBar(language).answerBatteryLabel
-            suite.expect(!batteryExample.isEmpty && !batteryExample.contains(" "),
-                   "the battery answer is one typable word in \(language.rawValue)")
-        }
+        // The battery example chip types this word into the bar, and the answer it must reach
+        // is titled with it.
+        let batteryExample = FeatureStrings.commandBar.answerBatteryLabel
+        suite.expect(!batteryExample.isEmpty && !batteryExample.contains(" "),
+               "the battery answer is one typable word")
 
         suite.expect(ClipboardHistorySearch.matches("ISTANBUL kahvesi", query: "istanbul"),
                "clipboard search folds case whatever the Mac's locale is")
@@ -1432,19 +1430,14 @@ enum RecorderFeatureTests {
                 == GlobalShortcutRole.allCases.count,
                "no two shortcut roles share a default combination")
 
-        // A heavy, rare verb stays out of the list until it is asked for, in
-        // every language the app speaks.
-        for language in AppLanguage.allCases {
-            let format = FeatureStrings.commandBar(language).quitFormat
-            let verb = format.replacingOccurrences(of: "%@", with: " ")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            suite.expect(CommandBarSearch.matchesVerb(verb, in: format),
-                   "the quit verb finds its own rows in \(language.rawValue)")
-        }
-        suite.expect(CommandBarSearch.matchesVerb("quit saf", in: "Quit %@")
-                && CommandBarSearch.matchesVerb("encerrar", in: "Encerrar %@")
-                && CommandBarSearch.matchesVerb("終了", in: "%@を終了"),
-               "the verb is recognized with the name typed after it, and without spaces too")
+        // A heavy, rare verb stays out of the list until it is asked for.
+        let format = FeatureStrings.commandBar.quitFormat
+        let verb = format.replacingOccurrences(of: "%@", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        suite.expect(CommandBarSearch.matchesVerb(verb, in: format),
+               "the quit verb finds its own rows")
+        suite.expect(CommandBarSearch.matchesVerb("quit saf", in: "Quit %@"),
+               "the verb is recognized with the name typed after it")
         suite.expect(!CommandBarSearch.matchesVerb("safari", in: "Quit %@")
                 && !CommandBarSearch.matchesVerb("", in: "Quit %@"),
                "an app name alone never drags the quit rows in")
@@ -1466,7 +1459,6 @@ enum RecorderFeatureTests {
         scratchPaths.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 }
-
 
 /// Drives the production quit gate without a live session, a timer or an app.
 enum RecorderTerminationTests {
@@ -1514,7 +1506,6 @@ enum RecorderTerminationTests {
                      "quitting also waits for a recording that's already being saved")
     }
 }
-
 
 enum RecorderRemovalTests {
     final class NSWindow {

@@ -11,7 +11,7 @@ enum ReminderCommands {
     static let addRowID = rowPrefix + "add"
 
     private static var service: ReminderService { .shared }
-    private static var text: ReminderStrings { .current }
+    private static var text: ReminderStrings { FeatureStrings.reminders }
     /// Why the last Return on this text did not save it.
     private static var failure: (typed: String, message: String)?
     private static var adding = false
@@ -27,7 +27,7 @@ enum ReminderCommands {
         var page = CommandBarEntry(id: "action.launcher.reminders", title: text.title, subtitle: text.commandSubtitle,
                                    keywords: "todo due tasks overdue deadlines list", icon: .symbol("checklist"),
                                    keepsBarOpen: true) { _ in openPage() }
-        page.launcher = LauncherRowDetail(primaryActionTitle: FeatureStrings.launcher(L10n.shared.language).primaryOpen)
+        page.launcher = LauncherRowDetail(primaryActionTitle: FeatureStrings.launcher.primaryOpen)
         return [page]
     }
 
@@ -105,7 +105,7 @@ enum ReminderCommands {
         navigator.push(opened)
         service.setVisible(true, viewer: viewer)
         let rows = service.$items.combineLatest(service.$loaded).sink { items, loaded in
-            model.emptyMessage = loaded ? text.pageEmpty : FeatureStrings.launcher(L10n.shared.language).pageLoading
+            model.emptyMessage = loaded ? text.pageEmpty : FeatureStrings.launcher.pageLoading
             model.replaceRows(items.map { row(for: $0, now: Date()) })
         }
         let closed = navigator.$stack.sink { stack in

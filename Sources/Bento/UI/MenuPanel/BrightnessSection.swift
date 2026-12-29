@@ -7,14 +7,13 @@ import SwiftUI
 /// refresh whenever the section appears, so changes made with the keyboard,
 /// in System Settings or on the monitor itself are picked up.
 struct BrightnessSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.brightnessOSDEnabled) private var brightnessOSDEnabled = false
     @AppStorage(DefaultsKey.brightnessKeysEnabled) private var brightnessKeysEnabled = false
     var collapsible = true
 
-    private var strings: BrightnessFeatureStrings { FeatureStrings.brightness(l10n.language) }
+    private var strings: BrightnessFeatureStrings { FeatureStrings.brightness }
 
     var body: some View {
         PanelSection(.brightness, title: strings.pageTitle, collapsible: collapsible) {
@@ -82,7 +81,7 @@ struct BrightnessSection: View {
                     Button {
                         permissions.openAccessibilitySettings()
                     } label: {
-                        Label(l10n.s.permissionOpenSettings, systemImage: "hand.raised")
+                        Label(L10n.s.permissionOpenSettings, systemImage: "hand.raised")
                     }
                     .buttonStyle(.link)
                 }
@@ -220,17 +219,16 @@ struct MonitorSpeakerVolumeRow: View {
 }
 
 private struct ExtraBrightnessPanelToggle: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ExtraBrightnessService.shared
     @AppStorage(DefaultsKey.extraBrightnessEnabled) private var enabled = false
 
     var body: some View {
-        Toggle(l10n.s.extraBrightnessName, isOn: $enabled)
+        Toggle(L10n.s.extraBrightnessName, isOn: $enabled)
             .font(.system(size: 10.5, weight: .medium))
             .toggleStyle(.switch)
             .controlSize(.mini)
             .disabled(!service.supported && !enabled)
-            .help(service.supported ? l10n.s.extraBrightnessCaption : l10n.s.extraBrightnessUnsupported)
+            .help(service.supported ? L10n.s.extraBrightnessCaption : L10n.s.extraBrightnessUnsupported)
             .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
             .onAppear { service.syncWithPreferences() }
     }
@@ -249,12 +247,11 @@ private struct ExtraBrightnessPanelToggle: View {
 /// Settings. Some monitors answer reads but black out on brightness writes,
 /// and the only way to stop sending them is to leave DDC (issue #3621).
 struct SoftwareDimmingButton: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = BrightnessService.shared
     let display: BrightnessDisplay
     var compact = false
 
-    private var strings: BrightnessFeatureStrings { FeatureStrings.brightness(l10n.language) }
+    private var strings: BrightnessFeatureStrings { FeatureStrings.brightness }
     private var extendedChosen: Bool { service.extendedDimmingPreferred.contains(display.id) }
     private var softwareChosen: Bool { service.softwareDimmingPreferred.contains(display.id) }
     private var chosen: Bool { extendedChosen || softwareChosen }
@@ -317,12 +314,11 @@ struct SoftwareDimmingButton: View {
 /// Shared power affordance used by Settings and the menu bar panel. It stays
 /// icon-only in the row, with a localized tooltip and accessibility label.
 struct DisplayPowerButton: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = BrightnessService.shared
     let display: BrightnessDisplay
     var compact = false
 
-    private var strings: BrightnessFeatureStrings { FeatureStrings.brightness(l10n.language) }
+    private var strings: BrightnessFeatureStrings { FeatureStrings.brightness }
     private var pending: Bool { service.isDisplayPending(display.id) }
     private var enabled: Bool { service.canToggleDisplay(display) }
 

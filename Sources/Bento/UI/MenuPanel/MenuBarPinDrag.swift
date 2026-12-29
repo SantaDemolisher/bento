@@ -95,7 +95,7 @@ final class MenuBarPins: ObservableObject {
 
     func title(_ pin: MenuBarPin) -> String {
         switch pin {
-        case .metric(let raw): return MenuBarMetric(rawValue: raw)?.title(L10n.shared.s) ?? raw
+        case .metric(let raw): return MenuBarMetric(rawValue: raw)?.title(L10n.s) ?? raw
         case .clock: return "Clock"
         case .section(let raw): return PanelSectionID(rawValue: raw)?.navigationTitle ?? raw
         case .aiUsage(let provider):
@@ -107,7 +107,7 @@ final class MenuBarPins: ObservableObject {
             }
         // Bento: notes
         case .weather: return "Weather"
-        case .scratchpad: return FeatureStrings.scratchpad(L10n.shared.language).pageTitle
+        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
         }
     }
 

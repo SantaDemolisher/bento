@@ -48,7 +48,7 @@ enum KeepAwakeAgents {
 extension KeepAwakeManager {
     /// Why an automatic session runs.
     var automationStatus: String {
-        FeatureStrings.keepAwakeAutomation(L10n.shared.language)
+        FeatureStrings.keepAwakeAutomation
             .activeStatus(for: activeAutomationConditions, waitingForPower: waitingForPower,
                           waitingForAgents: waitingFor.contains(.agents), agents: workingAgents)
     }

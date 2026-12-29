@@ -133,11 +133,3 @@ struct RecorderFeatureStrings {
     let imagePositionLabel = "Position"
     let imageImportFailed = "Couldn’t add this image."
 }
-
-extension FeatureStrings {
-    static func recorder(_ language: AppLanguage) -> RecorderFeatureStrings { .enUS }
-}
-
-extension RecorderFeatureStrings {
-    static let enUS = RecorderFeatureStrings()
-}

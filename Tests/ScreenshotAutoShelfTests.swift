@@ -113,7 +113,7 @@ enum ScreenshotAutoShelfTests {
     }
 
     @MainActor class State {
-        let strings = ScreenshotFeatureStrings.enUS
+        let strings = FeatureStrings.screenshot
         var latestCaptureToken = UUID()
         var autoShelfTasks: [UUID: Task<Void, Never>] = [:]
         var autoShelvedItem: (capture: UUID, item: UUID)?

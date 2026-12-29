@@ -257,18 +257,6 @@ enum MediaFeatureTests {
                 && MediaSupport.targetGIFStartWidth(sourceWidth: 0) == 1_600,
                "A size targeted GIF starts from the source width, capped at the tool maximum")
 
-        let sizeTargetStrings: [(String, Strings)] = [
-            ("en-US", .enUS),
-        ]
-        for (name, strings) in sizeTargetStrings {
-            suite.expect(!strings.mediaSizingResolution.isEmpty
-                    && !strings.mediaSizingFileSize.isEmpty
-                    && !strings.mediaTargetSize.isEmpty
-                    && !strings.mediaTargetSizeHint.isEmpty
-                    && !strings.mediaErrorTargetTooSmall.isEmpty
-                    && !strings.mediaMegabytesSuffix.isEmpty,
-                   "\(name) names the size target controls")
-        }
         let sanitizedProfiles = MediaSupport.sanitizedImageProfiles([
             MediaImageProfile(id: "same", name: "  ", options: profileOptions),
             MediaImageProfile(id: "same", name: " Work ", options: profileOptions),
@@ -384,18 +372,11 @@ enum MediaFeatureTests {
         suite.expect(MediaSupport.watermarkLogo(atPath: corruptLogo.path) == nil,
                "An unreadable watermark logo is rejected instead of being silently omitted")
 
-        for language in AppLanguage.allCases {
-            let strings = MediaImageConverterStrings.localized(language)
-            suite.expect(strings.filesSelectedFormat.contains("%d")
-                   && strings.profileDefaultNameFormat.contains("%d")
-                   && strings.savedBytesFormat.contains("%@")
-                   && strings.grewBytesFormat.contains("%@")
-                   && strings.batchSavedFormat.contains("%d")
-                   && strings.batchPartialFormat.filter { $0 == "%" }.count == 2
-                   && strings.batchSummaryHeaderFormat.filter { $0 == "%" }.count == 2
-                   && strings.batchSummaryItemFormat.filter { $0 == "%" }.count == 2,
-                   "image converter formats keep their arguments in \(language.rawValue)")
-        }
+        let strings = FeatureStrings.mediaImageConverter
+        suite.expect(strings.batchPartialFormat.filter { $0 == "%" }.count == 2
+                     && strings.batchSummaryHeaderFormat.filter { $0 == "%" }.count == 2
+                     && strings.batchSummaryItemFormat.filter { $0 == "%" }.count == 2,
+               "image converter formats keep their arguments")
 
         let trim = MediaSupport.sanitizedTrim(start: -5, end: 3, assetDuration: 10)
         suite.expect(trim == MediaTrimRange(start: 0, end: 3),

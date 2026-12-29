@@ -14,7 +14,7 @@ enum LauncherActions {
         }, then: { copied in
             QuickToolHUD.show(icon: copied ? "doc.on.doc" : "exclamationmark.circle",
                               message: copied ? CommandBarText.preview(text, limit: 60)
-                                  : FeatureStrings.commandBar(L10n.shared.language).copyFailed)
+                                  : FeatureStrings.commandBar.copyFailed)
         })
         CommandBarService.shared.hide()
     }
@@ -72,7 +72,7 @@ enum LauncherRowActions {
         // Bento: ready-to-check
         if entry.id.hasPrefix(reviewRowPrefix) { return ReviewQueueCommands.actions(for: entry.id) }
         if entry.id.hasPrefix(ReminderCommands.rowPrefix) { return ReminderCommands.actions(for: entry.id) } // Bento: reminders
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         var actions: [CommandBarService.RowAction] = []
         if let url = detail.url {
             actions.append(.init(id: "copyURL", title: text.actionCopyURL, symbolName: "link") {
@@ -107,7 +107,7 @@ enum LauncherFallbacks {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         // A single letter is the start of a name, not a question.
         guard trimmed.count >= 2, CommandBarSearch.emojiQuery(from: trimmed) == nil else { return [] }
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let shown = CommandBarText.preview(trimmed, limit: 40)
         var rows: [CommandBarEntry] = []
         if isEnabled(.ai) {
@@ -163,8 +163,8 @@ extension LauncherFallbacks {
     /// The row under a site's chip: search it for what was typed, or open the
     /// site itself while nothing has been typed yet.
     static func siteScopeEntry(_ site: LauncherSiteSearch, term: String) -> CommandBarEntry? {
-        let strings = SiteSearchStrings.current
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let strings = FeatureStrings.siteSearch
+        let text = FeatureStrings.launcher
         let url = term.isEmpty ? site.homeURL : site.url(for: term)
         guard let url else { return nil }
         var row = CommandBarEntry(
@@ -183,7 +183,7 @@ extension LauncherFallbacks {
 
     /// "yt" on its own: the row that turns the field into the site's search.
     static func siteKeywordEntry(_ site: LauncherSiteSearch, keyword: String? = nil) -> CommandBarEntry {
-        let strings = SiteSearchStrings.current
+        let strings = FeatureStrings.siteSearch
         var row = CommandBarEntry(
             id: "fallback.sitekey.\(site.id)",
             title: String(format: strings.searchFormat, site.name),

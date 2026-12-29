@@ -89,7 +89,7 @@ enum ScreenshotCanvasModelTests {
         }
 
         let model: Host
-        let strings = FeatureStrings.screenshot(.enUS)
+        let strings = FeatureStrings.screenshot
     }
 
     /// Command-V with a pasteboard lane that waits until the test runs it

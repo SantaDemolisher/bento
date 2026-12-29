@@ -165,10 +165,9 @@ struct NotchIconButton: View {
 /// lays out its own top, while nothing floating beside the island offers it.
 struct NotchSectionsButton: View {
     let action: () -> Void
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        NotchIconButton(symbol: "square.grid.2x2", title: FeatureStrings.notch(l10n.language).sectionsTitle, action: action)
+        NotchIconButton(symbol: "square.grid.2x2", title: FeatureStrings.notch.sectionsTitle, action: action)
     }
 }
 
@@ -767,7 +766,6 @@ struct NotchMenuButton<Label: View>: View {
 struct NotchBandBackButton: View {
     let title: String
     let action: () -> Void
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         Button(action: action) {
@@ -784,8 +782,8 @@ struct NotchBandBackButton: View {
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 9))
-        .help(l10n.s.obBack)
-        .accessibilityLabel(l10n.s.obBack)
+        .help(L10n.s.obBack)
+        .accessibilityLabel(L10n.s.obBack)
         .accessibilityValue(title)
     }
 }
@@ -913,7 +911,7 @@ extension NSAlert {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: action).hasDestructiveAction = destructive
-        // Escape cancels in every language, like the dialog's cancel role.
+        // Escape cancels, like the dialog's cancel role.
         alert.addButton(withTitle: cancel).keyEquivalent = "\u{1b}"
         return alert.runAboveIsland() == .alertFirstButtonReturn
     }

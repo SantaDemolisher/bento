@@ -298,7 +298,7 @@ enum DiskCapacityTests {
         let critical = sample([disk])
         func evaluate(_ reading: DiskReading, at seconds: TimeInterval) {
             Delivery.now = Date(timeIntervalSince1970: seconds)
-            service.evaluateDisk(reading, defaults: defaults, strings: .enUS)
+            service.evaluateDisk(reading, defaults: defaults, strings: FeatureStrings.monitorAlerts)
         }
 
         evaluate(low, at: 0)

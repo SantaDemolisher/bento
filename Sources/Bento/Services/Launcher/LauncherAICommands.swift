@@ -93,7 +93,7 @@ enum LauncherAICommands {
                          margins: (before: String, after: String) = ("", "")) {
         let service = CommandBarService.shared
         if !service.isVisible { service.show() }
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let session = LauncherChatSession(system: systemPrompt, task: task, holdsSecret: holdsSecret, margins: margins)
         let page = LauncherPage(title: title ?? text.askAITitle, icon: .symbol("sparkles"),
                                 placeholder: text.aiChatPlaceholder, content: .chat(session))
@@ -121,7 +121,7 @@ enum LauncherAICommands {
 
     /// Runs one quick command on the selection, or the clipboard.
     static func run(_ command: QuickCommand) {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         let source: String
         let context: String
         var holdsSecret = false, margins = (before: "", after: "")
@@ -168,7 +168,7 @@ final class LauncherAIProviderRows: LauncherProvider {
     }
 
     static func build() -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         lazy var appleProblem = AppleModel.problem
         askLabel = LauncherAIProvider.saved(for: .chat).resolved(appleProblem: appleProblem).label
         let writingLabel = LauncherAIProvider.saved(for: .edit).resolved(appleProblem: appleProblem).label

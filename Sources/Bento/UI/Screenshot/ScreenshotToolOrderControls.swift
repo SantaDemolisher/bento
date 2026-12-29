@@ -6,7 +6,6 @@ import SwiftUI
 
 /// Reusable controls for screenshot tool order and shortcut assignments.
 struct ScreenshotToolOrderControls: View {
-    @ObservedObject private var l10n = L10n.shared
     @Binding var orderRaw: String
     @Binding var shortcutsEnabled: Bool
     var showsTitle = true
@@ -16,11 +15,11 @@ struct ScreenshotToolOrderControls: View {
     @StateObject private var keyboard = ScreenshotShortcutContext()
 
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
+        FeatureStrings.screenshot
     }
 
     private var movementStrings: ClipboardFeatureStrings {
-        FeatureStrings.clipboard(l10n.language)
+        FeatureStrings.clipboard
     }
 
     private var orderedTools: [ScreenshotSupport.Tool] {
@@ -50,7 +49,7 @@ struct ScreenshotToolOrderControls: View {
             }
 
             Text(errorText ?? (recordingTool == nil ? " "
-                : ShortcutRecordingCaption.text(l10n.s, canClear: true)))
+                : ShortcutRecordingCaption.text(L10n.s, canClear: true)))
                 .font(.caption)
                 .foregroundStyle(errorText == nil ? Color.secondary : .orange)
                 .fixedSize(horizontal: false, vertical: true)
@@ -59,7 +58,7 @@ struct ScreenshotToolOrderControls: View {
 
             HStack {
                 Spacer()
-                Button(l10n.s.shortcutReset) {
+                Button(L10n.s.shortcutReset) {
                     orderRaw = ScreenshotSupport.Tool.defaultOrderStorage
                     bindingsRaw = ""
                     errorText = nil
@@ -67,7 +66,6 @@ struct ScreenshotToolOrderControls: View {
                 .disabled(orderRaw == ScreenshotSupport.Tool.defaultOrderStorage && bindingsRaw.isEmpty)
             }
         }
-        .onChange(of: l10n.language) { _, _ in errorText = nil }
         .onAppear { keyboard.start() }
         .onDisappear { keyboard.stop() }
     }
@@ -99,8 +97,8 @@ struct ScreenshotToolOrderControls: View {
                                         in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
-                    .help(l10n.s.shortcutReset)
-                    .accessibilityLabel(tool.screenshotTitle(strings) + ": " + l10n.s.shortcutReset)
+                    .help(L10n.s.shortcutReset)
+                    .accessibilityLabel(tool.screenshotTitle(strings) + ": " + L10n.s.shortcutReset)
                 } else {
                     Color.clear.frame(width: 20, height: 22)
                 }
@@ -145,11 +143,11 @@ struct ScreenshotToolOrderControls: View {
         return ShortcutRecorderButton(
             shortcut: binding ?? .keepAwakeDefault,
             isEnabled: true,
-            waitingTitle: l10n.s.shortcutPressKeys,
+            waitingTitle: L10n.s.shortcutPressKeys,
             requiresModifier: false,
-            emptyTitle: binding == nil ? (label ?? l10n.s.shortcutNone) : nil,
+            emptyTitle: binding == nil ? (label ?? L10n.s.shortcutNone) : nil,
             clearAction: { assign(nil, to: tool) },
-            notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
+            notCapturedAction: { errorText = L10n.s.shortcutNotCaptured },
             recordingChanged: { recording in
                 recordingTool = recording ? tool : nil
                 if recording { errorText = nil }
@@ -157,7 +155,7 @@ struct ScreenshotToolOrderControls: View {
             captureWithFlagsAction: { shortcut, flags in
                 assign(shortcut, to: tool, capsLockOn: flags.contains(.maskAlphaShift))
             },
-            invalidAction: { errorText = l10n.s.shortcutNotCaptured },
+            invalidAction: { errorText = L10n.s.shortcutNotCaptured },
             captureAction: { assign($0, to: tool, capsLockOn: keyboard.capsLockOn) })
             .frame(width: 86)
             .accessibilityLabel(tool.screenshotTitle(strings))
@@ -188,13 +186,13 @@ struct ScreenshotToolOrderControls: View {
             case .reserved:
                 reason = strings.toolShortcutReserved
             case .tool(let other):
-                reason = String(format: l10n.s.shortcutConflictFormat, other.screenshotTitle(strings))
+                reason = String(format: L10n.s.shortcutConflictFormat, other.screenshotTitle(strings))
             case .role(let role):
-                reason = String(format: l10n.s.shortcutConflictFormat, role.title(l10n.s))
+                reason = String(format: L10n.s.shortcutConflictFormat, role.title(L10n.s))
             case .windowLayout(let title):
-                reason = String(format: l10n.s.shortcutConflictFormat, title)
+                reason = String(format: L10n.s.shortcutConflictFormat, title)
             case .system:
-                reason = String(format: l10n.s.shortcutConflictFormat, "macOS")
+                reason = String(format: L10n.s.shortcutConflictFormat, "macOS")
             }
             errorText = tool.screenshotTitle(strings) + " · " + shortcut.displayString + "\n" + reason
             return

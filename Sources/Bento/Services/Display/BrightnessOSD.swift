@@ -159,8 +159,7 @@ struct BrightnessOSDView: View {
     }
 
     var body: some View {
-        let language = L10n.shared.language
-        let labels = FeatureStrings.notch(language)
+        let labels = FeatureStrings.notch
         VStack(spacing: 11) {
             Image(systemName: symbol)
                 .font(.system(size: 39, weight: .regular))
@@ -202,6 +201,6 @@ struct BrightnessOSDView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind == .brightness ? labels.brightness : labels.volume)
         .accessibilityValue(kind == .mutedVolume
-            ? FeatureStrings.brightness(language).mutedVolumeDescription(percent: percentage) : "\(percentage)%")
+            ? FeatureStrings.brightness.mutedVolumeDescription(percent: percentage) : "\(percentage)%")
     }
 }

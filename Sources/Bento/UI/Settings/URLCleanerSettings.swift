@@ -89,7 +89,7 @@ struct URLCleanerSettings: View {
     @State private var input = ""
     @State private var copied: String?
     @State private var showingAddSite = false
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     /// Worked out from the field on every render, so Copy always takes the
     /// link that is in the field now under the rules in force now.

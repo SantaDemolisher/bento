@@ -65,7 +65,7 @@ final class ScreenTextService: ObservableObject {
                 guard self?.recognitionGeneration == generation,
                       AppFeature.screenOCR.isAvailable,
                       NSPasteboard.general.changeCount == pasteboardChangeCount else { return }
-                let strings = L10n.shared.s
+                let strings = L10n.s
                 switch outcome {
                 case .qr(let reading):
                     // Show what the code holds instead of copying it blindly;

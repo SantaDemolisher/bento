@@ -10,12 +10,11 @@ struct CameraPreviewView: View {
     var size = CGSize(width: 320, height: 240)
     /// The picker over the image on hover.
     var showsCameraMenu = true
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = CameraPreviewService.shared
     @State private var hovering = false
 
     private var strings: CameraPreviewFeatureStrings {
-        FeatureStrings.cameraPreview(l10n.language)
+        FeatureStrings.cameraPreview
     }
 
     var body: some View {
@@ -50,14 +49,14 @@ struct CameraPreviewView: View {
                 .tint(.white)
         case .denied:
             statusMessage(icon: "video.slash", text: strings.deniedMessage) {
-                Button(l10n.s.permissionOpenSettings) {
+                Button(L10n.s.permissionOpenSettings) {
                     Permissions.shared.openCameraSettings()
                 }
                 .controlSize(.small)
             }
         case .unavailable:
-            statusMessage(icon: "video.slash", text: FeatureStrings.notchActivities(l10n.language).cameraUnavailable) {
-                Button(FeatureStrings.notchActivities(l10n.language).startCamera, action: service.retryCapture)
+            statusMessage(icon: "video.slash", text: FeatureStrings.notchActivities.cameraUnavailable) {
+                Button(FeatureStrings.notchActivities.startCamera, action: service.retryCapture)
                     .controlSize(.small)
             }
         case .noCamera:

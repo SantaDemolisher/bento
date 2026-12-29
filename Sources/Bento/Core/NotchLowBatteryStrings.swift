@@ -9,6 +9,4 @@ struct NotchLowBatteryStrings {
     let earlyCaption = "Shows the charge in amber at or below a higher level, as an early warning."
     let earlyThreshold = "Amber level"
     let menuBar = "Also in the menu bar"
-
-    static func localized(_ language: AppLanguage) -> NotchLowBatteryStrings { .init() }
 }

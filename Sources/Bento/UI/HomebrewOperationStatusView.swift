@@ -8,7 +8,6 @@ struct HomebrewOperationOutputView: View {
     @ObservedObject var homebrew: HomebrewManager
     let output: HomebrewOperationOutput
     let compact: Bool
-    @ObservedObject private var l10n = L10n.shared
     @State private var showingLastLog = false
 
     var body: some View {
@@ -22,7 +21,7 @@ struct HomebrewOperationOutputView: View {
                     showingLastLog.toggle()
                 } label: {
                     HStack {
-                        Label(showingLastLog ? l10n.s.homebrewLastLogHide : l10n.s.homebrewLastLogView,
+                        Label(showingLastLog ? L10n.s.homebrewLastLogHide : L10n.s.homebrewLastLogView,
                               systemImage: "doc.text")
                         if let package = status.package {
                             Text(package.displayName).lineLimit(1)
@@ -48,8 +47,6 @@ struct HomebrewOperationOutputView: View {
 }
 
 private struct HomebrewOperationStatusView: View {
-    @ObservedObject private var l10n = L10n.shared
-
     let status: HomebrewOperationStatus
     let log: String
     let terminalFallbackCommand: String?
@@ -108,11 +105,11 @@ private struct HomebrewOperationStatusView: View {
                         Text("|")
                     }
                     if let finishedAt = status.finishedAt {
-                        Text(String(format: l10n.s.homebrewOperationElapsedFormat,
+                        Text(String(format: L10n.s.homebrewOperationElapsedFormat,
                                     elapsedText(now: finishedAt)))
                     } else {
                         TimelineView(.periodic(from: status.startedAt, by: 1)) { context in
-                            Text(String(format: l10n.s.homebrewOperationElapsedFormat,
+                            Text(String(format: L10n.s.homebrewOperationElapsedFormat,
                                         elapsedText(now: context.date)))
                         }
                     }
@@ -122,12 +119,12 @@ private struct HomebrewOperationStatusView: View {
             }
             Spacer(minLength: 0)
             if status.isActive {
-                Button(l10n.s.homebrewCancelOperation) {
+                Button(L10n.s.homebrewCancelOperation) {
                     onCancel()
                 }
                 .controlSize(.mini)
             } else {
-                Button(l10n.s.homebrewClearLog) {
+                Button(L10n.s.homebrewClearLog) {
                     onClear()
                 }
                 .controlSize(.mini)
@@ -143,7 +140,7 @@ private struct HomebrewOperationStatusView: View {
                     .progressViewStyle(.linear)
             } else {
                 HomebrewIndeterminateProgressBar()
-                Text(l10n.s.homebrewOperationProgressUnknown)
+                Text(L10n.s.homebrewOperationProgressUnknown)
                     .font(.system(size: compact ? 9 : 10))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -156,19 +153,19 @@ private struct HomebrewOperationStatusView: View {
 
     private var terminalFallback: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(l10n.s.homebrewTerminalFallback, systemImage: "terminal")
+            Label(L10n.s.homebrewTerminalFallback, systemImage: "terminal")
                 .font(.system(size: compact ? 9.5 : 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if terminalFallbackCommand != nil {
                 HStack(spacing: 8) {
-                    Button(l10n.s.homebrewOpenTerminal) {
+                    Button(L10n.s.homebrewOpenTerminal) {
                         onOpenTerminal()
                     }
                     Button {
                         copy(terminalFallbackCommand)
                     } label: {
-                        Label(l10n.s.menuCopy, systemImage: "doc.on.doc")
+                        Label(L10n.s.menuCopy, systemImage: "doc.on.doc")
                     }
                 }
                 .controlSize(.small)
@@ -180,7 +177,7 @@ private struct HomebrewOperationStatusView: View {
         Button {
             showDetails.toggle()
         } label: {
-            Label(showDetails ? l10n.s.homebrewOperationHideDetails : l10n.s.homebrewOperationShowDetails,
+            Label(showDetails ? L10n.s.homebrewOperationHideDetails : L10n.s.homebrewOperationShowDetails,
                   systemImage: showDetails ? "chevron.up" : "chevron.down")
                 .font(.system(size: compact ? 10 : 11, weight: .medium))
         }
@@ -192,14 +189,14 @@ private struct HomebrewOperationStatusView: View {
     private var technicalLog: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(l10n.s.homebrewOperationTechnicalLog)
+                Text(L10n.s.homebrewOperationTechnicalLog)
                     .font(.system(size: compact ? 9.5 : 11, weight: .semibold))
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
                 Button {
                     copy(log)
                 } label: {
-                    Label(l10n.s.menuCopy, systemImage: "doc.on.doc")
+                    Label(L10n.s.menuCopy, systemImage: "doc.on.doc")
                 }
                 .controlSize(.mini)
                 .disabled(log.isEmpty)
@@ -222,57 +219,57 @@ private struct HomebrewOperationStatusView: View {
         case .succeeded:
             return String(format: succeededTitleFormat, packageDisplayName)
         case .failed:
-            return String(format: l10n.s.homebrewOperationFailedFormat, packageDisplayName)
+            return String(format: L10n.s.homebrewOperationFailedFormat, packageDisplayName)
         case .cancelled:
-            return l10n.s.homebrewOperationCancelled
+            return L10n.s.homebrewOperationCancelled
         case .needsTerminal:
-            return l10n.s.homebrewOperationTerminal
+            return L10n.s.homebrewOperationTerminal
         }
     }
 
     private var phaseText: String {
         switch status.result {
         case .cancelled:
-            return l10n.s.homebrewOperationCancelled
+            return L10n.s.homebrewOperationCancelled
         case .failed:
-            return String(format: l10n.s.homebrewOperationFailedFormat, packageDisplayName)
+            return String(format: L10n.s.homebrewOperationFailedFormat, packageDisplayName)
         case .needsTerminal:
-            return l10n.s.homebrewOperationTerminal
+            return L10n.s.homebrewOperationTerminal
         case .running, .succeeded:
             switch status.phase {
-            case .preparing: return l10n.s.homebrewOperationPreparing
-            case .downloading: return l10n.s.homebrewOperationDownloading
-            case .installing: return l10n.s.homebrewOperationInstalling
-            case .uninstalling: return l10n.s.homebrewOperationUninstalling
-            case .upgrading: return l10n.s.homebrewOperationUpgrading
-            case .finalizing: return l10n.s.homebrewOperationFinalizing
-            case .refreshing: return l10n.s.homebrewOperationRefreshing
+            case .preparing: return L10n.s.homebrewOperationPreparing
+            case .downloading: return L10n.s.homebrewOperationDownloading
+            case .installing: return L10n.s.homebrewOperationInstalling
+            case .uninstalling: return L10n.s.homebrewOperationUninstalling
+            case .upgrading: return L10n.s.homebrewOperationUpgrading
+            case .finalizing: return L10n.s.homebrewOperationFinalizing
+            case .refreshing: return L10n.s.homebrewOperationRefreshing
             }
         }
     }
 
     private var runningTitleFormat: String {
         switch status.action {
-        case .install: return l10n.s.homebrewOperationInstallFormat
-        case .uninstall: return l10n.s.homebrewOperationUninstallFormat
-        case .upgrade: return l10n.s.homebrewOperationUpgradeFormat
-        case .upgradeAll: return l10n.s.homebrewOperationUpgradeAll
-        case .updateHomebrew: return l10n.s.homebrewOperationUpdateHomebrew
+        case .install: return L10n.s.homebrewOperationInstallFormat
+        case .uninstall: return L10n.s.homebrewOperationUninstallFormat
+        case .upgrade: return L10n.s.homebrewOperationUpgradeFormat
+        case .upgradeAll: return L10n.s.homebrewOperationUpgradeAll
+        case .updateHomebrew: return L10n.s.homebrewOperationUpdateHomebrew
         }
     }
 
     private var succeededTitleFormat: String {
         switch status.action {
-        case .install: return l10n.s.homebrewOperationInstalledFormat
-        case .uninstall: return l10n.s.homebrewOperationUninstalledFormat
-        case .upgrade: return l10n.s.homebrewOperationUpgradedFormat
-        case .upgradeAll: return l10n.s.homebrewOperationUpgradedAll
-        case .updateHomebrew: return l10n.s.homebrewOperationUpdatedHomebrew
+        case .install: return L10n.s.homebrewOperationInstalledFormat
+        case .uninstall: return L10n.s.homebrewOperationUninstalledFormat
+        case .upgrade: return L10n.s.homebrewOperationUpgradedFormat
+        case .upgradeAll: return L10n.s.homebrewOperationUpgradedAll
+        case .updateHomebrew: return L10n.s.homebrewOperationUpdatedHomebrew
         }
     }
 
     private var packageDisplayName: String {
-        status.package?.displayName ?? l10n.s.homebrewAllPackages
+        status.package?.displayName ?? L10n.s.homebrewAllPackages
     }
 
     private var iconName: String {

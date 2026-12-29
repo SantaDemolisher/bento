@@ -4,7 +4,6 @@
 import Foundation
 
 /// Words for Ready to Check on the island, in the launcher and in Settings.
-/// English for every language until Bento is translated.
 struct ReviewQueueStrings {
     let title = "Ready to Check"
     let working = "Working"
@@ -26,9 +25,6 @@ struct ReviewQueueStrings {
     let ignoredTitle = "Ignored Folders"
     let ignoredNone = "None. Right-click a folder on the Ready to Check card to ignore it."
     let stopIgnoring = "Stop Ignoring"
-
-    static let enUS = ReviewQueueStrings()
-    static func language(_ language: AppLanguage) -> ReviewQueueStrings { enUS }
 
     func checking(_ count: Int) -> String {
         count == 0 ? "Checking…" : count == 1 ? "Checking 1 folder…" : "Checking \(count) folders…"

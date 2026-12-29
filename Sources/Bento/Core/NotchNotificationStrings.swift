@@ -16,7 +16,3 @@ struct NotchNotificationStrings {
     let hideSystemBanner = "Hide the system banner"
     let hideSystemBannerHint = "Hide the original while the Dynamic Island shows it. To mirror an app’s notifications, keep its desktop alerts on in macOS."
 }
-
-extension FeatureStrings {
-    static func notchNotifications(_ language: AppLanguage) -> NotchNotificationStrings { NotchNotificationStrings() }
-}

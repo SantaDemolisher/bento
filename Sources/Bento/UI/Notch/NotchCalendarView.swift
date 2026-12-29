@@ -7,7 +7,6 @@ import EventKit
 struct NotchCalendarView: View {
     let size: CGSize
     @Environment(\.notchSettingsPreview) private var preview
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.notchCalendarCountdown) private var countdownForEvery = false
@@ -18,7 +17,7 @@ struct NotchCalendarView: View {
     @State private var selectedDay: Date?
     /// The strip's month grid, in place of the strip and the cards.
     @State private var showingMonth = false
-    private var text: NotchCalendarStrings { FeatureStrings.notchCalendar(l10n.language) }
+    private var text: NotchCalendarStrings { FeatureStrings.notchCalendar }
     /// A month grid needs six rows beside an agenda; anything shorter shows
     /// the week as a strip above a vertical agenda.
     private var showsMonth: Bool { size.height >= 300 && size.width >= 420 }
@@ -64,7 +63,7 @@ struct NotchCalendarView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Day and month names follow the app's language; the order of the
         // date and the 12/24-hour clock follow the user's region.
-        .environment(\.locale, l10n.language.formattingLocale())
+        .environment(\.locale, Locale.interface())
         .onAppear { if ownsMonth { calendar.showMonth(focus) } }
         .onChange(of: focus) { previous, date in
             // A month read already covers every week of that month, so
@@ -110,8 +109,8 @@ struct NotchCalendarView: View {
         }
     }
 
-    /// The month the page shows, named in the language's own words: in full
-    /// where the row has room, abbreviated where the camera leaves less.
+    /// The month the page shows, in full where the row has room, abbreviated
+    /// where the camera leaves less.
     private var monthTitle: some View {
         let title = ViewThatFits(in: .horizontal) {
             Text(focus, format: .dateTime.month(.wide).year())
@@ -120,7 +119,7 @@ struct NotchCalendarView: View {
         .font(.system(size: 13, weight: .semibold))
         .lineLimit(1)
         // The row is drawn by the island, outside this page's own locale.
-        .environment(\.locale, l10n.language.formattingLocale())
+        .environment(\.locale, Locale.interface())
         return Group {
             if showsMonth {
                 title.accessibilityAddTraits(.isHeader)

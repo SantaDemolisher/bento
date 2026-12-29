@@ -13,11 +13,3 @@ struct SwitcherAppRulesStrings {
     let hidden = "Never show"
     let caption = "Choose how each app appears. Apps without a rule use the choice above."
 }
-
-extension FeatureStrings {
-    static func switcherAppRules(_ language: AppLanguage) -> SwitcherAppRulesStrings { .enUS }
-}
-
-extension SwitcherAppRulesStrings {
-    static let enUS = SwitcherAppRulesStrings()
-}

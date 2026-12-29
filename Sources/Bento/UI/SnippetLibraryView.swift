@@ -5,12 +5,11 @@ import SwiftUI
 
 /// The snippet library panel. Selection lives in the service so keys and mouse agree.
 struct SnippetLibraryView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var library = SnippetLibraryService.shared
     @FocusState private var searchFocused: Bool
 
     private var text: SnippetFeatureStrings {
-        FeatureStrings.snippets(l10n.language)
+        FeatureStrings.snippets
     }
 
     var body: some View {

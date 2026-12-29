@@ -20,10 +20,5 @@ struct ConnectedDevicesFeatureStrings {
     }
 }
 
-extension FeatureStrings {
-    static func connectedDevices(_ language: AppLanguage) -> ConnectedDevicesFeatureStrings { .enUS }
-}
-
 private extension ConnectedDevicesFeatureStrings {
-    static let enUS = ConnectedDevicesFeatureStrings()
 }

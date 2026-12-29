@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct PanelClipboardView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var history = ClipboardHistoryService.shared
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var enabled = false
     @AppStorage(DefaultsKey.clipboardHistoryShortcutEnabled) private var shortcutEnabled = true
@@ -21,7 +20,7 @@ struct PanelClipboardView: View {
     var onClose: () -> Void
 
     private var text: ClipboardFeatureStrings {
-        FeatureStrings.clipboard(l10n.language)
+        FeatureStrings.clipboard
     }
 
     /// The alert would hang from the island as a sheet; there it asks on its own.
@@ -67,7 +66,7 @@ struct PanelClipboardView: View {
             Label(text.title, systemImage: "doc.on.clipboard")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
+            PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
         }
     }
 

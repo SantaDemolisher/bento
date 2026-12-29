@@ -21,10 +21,10 @@ struct DockSettings: View {
     @AppStorage(DefaultsKey.dockClickHide) private var clickHide = false
     @AppStorage(DefaultsKey.dockClickCycleWindows) private var clickCycleWindows = false
     @AppStorage(DefaultsKey.spacesOrderEnabled) private var spacesOrderEnabled = false
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     var body: some View {
-        let pages = FeatureStrings.settingsPages(L10n.shared.language)
+        let pages = FeatureStrings.settingsPages
         SettingsPageScroll {
             PageHeader(pages.dockTitle, pages.dockDescription)
             if AppFeature.dockPreview.isAvailable {
@@ -92,7 +92,7 @@ struct DockSettings: View {
                                    caption: s.dockPreviewOrderByCreationCaption,
                                    key: DefaultsKey.dockPreviewOrderByCreation)
                 } label: {
-                    Text(FeatureStrings.recorder(L10n.shared.language).moreOptions)
+                    Text(FeatureStrings.recorder.moreOptions)
                         .font(.subheadline.weight(.medium))
                 }
             }
@@ -120,7 +120,7 @@ struct DockSettings: View {
 
     private var clickCard: some View {
         let sync = DockClickService.shared.syncWithPreferences
-        return SettingsCard(title: FeatureStrings.hub(L10n.shared.language).titleDockClick) {
+        return SettingsCard(title: FeatureStrings.hub.titleDockClick) {
             SettingsSwitch(symbol: "dock.arrow.down.rectangle", title: s.dockClickMinimize,
                            caption: s.dockClickMinimizeCaption, key: DefaultsKey.dockClickMinimize) {
                 if clickMinimize { clickHide = false }

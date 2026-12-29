@@ -9,11 +9,10 @@ import UniformTypeIdentifiers
 /// sliders.
 struct ScreenshotWatermarkPopover: View {
     @ObservedObject var model: ScreenshotEditorModel
-    @ObservedObject private var l10n = L10n.shared
     @FocusState private var textFocused: Bool
 
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
+        FeatureStrings.screenshot
     }
 
     private var isOn: Bool {

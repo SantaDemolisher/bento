@@ -76,8 +76,8 @@ enum MetricDetailKind: String, Equatable, Identifiable {
         case .disk: return s.diskSection
         case .battery: return s.batteryLabel
         case .power: return s.powerSection
-        case .fan: return FeatureStrings.fanControl(L10n.shared.language).menuBarTitle
-        case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).title
+        case .fan: return FeatureStrings.fanControl.menuBarTitle
+        case .connectedDevices: return FeatureStrings.connectedDevices.title
         }
     }
 
@@ -123,7 +123,6 @@ extension MenuBarMetric {
 }
 
 struct ActivityMonitorButton: View {
-    @ObservedObject private var l10n = L10n.shared
     @State private var isHovered = false
 
     var body: some View {
@@ -142,14 +141,13 @@ struct ActivityMonitorButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help(l10n.s.monitorOpenActivityMonitor)
-        .accessibilityLabel(l10n.s.monitorOpenActivityMonitor)
+        .help(L10n.s.monitorOpenActivityMonitor)
+        .accessibilityLabel(L10n.s.monitorOpenActivityMonitor)
         .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
 
 struct MetricDetailView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
@@ -276,7 +274,7 @@ struct MetricDetailView: View {
                 ActivityMonitorButton()
             }
             if processRows.isEmpty {
-                Text(processRowsLoading ? l10n.s.breakdownMeasuring : emptyProcessText)
+                Text(processRowsLoading ? L10n.s.breakdownMeasuring : emptyProcessText)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             } else {
@@ -293,57 +291,57 @@ struct MetricDetailView: View {
         switch kind {
         case .cpu:
             return [
-                row(l10n.s.usageSection, snapshot.cpuUsage.map(MetricFormat.percent) ?? l10n.s.networkMeasuring),
-                row(l10n.s.temperatures, snapshot.cpuTemperature.map(formatTemperature) ?? l10n.s.monitorUnavailable),
-                row(l10n.s.systemUptime, SystemSection.uptimeString()),
+                row(L10n.s.usageSection, snapshot.cpuUsage.map(MetricFormat.percent) ?? L10n.s.networkMeasuring),
+                row(L10n.s.temperatures, snapshot.cpuTemperature.map(formatTemperature) ?? L10n.s.monitorUnavailable),
+                row(L10n.s.systemUptime, SystemSection.uptimeString()),
             ]
         case .gpu:
             return [
-                row(l10n.s.usageSection, snapshot.gpuUsage.map(MetricFormat.percent) ?? l10n.s.networkMeasuring),
-                row(l10n.s.temperatures, snapshot.gpuTemperature.map(formatTemperature) ?? l10n.s.monitorUnavailable),
+                row(L10n.s.usageSection, snapshot.gpuUsage.map(MetricFormat.percent) ?? L10n.s.networkMeasuring),
+                row(L10n.s.temperatures, snapshot.gpuTemperature.map(formatTemperature) ?? L10n.s.monitorUnavailable),
             ]
         case .memory:
             let metric = MonitorMemoryMetric.current
             let memoryValue = metric.value(in: snapshot)
-            let used = memoryValue.map(formatMemory) ?? l10n.s.networkMeasuring
+            let used = memoryValue.map(formatMemory) ?? L10n.s.networkMeasuring
             let total = snapshot.memoryTotal.map(formatMemory) ?? "-"
             var rows = [
-                row(metric.title(in: l10n.s), "\(used) / \(total)"),
-                row(l10n.s.memoryPressure, pressureText(snapshot.memoryPressure), showsPressure: true),
+                row(metric.title(in: L10n.s), "\(used) / \(total)"),
+                row(L10n.s.memoryPressure, pressureText(snapshot.memoryPressure), showsPressure: true),
             ]
             if let compressed = snapshot.memoryCompressed {
-                rows.append(row(l10n.s.memoryCompressed, formatMemory(compressed)))
+                rows.append(row(L10n.s.memoryCompressed, formatMemory(compressed)))
             }
             if let cached = snapshot.memoryCached {
-                rows.append(row(l10n.s.memoryCachedFiles, formatMemory(cached)))
+                rows.append(row(L10n.s.memoryCachedFiles, formatMemory(cached)))
             }
             if let swapUsed = snapshot.memorySwapUsed {
-                rows.append(row(l10n.s.memorySwapUsed, formatMemory(swapUsed)))
+                rows.append(row(L10n.s.memorySwapUsed, formatMemory(swapUsed)))
             }
             return rows
         case .network:
             return [
-                row(l10n.s.networkDownload,
-                    snapshot.netDownBytesPerSec.map { MetricFormat.networkRate($0) } ?? l10n.s.networkMeasuring),
-                row(l10n.s.networkUpload,
-                    snapshot.netUpBytesPerSec.map { MetricFormat.networkRate($0) } ?? l10n.s.networkMeasuring),
-                row(l10n.s.networkThisSession, sessionNetworkText(snapshot)),
+                row(L10n.s.networkDownload,
+                    snapshot.netDownBytesPerSec.map { MetricFormat.networkRate($0) } ?? L10n.s.networkMeasuring),
+                row(L10n.s.networkUpload,
+                    snapshot.netUpBytesPerSec.map { MetricFormat.networkRate($0) } ?? L10n.s.networkMeasuring),
+                row(L10n.s.networkThisSession, sessionNetworkText(snapshot)),
             ]
         case .disk:
             guard let disk = primaryDisk(from: snapshot.disk) else {
-                return [row(l10n.s.diskSection, l10n.s.diskNoDisks)]
+                return [row(L10n.s.diskSection, L10n.s.diskNoDisks)]
             }
             let activity = diskActivity(from: snapshot.disk)
             var rows: [MetricDetailRow] = [
-                row(disk.name, "\(MetricFormat.percent(disk.usedFraction)) \(l10n.s.diskUsed)"),
-                row(l10n.s.diskAvailable, MetricFormat.diskBytes(disk.freeBytes)),
+                row(disk.name, "\(MetricFormat.percent(disk.usedFraction)) \(L10n.s.diskUsed)"),
+                row(L10n.s.diskAvailable, MetricFormat.diskBytes(disk.freeBytes)),
             ]
             if let purgeable = disk.purgeableBytes, purgeable >= 500_000_000 {
-                rows.append(row(l10n.s.diskPurgeable, MetricFormat.diskBytes(purgeable)))
+                rows.append(row(L10n.s.diskPurgeable, MetricFormat.diskBytes(purgeable)))
             }
             rows.append(contentsOf: [
-                row(l10n.s.diskRead, activity.map { MetricFormat.bytesPerSec($0.read) } ?? l10n.s.networkMeasuring),
-                row(l10n.s.diskWrite, activity.map { MetricFormat.bytesPerSec($0.write) } ?? l10n.s.networkMeasuring),
+                row(L10n.s.diskRead, activity.map { MetricFormat.bytesPerSec($0.read) } ?? L10n.s.networkMeasuring),
+                row(L10n.s.diskWrite, activity.map { MetricFormat.bytesPerSec($0.write) } ?? L10n.s.networkMeasuring),
             ])
             return rows
         case .battery:
@@ -351,16 +349,16 @@ struct MetricDetailView: View {
             var rows: [MetricDetailRow] = []
             if PowerSampler.hasInternalBattery {
                 rows.append(contentsOf: [
-                    row(l10n.s.batteryCharge, power?.chargePercent.map { "\($0)%" } ?? l10n.s.networkMeasuring),
-                    row(l10n.s.powerBattery, batteryFlowText(power)),
-                    row(l10n.s.temperatures, snapshot.batteryTemperature.map(formatTemperature) ?? l10n.s.monitorUnavailable),
-                    row(l10n.s.powerHealth, power?.healthPercent.map { "\(Int($0.rounded()))%" } ?? "-"),
-                    row(l10n.s.powerCycles, power?.cycleCount.map(String.init) ?? "-"),
+                    row(L10n.s.batteryCharge, power?.chargePercent.map { "\($0)%" } ?? L10n.s.networkMeasuring),
+                    row(L10n.s.powerBattery, batteryFlowText(power)),
+                    row(L10n.s.temperatures, snapshot.batteryTemperature.map(formatTemperature) ?? L10n.s.monitorUnavailable),
+                    row(L10n.s.powerHealth, power?.healthPercent.map { "\(Int($0.rounded()))%" } ?? "-"),
+                    row(L10n.s.powerCycles, power?.cycleCount.map(String.init) ?? "-"),
                 ])
             }
             if snapshot.peripheralBatteries.isEmpty {
-                rows.append(row(l10n.s.monitorShowPeripheralBattery,
-                                l10n.s.peripheralBatteryNoDevices,
+                rows.append(row(L10n.s.monitorShowPeripheralBattery,
+                                L10n.s.peripheralBatteryNoDevices,
                                 wrapsValue: true))
             } else {
                 for device in PeripheralBatterySupport.sorted(snapshot.peripheralBatteries).prefix(5) {
@@ -371,14 +369,14 @@ struct MetricDetailView: View {
         case .power:
             let power = snapshot.power
             var rows = [
-                row(l10n.s.powerSystem, power?.systemWatts.map(MetricFormat.watts) ?? l10n.s.networkMeasuring),
-                row(l10n.s.powerAdapter, adapterText(power)),
+                row(L10n.s.powerSystem, power?.systemWatts.map(MetricFormat.watts) ?? L10n.s.networkMeasuring),
+                row(L10n.s.powerAdapter, adapterText(power)),
             ]
             if PowerSampler.hasInternalBattery {
-                rows.append(row(l10n.s.powerBattery, batteryFlowText(power)))
+                rows.append(row(L10n.s.powerBattery, batteryFlowText(power)))
                 if let power, power.hasBattery,
                    !power.externalConnected, !power.isCharging {
-                    let strings = FeatureStrings.batteryTime(l10n.language)
+                    let strings = FeatureStrings.batteryTime
                     rows.append(row(strings.title,
                                     power.timeRemainingSeconds.flatMap(BatteryTimeSupport.formatted)
                                         ?? strings.calculating))
@@ -386,16 +384,16 @@ struct MetricDetailView: View {
             }
             return rows
         case .fan:
-            let strings = FeatureStrings.fanControl(l10n.language)
+            let strings = FeatureStrings.fanControl
             guard !snapshot.fanSpeeds.isEmpty else {
-                return [row(strings.menuBarTitle, l10n.s.monitorUnavailable)]
+                return [row(strings.menuBarTitle, L10n.s.monitorUnavailable)]
             }
             return snapshot.fanSpeeds.enumerated().map { index, rpm in
                 row(String(format: strings.fanNameFormat, index + 1),
                     String(format: strings.rpmFormat, Int(rpm.rounded())))
             }
         case .connectedDevices:
-            let strings = FeatureStrings.connectedDevices(l10n.language)
+            let strings = FeatureStrings.connectedDevices
             guard !snapshot.connectedDevices.isEmpty else {
                 return [row(strings.noDevices, "")]
             }
@@ -432,7 +430,7 @@ struct MetricDetailView: View {
         case .power:
             return snapshot.power?.systemWatts.map(MetricFormat.wattsCompact) ?? "-"
         case .fan:
-            let strings = FeatureStrings.fanControl(l10n.language)
+            let strings = FeatureStrings.fanControl
             guard let rpm = snapshot.fanSpeeds.first else { return "-" }
             return String(format: strings.rpmFormat, Int(rpm.rounded()))
         case .connectedDevices:
@@ -444,18 +442,18 @@ struct MetricDetailView: View {
         let snapshot = monitor.snapshot
         switch kind {
         case .cpu:
-            return snapshot.cpuTemperature.map(formatTemperature) ?? l10n.s.temperatures
+            return snapshot.cpuTemperature.map(formatTemperature) ?? L10n.s.temperatures
         case .gpu:
-            return snapshot.gpuTemperature.map(formatTemperature) ?? l10n.s.temperatures
+            return snapshot.gpuTemperature.map(formatTemperature) ?? L10n.s.temperatures
         case .memory:
             let memoryValue = MonitorMemoryMetric.current.value(in: snapshot)
-            guard let used = memoryValue, let total = snapshot.memoryTotal else { return l10n.s.memoryPressure }
+            guard let used = memoryValue, let total = snapshot.memoryTotal else { return L10n.s.memoryPressure }
             return "\(formatMemory(used)) / \(formatMemory(total))"
         case .network:
-            return "\(l10n.s.networkUpload) \(snapshot.netUpBytesPerSec.map { MetricFormat.networkRateCompact($0) } ?? "-")"
+            return "\(L10n.s.networkUpload) \(snapshot.netUpBytesPerSec.map { MetricFormat.networkRateCompact($0) } ?? "-")"
         case .disk:
-            guard let disk = primaryDisk(from: snapshot.disk) else { return l10n.s.diskNoDisks }
-            return "\(MetricFormat.diskBytes(disk.freeBytes)) \(l10n.s.diskAvailable)"
+            guard let disk = primaryDisk(from: snapshot.disk) else { return L10n.s.diskNoDisks }
+            return "\(MetricFormat.diskBytes(disk.freeBytes)) \(L10n.s.diskAvailable)"
         case .battery:
             if PowerSampler.hasInternalBattery {
                 return powerStateText(BatteryPowerSupport.state(
@@ -464,17 +462,17 @@ struct MetricDetailView: View {
                     hasBattery: true))
             }
             return PeripheralBatterySupport.sorted(snapshot.peripheralBatteries).first?.name
-                ?? l10n.s.peripheralBatteryNoDevices
+                ?? L10n.s.peripheralBatteryNoDevices
         case .power:
             return powerSubtitle(snapshot.power)
         case .fan:
-            let strings = FeatureStrings.fanControl(l10n.language)
+            let strings = FeatureStrings.fanControl
             return snapshot.fanSpeeds.isEmpty
                 ? strings.menuBarTitle
                 : String(format: strings.fanNameFormat, 1)
         case .connectedDevices:
             let count = snapshot.connectedDevices.count
-            let strings = FeatureStrings.connectedDevices(l10n.language)
+            let strings = FeatureStrings.connectedDevices
             return strings.formattedCount(count)
         }
     }
@@ -500,17 +498,17 @@ struct MetricDetailView: View {
 
     private var emptyProcessText: String {
         switch kind {
-        case .power: return l10n.s.energyAppsIdle
-        case .network: return l10n.s.networkAppsIdle
-        default: return l10n.s.breakdownMeasuring
+        case .power: return L10n.s.energyAppsIdle
+        case .network: return L10n.s.networkAppsIdle
+        default: return L10n.s.breakdownMeasuring
         }
     }
 
     private var processTitle: String {
         switch kind {
-        case .power: return l10n.s.energyAppsTitle
-        case .network: return l10n.s.networkApps
-        default: return l10n.s.usageSection
+        case .power: return L10n.s.energyAppsTitle
+        case .network: return L10n.s.networkApps
+        default: return L10n.s.usageSection
         }
     }
 
@@ -680,9 +678,9 @@ struct MetricDetailView: View {
 
     private func pressureText(_ pressure: MemoryPressure) -> String {
         switch pressure {
-        case .normal: return l10n.s.pressureNormal
-        case .warning: return l10n.s.pressureWarning
-        case .critical: return l10n.s.pressureCritical
+        case .normal: return L10n.s.pressureNormal
+        case .warning: return L10n.s.pressureWarning
+        case .critical: return L10n.s.pressureCritical
         case .unknown: return "-"
         }
     }
@@ -697,29 +695,29 @@ struct MetricDetailView: View {
         if power.externalConnected, let adapter = power.adapterWatts {
             return MetricFormat.watts(adapter)
         }
-        if power.externalConnected { return l10n.s.powerPluggedIn }
+        if power.externalConnected { return L10n.s.powerPluggedIn }
         return "-"
     }
 
     private func batteryFlowText(_ power: PowerReading?) -> String {
         guard let flow = power?.batteryWatts else { return "-" }
-        let label = flow >= 0 ? l10n.s.powerCharging : l10n.s.powerOnBattery
+        let label = flow >= 0 ? L10n.s.powerCharging : L10n.s.powerOnBattery
         return "\(MetricFormat.watts(abs(flow))) · \(label)"
     }
 
     private func powerSubtitle(_ power: PowerReading?) -> String {
-        guard let power else { return l10n.s.powerUnavailable }
-        if power.externalConnected { return l10n.s.powerPluggedIn }
-        if power.hasBattery { return l10n.s.powerOnBattery }
-        return l10n.s.powerUnavailable
+        guard let power else { return L10n.s.powerUnavailable }
+        if power.externalConnected { return L10n.s.powerPluggedIn }
+        if power.hasBattery { return L10n.s.powerOnBattery }
+        return L10n.s.powerUnavailable
     }
 
     private func powerStateText(_ state: BatteryPowerSupport.State) -> String {
         switch state {
-        case .charging: return l10n.s.powerCharging
-        case .externalPower: return l10n.s.powerPluggedIn
-        case .onBattery: return l10n.s.powerOnBattery
-        case .unavailable: return l10n.s.powerUnavailable
+        case .charging: return L10n.s.powerCharging
+        case .externalPower: return L10n.s.powerPluggedIn
+        case .onBattery: return L10n.s.powerOnBattery
+        case .unavailable: return L10n.s.powerUnavailable
         }
     }
 

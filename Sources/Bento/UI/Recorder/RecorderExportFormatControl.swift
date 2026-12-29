@@ -5,10 +5,9 @@ import SwiftUI
 
 struct RecorderExportFormatControl: View {
     @ObservedObject var model: RecorderEditorModel
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        let strings = FeatureStrings.recorderExportFormat(l10n.language)
+        let strings = FeatureStrings.recorderExportFormat
         Menu {
             Picker(strings.format, selection: Binding(
                 get: { model.document.resolvedExportFormat },
@@ -32,12 +31,11 @@ struct RecorderExportFormatControl: View {
 
 struct RecorderExportSizeControl: View {
     @ObservedObject var model: RecorderEditorModel
-    @ObservedObject private var l10n = L10n.shared
     @State private var showsCustom = false
     @State private var draftPercent = 75.0
 
-    private var strings: RecorderFeatureStrings { FeatureStrings.recorder(l10n.language) }
-    private var formatStrings: RecorderExportFormatStrings { FeatureStrings.recorderExportFormat(l10n.language) }
+    private var strings: RecorderFeatureStrings { FeatureStrings.recorder }
+    private var formatStrings: RecorderExportFormatStrings { FeatureStrings.recorderExportFormat }
     private var isGIF: Bool { model.document.resolvedExportFormat == .gif }
 
     private func qualityTitle(_ quality: RecorderSupport.Quality) -> String {
@@ -144,7 +142,7 @@ struct RecorderExportSizeControl: View {
                 HStack {
                     Spacer()
                     Button(strings.cancelButton, role: .cancel) { showsCustom = false }
-                    Button(FeatureStrings.screenshot(l10n.language).done) {
+                    Button(FeatureStrings.screenshot.done) {
                         model.setGIFScalePercent(Int(draftPercent))
                         showsCustom = false
                     }
@@ -161,12 +159,11 @@ struct RecorderExportSizeControl: View {
 /// FPS is separate from size and applies only after Done, as one undo step.
 struct RecorderGIFFrameRateControl: View {
     @ObservedObject var model: RecorderEditorModel
-    @ObservedObject private var l10n = L10n.shared
     @State private var isPresented = false
     @State private var draftRate = 12.0
 
     var body: some View {
-        let strings = FeatureStrings.recorderExportFormat(l10n.language)
+        let strings = FeatureStrings.recorderExportFormat
         Button {
             draftRate = Double(model.document.resolvedGIFFrameRate)
             isPresented = true
@@ -211,10 +208,10 @@ struct RecorderGIFFrameRateControl: View {
                 .foregroundStyle(.secondary)
                 HStack {
                     Spacer()
-                    Button(FeatureStrings.recorder(l10n.language).cancelButton, role: .cancel) {
+                    Button(FeatureStrings.recorder.cancelButton, role: .cancel) {
                         isPresented = false
                     }
-                    Button(FeatureStrings.screenshot(l10n.language).done) {
+                    Button(FeatureStrings.screenshot.done) {
                         model.setGIFFrameRate(Int(draftRate))
                         isPresented = false
                     }

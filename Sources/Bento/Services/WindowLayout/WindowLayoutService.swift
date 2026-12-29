@@ -220,9 +220,9 @@ final class WindowLayoutService: ObservableObject {
                                                  excluding: excluded,
                                                  actionShortcut: { actionsEnabled ? $0.savedShortcut : nil }) {
         case .directional:
-            return WindowDirectionalStrings.localized(L10n.shared.language).title
+            return FeatureStrings.windowDirectional.title
         case .action(let action):
-            return action.title(FeatureStrings.windowLayout(L10n.shared.language))
+            return action.title(FeatureStrings.windowLayout)
         case nil:
             return nil
         }
@@ -2456,7 +2456,6 @@ final class WindowLayoutService: ObservableObject {
     private func appKitFrame(fromAX frame: WindowLayoutFrame) -> NSRect {
         NSScreen.flipped(CGRect(origin: frame.origin, size: frame.size))
     }
-
 }
 
 private struct WindowLayoutTarget {

@@ -6,7 +6,6 @@ import SwiftUI
 /// The "Network" card: live download/upload speed, a history graph and the
 /// totals moved this session.
 struct NetworkSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @StateObject private var addresses = NetworkAddressService()
     @Environment(\.colorScheme) private var colorScheme
@@ -21,7 +20,7 @@ struct NetworkSection: View {
     private let appLimit = 6
 
     var body: some View {
-        PanelSection(.network, title: l10n.s.networkSection, collapsible: collapsible,
+        PanelSection(.network, title: L10n.s.networkSection, collapsible: collapsible,
                      supportsEditing: true, resetAction: Block.resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
                 PanelBlockList<Block, _>(editing: editing) { block in
@@ -93,7 +92,7 @@ struct NetworkSection: View {
 
     private var appUsageBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PanelBlockHeader(title: l10n.s.networkApps, isQuiet: true)
+            PanelBlockHeader(title: L10n.s.networkApps, isQuiet: true)
             if let appRows, !appRows.isEmpty {
                 ForEach(appRows) { row in
                     ProcessUsageRow(row: row,
@@ -109,7 +108,7 @@ struct NetworkSection: View {
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(PanelSectionID.network.accent)
                     }
-                    Text(appRows == nil ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
+                    Text(appRows == nil ? L10n.s.breakdownMeasuring : L10n.s.networkAppsIdle)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
@@ -129,10 +128,10 @@ struct NetworkSection: View {
                 }
             }
             HStack(spacing: 10) {
-                PanelRate(icon: "arrow.down", label: l10n.s.networkDownload,
+                PanelRate(icon: "arrow.down", label: L10n.s.networkDownload,
                           value: rate(monitor.snapshot.netDownBytesPerSec), color: .accentColor)
                 Divider().frame(height: 28)
-                PanelRate(icon: "arrow.up", label: l10n.s.networkUpload,
+                PanelRate(icon: "arrow.up", label: L10n.s.networkUpload,
                           value: rate(monitor.snapshot.netUpBytesPerSec), color: upload)
                 speedUnitToggle
             }
@@ -152,7 +151,7 @@ struct NetworkSection: View {
     /// bits and bytes per second. The label shows the unit in use. Its
     /// symbol alone would not tell VoiceOver or a hover what it changes.
     private var speedUnitToggle: some View {
-        let title = FeatureStrings.monitorLayout(l10n.language).networkSpeedUnit
+        let title = FeatureStrings.monitorLayout.networkSpeedUnit
         let symbol = speedInBits ? "bit/s" : "B/s"
         return Button {
             speedUnit = speedInBits ? .bytes : .bits
@@ -176,7 +175,7 @@ struct NetworkSection: View {
 
     private var totalsRow: some View {
         HStack(spacing: 6) {
-            Text(l10n.s.networkThisSession)
+            Text(L10n.s.networkThisSession)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
             Spacer()
@@ -243,11 +242,10 @@ struct NetworkSection: View {
 /// The local address block. Nothing here leaves the machine.
 private struct NetworkAddressBlock: View {
     @ObservedObject var service: NetworkAddressService
-    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
-            Text(l10n.s.networkLocalIP)
+            Text(L10n.s.networkLocalIP)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
             Spacer()

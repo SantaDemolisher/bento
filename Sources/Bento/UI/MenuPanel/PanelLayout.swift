@@ -24,26 +24,26 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .keepAwake: return s.keepAwakeTitle
         case .home: return "Home & Routines"
-        case .brightness: return FeatureStrings.brightness(L10n.shared.language).pageTitle
-        case .mixer: return FeatureStrings.connectionPanels(L10n.shared.language).sound
-        case .wifi: return FeatureStrings.connectionPanels(L10n.shared.language).wifi
-        case .bluetooth: return FeatureStrings.connectionPanels(L10n.shared.language).bluetooth
+        case .brightness: return FeatureStrings.brightness.pageTitle
+        case .mixer: return FeatureStrings.connectionPanels.sound
+        case .wifi: return FeatureStrings.connectionPanels.wifi
+        case .bluetooth: return FeatureStrings.connectionPanels.bluetooth
         case .system: return s.systemSection
         case .network: return s.networkSection
         case .disk: return s.diskSection
         case .power: return s.powerSection
         case .focus: return "Focus"
-        case .fanControl: return FeatureStrings.fanControl(L10n.shared.language).title
+        case .fanControl: return FeatureStrings.fanControl.title
         case .utilities: return s.utilitiesSection
         case .controls: return s.quickControlsSection
-        case .toggles: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
-        case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).pageTitle
+        case .toggles: return FeatureStrings.quickToggles.pageTitle
+        case .wallpaper: return FeatureStrings.wallpaper.pageTitle
         // Bento: menubar
-        case .today: return FeatureStrings.menuBar(L10n.shared.language).todayTitle
+        case .today: return FeatureStrings.menuBar.todayTitle
         // Bento: refine
         case .overview: return "Overview"
         // Bento: notes
-        case .weather: return FeatureStrings.menuBar(L10n.shared.language).weatherTitle
+        case .weather: return FeatureStrings.menuBar.weatherTitle
         }
     }
 
@@ -312,7 +312,6 @@ enum PanelLayout {
 
 /// A major panel section whose header toggles a persisted collapsed state.
 struct PanelSection<Content: View>: View {
-    @ObservedObject private var l10n = L10n.shared
     private let id: PanelSectionID
     private let title: String
     private let collapsible: Bool
@@ -420,7 +419,7 @@ struct PanelSection<Content: View>: View {
             RoundedRectangle(cornerRadius: isEditing ? 8 : 6, style: .continuous)
                 .fill(isEditing ? Color.accentColor : Color.clear)
         )
-        .help(isEditing ? l10n.s.uninstallerDoneTitle : l10n.s.menuEdit)
+        .help(isEditing ? L10n.s.uninstallerDoneTitle : L10n.s.menuEdit)
     }
 
     private func resetButton(_ action: @escaping () -> Void) -> some View {
@@ -438,7 +437,7 @@ struct PanelSection<Content: View>: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(Color.primary.opacity(0.07))
         )
-        .help(l10n.s.mixerOutputDefault)
+        .help(L10n.s.mixerOutputDefault)
     }
 
     private var isEditing: Bool { supportsEditing && editButtonVisible && editing }
@@ -464,14 +463,13 @@ struct PanelDragHandle: View {
             .foregroundStyle(.tertiary)
             .frame(width: PanelRowMetrics.dragHandleWidth, height: 22)
             .contentShape(Rectangle())
-            .help(L10n.shared.s.monitorOrderHint)
+            .help(L10n.s.monitorOrderHint)
     }
 }
 
 /// The fold-out at the end of a panel card, for the options needed less often.
 struct PanelOptionsDisclosure<Content: View>: View {
     @ViewBuilder let content: () -> Content
-    @ObservedObject private var l10n = L10n.shared
     @State private var expanded = false
 
     var body: some View {
@@ -485,7 +483,7 @@ struct PanelOptionsDisclosure<Content: View>: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 12)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
-                    Text(l10n.s.keepAwakeOptions)
+                    Text(L10n.s.keepAwakeOptions)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
@@ -566,7 +564,6 @@ private struct PanelItemDropDelegate<Item: PanelOrderItem>: DropDelegate {
 }
 
 struct PanelInlineHideButton: View {
-    @ObservedObject private var l10n = L10n.shared
     @Binding var isVisible: Bool
 
     var body: some View {
@@ -583,16 +580,14 @@ struct PanelInlineHideButton: View {
                 )
         }
         .buttonStyle(.plain)
-        .help(isVisible ? l10n.s.panelHideItem : l10n.s.panelShowItem)
-        .accessibilityLabel(isVisible ? l10n.s.panelHideItem : l10n.s.panelShowItem)
+        .help(isVisible ? L10n.s.panelHideItem : L10n.s.panelShowItem)
+        .accessibilityLabel(isVisible ? L10n.s.panelHideItem : L10n.s.panelShowItem)
     }
 }
 
 struct PanelHiddenBadge: View {
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
-        Label(l10n.s.panelHiddenItem, systemImage: "eye.slash.fill")
+        Label(L10n.s.panelHiddenItem, systemImage: "eye.slash.fill")
             .font(.system(size: 9.5, weight: .bold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 7)

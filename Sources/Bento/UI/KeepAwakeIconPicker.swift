@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct KeepAwakeIconPicker: View {
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.menuBarIconSymbol) private var menuBarSymbol = ""
     @Binding var iconValue: String
     @Binding var tintValue: String
@@ -20,7 +19,7 @@ struct KeepAwakeIconPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 7 : 10) {
-            choiceHeader(l10n.s.keepAwakeActiveIconLabel,
+            choiceHeader(L10n.s.keepAwakeActiveIconLabel,
                          value: title(selectedIcon))
 
             HStack(spacing: compact ? 5 : 7) {
@@ -29,8 +28,8 @@ struct KeepAwakeIconPicker: View {
                 }
             }
 
-            choiceHeader(l10n.s.keepAwakeIconTintLabel,
-                         value: selectedTint.title(l10n.s))
+            choiceHeader(L10n.s.keepAwakeIconTintLabel,
+                         value: selectedTint.title(L10n.s))
 
             HStack(spacing: compact ? 6 : 8) {
                 ForEach(KeepAwakeIconTint.allCases) { tint in
@@ -102,8 +101,8 @@ struct KeepAwakeIconPicker: View {
     private func title(_ icon: KeepAwakeActiveIcon) -> String {
         guard icon == .bento,
               BlackHoleGlyph.customMark(named: Defaults.sanitizedMenuBarIconSymbol(menuBarSymbol)) != nil
-        else { return icon.title(l10n.s) }
-        return FeatureStrings.generalSettings(l10n.language).menuBarIconTitle
+        else { return icon.title(L10n.s) }
+        return FeatureStrings.generalSettings.menuBarIconTitle
     }
 
     private func tintButton(_ tint: KeepAwakeIconTint) -> some View {
@@ -139,8 +138,8 @@ struct KeepAwakeIconPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(tint.title(l10n.s))
-        .accessibilityLabel(tint.title(l10n.s))
+        .help(tint.title(L10n.s))
+        .accessibilityLabel(tint.title(L10n.s))
     }
 
     private func tintColor(_ tint: KeepAwakeIconTint) -> Color? {

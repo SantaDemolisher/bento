@@ -36,12 +36,9 @@ enum ScreenTextCompletionTests {
         static var values: [String: Bool] = [:]
         func bool(forKey key: String) -> Bool { Self.values[key] ?? false }
     }
-    struct L10n {
-        static let shared = Self()
-        struct Language { let rawValue = "en-US" }
+    enum L10n {
         struct Strings { let ocrCopied = "copied"; let ocrNoText = "empty" }
-        let language = Language()
-        let s = Strings()
+        static let s = Strings()
     }
     enum MediaSupport {
         static func recognitionLanguages() -> [String] { ["en-US"] }

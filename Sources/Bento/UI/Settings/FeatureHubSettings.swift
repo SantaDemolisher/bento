@@ -11,7 +11,6 @@ import SwiftUI
 /// permission does, which features use it right now, and a gentle nudge when
 /// one is granted with nothing using it.
 struct FeatureHubSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var router = SettingsRouter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,7 +38,7 @@ struct FeatureHubSettings: View {
 
     private enum Tab { case features, permissions }
 
-    private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
+    private var hub: FeatureHubStrings { FeatureStrings.hub }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -242,13 +241,13 @@ struct FeatureHubSettings: View {
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 12)
-                    Button(l10n.s.menuUndo, action: undoNeverUsedUninstall)
+                    Button(L10n.s.menuUndo, action: undoNeverUsedUninstall)
                 }
             }
         } else if neverUsed.count >= Self.neverUsedMinimum {
             SettingsCard(title: hub.neverUsedTitle) {
                 Text(String(format: hub.neverUsedMessageFormat,
-                            neverUsed.map { $0.hubTitle(l10n.s, hub: hub) }.joined(separator: ", ")))
+                            neverUsed.map { $0.hubTitle(L10n.s, hub: hub) }.joined(separator: ", ")))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -349,7 +348,7 @@ struct FeatureHubSettings: View {
                           isHighlighted: highlightedFeature == .notch)
                 .id(AppFeature.notch)
             DisclosureGroup(
-                FeatureStrings.notch(l10n.language).modules,
+                FeatureStrings.notch.modules,
                 isExpanded: $islandExtensionsExpanded
             ) {
                 if islandExtensionsExpanded {
@@ -435,7 +434,7 @@ struct FeatureHubSettings: View {
         case .sound: return hub.groupSound
         case .energyDisplay: return hub.groupEnergyDisplay
         case .tools: return hub.groupTools
-        case .dynamicIsland: return FeatureStrings.notch(l10n.language).title
+        case .dynamicIsland: return FeatureStrings.notch.title
         case .monitor: return hub.groupMonitor
         }
     }
@@ -642,7 +641,6 @@ private struct PresetCard: View {
 /// permissions it can use and what it keeps alive; and the install action.
 /// An installed feature with a page of its own opens it from the row.
 private struct FeatureHubRow: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @State private var confirmingExtensions = false
     @State private var hovering = false
@@ -668,9 +666,9 @@ private struct FeatureHubRow: View {
     private var unsupportedReason: String? { feature.installBlockedReason }
 
     private var accessibilityTitle: String {
-        let title = feature.hubTitle(l10n.s, hub: hub)
+        let title = feature.hubTitle(L10n.s, hub: hub)
         if feature == .notch { return "\(title). \(hub.experimentalBadge)" }
-        return feature.isBeta ? "\(title). \(l10n.s.betaFeatureWarning)" : title
+        return feature.isBeta ? "\(title). \(L10n.s.betaFeatureWarning)" : title
     }
 
     private var energyLabel: String {
@@ -729,7 +727,7 @@ private struct FeatureHubRow: View {
             Button(hub.presetConfirmCancel, role: .cancel) {}
         } message: {
             Text(String(format: hub.notchUninstallMessageFormat,
-                        installedExtensions.map { $0.hubTitle(l10n.s, hub: hub) }
+                        installedExtensions.map { $0.hubTitle(L10n.s, hub: hub) }
                             .joined(separator: ", ")))
         }
     }
@@ -743,7 +741,7 @@ private struct FeatureHubRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(feature.hubTitle(l10n.s, hub: hub))
+                    Text(feature.hubTitle(L10n.s, hub: hub))
                         .foregroundStyle(installed ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     if feature == .notch {
                         Text(hub.experimentalBadge.uppercased())
@@ -755,7 +753,7 @@ private struct FeatureHubRow: View {
                             .accessibilityHidden(true)
                     }
                     if feature.isBeta {
-                        Text(l10n.s.betaBadge)
+                        Text(L10n.s.betaBadge)
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(Color.white)
                             .padding(.horizontal, 5)
@@ -855,7 +853,6 @@ private struct FeatureHubRow: View {
 // MARK: - Permissions portal
 
 struct PermissionsPortalSections: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
     let hub: FeatureHubStrings
@@ -964,7 +961,6 @@ struct PermissionsPortalSections: View {
 private struct PermissionPortalRow: View {
     enum Status { case granted, missing, unknown }
 
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     let permission: AppPermission
     let hub: FeatureHubStrings
@@ -1011,7 +1007,7 @@ private struct PermissionPortalRow: View {
     }
 
     private var usedByLine: String {
-        let names = activeFeatures.map { $0.hubTitle(l10n.s, hub: hub) }
+        let names = activeFeatures.map { $0.hubTitle(L10n.s, hub: hub) }
         guard !names.isEmpty else { return hub.usedByNone }
         return String(format: hub.usedByFormat, names.joined(separator: ", "))
     }
@@ -1107,8 +1103,8 @@ private struct PermissionPortalRow: View {
 
 extension AppFeature {
     /// What an option that needs this feature says while it is uninstalled.
-    func enableReason(_ l10n: L10n) -> String {
-        FeatureStrings.notchEditor(l10n.language).enableFeature(name)
+    var enableReason: String {
+        FeatureStrings.notchEditor.enableFeature(name)
     }
 
     /// Features, at this feature, for an option that needs it.
@@ -1116,22 +1112,21 @@ extension AppFeature {
         SettingsRouter.shared.request(FeatureSettingsDestination(.features), targetFeature: self)
     }
 
-    /// The feature's title in the language in use.
-    var name: String { hubTitle(L10n.shared.s, hub: FeatureStrings.hub(L10n.shared.language)) }
+    /// The feature's title.
+    var name: String { hubTitle(L10n.s, hub: FeatureStrings.hub) }
 
     /// Titles reuse the strings users already see across the app; only names
     /// with no clean existing form live in the hub strings.
-    func hubTitle(_ s: Strings, hub: FeatureHubStrings,
-                  language: AppLanguage = L10n.shared.language) -> String {
+    func hubTitle(_ s: Strings, hub: FeatureHubStrings) -> String {
         switch self {
         case .switcher: return s.switcherSection
         case .dockPreview: return s.dockPreviewName
         case .dockClick: return hub.titleDockClick
         case .windowMaximizer: return s.windowMaximizeName
-        case .windowLayout: return FeatureStrings.windowLayout(language).title
+        case .windowLayout: return FeatureStrings.windowLayout.title
         case .autoQuit: return s.autoQuitName
         case .spacesOrder: return s.spacesOrderName
-        case .quitWindowProtection: return FeatureStrings.quitProtection(language).name
+        case .quitWindowProtection: return FeatureStrings.quitProtection.name
         case .scrollInverter: return s.invertMouseScroll
         case .scrollHorizontal: return s.scrollHorizontalName
         case .scrollZoom: return s.zoomSection
@@ -1141,21 +1136,21 @@ extension AppFeature {
         case .scrollSpeed: return s.scrollSpeedName
         case .mouseAcceleration: return s.mouseAccelerationName
         case .mouseNavigation: return hub.titleMouseNavigation
-        case .mouseButtonShortcuts: return FeatureStrings.mouseButtons(language).pageTitle
+        case .mouseButtonShortcuts: return FeatureStrings.mouseButtons.pageTitle
         case .middleClick: return s.middleClickSection
         case .keyboardDebounce: return s.keyDebounceName
-        case .textSnippets: return FeatureStrings.snippets(language).pageTitle
-        case .superKey: return FeatureStrings.superKey(language).pageTitle
+        case .textSnippets: return FeatureStrings.snippets.pageTitle
+        case .superKey: return FeatureStrings.superKey.pageTitle
         case .mouseClickDebounce:
-            return FeatureStrings.mouseClickDebounce(language).title
-        case .clipboardHistory: return FeatureStrings.clipboard(language).title
+            return FeatureStrings.mouseClickDebounce.title
+        case .clipboardHistory: return FeatureStrings.clipboard.title
         case .pastePlain: return s.pastePlainName
         case .finderCutPaste: return s.cutPasteName
-        case .finderRename: return FeatureStrings.finderRename(language).hubTitle
+        case .finderRename: return FeatureStrings.finderRename.hubTitle
         case .shelf: return s.shelfName
         case .urlCleaner: return s.urlCleanerName
         case .diskImageInstaller:
-            return FeatureStrings.diskImageInstaller(language).title
+            return FeatureStrings.diskImageInstaller.title
         case .mixer: return s.mixerSection
         case .soundOutputSwitcher: return s.soundOutputSwitcherTitle
         case .audioPriority: return hub.titleAudioPriority
@@ -1164,61 +1159,61 @@ extension AppFeature {
         case .keepAwake: return s.keepAwakeTitle
         case .homeRoutines: return "Home & Routines"
         case .autoClicker: return "Auto Clicker"
-        case .brightness: return FeatureStrings.brightness(language).pageTitle
+        case .brightness: return FeatureStrings.brightness.pageTitle
         case .extraBrightness: return s.extraBrightnessName
-        case .bluetoothSleep: return FeatureStrings.bluetoothSleep(language).pageTitle
+        case .bluetoothSleep: return FeatureStrings.bluetoothSleep.pageTitle
         case .quickLauncher: return s.launcherName
-        case .quickToggles: return FeatureStrings.quickToggles(language).pageTitle
+        case .quickToggles: return FeatureStrings.quickToggles.pageTitle
         case .quitApps: return s.quitAppsName
         case .colorPicker: return s.colorPickerName
         case .screenOCR: return s.ocrName
-        case .screenshot: return FeatureStrings.screenshot(language).pageTitle
-        case .screenRecorder: return FeatureStrings.recorder(language).pageTitle
-        case .cameraPreview: return FeatureStrings.cameraPreview(language).pageTitle
-        case .wallpaper: return FeatureStrings.wallpaper(language).pageTitle
-        case .notchGestures: return FeatureStrings.notchGestures(language).title
-        case .notchTimer: return FeatureStrings.notchActivities(language).timer
-        case .notchAccessories: return FeatureStrings.notchActivities(language).accessories
-        case .notchNotifications: return FeatureStrings.notchNotifications(language).title
-        case .notchLyrics: return FeatureStrings.notchMusicExtras(language).lyrics
-        case .notchQueue: return FeatureStrings.notchMusicExtras(language).queue
-        case .notchLiveEqualizer: return FeatureStrings.notchMusicExtras(language).liveEqualizer
-        case .notchDownloads: return FeatureStrings.notchFiles(language).downloadsTitle
-        case .notchCalendar: return FeatureStrings.notchCalendar(language).title
-        case .notchAgents: return FeatureStrings.notchAgents(language).title
-        case .notchWatch: return FeatureStrings.notchWatch(language).title
-        case .notchMascot: return FeatureStrings.notchMascot(language).title
-        case .notch: return FeatureStrings.notch(language).title
-        case .radialMenu: return FeatureStrings.radialMenu(language).pageTitle
-        case .scratchpad: return FeatureStrings.scratchpad(language).pageTitle
-        case .commandBar: return FeatureStrings.commandBar(language).pageTitle
+        case .screenshot: return FeatureStrings.screenshot.pageTitle
+        case .screenRecorder: return FeatureStrings.recorder.pageTitle
+        case .cameraPreview: return FeatureStrings.cameraPreview.pageTitle
+        case .wallpaper: return FeatureStrings.wallpaper.pageTitle
+        case .notchGestures: return FeatureStrings.notchGestures.title
+        case .notchTimer: return FeatureStrings.notchActivities.timer
+        case .notchAccessories: return FeatureStrings.notchActivities.accessories
+        case .notchNotifications: return FeatureStrings.notchNotifications.title
+        case .notchLyrics: return FeatureStrings.notchMusicExtras.lyrics
+        case .notchQueue: return FeatureStrings.notchMusicExtras.queue
+        case .notchLiveEqualizer: return FeatureStrings.notchMusicExtras.liveEqualizer
+        case .notchDownloads: return FeatureStrings.notchFiles.downloadsTitle
+        case .notchCalendar: return FeatureStrings.notchCalendar.title
+        case .notchAgents: return FeatureStrings.notchAgents.title
+        case .notchWatch: return FeatureStrings.notchWatch.title
+        case .notchMascot: return FeatureStrings.notchMascot.title
+        case .notch: return FeatureStrings.notch.title
+        case .radialMenu: return FeatureStrings.radialMenu.pageTitle
+        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
+        case .commandBar: return FeatureStrings.commandBar.pageTitle
         case .cleaningMode: return s.cleaningMenuItem
         case .mediaTools: return s.mediaName
         case .cleaner: return s.cleanerName
         case .uninstaller: return s.uninstallerName
-        case .killProcess: return FeatureStrings.killProcess(language).pageTitle
-        case .portManager: return FeatureStrings.portManager(language).title
-        case .focus: return FocusSettingsStrings.localized(language).title
+        case .killProcess: return FeatureStrings.killProcess.pageTitle
+        case .portManager: return FeatureStrings.portManager.title
+        case .focus: return FeatureStrings.focusSettings.title
         case .fileTools: return "File Tools"
         case .selectionActions: return "Selection Actions"
         case .browserRouting: return "Browser Routing"
         case .recall: return "Recall"
         case .agentUsage: return "AI Usage"
         case .homebrew: return s.homebrewName
-        case .appUpdates: return FeatureStrings.appUpdates(language).pageTitle
+        case .appUpdates: return FeatureStrings.appUpdates.pageTitle
         case .monitorCPU: return s.monitorShowCPU
         case .monitorGPU: return s.monitorShowGPU
         case .monitorMemory: return s.monitorShowMemory
-        case .wifiPanel: return FeatureStrings.connectionPanels(language).wifi
-        case .bluetoothPanel: return FeatureStrings.connectionPanels(language).bluetooth
+        case .wifiPanel: return FeatureStrings.connectionPanels.wifi
+        case .bluetoothPanel: return FeatureStrings.connectionPanels.bluetooth
         case .monitorNetwork: return s.monitorShowNetwork
         case .monitorDisk: return s.diskSection
         case .monitorPower: return s.powerSection
-        case .connectedDevices: return FeatureStrings.connectedDevices(language).title
-        case .fanControl: return FeatureStrings.fanControl(language).title
+        case .connectedDevices: return FeatureStrings.connectedDevices.title
+        case .fanControl: return FeatureStrings.fanControl.title
         // Bento: menubar
-        case .menuBarManager: return FeatureStrings.menuBar(language).managerTitle
-        case .menuBarClock: return FeatureStrings.menuBar(language).clockTitle
+        case .menuBarManager: return FeatureStrings.menuBar.managerTitle
+        case .menuBarClock: return FeatureStrings.menuBar.clockTitle
         case .dictation: return DictationStrings.current.title // Bento: dictation
         }
     }
@@ -1231,32 +1226,32 @@ extension AppFeature {
         case .windowMaximizer: return hub.descWindowMaximizer
         case .windowLayout: return hub.descWindowLayout
         case .autoQuit: return hub.descAutoQuit
-        case .spacesOrder: return L10n.shared.s.spacesOrderCaption
-        case .quitWindowProtection: return FeatureStrings.quitProtection(L10n.shared.language).description
+        case .spacesOrder: return L10n.s.spacesOrderCaption
+        case .quitWindowProtection: return FeatureStrings.quitProtection.description
         case .scrollInverter: return hub.descScrollInverter
-        case .scrollHorizontal: return L10n.shared.s.scrollHorizontalCaption
-        case .scrollZoom: return L10n.shared.s.pinchZoom
-        case .focusFollowsMouse: return L10n.shared.s.focusFollowsMouseCaption
+        case .scrollHorizontal: return L10n.s.scrollHorizontalCaption
+        case .scrollZoom: return L10n.s.pinchZoom
+        case .focusFollowsMouse: return L10n.s.focusFollowsMouseCaption
         case .smoothScroll: return hub.descSmoothScroll
-        case .linearScroll: return L10n.shared.s.linearScrollCaption
-        case .scrollSpeed: return L10n.shared.s.scrollSpeedCaption
-        case .mouseAcceleration: return L10n.shared.s.mouseAccelerationCaption
+        case .linearScroll: return L10n.s.linearScrollCaption
+        case .scrollSpeed: return L10n.s.scrollSpeedCaption
+        case .mouseAcceleration: return L10n.s.mouseAccelerationCaption
         case .mouseNavigation: return hub.descMouseNavigation
-        case .mouseButtonShortcuts: return FeatureStrings.mouseButtons(L10n.shared.language).hubDescription
+        case .mouseButtonShortcuts: return FeatureStrings.mouseButtons.hubDescription
         case .middleClick: return hub.descMiddleClick
         case .keyboardDebounce: return hub.descKeyboardDebounce
-        case .textSnippets: return FeatureStrings.snippets(L10n.shared.language).hubDescription
-        case .superKey: return FeatureStrings.superKey(L10n.shared.language).hubDescription
+        case .textSnippets: return FeatureStrings.snippets.hubDescription
+        case .superKey: return FeatureStrings.superKey.hubDescription
         case .mouseClickDebounce:
-            return FeatureStrings.mouseClickDebounce(L10n.shared.language).caption
+            return FeatureStrings.mouseClickDebounce.caption
         case .clipboardHistory: return hub.descClipboardHistory
         case .pastePlain: return hub.descPastePlain
         case .finderCutPaste: return hub.descFinderCutPaste
-        case .finderRename: return FeatureStrings.finderRename(L10n.shared.language).hubDescription
+        case .finderRename: return FeatureStrings.finderRename.hubDescription
         case .shelf: return hub.descShelf
         case .urlCleaner: return hub.descURLCleaner
         case .diskImageInstaller:
-            return FeatureStrings.diskImageInstaller(L10n.shared.language).hubDescription
+            return FeatureStrings.diskImageInstaller.hubDescription
         case .mixer: return hub.descMixer
         case .soundOutputSwitcher: return hub.descSoundOutputSwitcher
         case .audioPriority: return hub.descAudioPriority
@@ -1265,34 +1260,34 @@ extension AppFeature {
         case .keepAwake: return hub.descKeepAwake
         case .homeRoutines: return "Control Hue lights and schedule changes to your room and Mac."
         case .autoClicker: return "Repeat mouse clicks on demand with interval, position and stop limits."
-        case .brightness: return FeatureStrings.brightness(L10n.shared.language).hubDescription
+        case .brightness: return FeatureStrings.brightness.hubDescription
         case .extraBrightness: return hub.descExtraBrightness
-        case .bluetoothSleep: return FeatureStrings.bluetoothSleep(L10n.shared.language).hubDescription
+        case .bluetoothSleep: return FeatureStrings.bluetoothSleep.hubDescription
         case .quickLauncher: return hub.descQuickLauncher
-        case .quickToggles: return FeatureStrings.quickToggles(L10n.shared.language).hubDescription
-        case .quitApps: return L10n.shared.s.quitAppsCaption
+        case .quickToggles: return FeatureStrings.quickToggles.hubDescription
+        case .quitApps: return L10n.s.quitAppsCaption
         case .colorPicker: return hub.descColorPicker
         case .screenOCR: return hub.descScreenOCR
-        case .screenshot: return FeatureStrings.screenshot(L10n.shared.language).hubDescription
-        case .screenRecorder: return FeatureStrings.recorder(L10n.shared.language).hubDescription
-        case .cameraPreview: return FeatureStrings.cameraPreview(L10n.shared.language).hubDescription
-        case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).hubDescription
-        case .notchGestures: return FeatureStrings.notchGestures(L10n.shared.language).description
-        case .notchTimer: return FeatureStrings.notchActivities(L10n.shared.language).timerDescription
-        case .notchAccessories: return FeatureStrings.notchActivities(L10n.shared.language).accessoryDescription
-        case .notchNotifications: return FeatureStrings.notchNotifications(L10n.shared.language).description
-        case .notchLyrics: return FeatureStrings.notchMusicExtras(L10n.shared.language).lyricsDescription
-        case .notchQueue: return FeatureStrings.notchMusicExtras(L10n.shared.language).queueDescription
-        case .notchLiveEqualizer: return FeatureStrings.notchMusicExtras(L10n.shared.language).liveEqualizerDescription
-        case .notchDownloads: return FeatureStrings.notchFiles(L10n.shared.language).downloadsDescription
-        case .notchCalendar: return FeatureStrings.notchCalendar(L10n.shared.language).description
-        case .notchAgents: return FeatureStrings.notchAgents(L10n.shared.language).hubDescription
-        case .notchWatch: return FeatureStrings.notchWatch(L10n.shared.language).description
-        case .notchMascot: return FeatureStrings.notchMascot(L10n.shared.language).hubDescription
-        case .notch: return FeatureStrings.notch(L10n.shared.language).description
-        case .radialMenu: return FeatureStrings.radialMenu(L10n.shared.language).hubDescription
-        case .scratchpad: return FeatureStrings.scratchpad(L10n.shared.language).hubDescription
-        case .commandBar: return FeatureStrings.commandBar(L10n.shared.language).hubDescription
+        case .screenshot: return FeatureStrings.screenshot.hubDescription
+        case .screenRecorder: return FeatureStrings.recorder.hubDescription
+        case .cameraPreview: return FeatureStrings.cameraPreview.hubDescription
+        case .wallpaper: return FeatureStrings.wallpaper.hubDescription
+        case .notchGestures: return FeatureStrings.notchGestures.description
+        case .notchTimer: return FeatureStrings.notchActivities.timerDescription
+        case .notchAccessories: return FeatureStrings.notchActivities.accessoryDescription
+        case .notchNotifications: return FeatureStrings.notchNotifications.description
+        case .notchLyrics: return FeatureStrings.notchMusicExtras.lyricsDescription
+        case .notchQueue: return FeatureStrings.notchMusicExtras.queueDescription
+        case .notchLiveEqualizer: return FeatureStrings.notchMusicExtras.liveEqualizerDescription
+        case .notchDownloads: return FeatureStrings.notchFiles.downloadsDescription
+        case .notchCalendar: return FeatureStrings.notchCalendar.description
+        case .notchAgents: return FeatureStrings.notchAgents.hubDescription
+        case .notchWatch: return FeatureStrings.notchWatch.description
+        case .notchMascot: return FeatureStrings.notchMascot.hubDescription
+        case .notch: return FeatureStrings.notch.description
+        case .radialMenu: return FeatureStrings.radialMenu.hubDescription
+        case .scratchpad: return FeatureStrings.scratchpad.hubDescription
+        case .commandBar: return FeatureStrings.commandBar.hubDescription
         case .cleaningMode: return hub.descCleaningMode
         case .mediaTools: return hub.descMediaTools
         case .cleaner:
@@ -1301,10 +1296,10 @@ extension AppFeature {
                 return description
             }
             return description + " · "
-                + FeatureStrings.whatsAppDownloads(L10n.shared.language).hubDescription
+                + FeatureStrings.whatsAppDownloads.hubDescription
         case .uninstaller: return hub.descUninstaller
-        case .killProcess: return FeatureStrings.killProcess(L10n.shared.language).hubDescription
-        case .portManager: return FeatureStrings.portManager(L10n.shared.language).hubDescription
+        case .killProcess: return FeatureStrings.killProcess.hubDescription
+        case .portManager: return FeatureStrings.portManager.hubDescription
         case .focus: return "Start focus sessions, limit distractions, and see where your time goes."
         case .fileTools: return "Convert files, preview and extract archives, and optimize media."
         case .selectionActions: return "Show a toolbar for text you select in other apps."
@@ -1312,7 +1307,7 @@ extension AppFeature {
         case .recall: return "Search local screen history and revisit recorded moments."
         case .agentUsage: return "See coding-agent quotas, reset times, provider status, and local token usage."
         case .homebrew: return hub.descHomebrew
-        case .appUpdates: return FeatureStrings.appUpdates(L10n.shared.language).hubDescription
+        case .appUpdates: return FeatureStrings.appUpdates.hubDescription
         case .monitorCPU: return hub.descMonitorCPU
         case .monitorGPU: return hub.descMonitorGPU
         case .monitorMemory: return hub.descMonitorMemory
@@ -1321,11 +1316,11 @@ extension AppFeature {
         case .monitorNetwork: return hub.descMonitorNetwork
         case .monitorDisk: return hub.descMonitorDisk
         case .monitorPower: return hub.descMonitorPower
-        case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).hubDescription
-        case .fanControl: return FeatureStrings.fanControl(L10n.shared.language).hubDescription
+        case .connectedDevices: return FeatureStrings.connectedDevices.hubDescription
+        case .fanControl: return FeatureStrings.fanControl.hubDescription
         // Bento: menubar
-        case .menuBarManager: return FeatureStrings.menuBar(L10n.shared.language).managerDescription()
-        case .menuBarClock: return FeatureStrings.menuBar(L10n.shared.language).clockHubDescription
+        case .menuBarManager: return FeatureStrings.menuBar.managerDescription()
+        case .menuBarClock: return FeatureStrings.menuBar.clockHubDescription
         case .dictation: return DictationStrings.current.hub // Bento: dictation
         }
     }
@@ -1340,13 +1335,13 @@ extension AppPermission {
         case .filesAndFolders: return hub.permFilesAndFolders
         case .notifications: return hub.permNotifications
         case .automationFinder: return hub.permAutomationFinder
-        case .automationPlayback: return FeatureStrings.notchMusicExtras(L10n.shared.language).automationPermission
+        case .automationPlayback: return FeatureStrings.notchMusicExtras.automationPermission
         case .audioCapture: return hub.permAudioCapture
-        case .microphone: return FeatureStrings.recorder(L10n.shared.language).microphonePermissionName
-        case .calendar: return FeatureStrings.notchCalendar(L10n.shared.language).title
-        case .reminders: return ReminderStrings.current.commandSubtitle // Bento: reminders
-        case .camera: return FeatureStrings.cameraPreview(L10n.shared.language).permName
-        case .appManagement: return FeatureStrings.settingsCategories(L10n.shared.language).appManagement
+        case .microphone: return FeatureStrings.recorder.microphonePermissionName
+        case .calendar: return FeatureStrings.notchCalendar.title
+        case .reminders: return FeatureStrings.reminders.commandSubtitle // Bento: reminders
+        case .camera: return FeatureStrings.cameraPreview.permName
+        case .appManagement: return FeatureStrings.settingsCategories.appManagement
         }
     }
 
@@ -1358,13 +1353,13 @@ extension AppPermission {
         case .filesAndFolders: return hub.explainFilesAndFolders
         case .notifications: return hub.explainNotifications
         case .automationFinder: return hub.explainAutomationFinder
-        case .automationPlayback: return FeatureStrings.notchMusicExtras(L10n.shared.language).automationExplanation
+        case .automationPlayback: return FeatureStrings.notchMusicExtras.automationExplanation
         case .audioCapture: return hub.explainAudioCapture
         case .microphone:
-            return FeatureStrings.recorder(L10n.shared.language).microphonePermissionExplain
-        case .calendar: return FeatureStrings.notchCalendar(L10n.shared.language).permission
-        case .reminders: return ReminderStrings.current.permissionExplain // Bento: reminders
-        case .camera: return FeatureStrings.cameraPreview(L10n.shared.language).permExplain
+            return FeatureStrings.recorder.microphonePermissionExplain
+        case .calendar: return FeatureStrings.notchCalendar.permission
+        case .reminders: return FeatureStrings.reminders.permissionExplain // Bento: reminders
+        case .camera: return FeatureStrings.cameraPreview.permExplain
         case .appManagement: return hub.explainAppManagement
         }
     }

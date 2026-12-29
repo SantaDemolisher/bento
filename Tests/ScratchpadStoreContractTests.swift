@@ -322,7 +322,7 @@ enum ScratchpadSaveContract {
     static func run(_ suite: TestSuite) {
         defer { HUD.messages = [] }
         let service = Service()
-        let message = FeatureStrings.scratchpad(L10n.shared.language).saveFailed
+        let message = FeatureStrings.scratchpad.saveFailed
         service.flushSave()
         suite.expect(service.saveFailed, "a failed autosave marks the pad as unsaved")
         service.createPad(defaultName: "Notes")

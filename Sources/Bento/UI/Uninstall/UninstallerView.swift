@@ -23,7 +23,6 @@ struct UninstallerHomebrewLastLog: View {
 /// review the leftover files it found with their sizes, then move the selected
 /// ones to the Trash and see the space recovered.
 struct UninstallerView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.uninstallerCommandBarEnabled) private var commandBarEnabled = false
@@ -64,15 +63,15 @@ struct UninstallerView: View {
     private var commandBarToggle: some View {
         Form {
             Section {
-                Toggle(l10n.s.uninstallerCommandBarToggle, isOn: $commandBarEnabled)
-                Text(l10n.s.uninstallerCommandBarCaption)
+                Toggle(L10n.s.uninstallerCommandBarToggle, isOn: $commandBarEnabled)
+                Text(L10n.s.uninstallerCommandBarCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
-                Toggle(l10n.s.uninstallerWatchTrashToggle, isOn: $watchesTrash)
+                Toggle(L10n.s.uninstallerWatchTrashToggle, isOn: $watchesTrash)
                     .onChange(of: watchesTrash) { _, _ in TrashAppWatcher.shared.syncWithPreferences() }
-                Text(l10n.s.uninstallerWatchTrashCaption)
+                Text(L10n.s.uninstallerWatchTrashCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -91,10 +90,10 @@ struct UninstallerView: View {
                 UninstallRefusalNote(refusal: refusal).frame(width: 360)
             }
 
-            Button(l10n.s.uninstallerChoose) { showingAppPicker = true }
+            Button(L10n.s.uninstallerChoose) { showingAppPicker = true }
                 .controlSize(.large)
 
-            Text(l10n.s.uninstallerEmptyNote)
+            Text(L10n.s.uninstallerEmptyNote)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
 
@@ -107,7 +106,7 @@ struct UninstallerView: View {
         }
         .padding(28)
         .sheet(isPresented: $showingAppPicker) {
-            AppPickerView(emptyNote: l10n.s.uninstallerPickerHiddenNote) {
+            AppPickerView(emptyNote: L10n.s.uninstallerPickerHiddenNote) {
                 showingAppPicker = false
             } onSelect: { url in
                 showingAppPicker = false
@@ -123,15 +122,14 @@ struct UninstallerView: View {
 
 /// The same failed-check state in Settings, the panel and Command Bar.
 struct UninstallerHomebrewFailureNote: View {
-    @ObservedObject private var l10n = L10n.shared
     let onRetry: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(l10n.s.uninstallerHomebrewCheckFailed, systemImage: "exclamationmark.triangle.fill")
+            Label(L10n.s.uninstallerHomebrewCheckFailed, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(l10n.s.homebrewRefresh, action: onRetry)
+            Button(L10n.s.homebrewRefresh, action: onRetry)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
         }

@@ -8,11 +8,3 @@ struct ShortcutSettingsStrings {
     let inactive = "Inactive"
     let superKeyAlternativeFormat = "or %@"
 }
-
-extension FeatureStrings {
-    static func shortcuts(_ language: AppLanguage) -> ShortcutSettingsStrings { .enUS }
-}
-
-extension ShortcutSettingsStrings {
-    static let enUS = ShortcutSettingsStrings()
-}

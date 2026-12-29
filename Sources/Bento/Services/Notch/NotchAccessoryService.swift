@@ -42,7 +42,7 @@ final class NotchAccessoryService: NSObject {
                             && device.percent >= NotchAccessorySupport.recoveryThreshold
                     }
                 }
-                let text = FeatureStrings.notchActivities(L10n.shared.language)
+                let text = FeatureStrings.notchActivities
                 for device in self.batteryState.consume(sample, observedAfter: self.activationTime) {
                     self.enqueue(NotchNotice(event: .accessory, title: device.name,
                         detail: text.lowBattery + " · \(device.percent)%",
@@ -73,7 +73,7 @@ final class NotchAccessoryService: NSObject {
         switch event {
         case let .connected(address, name, majorClass, minorClass):
             guard !BluetoothPanelService.shouldShowConnectionNotices else { return }
-            let text = FeatureStrings.notchActivities(L10n.shared.language)
+            let text = FeatureStrings.notchActivities
             // The status stays short beside its icon, so the name gets a
             // whole wing to itself before it has to be shortened.
             self.enqueue(NotchNotice(event: .accessory, title: text.connected, detail: name,

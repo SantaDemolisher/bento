@@ -5,14 +5,13 @@ import SwiftUI
 
 struct FocusUsageView: View {
     @ObservedObject var service: FocusService
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @State var kind: FocusUsageKind = .app
     @State var weekly = false
     @State private var clear = false
     @State private var dayOffset = 0
 
-    private var text: FocusSettingsStrings { .localized(l10n.language) }
+    private var text: FocusSettingsStrings { FeatureStrings.focusSettings }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -178,10 +177,9 @@ struct FocusUsageView: View {
 
 private struct FocusAppLimits: View {
     @ObservedObject var service: FocusService
-    @ObservedObject private var l10n = L10n.shared
     @State private var message: String?
 
-    private var text: FocusSettingsStrings { .localized(l10n.language) }
+    private var text: FocusSettingsStrings { FeatureStrings.focusSettings }
 
     var body: some View {
         SettingsCard(title: text.appLimits) {

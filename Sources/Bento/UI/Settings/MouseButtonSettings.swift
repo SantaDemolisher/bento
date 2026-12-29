@@ -31,8 +31,8 @@ struct MouseButtonShortcutsSection: View {
     /// The recorder's complaint and the row it belongs to; it stays visible
     /// until that row records again, the same way the shortcut rows behave.
     @State private var recordError: (button: Int64, message: String)?
-    private let s = L10n.shared.s
-    private let text = FeatureStrings.mouseButtons(L10n.shared.language)
+    private let s = L10n.s
+    private let text = FeatureStrings.mouseButtons
 
     var body: some View {
         SettingsCard(title: text.pageTitle) {

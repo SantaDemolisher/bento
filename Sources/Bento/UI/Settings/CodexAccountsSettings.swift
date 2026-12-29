@@ -12,10 +12,9 @@ struct CodexAccountsSettings: View {
     /// Hiding the Limits card stops the checks, so Check limits greys out with it.
     @AppStorage(DefaultsKey.notchAgentsHiddenCards) private var hiddenCards = ""
     @ObservedObject private var service = CodexProfileLimitsService.shared
-    @ObservedObject private var l10n = L10n.shared
     @State private var invalidFolder = false
     private var profiles: [CodexAccountProfile] { CodexAccountProfile.decode(saved) }
-    private var text: CodexAccountStrings { FeatureStrings.codexAccounts(l10n.language) }
+    private var text: CodexAccountStrings { FeatureStrings.codexAccounts }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

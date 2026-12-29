@@ -12,10 +12,9 @@ struct NotchCalendarStrip: View {
     /// another display's when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var calendar = NotchCalendarService.shared
-    @ObservedObject private var l10n = L10n.shared
 
     private var geometry: NotchGeometry { displayGeometry ?? service.compactActivityGeometry }
-    private var text: NotchCalendarStrings { FeatureStrings.notchCalendar(l10n.language) }
+    private var text: NotchCalendarStrings { FeatureStrings.notchCalendar }
     private var usesFullRow: Bool { geometry.compactActivityUsesFooter || geometry.compactActivityWingWidth == 0 }
 
     var body: some View {
@@ -61,8 +60,8 @@ struct NotchCalendarStrip: View {
                                         now: Date) -> NotchCountdownAccessibility {
         NotchCountdownAccessibility(label: "\(countdown.ongoing ? text.ongoing : text.next): \(title)",
                                     value: NotchCalendarSupport.countdownAccessibilityText(
-                                        until: countdown.target, now: now, locale: l10n.language.formattingLocale()),
-                                    hint: FeatureStrings.notch(l10n.language).open, help: title)
+                                        until: countdown.target, now: now, locale: Locale.interface()),
+                                    hint: FeatureStrings.notch.open, help: title)
     }
 
     private func fullRow(_ countdown: NotchCalendarCountdown, title: String, remaining: String) -> some View {
@@ -99,7 +98,7 @@ struct NotchCalendarStrip: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: NotchCalendarSupport.stripClockSpacing) {
                     Self.clock(remaining, ongoing: countdown.ongoing)
-                    Text(NotchCalendarSupport.timeText(countdown, locale: l10n.language.formattingLocale()))
+                    Text(NotchCalendarSupport.timeText(countdown, locale: Locale.interface()))
                         .font(.system(size: 11, weight: .medium)).monospacedDigit()
                         .foregroundStyle(.white.opacity(0.55))
                         .fixedSize()
@@ -129,8 +128,8 @@ struct NotchCalendarStrip: View {
                        alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(NotchCompanionMark.label(companion, language: l10n.language))
-            .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+            .accessibilityLabel(NotchCompanionMark.label(companion))
+            .accessibilityHint(FeatureStrings.notch.open)
             Color.clear.frame(width: geometry.compactActivityCameraGap)
             Button { service.openCountdownEvent() } label: {
                 Self.clockMark(countdown, remaining: remaining)

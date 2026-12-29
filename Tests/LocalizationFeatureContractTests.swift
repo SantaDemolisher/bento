@@ -13,321 +13,66 @@ import VMStatisticsCompat
 
 enum LocalizationFeatureContractTests {
     static func run(_ suite: TestSuite) {
-        func expectFormat(_ format: String, _ expected: [String], _ label: String,
-                          file: StaticString = #filePath, line: UInt = #line) {
-            let actual = TestFormat.parse(format)?.conversions ?? ["invalid format"]
-            suite.expect(actual == expected, "\(label): got \(actual), expected \(expected)",
-                         file: file, line: line)
-        }
-        // MARK: Localization format contracts
-
-        let localizedStrings = LocalizationTests.languages
-        // Thirty-six feature string sets were held to the no-em-dash rule and
-        // the main one never was, so a caption in every language carried a
-        // pair of them.
-        for (language, strings) in localizedStrings {
-            let values = Mirror(reflecting: strings).children.compactMap { $0.value as? String }
-            suite.expect(values.allSatisfy { !$0.contains("\u{2014}") },
-                   "no em-dash in visible strings (\(language.rawValue))")
-            suite.expect(!strings.switcherMinimizedPlacementLabel.isEmpty
-                   && !strings.switcherTreatHiddenAppsLikeMinimized.isEmpty,
-                   "the minimized-window picker and separate hidden-app choice are labeled "
-                   + "(\(language.rawValue))")
-            suite.expect(!strings.homebrewGroupDependencies.isEmpty,
-                   "the installed-package grouping choice is labeled (\(language.rawValue))")
-            suite.expect(strings.micMuteCaption.contains("Siri"),
-                   "Mic Mute explains the Siri coverage limit (\(language.rawValue))")
-        }
-        suite.expect(Strings.enUS.micMutedHUD == "Mic Mute on"
-                && Strings.enUS.micUnmutedHUD == "Mic Mute off",
+        let strings = L10n.s
+        suite.expect(strings.micMuteCaption.contains("Siri"),
+               "Mic Mute explains the Siri coverage limit")
+        suite.expect(strings.micMutedHUD == "Mic Mute on"
+                && strings.micUnmutedHUD == "Mic Mute off",
                "microphone notices report the feature state without certifying silence")
-        // Quotation marks are part of looking native and each language has its
-        // own. Checked against what the system itself ships on this Mac: French,
-        // Russian and Ukrainian use the angled pair, German pairs a low opening mark with
-        // a high closing one, and every other language here uses the curly
-        // pair. Spanish, Italian, Portuguese and Turkish had picked up the
-        // angled pair, which reads as a translation from somewhere else.
         // A label that says work is under way ends with the ellipsis character,
-        // the way the system's own do, not with three periods. Earlier catalogs
-        // differed on this, so it was not an intentional language choice.
-        for (language, strings) in localizedStrings {
-            let working = [strings.homebrewOperationPreparing, strings.homebrewOperationDownloading,
-                           strings.homebrewOperationInstalling, strings.homebrewOperationUninstalling,
-                           strings.homebrewOperationUpgrading, strings.homebrewOperationFinalizing,
-                           strings.homebrewOperationRefreshing]
-            suite.expect(working.allSatisfy { !$0.contains("...") && $0.contains("…") },
-                   "work in progress ends with the ellipsis character in \(language.rawValue)")
+        // the way the system's own do, not with three periods.
+        let working = [strings.homebrewOperationPreparing, strings.homebrewOperationDownloading,
+                       strings.homebrewOperationInstalling, strings.homebrewOperationUninstalling,
+                       strings.homebrewOperationUpgrading, strings.homebrewOperationFinalizing,
+                       strings.homebrewOperationRefreshing]
+        suite.expect(working.allSatisfy { !$0.contains("...") && $0.contains("…") },
+               "work in progress ends with the ellipsis character")
+        // The switcher's captions explain a macOS switcher on ⌘Tab, not
+        // typing, so each names the shortcut it is about.
+        suite.expect([strings.secureInputSwitcherHeldFormat, strings.secureInputSwitcherUnattributed,
+                      strings.secureInputSwitcherUnidentified].allSatisfy { $0.contains("⌘Tab") },
+               "switcher secure input copy names ⌘Tab")
+        // macOS records the app that was active when secure input turned
+        // on, never the one holding it, so the switcher page gives the
+        // typing pages' advice for the same state and offers that app in
+        // the same words.
+        let advice = { (text: String) -> String in
+            text.components(separatedBy: CharacterSet(charactersIn: ".。"))
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .last { !$0.isEmpty } ?? ""
         }
-        for (language, strings) in localizedStrings {
-            let prefix = "localization \(language.rawValue)"
-            suite.expect(!strings.smoothScrollStepLabel.isEmpty
-                   && !strings.smoothScrollResponseLabel.isEmpty
-                   && !strings.smoothScrollCoastLabel.isEmpty
-                   && !strings.smoothScrollStepLabel.contains("—")
-                   && !strings.smoothScrollResponseLabel.contains("—")
-                   && !strings.smoothScrollCoastLabel.contains("—"),
-                   "\(prefix) smooth scrolling controls are present without em dash")
-            expectFormat(strings.secureInputHeldFormat, ["@"], "\(prefix) secure input holder format")
-            expectFormat(strings.secureInputRevealFormat, ["@"], "\(prefix) secure input reveal format")
-            suite.expect(!strings.secureInputTitle.isEmpty
-                   && !strings.secureInputUnattributed.isEmpty
-                   && !strings.secureInputUnidentified.isEmpty,
-                   "\(prefix) secure input copy is translated")
-            // The switcher's captions explain a macOS switcher on ⌘Tab, not
-            // typing, so each names the shortcut it is about.
-            expectFormat(strings.secureInputSwitcherHeldFormat, ["@"],
-                         "\(prefix) switcher secure input holder format")
-            suite.expect([strings.secureInputSwitcherHeldFormat, strings.secureInputSwitcherUnattributed,
-                          strings.secureInputSwitcherUnidentified].allSatisfy { $0.contains("⌘Tab") },
-                   "\(prefix) switcher secure input copy names ⌘Tab")
-            // macOS records the app that was active when secure input turned
-            // on, never the one holding it, so the switcher page gives the
-            // typing pages' advice for the same state and offers that app in
-            // the same words.
-            let advice = { (text: String) -> String in
-                text.components(separatedBy: CharacterSet(charactersIn: ".。"))
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .last { !$0.isEmpty } ?? ""
-            }
-            suite.expect(!advice(strings.secureInputHeldFormat).isEmpty
-                   && !advice(strings.secureInputUnattributed).isEmpty
-                   && strings.secureInputSwitcherHeldFormat.contains(advice(strings.secureInputHeldFormat))
-                   && strings.secureInputSwitcherUnattributed.contains(advice(strings.secureInputUnattributed)),
-                   "\(prefix) switcher secure input captions give the typing captions' advice")
-            if language == .enUS {
-                let attribution = strings.secureInputHeldFormat.components(separatedBy: ", so ").first ?? ""
-                suite.expect(attribution.contains("was the active app")
-                       && strings.secureInputSwitcherHeldFormat.hasPrefix(attribution),
-                       "the switcher page offers the recorded app as a lead, never as the holder")
-            }
-            suite.expect(strings.quickToolsTab == strings.launcherName,
-                   "\(prefix) Quick panel keeps the same name in Settings")
-            expectFormat(strings.cutMovedPluralFormat, ["d"], "\(prefix) cut plural format")
-            expectFormat(strings.uninstallerSelectedFormat, ["d", "d"], "\(prefix) uninstaller selected format")
-            expectFormat(strings.uninstallerFreedFormat, ["@"], "\(prefix) uninstaller freed format")
-            for format in [strings.uninstallerRefusedSystemFormat, strings.uninstallerRefusedSharedFormat,
-                           strings.uninstallerRefusedNestedFormat, strings.uninstallerRefusedSelfFormat,
-                           strings.uninstallerRefusedLinkFormat, strings.uninstallerRefusedUnidentifiedFormat] {
-                expectFormat(format, ["@"], "\(prefix) uninstaller refusal format")
-            }
-            expectFormat(strings.uninstallerRefusedNotApp, [], "\(prefix) uninstaller not-an-app note")
-            expectFormat(strings.uninstallerPickerHiddenNote, [], "\(prefix) uninstaller unlisted apps note")
-            expectFormat(strings.shelfSelectedFormat, ["d"], "\(prefix) shelf selection format")
-            suite.expect(!strings.shelfClearOnClose.isEmpty
-                   && !strings.shelfClearOnCloseCaption.isEmpty
-                   && !strings.shelfClearOnClose.contains("—")
-                   && !strings.shelfClearOnCloseCaption.contains("—"),
-                   "\(prefix) shelf clear-on-close labels are present without em dash")
-            expectFormat(strings.powerAdapterMaxFormat, ["@"], "\(prefix) adapter max format")
-            expectFormat(strings.mixerInputErrorFormat, ["@"], "\(prefix) mixer input error format")
-            suite.expect(!strings.mixerSoundEffectsOutputTitle.isEmpty
-                   && !strings.mixerSoundEffectsOutputTooltip.isEmpty
-                   && !strings.mixerSoundEffectsOutputTitle.contains("—")
-                   && !strings.mixerSoundEffectsOutputTooltip.contains("—"),
-                   "\(prefix) system sound output labels are present without em dash")
-            suite.expect(!strings.keepAwakeRightClickToggle.isEmpty
-                   && !strings.keepAwakeRightClickToggleCaption.isEmpty
-                   && !strings.keepAwakeRightClickToggle.contains("—")
-                   && !strings.keepAwakeRightClickToggleCaption.contains("—"),
-                   "\(prefix) right-click Keep Awake labels are present without em dash")
-            expectFormat(strings.homebrewConfirmInstallBodyFormat, ["@"], "\(prefix) Homebrew install format")
-            expectFormat(strings.homebrewConfirmUninstallBodyFormat, ["@"], "\(prefix) Homebrew uninstall format")
-            expectFormat(strings.homebrewConfirmUpgradeBodyFormat, ["@"], "\(prefix) Homebrew upgrade format")
-            suite.expect(!strings.homebrewUpgradeAll.isEmpty, "\(prefix) Homebrew update all title is present")
-            suite.expect(!strings.homebrewUpdateHomebrew.isEmpty, "\(prefix) Homebrew update Homebrew title is present")
-            expectFormat(strings.switcherIconRowMode, ["@"], "\(prefix) App Switcher icon-row title format")
-            suite.expect(!strings.switcherIconRowModeCaption.isEmpty, "\(prefix) App Switcher icon-row caption is present")
-            suite.expect(!strings.switcherSimpleModeCaption.isEmpty, "\(prefix) App Switcher simple-mode caption is present")
-            suite.expect(!strings.switcherCurrentSpaceOnly.isEmpty
-                   && !strings.switcherCurrentSpaceOnly.contains("—"),
-                   "\(prefix) App Switcher current-desktop title is present without em dash")
-            suite.expect(!strings.switcherCurrentSpaceOnlyCaption.isEmpty
-                   && !strings.switcherCurrentSpaceOnlyCaption.contains("—"),
-                   "\(prefix) App Switcher current-desktop caption is present without em dash")
-            suite.expect(!strings.switcherCurrentDisplayOnly.isEmpty
-                   && !strings.switcherCurrentDisplayOnly.contains("—"),
-                   "\(prefix) App Switcher current-display title is present without em dash")
-            suite.expect(!strings.switcherCurrentDisplayOnlyCaption.isEmpty
-                   && !strings.switcherCurrentDisplayOnlyCaption.contains("—"),
-                   "\(prefix) App Switcher current-display caption is present without em dash")
-            suite.expect([strings.switcherScreenPlacementLabel,
-                    strings.switcherScreenPlacementPointer,
-                    strings.switcherScreenPlacementMenuBar,
-                    strings.switcherScreenPlacementActiveWindow,
-                    strings.switcherScreenPlacementCaption]
-                   .allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "\(prefix) App Switcher screen placement labels are present without em dash")
-            suite.expect(!strings.switcherOtherDesktop.isEmpty
-                   && !strings.switcherOtherDesktop.contains("—"),
-                   "\(prefix) App Switcher other-desktop label is present without em dash")
-            suite.expect(!strings.switcherSearchPin.isEmpty
-                   && !strings.switcherSearchPinCaption.isEmpty
-                   && !strings.switcherSearchPin.contains("—")
-                   && !strings.switcherSearchPinCaption.contains("—"),
-                   "\(prefix) App Switcher pinned-search labels are present without em dash")
-            suite.expect(!strings.switcherShowShortcutHints.isEmpty
-                   && !strings.switcherShowShortcutHintsCaption.isEmpty
-                   && !strings.switcherShowShortcutHints.contains("—")
-                   && !strings.switcherShowShortcutHintsCaption.contains("—"),
-                   "\(prefix) App Switcher shortcut-hint labels are present without em dash")
-            suite.expect(!strings.switcherAppearanceDelay.isEmpty
-                   && !strings.switcherAppearanceDelayCaption.isEmpty
-                   && !strings.switcherAppearanceDelay.contains("—")
-                   && !strings.switcherAppearanceDelayCaption.contains("—"),
-                   "\(prefix) App Switcher appearance-delay labels are present without em dash")
-            suite.expect(!strings.switcherMaxColumns.isEmpty
-                   && !strings.switcherMaxColumnsCaption.isEmpty
-                   && !strings.switcherMaxColumnsAuto.isEmpty
-                   && !strings.switcherMaxColumns.contains("—")
-                   && !strings.switcherMaxColumnsCaption.contains("—"),
-                   "\(prefix) App Switcher max-columns labels are present without em dash")
-            suite.expect(!strings.switcherWindowlessApps.isEmpty
-                   && !strings.switcherWindowlessApps.contains("—"),
-                   "\(prefix) App Switcher windowless apps title is present without em dash")
-            suite.expect(!strings.switcherWindowlessAppsCaption.isEmpty
-                   && !strings.switcherWindowlessAppsCaption.contains("—"),
-                   "\(prefix) App Switcher windowless apps caption is present without em dash")
-            suite.expect(!strings.dockClickHide.isEmpty
-                   && !strings.dockClickHideCaption.isEmpty
-                   && !strings.dockClickHide.contains("—")
-                   && !strings.dockClickHideCaption.contains("—"),
-                   "\(prefix) Dock hide labels are present without em dash")
-            suite.expect(!strings.switcherWindowlessAppsOff.isEmpty
-                   && !strings.switcherWindowlessAppsFinder.isEmpty
-                   && !strings.switcherWindowlessAppsAll.isEmpty
-                   && !strings.switcherWindowlessAppsOff.contains("—")
-                   && !strings.switcherWindowlessAppsFinder.contains("—")
-                   && !strings.switcherWindowlessAppsAll.contains("—"),
-                   "\(prefix) App Switcher windowless apps choices are all present without em dash")
-            expectFormat(strings.switcherWindowlessAppsLockedFormat, ["@"],
-                         "\(prefix) App Switcher windowless apps locked reason names the shortcut takeover")
-            suite.expect(!strings.diskAvailable.isEmpty
-                   && !strings.diskPurgeable.isEmpty
-                   && !strings.diskAvailable.contains("—")
-                   && !strings.diskPurgeable.contains("—"),
-                   "\(prefix) disk available and purgeable labels are present without em dash")
-            suite.expect(!strings.switcherNoOpenWindow.isEmpty
-                   && !strings.switcherNoOpenWindow.contains("—"),
-                   "\(prefix) App Switcher no-open-window tile label is present without em dash")
-            suite.expect(!strings.dockPreviewBackgroundOpacity.isEmpty
-                   && !strings.dockPreviewBackgroundOpacity.contains("—"),
-                   "\(prefix) Dock Preview background title is present without em dash")
-            suite.expect(!strings.dockPreviewBackgroundOpacityCaption.isEmpty
-                   && !strings.dockPreviewBackgroundOpacityCaption.contains("—"),
-                   "\(prefix) Dock Preview background caption is present without em dash")
-            suite.expect(!strings.dockPreviewBackgroundOpacityGlassCaption.isEmpty
-                   && !strings.dockPreviewBackgroundOpacityGlassCaption.contains("—")
-                   && strings.dockPreviewBackgroundOpacityGlassCaption != strings.dockPreviewBackgroundOpacityCaption,
-                   "\(prefix) Dock Preview background explains why Liquid Glass turns it off")
-            suite.expect(!strings.dockPreviewCurrentSpaceOnlyCaption.isEmpty
-                   && !strings.dockPreviewCurrentSpaceOnlyCaption.contains("—")
-                   && strings.dockPreviewCurrentSpaceOnlyCaption != strings.switcherCurrentSpaceOnlyCaption,
-                   "\(prefix) Dock Preview explains its own desktop scope")
-            suite.expect(!strings.dockPreviewOpenDelay.isEmpty
-                   && !strings.dockPreviewOpenDelay.contains("—"),
-                   "\(prefix) Dock Preview open delay title is present without em dash")
-            suite.expect(!strings.dockPreviewOpenDelayCaption.isEmpty
-                   && !strings.dockPreviewOpenDelayCaption.contains("—"),
-                   "\(prefix) Dock Preview open delay caption is present without em dash")
-            suite.expect(!strings.minimalWindowPreviews.isEmpty && !strings.minimalWindowPreviewsCaption.isEmpty
-                   && !strings.minimalWindowPreviews.contains("—") && !strings.minimalWindowPreviewsCaption.contains("—"),
-                   "\(prefix) minimal previews have a localized title and explanation")
-            suite.expect(!strings.dockPreviewQuitAppOnClose.isEmpty
-                   && !strings.dockPreviewQuitAppOnClose.contains("—")
-                   && !strings.dockPreviewQuitAppOnCloseCaption.isEmpty
-                   && !strings.dockPreviewQuitAppOnCloseCaption.contains("—"),
-                   "\(prefix) Dock Preview quit-on-close labels are present without em dash")
-            suite.expect(!strings.switcherShortcutHintApps.isEmpty, "\(prefix) App Switcher app shortcut hint is present")
-            suite.expect(!strings.switcherShortcutHintWindows.isEmpty, "\(prefix) App Switcher window shortcut hint is present")
-            suite.expect(GlobalShortcutRole.switcher.title(strings) != strings.switcherSection,
-                   "\(prefix) the cross-app switcher shortcut is named for apps, not after the window switcher")
-            suite.expect(!strings.networkApps.isEmpty, "\(prefix) network app usage title is present")
-            suite.expect(!strings.networkAppsIdle.isEmpty, "\(prefix) network app idle text is present")
-            suite.expect(!strings.monitorOpenActivityMonitor.isEmpty
-                   && !strings.monitorOpenActivityMonitor.contains("—"),
-                   "\(prefix) Activity Monitor action is present without em dash")
-            suite.expect(!strings.memoryCompressed.isEmpty
-                   && !strings.memoryCompressed.contains("—")
-                   && !strings.memoryCachedFiles.isEmpty
-                   && !strings.memoryCachedFiles.contains("—"),
-                   "\(prefix) memory compressed and cached labels are present without em dash")
-            suite.expect(!strings.launchAtLoginNeedsApplications.isEmpty
-                   && !strings.launchAtLoginNeedsApplications.contains("—"),
-                   "\(prefix) launch at login location note is present without em dash")
-            // Shortcut recording: the waiting cap, the two hints under the row
-            // and the honest message for a combination that never arrived (#308).
-            let shortcutCaptureStrings = [strings.shortcutPressKeys, strings.shortcutEscapeHint,
-                                          strings.shortcutDeleteHint, strings.shortcutNotCaptured,
-                                          strings.shortcutRecording, strings.shortcutInvalid]
-            suite.expect(shortcutCaptureStrings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "\(prefix) shortcut recording strings are present without em dash")
-            suite.expect(!ShortcutRecordingCaption.text(strings, canClear: false).isEmpty
-                   && !ShortcutRecordingCaption.text(strings, canClear: false)
-                       .contains(strings.shortcutDeleteHint),
-                   "\(prefix) a field that cannot clear never promises that Delete clears")
-            suite.expect(ShortcutRecordingCaption.text(strings, canClear: true)
-                       .contains(strings.shortcutDeleteHint),
-                   "\(prefix) a field that can clear says so")
-            suite.expect(strings.shortcutPressKeys.count <= 16,
-                   "\(prefix) the waiting cap stays short enough for the field")
-            let ocrStrings = [strings.ocrRemoveLineBreaksToggle, strings.ocrRemoveLineBreaksCaption,
-                              strings.ocrQRToggle, strings.ocrQRCaption, strings.ocrQRCopied,
-                              strings.qrResultTitle, strings.qrResultCopy, strings.qrResultOpen]
-            suite.expect(ocrStrings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "\(prefix) screen OCR strings are present without em dash")
-            let cleaningStrings = [strings.cleaningKeepScreenVisibleToggle, strings.cleaningKeepScreenVisibleCaption,
-                                   strings.cleaningStartNow, strings.cleaningOverlayTitle,
-                                   strings.cleaningOverlaySubtitle, strings.cleaningOverlayUnlock,
-                                   strings.cleaningOverlayMouseHint, strings.cleaningPanelCaption]
-            suite.expect(cleaningStrings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "\(prefix) cleaning mode strings are present without em dash")
-            suite.expect([strings.reviewIntro, strings.supportIntroDoneButton].allSatisfy {
-                !$0.isEmpty && !$0.contains("—")
-            }, "\(prefix) the review and done buttons are present without em dash")
-            suite.expect(!strings.homebrewConfirmUpgradeAllTitle.isEmpty, "\(prefix) Homebrew update all confirmation title is present")
-            suite.expect(!strings.homebrewConfirmUpgradeAllBody.isEmpty, "\(prefix) Homebrew update all confirmation body is present")
-            suite.expect(!strings.homebrewConfirmUpdateHomebrewTitle.isEmpty, "\(prefix) Homebrew update Homebrew confirmation title is present")
-            suite.expect(!strings.homebrewConfirmUpdateHomebrewBody.isEmpty, "\(prefix) Homebrew update Homebrew confirmation body is present")
-            expectFormat(strings.homebrewPopularityFormat, ["@", "@"], "\(prefix) Homebrew popularity format")
-            expectFormat(strings.homebrewOperationInstallFormat, ["@"], "\(prefix) Homebrew operation install format")
-            expectFormat(strings.homebrewOperationUninstallFormat, ["@"], "\(prefix) Homebrew operation uninstall format")
-            expectFormat(strings.homebrewOperationUpgradeFormat, ["@"], "\(prefix) Homebrew operation upgrade format")
-            suite.expect(!strings.homebrewOperationUpgradeAll.isEmpty, "\(prefix) Homebrew operation update all is present")
-            suite.expect(!strings.homebrewOperationUpdateHomebrew.isEmpty, "\(prefix) Homebrew operation update Homebrew is present")
-            expectFormat(strings.homebrewOperationInstalledFormat, ["@"], "\(prefix) Homebrew operation installed format")
-            expectFormat(strings.homebrewOperationUninstalledFormat, ["@"], "\(prefix) Homebrew operation uninstalled format")
-            expectFormat(strings.homebrewOperationUpgradedFormat, ["@"], "\(prefix) Homebrew operation upgraded format")
-            suite.expect(!strings.homebrewOperationUpgradedAll.isEmpty, "\(prefix) Homebrew operation updated all is present")
-            suite.expect(!strings.homebrewOperationUpdatedHomebrew.isEmpty, "\(prefix) Homebrew operation updated Homebrew is present")
-            expectFormat(strings.homebrewOperationFailedFormat, ["@"], "\(prefix) Homebrew operation failed format")
-            expectFormat(strings.homebrewOperationElapsedFormat, ["@"], "\(prefix) Homebrew operation elapsed format")
+        suite.expect(!advice(strings.secureInputHeldFormat).isEmpty
+               && !advice(strings.secureInputUnattributed).isEmpty
+               && strings.secureInputSwitcherHeldFormat.contains(advice(strings.secureInputHeldFormat))
+               && strings.secureInputSwitcherUnattributed.contains(advice(strings.secureInputUnattributed)),
+               "switcher secure input captions give the typing captions' advice")
+        let attribution = strings.secureInputHeldFormat.components(separatedBy: ", so ").first ?? ""
+        suite.expect(attribution.contains("was the active app")
+               && strings.secureInputSwitcherHeldFormat.hasPrefix(attribution),
+               "the switcher page offers the recorded app as a lead, never as the holder")
+        suite.expect(strings.quickToolsTab == strings.launcherName,
+               "Quick panel keeps the same name in Settings")
+        suite.expect(strings.dockPreviewBackgroundOpacityGlassCaption != strings.dockPreviewBackgroundOpacityCaption,
+               "Dock Preview background explains why Liquid Glass turns it off")
+        suite.expect(strings.dockPreviewCurrentSpaceOnlyCaption != strings.switcherCurrentSpaceOnlyCaption,
+               "Dock Preview explains its own desktop scope")
+        suite.expect(GlobalShortcutRole.switcher.title(strings) != strings.switcherSection,
+               "the cross-app switcher shortcut is named for apps, not after the window switcher")
+        // Shortcut recording (#308).
+        suite.expect(!ShortcutRecordingCaption.text(strings, canClear: false).isEmpty
+               && !ShortcutRecordingCaption.text(strings, canClear: false)
+                   .contains(strings.shortcutDeleteHint),
+               "a field that cannot clear never promises that Delete clears")
+        suite.expect(ShortcutRecordingCaption.text(strings, canClear: true)
+                   .contains(strings.shortcutDeleteHint),
+               "a field that can clear says so")
+        suite.expect(strings.shortcutPressKeys.count <= 16,
+               "the waiting cap stays short enough for the field")
 
-            let rendered = [
-                String(format: strings.cutMovedPluralFormat, 2),
-                String(format: strings.uninstallerSelectedFormat, 1, 3),
-                String(format: strings.uninstallerFreedFormat, "1 MB"),
-                String(format: strings.shelfSelectedFormat, 2),
-                String(format: strings.powerAdapterMaxFormat, "30 W"),
-                String(format: strings.mixerInputErrorFormat, "OSStatus -1"),
-                String(format: strings.homebrewConfirmInstallBodyFormat, "jq"),
-                String(format: strings.homebrewConfirmUninstallBodyFormat, "jq"),
-                String(format: strings.homebrewPopularityFormat, "1,234", "30"),
-                String(format: strings.homebrewOperationInstallFormat, "jq"),
-                String(format: strings.homebrewOperationUninstallFormat, "jq"),
-                String(format: strings.homebrewOperationInstalledFormat, "jq"),
-                String(format: strings.homebrewOperationUninstalledFormat, "jq"),
-                String(format: strings.homebrewOperationFailedFormat, "jq"),
-                String(format: strings.homebrewOperationElapsedFormat, "10s"),
-            ]
-            for value in rendered {
-                suite.expect(!value.isEmpty && !value.contains("%"), "\(prefix) renders format strings")
-            }
-        }
         let infoPlist = NSDictionary(contentsOfFile: "Resources/Info.plist") as? [String: Any]
-        let bundleLocalizations = infoPlist?["CFBundleLocalizations"] as? [String] ?? []
         let baseAudioPrompt = infoPlist?["NSAudioCaptureUsageDescription"] as? String ?? ""
         suite.expect(baseAudioPrompt.contains("Bento uses each app's audio"),
-               "base audio permission prompt is an English fallback")
+               "the audio permission prompt says what Bento does with the sound")
         let organizerFolderPromptKeys = [
             "NSDesktopFolderUsageDescription", "NSDocumentsFolderUsageDescription",
             "NSNetworkVolumesUsageDescription", "NSRemovableVolumesUsageDescription",
@@ -336,26 +81,12 @@ enum LocalizationFeatureContractTests {
                    !(infoPlist?[$0] as? String ?? "").isEmpty
                },
                "the organizer declares every supported custom destination permission")
-        let localizedInfoPlists = (try? FileManager.default.contentsOfDirectory(
-            atPath: "Resources"))?.filter { $0.hasSuffix(".lproj") } ?? []
-        suite.expect(localizedInfoPlists.allSatisfy { folder in
-            let value = (try? String(contentsOfFile: "Resources/\(folder)/InfoPlist.strings",
-                                     encoding: .utf8)) ?? ""
-            return organizerFolderPromptKeys.allSatisfy(value.contains)
-        }, "every localization explains custom organizer folder access")
-        // What the bundle says it speaks and what it ships have to be the same
-        // list: a language declared without its folder makes the system offer
-        // the app in it and then show every permission prompt in English.
-        let shippedFolders = Set(localizedInfoPlists.map {
-            $0.replacingOccurrences(of: ".lproj", with: "")
-        })
-        let declared = Set(bundleLocalizations).subtracting(["en"])
-        suite.expect(declared == shippedFolders,
-               "the bundle ships a folder for every language it claims "
-               + "(claimed only: \(declared.subtracting(shippedFolders).sorted()), "
-               + "shipped only: \(shippedFolders.subtracting(declared).sorted()))")
-        suite.expect(bundleLocalizations.count == AppLanguage.allCases.count,
-               "the bundle speaks exactly the languages the app does")
+        // A language declared without its folder makes the system offer the app
+        // in it and then show every permission prompt in English.
+        let folders = (try? FileManager.default.contentsOfDirectory(atPath: "Resources")) ?? []
+        suite.expect(infoPlist?["CFBundleLocalizations"] as? [String] == ["en"]
+                     && !folders.contains { $0.hasSuffix(".lproj") },
+                     "the bundle claims English, the only language it speaks")
         // The fan helper's launchd plist ships with the release identifier in
         // three places, and the Developer build rewrites each one so the two
         // apps can run side by side. A fourth mention added without a matching

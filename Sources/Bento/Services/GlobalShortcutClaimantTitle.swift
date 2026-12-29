@@ -7,7 +7,7 @@ extension GlobalShortcutClaimant {
     /// The owner's name as the conflict line shows it, with device and row
     /// names read from their services.
     var title: String {
-        title(L10n.shared.s,
+        title(L10n.s,
               deviceName: { id in BluetoothPanelService.shared.devices.first { $0.id == id }?.name },
               rowTitle: { CommandBarService.shared.entryTitle(forStableKey: $0) })
     }
@@ -20,6 +20,6 @@ extension GlobalShortcutRole {
                                      excluding excluded: GlobalShortcutClaimant?,
                                      includeInactive: Bool = true) -> String? {
         claimant(for: shortcut, excluding: excluded, includeInactive: includeInactive)
-            .map { String(format: L10n.shared.s.shortcutConflictFormat, $0.title) }
+            .map { String(format: L10n.s.shortcutConflictFormat, $0.title) }
     }
 }

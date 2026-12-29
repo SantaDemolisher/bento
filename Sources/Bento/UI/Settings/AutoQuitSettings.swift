@@ -6,8 +6,8 @@ import SwiftUI
 struct AutoQuitSettings: View {
     @ObservedObject private var service = AutoQuitService.shared
     @AppStorage(DefaultsKey.autoQuitEnabled) private var enabled = false
-    private let s = L10n.shared.s
-    private let dockText = FeatureStrings.autoQuitDockApps(L10n.shared.language)
+    private let s = L10n.s
+    private let dockText = FeatureStrings.autoQuitDockApps
 
     var body: some View {
         Form {

@@ -8,7 +8,6 @@ import SwiftUI
 /// row. Rebuild only when its language, icon source or availability changes.
 private final class SettingsDirectoryCache {
     private struct Key: Equatable {
-        let language: AppLanguage
         let superKeySource: SuperKeySource
         let featureRevision: Int
     }
@@ -20,14 +19,14 @@ private final class SettingsDirectoryCache {
     private var searchState: SettingsSearchState?
     private var searchItems: [SettingsSearchItem] = []
 
-    func navigation(strings: Strings, language: AppLanguage,
+    func navigation(strings: Strings,
                     superKeySource: SuperKeySource, featureRevision: Int,
                     isAvailable: (AppFeature) -> Bool) -> [SettingsSidebarSection] {
-        let key = Key(language: language, superKeySource: superKeySource,
+        let key = Key(superKeySource: superKeySource,
                       featureRevision: featureRevision)
         if navigationKey != key {
             sections = SettingsDirectory.sidebarSections(
-                strings, language: language, superKeySource: superKeySource,
+                strings, superKeySource: superKeySource,
                 isAvailable: isAvailable)
             items = sections.flatMap(\.items)
             navigationKey = key
@@ -35,14 +34,14 @@ private final class SettingsDirectoryCache {
         return sections
     }
 
-    func search(strings: Strings, language: AppLanguage,
+    func search(strings: Strings,
                 superKeySource: SuperKeySource, featureRevision: Int,
                 state: SettingsSearchState) -> [SettingsSearchItem] {
-        let key = Key(language: language, superKeySource: superKeySource,
+        let key = Key(superKeySource: superKeySource,
                       featureRevision: featureRevision)
         if searchKey != key || searchState != state {
             searchItems = SettingsDirectory.searchItems(
-                strings, language: language, superKeySource: superKeySource, state: state)
+                strings, superKeySource: superKeySource, state: state)
             searchKey = key
             searchState = state
         }
@@ -53,7 +52,6 @@ private final class SettingsDirectoryCache {
 /// Settings window with named tools in the sidebar. The detail keeps each
 /// tool's existing settings and section anchor.
 struct SettingsView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var router = SettingsRouter.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @AppStorage(DefaultsKey.superKeySource) private var superKeySourceRaw =
@@ -96,7 +94,7 @@ struct SettingsView: View {
 
     private var sidebarSections: [SettingsSidebarSection] {
         directoryCache.navigation(
-            strings: l10n.s, language: l10n.language,
+            strings: L10n.s,
             superKeySource: SuperKeySource.sanitized(superKeySourceRaw),
             featureRevision: features.revision,
             isAvailable: { features.isAvailable($0) })
@@ -146,7 +144,7 @@ struct SettingsView: View {
                 groups: SettingsSearchSupport.groupedMatchingItems(
                     query: searchQuery,
                     items: directoryCache.search(
-                        strings: l10n.s, language: l10n.language,
+                        strings: L10n.s,
                         superKeySource: SuperKeySource.sanitized(superKeySourceRaw),
                         featureRevision: features.revision, state: searchState ?? .current),
                     isAvailable: { features.isAvailable($0) }))
@@ -178,7 +176,7 @@ struct SettingsView: View {
             // only be dragged back from a one-point strip at the window's
             // edge, and a full-screen window could only peek at it.
             ToolbarItem(placement: .navigation) {
-                let strings = SettingsNavigationStrings.localized(l10n.language)
+                let strings = FeatureStrings.settingsNavigation
                 let title = sidebarShown ? strings.hideSidebar : strings.showSidebar
                 Button(action: toggleSidebar) {
                     Label(title, systemImage: "sidebar.left")
@@ -187,7 +185,7 @@ struct SettingsView: View {
                 .help(title)
             }
             ToolbarItemGroup(placement: .navigation) {
-                let strings = SettingsNavigationStrings.localized(l10n.language)
+                let strings = FeatureStrings.settingsNavigation
                 Button(strings.back, systemImage: "chevron.backward") { router.goBack(isPageVisible: isPageVisible) }
                     .disabled(!router.canGoBack(isPageVisible: isPageVisible))
                     .help(strings.back)
@@ -251,7 +249,7 @@ struct SettingsView: View {
 
     private func searchableList(searchResults: SearchResultsSnapshot) -> some View {
         sidebarList(searchResults: searchResults)
-            .searchable(text: $searchQuery, placement: .sidebar, prompt: l10n.s.settingsSearchPlaceholder)
+            .searchable(text: $searchQuery, placement: .sidebar, prompt: L10n.s.settingsSearchPlaceholder)
     }
 
     private var hasSearchQuery: Bool {
@@ -597,28 +595,27 @@ struct SettingsView: View {
 // MARK: - Updates
 
 struct UpdatesView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @AppStorage(DefaultsKey.autoCheckUpdates) private var autoCheck = true
     @AppStorage(DefaultsKey.includeBetaUpdates) private var includeBetas = AppInfo.isBeta
     @AppStorage(DefaultsKey.showReleaseNotesBeforeUpdate) private var showReleaseNotesFirst = true
 
     var body: some View {
-        Section(l10n.s.updatesSection) {
-            Toggle(l10n.s.autoCheckToggle, isOn: $autoCheck)
+        Section(L10n.s.updatesSection) {
+            Toggle(L10n.s.autoCheckToggle, isOn: $autoCheck)
                 .onChange(of: autoCheck) { _, value in
                     UpdateService.shared.autoCheckEnabled = value
                 }
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(l10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
+                Toggle(L10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
                     .onChange(of: includeBetas) { _, value in
                         UpdateService.shared.includeBetaUpdates = value
                     }
-                Caption(l10n.s.includeBetaUpdatesCaption)
+                Caption(L10n.s.includeBetaUpdatesCaption)
             }
 
-            Toggle(FeatureStrings.whatsNew(l10n.language).showPreviewToggle, isOn: $showReleaseNotesFirst)
+            Toggle(FeatureStrings.whatsNew.showPreviewToggle, isOn: $showReleaseNotesFirst)
 
             statusRow
             if let error = updates.installError {
@@ -626,13 +623,13 @@ struct UpdatesView: View {
             }
 
             HStack {
-                Button(l10n.s.checkNowButton) {
+                Button(L10n.s.checkNowButton) {
                     updates.check(manual: true)
                 }
                 .disabled(isBusy)
 
                 if case .available = updates.state {
-                    Button(l10n.s.updateInstallButton) {
+                    Button(L10n.s.updateInstallButton) {
                         appDelegate()?.showUpdatePreview()
                     }
                     .buttonStyle(.borderedProminent)
@@ -640,7 +637,7 @@ struct UpdatesView: View {
             }
 
             if let lastChecked = updates.lastChecked {
-                Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))").captionStyle(.tertiary)
+                Text("\(L10n.s.updateLastChecked) \(Self.format(lastChecked))").captionStyle(.tertiary)
             }
         }
     }
@@ -651,22 +648,22 @@ struct UpdatesView: View {
         case .idle:
             EmptyView()
         case .checking:
-            label(l10n.s.updateChecking, system: "arrow.triangle.2.circlepath", tint: .secondary)
+            label(L10n.s.updateChecking, system: "arrow.triangle.2.circlepath", tint: .secondary)
         case .upToDate:
-            label(l10n.s.updateUpToDate, system: "checkmark.circle.fill", tint: .green)
+            label(L10n.s.updateUpToDate, system: "checkmark.circle.fill", tint: .green)
         case let .available(version):
-            label("\(l10n.s.updateAvailablePrefix) \(version)", system: "arrow.down.circle.fill", tint: .accentColor)
+            label("\(L10n.s.updateAvailablePrefix) \(version)", system: "arrow.down.circle.fill", tint: .accentColor)
         case let .downloading(progress):
             if let progress {
-                label("\(l10n.s.updateDownloading) \(Int(progress * 100))%",
+                label("\(L10n.s.updateDownloading) \(Int(progress * 100))%",
                       system: "arrow.down.circle", tint: .secondary)
             } else {
-                label(l10n.s.updateDownloading, system: "arrow.down.circle", tint: .secondary)
+                label(L10n.s.updateDownloading, system: "arrow.down.circle", tint: .secondary)
             }
         case .installing:
-            label(l10n.s.updateInstalling, system: "gearshape.2.fill", tint: .secondary)
+            label(L10n.s.updateInstalling, system: "gearshape.2.fill", tint: .secondary)
         case let .failed(reason):
-            label("\(l10n.s.updateFailedPrefix) \(reason)", system: "exclamationmark.triangle.fill", tint: .orange)
+            label("\(L10n.s.updateFailedPrefix) \(reason)", system: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
 
@@ -699,8 +696,6 @@ struct UpdatesView: View {
 /// The update controls show while Bento checks its own releases
 /// (`AppInfo.checksForUpdates`).
 struct AboutSettings: View {
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
         Form {
             Section {
@@ -761,13 +756,12 @@ struct AboutSettings: View {
 // MARK: - Release notes
 
 struct ReleaseNotesSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     private let notes = ReleaseNotes.current
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(l10n.s.obWhatsNewTitle)
+                Text(L10n.s.obWhatsNewTitle)
                     .font(.title2.bold())
                 Caption(versionLine)
             }
@@ -804,7 +798,6 @@ enum PermissionKind {
 
 /// Status + actions for one TCC permission; shared by Settings and onboarding.
 struct PermissionRow: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @State private var pollingDemandID = UUID()
     let kind: PermissionKind
@@ -814,13 +807,13 @@ struct PermissionRow: View {
     private var access: (name: String, request: () -> Void, openSettings: () -> Void) {
         switch kind {
         case .accessibility:
-            return (l10n.s.permissionAccessibility, permissions.requestAccessibility,
+            return (L10n.s.permissionAccessibility, permissions.requestAccessibility,
                     permissions.openAccessibilitySettings)
         case .screenRecording:
-            return (l10n.s.permissionScreenRecording, permissions.requestScreenRecording,
+            return (L10n.s.permissionScreenRecording, permissions.requestScreenRecording,
                     permissions.openScreenRecordingSettings)
         case .microphone:
-            return (FeatureStrings.recorder(l10n.language).microphonePermissionName,
+            return (FeatureStrings.recorder.microphonePermissionName,
                     { permissions.requestMicrophone() }, permissions.openMicrophoneSettings)
         }
     }
@@ -832,14 +825,14 @@ struct PermissionRow: View {
                     .foregroundStyle(granted ? .green : .orange)
                 Text(access.name)
                 Spacer()
-                Text(granted ? l10n.s.permissionGranted : l10n.s.permissionMissing)
+                Text(granted ? L10n.s.permissionGranted : L10n.s.permissionMissing)
                     .font(.caption)
                     .foregroundStyle(granted ? .green : .orange)
             }
             if !granted {
                 HStack(spacing: 8) {
-                    Button(l10n.s.permissionRequest, action: access.request)
-                    Button(l10n.s.permissionOpenSettings, action: access.openSettings)
+                    Button(L10n.s.permissionRequest, action: access.request)
+                    Button(L10n.s.permissionOpenSettings, action: access.openSettings)
                 }
                 .controlSize(.small)
             }
@@ -880,11 +873,10 @@ struct SecureInputRow: View {
     }
 
     var blocking: Blocked = .typing
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SecureInputMonitor.shared
 
     var body: some View {
-        let s = l10n.s
+        let s = L10n.s
         let switcher = blocking == .switcher
         switch monitor.holder {
         case .off:
@@ -907,7 +899,7 @@ struct SecureInputRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .foregroundStyle(.orange)
-                Text(l10n.s.secureInputTitle)
+                Text(L10n.s.secureInputTitle)
                 Spacer()
             }
             Caption(caption)
@@ -948,7 +940,6 @@ extension View {
 /// cross it (issues #183, #254). Esc and the clear button empty the query,
 /// matching the system field.
 private struct SidebarSearchField: View {
-    @ObservedObject private var l10n = L10n.shared
     @Binding var query: String
     var isFocused: FocusState<Bool>.Binding
 
@@ -956,12 +947,12 @@ private struct SidebarSearchField: View {
         HStack(spacing: 5) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField(l10n.s.settingsSearchPlaceholder, text: $query)
+            TextField(L10n.s.settingsSearchPlaceholder, text: $query)
                 .textFieldStyle(.plain)
                 .focused(isFocused)
                 .onExitCommand { query = "" }
             if !query.isEmpty {
-                ClearButton(label: l10n.s.urlCleanerClearButton) { query = "" }
+                ClearButton(label: L10n.s.urlCleanerClearButton) { query = "" }
             }
         }
         .padding(.vertical, 5)

@@ -92,7 +92,6 @@ enum ControlCategory: String, CaseIterable, Identifiable {
 }
 
 struct QuickControlsSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var dockPreview = DockPreviewService.shared
@@ -112,7 +111,7 @@ struct QuickControlsSection: View {
     var collapsible = true
 
     var body: some View {
-        PanelSection(.controls, title: l10n.s.quickControlsSection, collapsible: collapsible,
+        PanelSection(.controls, title: L10n.s.quickControlsSection, collapsible: collapsible,
                      supportsEditing: true, resetAction: resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(ControlCategory.allCases) { category in
@@ -178,7 +177,7 @@ struct QuickControlsSection: View {
     }
 
     private func control(_ item: ControlPanelItem, isEngaged: Bool) -> Control {
-        let s = l10n.s, language = l10n.language
+        let s = L10n.s
         switch item {
         case .mouseScroll: return Control(caption: s.invertMouseScrollCaption, symbol: "computermouse")
         case .smoothScroll: return Control(caption: s.smoothScrollCaption)
@@ -186,7 +185,7 @@ struct QuickControlsSection: View {
         case .focusFollowsMouse: return Control(caption: s.focusFollowsMouseCaption)
         case .mouseNavigation: return Control(title: s.mouseNavigationEnable, caption: s.mouseNavigationCaption)
         case .mouseAcceleration: return Control(caption: s.mouseAccelerationCaption, need: nil)
-        case .mouseClickDebounce: return Control(caption: FeatureStrings.mouseClickDebounce(language).caption)
+        case .mouseClickDebounce: return Control(caption: FeatureStrings.mouseClickDebounce.caption)
         case .cutPaste: return Control(caption: s.cutPasteEnableCaption)
         case .autoQuit: return Control(caption: s.autoQuitEnableCaption)
         case .windowMaximize: return Control(caption: s.windowMaximizeCaption)
@@ -198,7 +197,7 @@ struct QuickControlsSection: View {
             return Control(title: s.dockClickCycleWindows, caption: s.dockClickCycleWindowsCaption,
                            symbol: "dock.rectangle")
         case .notch:
-            return Control(caption: FeatureStrings.notch(language).description, need: nil, link: s.menuSettings)
+            return Control(caption: FeatureStrings.notch.description, need: nil, link: s.menuSettings)
         case .shelf:
             return Control(caption: s.shelfEnableCaption, need: nil,
                            link: isEngaged && shelf.itemCount > 0 ? "\(s.shelfMenuItem) (\(shelf.itemCount))" : nil) {
@@ -224,22 +223,22 @@ struct QuickControlsSection: View {
             return Control(title: s.middleClickEnable, caption: problem ?? s.middleClickEnableCaption,
                            symbol: "cursorarrow.click.2", needsAttention: isEngaged && middleClick.touchDeviceMissing)
         case .textSnippets:
-            let text = FeatureStrings.snippets(language)
+            let text = FeatureStrings.snippets
             return Control(caption: text.enableCaption, link: isEngaged ? text.manageButton : nil)
         case .mouseButtonShortcuts:
             // Bento: settingslinks — the button shortcuts card, not the page top.
-            let text = FeatureStrings.mouseButtons(language)
+            let text = FeatureStrings.mouseButtons
             return Control(caption: text.panelCaption, link: isEngaged ? text.manageButton : nil)
         case .radialMenu:
             // Only wheels that press keys for the user (shortcut or media
             // slices) or watch a side button involve Accessibility.
-            let text = FeatureStrings.radialMenu(language)
+            let text = FeatureStrings.radialMenu
             let needsAccessibility = RadialMenuSupport.needsAccessibility(
                 RadialMenuSupport.decodeProfiles(UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles)))
             return Control(caption: text.panelCaption, need: needsAccessibility ? .accessibility : nil,
                            link: isEngaged ? text.manageButton : nil)
         case .superKey:
-            let text = FeatureStrings.superKey(language)
+            let text = FeatureStrings.superKey
             let key = text.sourceLabel(SuperKeySource.sanitized(superKeySource))
             let keyCaps = SuperKeySupport.modifiers(from: superKeyModifiers).keyCaps.joined()
             // Issue #2896: while the key is on with Accessibility, the
@@ -262,7 +261,7 @@ struct QuickControlsSection: View {
             KeyboardDebounceService.shared.syncWithPreferences()
         }, in: Defaults.allowedKeyboardDebounceWindowRange, step: Defaults.keyboardDebounceWindowStep) {
             HStack(spacing: 6) {
-                Text(l10n.s.keyDebounceGlobalWindow)
+                Text(L10n.s.keyDebounceGlobalWindow)
                 Spacer(minLength: 0)
                 Text("\(Defaults.sanitizedKeyboardDebounceWindow(keyDebounceWindow)) ms")
                     .monospacedDigit()
@@ -277,7 +276,7 @@ struct QuickControlsSection: View {
     private var switcherIconRowOption: some View {
         HStack(spacing: 8) {
             let shortcut = GlobalShortcut(storageValue: switcherShortcut) ?? .switcherDefault
-            let title = String(format: l10n.s.switcherIconRowMode, shortcut.displayString)
+            let title = String(format: L10n.s.switcherIconRowMode, shortcut.displayString)
             Text(title)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -289,12 +288,12 @@ struct QuickControlsSection: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .disabled(switcherSimpleMode)
-                .accessibilityHint(l10n.s.switcherIconRowModeCaption)
+                .accessibilityHint(L10n.s.switcherIconRowModeCaption)
                 .onChange(of: switcherIconRowMode) { _, _ in
                     AppSwitcher.shared.syncWithPreferences()
                 }
         }
-        .help(l10n.s.switcherIconRowModeCaption)
+        .help(L10n.s.switcherIconRowModeCaption)
         .panelSubRowInsets()
     }
 }
@@ -339,7 +338,7 @@ private struct ControlCategoryView<Row: View>: View {
                 .font(.system(size: 8.5, weight: .bold))
                 .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(editing || isExpanded ? 90 : 0))
-            Text(category.title(L10n.shared.s).uppercased())
+            Text(category.title(L10n.s).uppercased())
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(.secondary)
                 .tracking(0.5)

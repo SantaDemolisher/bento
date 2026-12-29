@@ -38,7 +38,6 @@ enum DefaultsKey {
     static let panelShowFileTools = "panel.showFileTools"
     static let panelShowRecall = "panel.showRecall"
 
-    static let language = "appLanguage"                   // AppLanguage.rawValue
     static let appearance = "appAppearance"               // AppAppearance.rawValue
     static let liquidGlassEnabled = "liquidGlassEnabled"  // Liquid Glass in windows and panels on macOS 26+
     static let notchLiquidGlassEnabled = "notchLiquidGlassEnabled" // Dynamic Island glass, independently controlled

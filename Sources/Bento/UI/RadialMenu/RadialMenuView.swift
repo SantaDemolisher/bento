@@ -8,7 +8,6 @@ import SwiftUI
 /// under the pointed slice and a hub that names the selection or leads back.
 struct RadialMenuView: View {
     @ObservedObject private var service = RadialMenuService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -22,7 +21,7 @@ struct RadialMenuView: View {
     /// The opening sweep takes this long whatever the slice count.
     private static let sweepDuration = 0.17
 
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     private var items: [RadialMenuItem] { service.stack.last ?? [] }
     private var animates: Bool { !reduceMotion }
     private var profileColor: Color {
@@ -409,12 +408,12 @@ extension RadialMenuItem {
             guard let tool else { return text.kindTool }
             return tool.feature.name
         case .quickToggle:
-            return quickToggle?.radialTitle ?? FeatureStrings.quickToggles(L10n.shared.language).pageTitle
+            return quickToggle?.radialTitle ?? FeatureStrings.quickToggles.pageTitle
         case .windowLayout:
             guard let windowLayoutAction else {
-                return FeatureStrings.windowLayout(L10n.shared.language).title
+                return FeatureStrings.windowLayout.title
             }
-            return windowLayoutAction.title(FeatureStrings.windowLayout(L10n.shared.language))
+            return windowLayoutAction.title(FeatureStrings.windowLayout)
         case .media:
             switch mediaKey {
             case .playPause: return text.mediaPlayPause
@@ -440,7 +439,7 @@ extension RadialMenuItem {
 
 extension RadialMenuQuickToggle {
     var radialTitle: String {
-        let strings = FeatureStrings.quickToggles(L10n.shared.language)
+        let strings = FeatureStrings.quickToggles
         let toggles = QuickTogglesService.shared
         switch self {
         case .darkMode:

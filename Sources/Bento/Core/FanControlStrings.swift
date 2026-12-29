@@ -53,11 +53,3 @@ struct FanControlFeatureStrings {
     let helperUnavailable = "The protected fan controller is unavailable. Allow Bento in Login Items, then try again."
     let resumeAfterRestart = "Resume after restart or sleep"
 }
-
-extension FeatureStrings {
-    static func fanControl(_ language: AppLanguage) -> FanControlFeatureStrings { .enUS }
-}
-
-extension FanControlFeatureStrings {
-    static let enUS = FanControlFeatureStrings()
-}

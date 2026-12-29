@@ -184,8 +184,8 @@ enum NotchDownloadSupport {
     /// hold the widest reading at full size.
     static let percentMinimumScale: CGFloat = 0.75
 
-    static func percentFormat(_ language: AppLanguage) -> FloatingPointFormatStyle<Double>.Percent {
-        .percent.precision(.fractionLength(0)).locale(Locale(identifier: language.rawValue))
+    static var percentFormat: FloatingPointFormatStyle<Double>.Percent {
+        .percent.precision(.fractionLength(0)).locale(Locale.english)
     }
 
     /// Digits carry no descenders, so their ink is about the cap height.

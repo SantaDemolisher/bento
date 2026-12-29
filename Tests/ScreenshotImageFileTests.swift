@@ -64,17 +64,17 @@ enum ScreenshotImageFileTests {
                     suite.expect((properties?[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue == 144,
                                  "file encoding preserves the editor DPI scale")
                 }
-                let destination = Service.saveDestination(strings: .enUS, fileExtension: file.format.fileExtension)
+                let destination = Service.saveDestination(strings: FeatureStrings.screenshot, fileExtension: file.format.fileExtension)
                 try file.data.write(to: destination.url)
                 suite.expect(destination.url.deletingLastPathComponent().path == folder.path
                     && destination.url.pathExtension == file.format.fileExtension
                     && destination.consumedNumber != nil,
                              "saving retains the configured folder and number sequence with the actual format")
             }
-            let defaultDestination = Service.saveDestination(strings: .enUS)
+            let defaultDestination = Service.saveDestination(strings: FeatureStrings.screenshot)
             suite.expect(defaultDestination.url.pathExtension == "png", "ordinary screenshots keep their default PNG naming")
             guard let dragged = Service.temporaryExportFile(image: opaque, scale: 2,
-                                                            strings: .enUS, preferredFormat: .jpeg) else {
+                                                            strings: FeatureStrings.screenshot, preferredFormat: .jpeg) else {
                 suite.expect(false, "an imported JPEG can be exported as a drag file")
                 return
             }
@@ -82,13 +82,13 @@ enum ScreenshotImageFileTests {
             let dragSource = CGImageSourceCreateWithURL(dragged as CFURL, nil)
             suite.expect(dragged.pathExtension == "jpg" && dragSource.flatMap(CGImageSourceGetType) as String? == "public.jpeg",
                          "drag files use matching JPEG bytes and extension")
-            checkDrag(Service.dragItemProvider(image: opaque, scale: 2, strings: .enUS,
+            checkDrag(Service.dragItemProvider(image: opaque, scale: 2, strings: FeatureStrings.screenshot,
                                                preferredFormat: .jpeg), format: .jpeg, suite: suite)
-            checkDrag(Service.dragItemProvider(image: opaque, scale: 2, strings: .enUS),
+            checkDrag(Service.dragItemProvider(image: opaque, scale: 2, strings: FeatureStrings.screenshot),
                       format: .png, suite: suite)
             context.clear(CGRect(x: 3, y: 4, width: 1, height: 1))
             checkDrag(Service.dragItemProvider(image: context.makeImage()!, scale: 2,
-                                               strings: .enUS, preferredFormat: .jpeg),
+                                               strings: FeatureStrings.screenshot, preferredFormat: .jpeg),
                       format: .png, suite: suite)
         } catch {
             suite.expect(false, "file-output fixtures: \(error)")

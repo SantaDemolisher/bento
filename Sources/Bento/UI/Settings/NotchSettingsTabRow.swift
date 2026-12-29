@@ -14,14 +14,13 @@ enum NotchSettingsTab: CaseIterable {
 /// whenever they don't fit beside the button.
 struct NotchSettingsTabRow: View {
     @Binding var tab: NotchSettingsTab
-    let language: AppLanguage
     /// The companion's tab, once it is installed.
     var showsCompanion = false
     let canOpen: Bool
     let open: () -> Void
 
     var body: some View {
-        let text = FeatureStrings.notch(language)
+        let text = FeatureStrings.notch
         HStack {
             ViewThatFits(in: .horizontal) {
                 picker.pickerStyle(.segmented)
@@ -33,14 +32,14 @@ struct NotchSettingsTabRow: View {
     }
 
     private var picker: some View {
-        let editor = FeatureStrings.notchEditor(language)
-        return Picker(FeatureStrings.notch(language).title, selection: $tab) {
+        let editor = FeatureStrings.notchEditor
+        return Picker(FeatureStrings.notch.title, selection: $tab) {
             Text(editor.layout).tag(NotchSettingsTab.layout)
             Text(editor.content).tag(NotchSettingsTab.content)
             Text(editor.activity).tag(NotchSettingsTab.activity)
             Text(editor.behavior).tag(NotchSettingsTab.behavior)
             if showsCompanion {
-                Text(FeatureStrings.notchMascot(language).title).tag(NotchSettingsTab.companion)
+                Text(FeatureStrings.notchMascot.title).tag(NotchSettingsTab.companion)
             }
         }
         .labelsHidden()

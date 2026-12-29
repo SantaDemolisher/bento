@@ -22,8 +22,8 @@ struct SwitcherSettings: View {
     @AppStorage(DefaultsKey.switcherAppearanceDelay)
     private var appearanceDelay = SwitcherSupport.defaultAppearanceDelayMilliseconds
     @AppStorage(DefaultsKey.switcherMaxColumns) private var maxColumns = 0
-    private let s = L10n.shared.s
-    private let pages = FeatureStrings.settingsPages(L10n.shared.language)
+    private let s = L10n.s
+    private let pages = FeatureStrings.settingsPages
 
     private var engaged: Bool { enabled && AppFeature.switcher.isAvailable }
 
@@ -60,13 +60,13 @@ struct SwitcherSettings: View {
     // MARK: - App switcher
 
     private var switcherCard: some View {
-        let shortcutText = FeatureStrings.switcherShortcuts(L10n.shared.language)
+        let shortcutText = FeatureStrings.switcherShortcuts
         return SettingsCard(title: s.switcherSection) {
             SettingsSwitch(symbol: "rectangle.on.rectangle", title: s.switcherEnable, caption: s.switcherEnableCaption,
                            key: DefaultsKey.switcherEnabled, changed: sync)
             Group {
                 VStack(alignment: .leading, spacing: 8) {
-                    MinorHeading(FeatureStrings.notchEditor(L10n.shared.language).layout)
+                    MinorHeading(FeatureStrings.notchEditor.layout)
                     HStack(spacing: 10) {
                         layoutChoice(.windows, pages.switcherLayoutWindows, pages.switcherLayoutWindowsCaption)
                         layoutChoice(.icons, pages.switcherLayoutIcons, s.switcherIconRowModeCaption)
@@ -290,8 +290,8 @@ struct SwitcherSettings: View {
 struct WindowPreviewsCard: View {
     @AppStorage private var previewSize: String
     private let excludedAppsKey: String
-    private let s = L10n.shared.s
-    private let exclusionText = FeatureStrings.windowPreviewExclusions(L10n.shared.language)
+    private let s = L10n.s
+    private let exclusionText = FeatureStrings.windowPreviewExclusions
 
     init(sizeKey: String, excludedAppsKey: String) {
         _previewSize = AppStorage(wrappedValue: "normal", sizeKey)

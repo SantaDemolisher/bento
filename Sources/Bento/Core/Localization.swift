@@ -1,70 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Combine
 import Foundation
 
-/// The way a language agrees a noun with the number in front of it.
-enum CountAgreement {
-    /// One form for exactly one, another for every other count.
-    case oneAndMany
-    /// Russian and Ukrainian: the number's last digits decide. 21 takes the
-    /// first form and 22 the middle one, while 11 through 14 fall back to the last.
-    case byLastDigits
-    /// Slovak: the whole number decides. Only one itself takes the first form
-    /// and only two through four the middle one, so 21 and 22 read
-    /// "21 súborov" and "22 súborov" the same way 25 does.
-    case byWholeNumber
+/// The words the whole app shares. A feature keeps its own in `FeatureStrings`.
+enum L10n {
+    static let s = Strings()
 }
 
-/// Bento is English-only; the type stays so string tables keep one lookup.
-enum AppLanguage: String, CaseIterable, Identifiable {
-    case enUS = "en-US"
-
-    var id: String { rawValue }
-
-    var countAgreement: CountAgreement { .oneAndMany }
-
-    var displayName: String { "English (US)" }
+extension Locale {
+    /// For numbers and dates that have to match Bento's words, whatever language the Mac runs in.
+    static let english = Locale(identifier: "en-US")
 
     /// Dates and times in English, arranged the way System Settings asks:
     /// region, 12- or 24-hour clock and first day of the week.
-    func formattingLocale(system: Locale = .autoupdatingCurrent) -> Locale {
-        var components = Locale.Components(identifier: rawValue)
+    static func interface(system: Locale = .autoupdatingCurrent) -> Locale {
+        var components = Locale.Components(identifier: english.identifier)
         components.region = system.region
         components.hourCycle = system.hourCycle
         components.firstDayOfWeek = system.firstDayOfWeek
         return Locale(components: components)
     }
-
-    static var systemDefault: AppLanguage { .enUS }
-}
-
-/// Source of every user-facing string. Views observe this object so the whole
-/// interface re-renders immediately when the language changes.
-final class L10n: ObservableObject {
-    static let shared = L10n()
-
-    @Published var language: AppLanguage {
-        didSet { UserDefaults.standard.set(language.rawValue, forKey: DefaultsKey.language) }
-    }
-
-    var s: Strings { Strings.localized(language) }
-
-    private init() {
-        if let raw = UserDefaults.standard.string(forKey: DefaultsKey.language),
-           let saved = AppLanguage(rawValue: raw) {
-            language = saved
-        } else {
-            language = .systemDefault
-        }
-    }
-}
-
-extension Strings {
-    /// The catalog for a language other than the current one, as the
-    /// feature string tables offer theirs.
-    static func localized(_ language: AppLanguage) -> Strings { .enUS }
 }
 
 /// Flat, compiler-checked catalog of UI strings.
@@ -655,25 +611,6 @@ struct Strings {
     let shelfSelectedFormat = "%d selected"      // + count
     let shelfHint = "Click to select. Drag out to use or right-click for more actions."
     let shelfItemImage = "Image"
-    // Three forms, not two: Russian and Ukrainian agree a noun with the number
-    // in front of it as one, as two through four, and as five or more. Every other
-    // language here needs only the first and the last, and repeats the last
-    // in the middle slot. A pile always holds two or more, so the items count
-    // has no singular of its own.
-    let shelfTooltipItemsFormat = "%d items"      // + count, five or more
-    let shelfTooltipItemsFew = "%d items"         // + count, two through four
-    let shelfTooltipImageSingular = "%d image"    // + count == 1
-    let shelfTooltipImageFew = "%d images"         // + count, two through four
-    let shelfTooltipImagePlural = "%d images"      // + count
-    let shelfTooltipFileSingular = "%d file"     // + count == 1
-    let shelfTooltipFileFew = "%d files"          // + count, two through four
-    let shelfTooltipFilePlural = "%d files"       // + count
-    let shelfTooltipNoteSingular = "%d note"     // + count == 1
-    let shelfTooltipNoteFew = "%d notes"          // + count, two through four
-    let shelfTooltipNotePlural = "%d notes"       // + count
-    let shelfTooltipLinkSingular = "%d link"     // + count == 1
-    let shelfTooltipLinkFew = "%d links"          // + count, two through four
-    let shelfTooltipLinkPlural = "%d links"       // + count
     let shelfActionOpen = "Open"
     let shelfActionOpenWith = "Open With"
     let shelfActionShare = "Share"

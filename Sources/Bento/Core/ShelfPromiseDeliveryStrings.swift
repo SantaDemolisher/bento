@@ -9,6 +9,4 @@ struct ShelfPromiseDeliveryStrings {
     let fullTitle = "Shelf is full"
     let fullBody = "The attachment finished saving but there is no room left on the shelf."
     let okButton = "OK"
-
-    static func localized(_ language: AppLanguage) -> ShelfPromiseDeliveryStrings { .init() }
 }

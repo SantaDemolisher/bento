@@ -124,7 +124,7 @@ enum NotchVolumeFeedbackTests {
                          && service.notice?.symbol == (muted == true ? "speaker.slash.fill" : "speaker.wave.2.fill"),
                          "a monitor's HUD shows a muted speaker only for a confirmed audio mute")
             let spoken = service.notice?.accessibilityText
-            let levelOnly = "\(FeatureStrings.notch(L10n.shared.language).volume), 0%"
+            let levelOnly = "\(FeatureStrings.notch.volume), 0%"
             if muted == true {
                 suite.expect(spoken?.hasSuffix(", 0%") == true && spoken != levelOnly,
                              "the accessible volume HUD announces confirmed mute alongside the level")

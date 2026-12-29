@@ -436,7 +436,7 @@ enum ReminderPhraseTests {
         func row(_ typed: String, _ now: Date = at(15, 20)) -> CommandBarEntry? {
             ReminderCommands.addEntry(for: typed, access: .granted, lists: [], usual: nil, now: now, calendar: calendar)
         }
-        let passed = ReminderStrings.current.passed
+        let passed = FeatureStrings.reminders.passed
         for (typed, now) in [("remind me to call mom today at 9am", at(15, 20)), ("remind me to call mom this morning", at(15, 20)),
                              ("remind me to call mom tonight at 8", at(23, 30)), ("remind me to call mom 2026-12-20", at(15, 20))] {
             suite.expect(row(typed, now)?.subtitle.contains(passed) == true, "“\(typed)” is over, and the row says so")

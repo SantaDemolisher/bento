@@ -366,8 +366,8 @@ struct RadialMenuVisualCanvas: View {
         case .appleScript: return "AppleScript"
         case .delay: return "Delay"
         case .tool: return text.kindTool
-        case .quickToggle: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
-        case .windowLayout: return FeatureStrings.windowLayout(L10n.shared.language).title
+        case .quickToggle: return FeatureStrings.quickToggles.pageTitle
+        case .windowLayout: return FeatureStrings.windowLayout.title
         case .media: return text.kindMedia
         case .submenu: return text.kindSubmenu
         }

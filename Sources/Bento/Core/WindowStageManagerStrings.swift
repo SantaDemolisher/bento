@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 struct WindowStageManagerStrings {
-    let title: String
-    let caption: String
-
-    static func localized(_ language: AppLanguage) -> WindowStageManagerStrings { .init(title: "Reserve space for Stage Manager", caption: "Keep recent apps visible when maximizing or arranging windows, while Stage Manager and Show recent apps are on.") }
+    let title = "Reserve space for Stage Manager"
+    let caption = "Keep recent apps visible when maximizing or arranging windows, while Stage Manager and Show recent apps are on."
 }

@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 struct PointerDisplayStrings {
-    let title: String
-    let caption: String
-
-    static func localized(_ language: AppLanguage) -> PointerDisplayStrings { .init(title: "Move pointer to next display", caption: "Puts the pointer in the center of the next display.") }
+    let title = "Move pointer to next display"
+    let caption = "Puts the pointer in the center of the next display."
 }

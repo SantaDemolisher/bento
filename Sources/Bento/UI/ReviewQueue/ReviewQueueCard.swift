@@ -7,9 +7,8 @@ import SwiftUI
 struct ReviewQueueCard: View {
     let content: ReviewCardContent
     var checking = false
-    @ObservedObject private var l10n = L10n.shared
 
-    private var text: ReviewQueueStrings { ReviewQueueStrings.language(l10n.language) }
+    private var text: ReviewQueueStrings { FeatureStrings.reviewQueue }
 
     var body: some View {
         NotchAgentCardChrome {
@@ -180,10 +179,9 @@ struct ReviewQueueRow: View {
 
 /// Under the AI page's settings: what the list is, and the ignored folders.
 struct ReviewQueueSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var queue = ReviewQueue.shared
 
-    private var text: ReviewQueueStrings { ReviewQueueStrings.language(l10n.language) }
+    private var text: ReviewQueueStrings { FeatureStrings.reviewQueue }
 
     var body: some View {
         let ignored = queue.list.checkouts.filter(\.ignored).map(\.root).sorted()

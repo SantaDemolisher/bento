@@ -208,14 +208,11 @@ enum OnboardingTests {
     }
 
     private static func strings(_ suite: TestSuite) {
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.onboarding(language)
-            suite.expect(OnboardingStartingPoint.allCases.allSatisfy {
-                             !text.card($0).title.isEmpty && !text.card($0).detail.isEmpty
-                         } && OnboardingOptIn.allCases.allSatisfy { !text.note($0).isEmpty },
-                         "every card and opt-in note has text (\(language.rawValue))")
-        }
-        let text = OnboardingStrings.english
+        let text = FeatureStrings.onboarding
+        suite.expect(OnboardingStartingPoint.allCases.allSatisfy {
+                         !text.card($0).title.isEmpty && !text.card($0).detail.isEmpty
+                     } && OnboardingOptIn.allCases.allSatisfy { !text.note($0).isEmpty },
+                     "every card and opt-in note has text")
         suite.expect(text.note(.recall).contains("screenpipe") && text.note(.recall).contains("gigabytes")
                      && text.note(.recall).contains("downloads nothing")
                      && text.note(.recall).contains("turn it off"),
@@ -226,8 +223,6 @@ enum OnboardingTests {
                      "selection actions say what may be downloaded and that they can be turned off")
         suite.expect(text.launcherAINote.contains("never downloads a model"),
                      "the launcher card says Bento downloads no AI model")
-        suite.expect(text.keepShortcutFormat.contains("%@") && text.doneLauncherFormat.contains("%@"),
-                     "the shortcut formats take the shortcut")
         suite.expect(text.permissionsLater.contains("Set Up Bento"),
                      "the permissions step points to the setup checklist for the rest")
     }

@@ -26,7 +26,3 @@ struct CodexAccountStrings {
     let update = "Update Codex to check limits."
     let failed = "Could not check limits. Try again."
 }
-
-extension FeatureStrings {
-    static func codexAccounts(_ language: AppLanguage) -> CodexAccountStrings { CodexAccountStrings() }
-}

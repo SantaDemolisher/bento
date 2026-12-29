@@ -148,7 +148,7 @@ struct NotchAgentStrings {
         case .projects: return projectsCard
         case .activity: return activityCard
         case .resets: return resetsCard
-        case .review: return ReviewQueueStrings.enUS.title // Bento: ready-to-check
+        case .review: return FeatureStrings.reviewQueue.title // Bento: ready-to-check
         }
     }
 
@@ -168,12 +168,4 @@ struct NotchAgentStrings {
         case .weekly: return weekly
         }
     }
-}
-
-extension FeatureStrings {
-    static func notchAgents(_ language: AppLanguage) -> NotchAgentStrings { .enUS }
-}
-
-extension NotchAgentStrings {
-    static let enUS = NotchAgentStrings()
 }

@@ -15,11 +15,11 @@ struct GeneralToolSettings: View {
 
     @ViewBuilder
     private var tool: some View {
-        let s = L10n.shared.s
-        let connections = FeatureStrings.connectionPanels(L10n.shared.language)
+        let s = L10n.s
+        let connections = FeatureStrings.connectionPanels
         switch anchor {
         case .panelConfiguration:
-            let text = FeatureStrings.generalSettings(L10n.shared.language)
+            let text = FeatureStrings.generalSettings
             SettingsCard(title: s.menuBarSection) {
                 Text(text.panelIntro).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -52,7 +52,7 @@ struct GeneralToolSettings: View {
 private struct MenuBarIconSymbolRow: View {
     @AppStorage(DefaultsKey.menuBarIconSymbol) private var savedName = ""
     @State private var typingName = false
-    private let text = FeatureStrings.generalSettings(L10n.shared.language)
+    private let text = FeatureStrings.generalSettings
 
     /// Filtered like the radial menu's icons, so a name a future macOS
     /// drops leaves no empty cell.
@@ -118,7 +118,7 @@ private struct MenuBarIconNameField: View {
     @State private var draft = ""
     @State private var openingName = ""
     @FocusState private var focused: Bool
-    private let text = FeatureStrings.generalSettings(L10n.shared.language)
+    private let text = FeatureStrings.generalSettings
 
     var body: some View {
         let name = Defaults.sanitizedMenuBarIconSymbol(draft)
@@ -165,7 +165,7 @@ private struct MusicBlockingSettings: View {
     @ObservedObject private var musicBlocker = MusicLaunchBlocker.shared
     @State private var replacementRejected = false
     @AppStorage(DefaultsKey.musicBlockReplacementPath) private var replacementPath = ""
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     var body: some View {
         SettingsCard(title: s.musicBlockSection) {

@@ -147,7 +147,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         guard !loadApplyingRetention() else { return true }
         QuickToolHUD.show(
             icon: "exclamationmark.triangle",
-            message: FeatureStrings.scratchpad(L10n.shared.language).loadFailed)
+            message: FeatureStrings.scratchpad.loadFailed)
         return false
     }
 
@@ -158,7 +158,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         if saveFailed {
             QuickToolHUD.show(
                 icon: "exclamationmark.triangle",
-                message: FeatureStrings.scratchpad(L10n.shared.language).saveFailed)
+                message: FeatureStrings.scratchpad.saveFailed)
         }
     }
 
@@ -181,7 +181,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
             return true
         }
         let defaults = UserDefaults.standard
-        let defaultName = FeatureStrings.scratchpad(L10n.shared.language).pageTitle
+        let defaultName = FeatureStrings.scratchpad.pageTitle
         let retention = ScratchpadRetention.sanitized(
             defaults.string(forKey: DefaultsKey.scratchpadRetention))
         do {
@@ -239,7 +239,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     var canClosePad: Bool { pads.count > 1 }
     var selectedPadName: String {
         pads.first(where: { $0.id == selectedPadID })?.name
-            ?? FeatureStrings.scratchpad(L10n.shared.language).pageTitle
+            ?? FeatureStrings.scratchpad.pageTitle
     }
 
     /// Letters an input method is still composing go into the note they were
@@ -415,7 +415,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
                     // silence, with the save panel closed and nothing written.
                     QuickToolHUD.show(
                         icon: "exclamationmark.triangle",
-                        message: FeatureStrings.scratchpad(L10n.shared.language).exportFailed)
+                        message: FeatureStrings.scratchpad.exportFailed)
                 }
             }
             // Dismissal restores the previous key window after completion.
@@ -514,7 +514,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     private func performFocusedTabShortcut(_ action: ScratchpadFocusedShortcut.Action) {
         switch action {
         case .createPad:
-            createPad(defaultName: FeatureStrings.scratchpad(L10n.shared.language).pageTitle)
+            createPad(defaultName: FeatureStrings.scratchpad.pageTitle)
         case .closeSelectedPad:
             requestCloseOfSelectedPad()
         case .hidePad:

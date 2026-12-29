@@ -27,11 +27,10 @@ final class PermissionGuideOverlay {
         guard !Self.suppressed else { return }
         dismiss()
 
-        let language = L10n.shared.language
-        let guide = FeatureStrings.permissionGuide(language)
+        let guide = FeatureStrings.permissionGuide
         let permissionName = kind == .accessibility
-            ? L10n.shared.s.permissionAccessibility
-            : L10n.shared.s.permissionScreenRecording
+            ? L10n.s.permissionAccessibility
+            : L10n.s.permissionScreenRecording
         let model = PermissionGuideModel()
         let view = PermissionGuideCard(guide: guide, permissionName: permissionName,
                                        kind: kind, model: model,

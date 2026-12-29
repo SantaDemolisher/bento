@@ -5,7 +5,6 @@ import AppKit
 import SwiftUI
 
 struct WhatsAppDownloadsSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var manager = WhatsAppDownloadManager.shared
     @ObservedObject private var scheduler = WhatsAppDownloadScheduler.shared
     @ObservedObject private var organizer = WhatsAppDownloadOrganizer.shared
@@ -37,11 +36,11 @@ struct WhatsAppDownloadsSettings: View {
     @State private var showingOrganizerFileTypes = false
 
     private var text: WhatsAppDownloadStrings {
-        FeatureStrings.whatsAppDownloads(l10n.language)
+        FeatureStrings.whatsAppDownloads
     }
 
     private var organizerText: WhatsAppOrganizerStrings {
-        WhatsAppOrganizerStrings.localized(l10n.language)
+        FeatureStrings.whatsAppOrganizer
     }
 
     var body: some View {
@@ -82,7 +81,7 @@ struct WhatsAppDownloadsSettings: View {
         .alert(text.firstTitle, isPresented: $showingExistingChoice) {
             Button(text.futureOnly) { enableAutomation(includeExisting: false) }
             Button(text.includeExisting) { enableAutomation(includeExisting: true) }
-            Button(FeatureStrings.hub(l10n.language).presetConfirmCancel, role: .cancel) {}
+            Button(FeatureStrings.hub.presetConfirmCancel, role: .cancel) {}
         } message: {
             Text(String(format: text.firstMessageFormat, manager.eligibleCount))
         }
@@ -106,7 +105,7 @@ struct WhatsAppDownloadsSettings: View {
                         .font(.system(.caption, design: .monospaced))
                 }
                 Spacer()
-                Button(l10n.s.cleanerRevealInFinder) {
+                Button(L10n.s.cleanerRevealInFinder) {
                     if let url = manager.downloadsURL {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
@@ -125,7 +124,7 @@ struct WhatsAppDownloadsSettings: View {
             HStack(alignment: .firstTextBaseline) {
                 Label(text.accessDenied, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                 Spacer()
-                Button(FeatureStrings.hub(l10n.language).openSystemSettings) {
+                Button(FeatureStrings.hub.openSystemSettings) {
                     permissions.openFilesAndFoldersSettings()
                 }
                 .controlSize(.small)
@@ -149,15 +148,15 @@ struct WhatsAppDownloadsSettings: View {
                 refreshResultsIfVisible()
             }
             Caption(text.retentionCaption)
-            Toggle(l10n.s.cleanerScheduleNotifyToggle, isOn: $notify)
+            Toggle(L10n.s.cleanerScheduleNotifyToggle, isOn: $notify)
                 .onChange(of: notify) { _, enabled in
                     if enabled { Notifier.requestPermission() }
                 }
             if notify, permissions.notifications == .denied {
                 HStack {
-                    Caption(l10n.s.cleanerNotifDenied, .orange)
+                    Caption(L10n.s.cleanerNotifDenied, .orange)
                     Spacer()
-                    Button(l10n.s.cleanerNotifOpenSettings) {
+                    Button(L10n.s.cleanerNotifOpenSettings) {
                         permissions.openNotificationSettings()
                     }
                     .controlSize(.small)
@@ -299,7 +298,7 @@ struct WhatsAppDownloadsSettings: View {
                     Image(systemName: "arrow.forward.circle")
                 }
                 .buttonStyle(.borderless)
-                .help(l10n.s.cleanerRevealInFinder)
+                .help(L10n.s.cleanerRevealInFinder)
             }
         }
     }
@@ -342,13 +341,13 @@ struct WhatsAppDownloadsSettings: View {
         Section {
             Caption(text.manualIntro)
             HStack {
-                Button(l10n.s.cleanerScan, systemImage: "magnifyingglass") { manager.scan() }
+                Button(L10n.s.cleanerScan, systemImage: "magnifyingglass") { manager.scan() }
                     .buttonStyle(.borderedProminent)
                     .disabled(manager.phase == .scanning || manager.phase == .cleaning)
                 if manager.phase == .scanning {
                     ProgressView()
                         .controlSize(.small)
-                    Caption(l10n.s.cleanerScanning)
+                    Caption(L10n.s.cleanerScanning)
                 }
             }
 
@@ -360,7 +359,7 @@ struct WhatsAppDownloadsSettings: View {
             case .cleaning:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(l10n.s.cleanerCleaning)
+                    Text(L10n.s.cleanerCleaning)
                         .foregroundStyle(.secondary)
                 }
             case let .done(moved, bytes, failed):
@@ -369,7 +368,7 @@ struct WhatsAppDownloadsSettings: View {
                 Caption(text.scanFailed, .orange)
             }
         } header: {
-            Text(l10n.s.urlCleanerManualTitle)
+            Text(L10n.s.urlCleanerManualTitle)
         }
     }
 
@@ -449,7 +448,7 @@ struct WhatsAppDownloadsSettings: View {
             } else {
                 Menu {
                     Button(text.keep) { manager.exclude(candidate.id) }
-                    Button(l10n.s.cleanerRevealInFinder) { manager.reveal(candidate.id) }
+                    Button(L10n.s.cleanerRevealInFinder) { manager.reveal(candidate.id) }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -465,7 +464,7 @@ struct WhatsAppDownloadsSettings: View {
             } else {
                 Button(text.keep) { manager.exclude(candidate.id) }
             }
-            Button(l10n.s.cleanerRevealInFinder) { manager.reveal(candidate.id) }
+            Button(L10n.s.cleanerRevealInFinder) { manager.reveal(candidate.id) }
         }
     }
 

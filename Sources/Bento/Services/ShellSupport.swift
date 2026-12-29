@@ -177,7 +177,7 @@ enum Sudoers {
         // SSO-enrolled Macs (name@company.com, #915) and the old validation
         // rejected it before the password prompt could even appear.
         let command = SudoersSupport.installCommand(uid: getuid(), vorssaintInstalled: vorssaintIsInstalled)
-        AdminShell.run(command, prompt: L10n.shared.s.adminPromptSudoersInstall) { ok in
+        AdminShell.run(command, prompt: L10n.s.adminPromptSudoersInstall) { ok in
             completion(ok && isConfigured())
         }
     }
@@ -185,7 +185,7 @@ enum Sudoers {
     static func remove(completion: @escaping (Bool) -> Void) {
         let paths = SudoersSupport.removableRulePaths(vorssaintInstalled: vorssaintIsInstalled)
         AdminShell.run("rm -f \(paths.joined(separator: " "))",
-                       prompt: L10n.shared.s.adminPromptSudoersRemove) { ok in
+                       prompt: L10n.s.adminPromptSudoersRemove) { ok in
             completion(ok)
         }
     }

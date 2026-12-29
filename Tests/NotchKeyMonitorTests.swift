@@ -215,7 +215,7 @@ enum NotchKeyMonitorTests {
                                          encoding: .utf8)) ?? "")
             .filter { !$0.isWhitespace }
         suite.expect([".accessibilityAction(named:service.pinned?text.unpin:text.pin){service.pinned.toggle()}",
-                      ".accessibilityAction(named:l10n.s.menuSettings){service.openSettings()}",
+                      ".accessibilityAction(named:L10n.s.menuSettings){service.openSettings()}",
                       ".accessibilityAction(named:text.collapse){service.collapse()}"]
                         .allSatisfy(islandSource.contains),
                      "the open island names Keep open, Settings and Collapse as accessibility actions")

@@ -988,12 +988,6 @@ enum MixerFeatureTests {
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.mixerCallAppVolumeEnabled)
                      && restoredCalls?[DefaultsKey.mixerCallAppVolumeEnabled] as? [String] == ["com.hnc.discord"],
                      "explicit call app volume choices round-trip through settings backup")
-        for language in AppLanguage.allCases {
-            let strings = MixerScreenSharingStrings.localized(language)
-            suite.expect(!strings.allowVolumeControl.isEmpty && !strings.protectedCaption.isEmpty
-                         && !strings.sharingWarning.isEmpty,
-                         "\(language) explains call audio protection and the override")
-        }
         suite.expect(MixerRoutingSupport.effectiveDeviceUID(selectedUID: "ExternalDisplay",
                                                       availableUIDs: ["BuiltInSpeakerDevice"],
                                                       defaultUID: "BuiltInSpeakerDevice") == "BuiltInSpeakerDevice",

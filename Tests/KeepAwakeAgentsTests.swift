@@ -150,7 +150,7 @@ enum KeepAwakeAgentsTests {
                          "a delegated session whose thread is unknown still counts")
         } else { suite.expect(false, "the delegated fixture parses") }
 
-        let strings = FeatureStrings.keepAwakeAutomation(.enUS)
+        let strings = FeatureStrings.keepAwakeAutomation
         let work = [AgentWork(provider: .codex, project: "site", since: Date(timeIntervalSince1970: 60)),
                     AgentWork(provider: .claude, project: "bento", since: Date(timeIntervalSince1970: 0))]
         suite.expect(strings.activeStatus(for: [.agents, .power], waitingForPower: false, agents: work)

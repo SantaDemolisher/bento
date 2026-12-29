@@ -27,8 +27,8 @@ struct ScreenshotCaptureSettings: View {
     @AppStorage(DefaultsKey.screenshotPreviewEnabled) private var previewEnabled = true
     @AppStorage(DefaultsKey.screenshotPreviewDuration)
     private var previewDuration = ScreenshotSupport.defaultConfirmationPreviewDuration
-    private let s = L10n.shared.s
-    private let text = FeatureStrings.screenshot(L10n.shared.language)
+    private let s = L10n.s
+    private let text = FeatureStrings.screenshot
 
     private var isScrolling: Bool { tool == .scrolling }
     private var action: ScreenshotDefaultAction { ScreenshotDefaultAction(rawValue: actionRaw) ?? .none }
@@ -45,7 +45,7 @@ struct ScreenshotCaptureSettings: View {
     }
 
     private var captureSection: some View {
-        Section(tool.settingsTitle(s, language: L10n.shared.language)) {
+        Section(tool.settingsTitle(s)) {
             Button { ScreenCaptureService.shared.capture(initial: tool) } label: {
                 Label(isScrolling ? text.scrollingCaptureButton : text.captureButton,
                       systemImage: tool.systemImageName)
@@ -109,7 +109,7 @@ struct ScreenshotCaptureSettings: View {
                                caption: text.previewFocusCaption, together: true)
                 defaultActionRow
             } label: {
-                Text(FeatureStrings.recorder(L10n.shared.language).moreOptions)
+                Text(FeatureStrings.recorder.moreOptions)
             }
         }
     }

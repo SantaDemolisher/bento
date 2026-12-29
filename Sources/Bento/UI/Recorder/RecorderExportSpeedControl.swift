@@ -7,16 +7,15 @@ import SwiftUI
 /// stays local until Done, so scrubbing the slider does not fill the undo stack.
 struct RecorderExportSpeedControl: View {
     @ObservedObject var model: RecorderEditorModel
-    @ObservedObject private var l10n = L10n.shared
     @State private var isPresented = false
     @State private var draftSpeed = 1.0
 
     private var strings: RecorderExportStrings {
-        FeatureStrings.recorderExport(l10n.language)
+        FeatureStrings.recorderExport
     }
 
     private func label(_ speed: Double) -> String {
-        speed.formatted(.number.locale(Locale(identifier: l10n.language.rawValue))
+        speed.formatted(.number.locale(Locale.english)
             .precision(.fractionLength(0...2))) + "×"
     }
 
@@ -87,10 +86,10 @@ struct RecorderExportSpeedControl: View {
 
                 HStack {
                     Spacer()
-                    Button(FeatureStrings.recorder(l10n.language).cancelButton, role: .cancel) {
+                    Button(FeatureStrings.recorder.cancelButton, role: .cancel) {
                         isPresented = false
                     }
-                    Button(FeatureStrings.screenshot(l10n.language).done) {
+                    Button(FeatureStrings.screenshot.done) {
                         var next = model.document
                         next.exportSpeed = (draftSpeed * 100).rounded() / 100
                         model.document = next

@@ -51,8 +51,8 @@ final class QuitAppsPanelController {
 
         let content = QuitAppsView(
             model: model,
-            strings: FeatureStrings.quickToggles(L10n.shared.language),
-            cancelTitle: L10n.shared.s.uninstallerCancel,
+            strings: FeatureStrings.quickToggles,
+            cancelTitle: L10n.s.uninstallerCancel,
             quitOne: { [weak self] pid in self?.quitOne(pid) },
             activate: { [weak self] focus in self?.activate(focus) })
         let host = NSHostingController(rootView: content)

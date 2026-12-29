@@ -38,7 +38,7 @@ final class DeskService: ObservableObject {
                     @escaping ([DeskPlaced]) -> Void) -> Void = WindowLayoutService.shared.place
         var notify: (_ message: String, _ undo: (() -> Void)?) -> Void = { message, undo in
             if let undo {
-                QuickToolHUD.show(icon: "macwindow.on.rectangle", message: message, actionTitle: L10n.shared.s.menuUndo, action: undo)
+                QuickToolHUD.show(icon: "macwindow.on.rectangle", message: message, actionTitle: L10n.s.menuUndo, action: undo)
             } else {
                 QuickToolHUD.show(icon: "macwindow.on.rectangle", message: message)
             }

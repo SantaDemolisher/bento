@@ -14,10 +14,9 @@ enum ScreenshotOCRControlTests {
         func isAvailable(_ feature: AppFeature) -> Bool { available }
     }
     enum BarcodeDetector { typealias Reading = String }
-    struct L10n {
-        static let shared = Self()
+    enum L10n {
         struct Strings { let qrResultTitle = "QR code" }
-        let s = Strings()
+        static let s = Strings()
     }
     struct ShelfSharePickerAnchor: View {
         final class Anchor {}
@@ -64,59 +63,57 @@ enum ScreenshotOCRControlTests {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let image = context.makeImage()!
         for embedded in [false, true] {
-            for language in [AppLanguage.enUS] {
+            FeatureRuntime.shared.available = false
+            let strings = FeatureStrings.screenshot
+            let model = ScreenshotQuickPreviewModel()
+            model.qr = "test QR"
+            var presses = 0
+            let view = ScreenshotQuickPreviewView(
+                image: image, strings: strings, model: model, perform: { _ in },
+                dragItem: { NSItemProvider() }, systemShare: {},
+                shareAnchor: ShelfSharePickerAnchor.Anchor(),
+                showQR: {}, copyText: { presses += 1 },
+                dismiss: {}, hoverChanged: { _ in }, showsDismissButton: true,
+                embedded: embedded)
+            let host = NSHostingView(rootView: (embedded ? view.toolbar : view)
+                .defaultAppStorage(defaults))
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 350, height: 210),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.frame = NSRect(x: 0, y: 0, width: 350, height: 210)
+            defer { window.contentView = nil; window.close() }
+            settle(host)
+            suite.expect(buttons(host, label: strings.copyTextButton).isEmpty,
+                         "embedded=\(embedded): OCR button is absent when disabled")
+            for _ in 0..<2 {
+                FeatureRuntime.shared.available = true
+                settle(host)
+                let controls = buttons(host, label: strings.copyTextButton)
+                suite.expect(controls.count == 1,
+                             "embedded=\(embedded): enabling OCR reveals exactly one localized button")
+                let before = presses
+                let performed = controls.first?.accessibilityPerformPress?() ?? false
+                settle(host)
+                suite.expect(performed && presses == before + 1,
+                             "embedded=\(embedded): pressing the rendered OCR button calls its action once")
                 FeatureRuntime.shared.available = false
-                let strings = FeatureStrings.screenshot(language)
-                let model = ScreenshotQuickPreviewModel()
-                model.qr = "test QR"
-                var presses = 0
-                let view = ScreenshotQuickPreviewView(
-                    image: image, strings: strings, model: model, perform: { _ in },
-                    dragItem: { NSItemProvider() }, systemShare: {},
-                    shareAnchor: ShelfSharePickerAnchor.Anchor(),
-                    showQR: {}, copyText: { presses += 1 },
-                    dismiss: {}, hoverChanged: { _ in }, showsDismissButton: true,
-                    embedded: embedded)
-                let host = NSHostingView(rootView: (embedded ? view.toolbar : view)
-                    .defaultAppStorage(defaults))
-                let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 350, height: 210),
-                                      styleMask: [.borderless], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
-                window.contentView = host
-                host.frame = NSRect(x: 0, y: 0, width: 350, height: 210)
-                defer { window.contentView = nil; window.close() }
                 settle(host)
                 suite.expect(buttons(host, label: strings.copyTextButton).isEmpty,
-                             "\(language.rawValue) embedded=\(embedded): OCR button is absent when disabled")
-                for _ in 0..<2 {
-                    FeatureRuntime.shared.available = true
-                    settle(host)
-                    let controls = buttons(host, label: strings.copyTextButton)
-                    suite.expect(controls.count == 1,
-                                 "\(language.rawValue) embedded=\(embedded): enabling OCR reveals exactly one localized button")
-                    let before = presses
-                    let performed = controls.first?.accessibilityPerformPress?() ?? false
-                    settle(host)
-                    suite.expect(performed && presses == before + 1,
-                                 "\(language.rawValue) embedded=\(embedded): pressing the rendered OCR button calls its action once")
-                    FeatureRuntime.shared.available = false
-                    settle(host)
-                    suite.expect(buttons(host, label: strings.copyTextButton).isEmpty,
-                                 "\(language.rawValue) embedded=\(embedded): disabling OCR removes the button from the same view")
-                }
-                // The island toolbar makes room for the button.
-                func rowWidth(ocr: Bool) -> CGFloat {
-                    FeatureRuntime.shared.available = ocr
-                    let row = NSHostingView(rootView: view.toolbar.defaultAppStorage(defaults))
-                    settle(row)
-                    return row.fittingSize.width
-                }
-                let withoutOCR = rowWidth(ocr: false)
-                let withOCR = rowWidth(ocr: true)
-                FeatureRuntime.shared.available = false
-                suite.expect(embedded ? withOCR > withoutOCR : withOCR == withoutOCR,
-                             "\(language.rawValue) embedded=\(embedded): only the island toolbar makes room for the OCR button")
+                             "embedded=\(embedded): disabling OCR removes the button from the same view")
             }
+            // The island toolbar makes room for the button.
+            func rowWidth(ocr: Bool) -> CGFloat {
+                FeatureRuntime.shared.available = ocr
+                let row = NSHostingView(rootView: view.toolbar.defaultAppStorage(defaults))
+                settle(row)
+                return row.fittingSize.width
+            }
+            let withoutOCR = rowWidth(ocr: false)
+            let withOCR = rowWidth(ocr: true)
+            FeatureRuntime.shared.available = false
+            suite.expect(embedded ? withOCR > withoutOCR : withOCR == withoutOCR,
+                         "embedded=\(embedded): only the island toolbar makes room for the OCR button")
         }
     }
 }

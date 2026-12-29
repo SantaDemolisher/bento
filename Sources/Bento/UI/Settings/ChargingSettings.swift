@@ -43,7 +43,7 @@ struct ChargingPolicySettings: View {
     var lastCalibration: Date?
 
     var body: some View {
-        let strings = ChargingSettingsStrings.localized(L10n.shared.language)
+        let strings = FeatureStrings.chargingSettings
         VStack(alignment: .leading, spacing: 14) {
             SettingsCard(title: strings.charging) {
                 SettingsRow(symbol: "battery.75percent", title: strings.manageCharging,
@@ -156,7 +156,7 @@ struct ChargeScheduleSettings: View {
     let remove: (UUID) -> Void
 
     var body: some View {
-        let strings = ChargingSettingsStrings.localized(L10n.shared.language)
+        let strings = FeatureStrings.chargingSettings
         SettingsCard(title: strings.schedule) {
             if tasks.isEmpty {
                 Text("Schedule a top-up, charge limit, calibration or power mode while Bento is running.")

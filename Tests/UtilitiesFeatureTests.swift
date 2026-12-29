@@ -128,17 +128,6 @@ enum UtilitiesFeatureTests {
                    "an incomplete endpoint or invalid port has no browser destination")
         }
 
-        for lang in AppLanguage.allCases {
-            let strings = FeatureStrings.portManager(lang)
-            suite.expect(!strings.copyPort.isEmpty && !strings.copyAddress.isEmpty,
-                   "port row copy actions have labels in \(lang)")
-            suite.expect(!strings.hubDescription.isEmpty,
-                   "port manager has a non-empty hub description for \(lang)")
-            suite.expect(!strings.allInterfaces.isEmpty && !strings.allInterfacesHelp.isEmpty
-                   && !strings.allInterfaces.contains("\u{2014}")
-                   && !strings.allInterfacesHelp.contains("\u{2014}"),
-                   "the all-interfaces marker is labelled and explained in \(lang)")
-        }
         suite.expect(Defaults.registeredDefaults[DefaultsKey.panelUtilityPortManager] as? Bool == true,
                "the port manager panel row ships visible like its siblings and travels in backups")
 
@@ -197,25 +186,23 @@ enum UtilitiesFeatureTests {
                 == TextSnippetSupport.fallbackAlertSoundNames.count,
                "no duplicate names in the fallback list")
 
-        suite.expect(AlertSoundStrings.displayName(for: "Tink", language: .enUS) == "Boop",
+        suite.expect(AlertSoundStrings.displayName(for: "Tink") == "Boop",
                "macOS has shown Tink as Boop in Sound settings since Big Sur")
-        suite.expect(AlertSoundStrings.displayName(for: "Ping", language: .enUS) == "Sonar",
+        suite.expect(AlertSoundStrings.displayName(for: "Ping") == "Sonar",
                "macOS has shown Ping as Sonar in Sound settings since Big Sur")
-        suite.expect(AlertSoundStrings.displayName(for: "Custom", language: .enUS) == "Custom",
+        suite.expect(AlertSoundStrings.displayName(for: "Custom") == "Custom",
                "a name outside the table is shown unchanged rather than dropped")
         suite.expect(TextSnippetSupport.fallbackAlertSoundNames.allSatisfy {
-                AlertSoundStrings.displayName(for: $0, language: .enUS) != $0
+                AlertSoundStrings.displayName(for: $0) != $0
             }, "every shipped alert sound has a display name distinct from its file name")
 
-        suite.expect(AlertSoundStrings.sortedNames(TextSnippetSupport.fallbackAlertSoundNames,
-                                                   language: .enUS)
+        suite.expect(AlertSoundStrings.sortedNames(TextSnippetSupport.fallbackAlertSoundNames)
                 == ["Tink", "Blow", "Pop", "Glass", "Funk", "Hero", "Frog",
                     "Basso", "Bottle", "Purr", "Morse", "Ping", "Sosumi", "Submarine"],
                "the picker orders by what each name shows (Boop, Breeze, Bubble, ...), not by the file name")
-        suite.expect(AlertSoundStrings.sortedNames(["Basso", "Tink"], language: .enUS).first
+        suite.expect(AlertSoundStrings.sortedNames(["Basso", "Tink"]).first
                 == "Tink", "Boop sorts before Mezzo even though the file name Basso sorts before Tink")
-        suite.expect(Set(AlertSoundStrings.sortedNames(TextSnippetSupport.fallbackAlertSoundNames,
-                                                      language: .enUS))
+        suite.expect(Set(AlertSoundStrings.sortedNames(TextSnippetSupport.fallbackAlertSoundNames))
                 == Set(TextSnippetSupport.fallbackAlertSoundNames),
                "sorting only reorders the list, it never drops or adds a name")
 
@@ -1050,7 +1037,7 @@ enum UtilitiesFeatureTests {
                 && Set(allColors.map(\.rawValue)).count == 12
                 && allColors.allSatisfy { $0.id == $0.rawValue },
                "twelve distinct radial menu accent colors")
-        let enStrings = FeatureStrings.radialMenu(.enUS)
+        let enStrings = FeatureStrings.radialMenu
         suite.expect(RadialMenuColor.accent.title(enStrings) == "Accent"
                 && RadialMenuColor.blue.title(enStrings) == "Blue"
                 && RadialMenuColor.purple.title(enStrings) == "Purple"

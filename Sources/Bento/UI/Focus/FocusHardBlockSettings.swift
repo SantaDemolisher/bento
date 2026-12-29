@@ -5,12 +5,11 @@ import SwiftUI
 
 struct FocusHardBlockSettings: View {
     @ObservedObject var service: FocusService
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var hard = FocusHardBlockClient.shared
     @ObservedObject private var timer = NotchTimerService.shared
     @State private var confirm = false
 
-    private var text: FocusSettingsStrings { .localized(l10n.language) }
+    private var text: FocusSettingsStrings { FeatureStrings.focusSettings }
 
     var body: some View {
         SettingsCard(title: text.hardLock) {

@@ -6,8 +6,7 @@ import SwiftUI
 struct NotchQueueView: View {
     let playback: NotchPlayback
     @ObservedObject private var service = NotchMusicService.shared
-    @ObservedObject private var l10n = L10n.shared
-    private var text: NotchMusicExtrasStrings { FeatureStrings.notchMusicExtras(l10n.language) }
+    private var text: NotchMusicExtrasStrings { FeatureStrings.notchMusicExtras }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

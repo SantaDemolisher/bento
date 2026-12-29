@@ -127,8 +127,8 @@ struct PanelOverviewRows: View {
         .onTapGesture { if opens { MenuPanelFocus.shared.focus(row.section) } }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(opens ? .isButton : [])
-        .accessibilityHint(opens ? "Opens \(row.section.title(L10n.shared.s))" : "")
-        .help(opens ? "Open \(row.section.title(L10n.shared.s))" : "")
+        .accessibilityHint(opens ? "Opens \(row.section.title(L10n.s))" : "")
+        .help(opens ? "Open \(row.section.title(L10n.s))" : "")
         // Bento: pin — drag a row onto the menu bar to pin its readout, or
         // its tab's icon when it has none; right-click offers both.
         .menuBarPinSource(model.fixedRows == nil ? primaryPin(row) : nil,

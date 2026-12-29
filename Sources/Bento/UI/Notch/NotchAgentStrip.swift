@@ -13,7 +13,6 @@ struct NotchAgentStrip: View {
     @ObservedObject private var usage = AgentUsageService.shared
     // Bento: agent-sessions
     @ObservedObject private var sessions = AgentSessionCenter.shared
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchAgentsReadout) private var readout = NotchAgentReadout.elapsed.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
@@ -99,11 +98,11 @@ struct NotchAgentStrip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(working.map(\.displayName).joined(separator: ", "))
         .accessibilityValue(sessions.strip.needsYou > 0
-            ? AgentSessionStrings.language(l10n.language).needsYou + " \(sessions.strip.needsYou)"
+            ? FeatureStrings.agentSessions.needsYou + " \(sessions.strip.needsYou)"
             : reading(at: Date(), live: live))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { service.openActivity(.agents) }
-        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityHint(FeatureStrings.notch.open)
     }
 
     private func reading(at now: Date, live: [AgentLiveSession]) -> String {

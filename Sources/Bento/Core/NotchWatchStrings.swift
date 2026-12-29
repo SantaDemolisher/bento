@@ -55,7 +55,3 @@ struct NotchWatchStrings {
 
     func since(_ time: String) -> String { String(format: sinceFormat, time) }
 }
-
-extension FeatureStrings {
-    static func notchWatch(_ language: AppLanguage) -> NotchWatchStrings { NotchWatchStrings() }
-}

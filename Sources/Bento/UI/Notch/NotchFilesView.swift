@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
 struct NotchFilesView: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var shelf = ShelfService.shared
-    @ObservedObject private var l10n = L10n.shared
     @State private var shareAnchor = ShelfSharePickerAnchor.Anchor()
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var archives = NotchFileToolsService.shared
@@ -18,7 +17,7 @@ struct NotchFilesView: View {
     @State private var showingActions = false
     @State private var outputPanel: NSSavePanel?
     @Environment(\.notchSettingsPreview) private var preview
-    private var text: NotchFilesStrings { FeatureStrings.notchFiles(l10n.language) }
+    private var text: NotchFilesStrings { FeatureStrings.notchFiles }
 
     /// Dragging media over the island asks where it goes.
     private var choosesDropDestination: Bool {
@@ -42,7 +41,7 @@ struct NotchFilesView: View {
         VStack(spacing: NotchLayout.rowSpacing) {
             if choosesDropDestination {
                 HStack(spacing: NotchFileToolsSupport.dropSpacing) {
-                    dropDestination(FeatureStrings.notch(l10n.language).files, symbol: "tray.and.arrow.down",
+                    dropDestination(FeatureStrings.notch.files, symbol: "tray.and.arrow.down",
                                     selected: !service.targetsMediaDrop)
                     dropDestination(text.optimizeMedia, symbol: "wand.and.stars", selected: service.targetsMediaDrop,
                                     available: archives.canAcceptMediaDrop)
@@ -57,7 +56,7 @@ struct NotchFilesView: View {
                                    onToolChange: { service.refreshPresentation(transitionContent: .replace) })
                     .id(session.id)
             } else if shelf.items.isEmpty {
-                NotchEmptyView(symbol: "tray.and.arrow.down", message: FeatureStrings.notch(l10n.language).dropHint)
+                NotchEmptyView(symbol: "tray.and.arrow.down", message: FeatureStrings.notch.dropHint)
                     .frame(maxHeight: .infinity)
                     .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 0.75, dash: [4, 5])) }
@@ -124,7 +123,7 @@ struct NotchFilesView: View {
         VStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 28, weight: .light))
             Text(title).font(.callout.weight(.medium)).multilineTextAlignment(.center)
-            if !available { Text(l10n.s.mediaRunning).font(.caption).foregroundStyle(.secondary) }
+            if !available { Text(L10n.s.mediaRunning).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -141,8 +140,8 @@ struct NotchFilesView: View {
     // A sheet dims the window's transparent margins.
     private var clearMenu: some View {
         Menu {
-            Button(l10n.s.shelfClearAll, role: .destructive) { shelf.clear() }
-            Button(l10n.s.uninstallerCancel, role: .cancel) {}
+            Button(L10n.s.shelfClearAll, role: .destructive) { shelf.clear() }
+            Button(L10n.s.uninstallerCancel, role: .cancel) {}
         } label: {
             Image(systemName: "trash")
                 .font(.system(size: 12, weight: .medium))
@@ -154,8 +153,8 @@ struct NotchFilesView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(archives.isRunning)
-        .help(l10n.s.shelfClearAll)
-        .accessibilityLabel(l10n.s.shelfClearAll)
+        .help(L10n.s.shelfClearAll)
+        .accessibilityLabel(L10n.s.shelfClearAll)
     }
 
     private var fileActions: some View {
@@ -182,11 +181,11 @@ struct NotchFilesView: View {
     /// Two lines of quiet guidance, or how many tiles are selected.
     @ViewBuilder private var shelfHint: some View {
         if shelf.selection.isEmpty {
-            Text(l10n.s.shelfHint)
+            Text(L10n.s.shelfHint)
                 .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
-                .help(l10n.s.shelfHint)
+                .help(L10n.s.shelfHint)
         } else {
-            Text(String(format: l10n.s.shelfSelectedFormat, shelf.selection.count))
+            Text(String(format: L10n.s.shelfSelectedFormat, shelf.selection.count))
                 .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -194,7 +193,7 @@ struct NotchFilesView: View {
     private var shelfActions: some View {
         HStack(spacing: 6) {
             if AppFeature.mediaTools.isAvailable {
-                NotchIconButton(symbol: "wand.and.stars", title: l10n.s.mediaName) {
+                NotchIconButton(symbol: "wand.and.stars", title: L10n.s.mediaName) {
                     actionInputs = shelf.fileURLsForActions()
                     supportedTools = MediaTool.allCases.filter { NotchFileToolsSupport.accepts(actionInputs, for: $0) }
                     showingActions = !actionInputs.isEmpty
@@ -202,7 +201,7 @@ struct NotchFilesView: View {
                 .disabled(!shelf.hasFilesForActions || !archives.canAcceptMediaDrop)
                 .popover(isPresented: $showingActions) { fileActions.padding(14).frame(width: 270) }
             }
-            NotchIconButton(symbol: "square.and.arrow.up", title: l10n.s.shelfActionShare) {
+            NotchIconButton(symbol: "square.and.arrow.up", title: L10n.s.shelfActionShare) {
                 shareAnchor.present(shelf.fileURLsForActions())
             }
             .background(ShelfSharePickerAnchor(anchor: shareAnchor))
@@ -212,7 +211,7 @@ struct NotchFilesView: View {
             if shelf.selection.isEmpty {
                 clearMenu
             } else {
-                NotchIconButton(symbol: "trash.fill", title: l10n.s.shelfRemoveSelected) {
+                NotchIconButton(symbol: "trash.fill", title: L10n.s.shelfRemoveSelected) {
                     shelf.removeItems(Array(shelf.selection))
                 }
                 .disabled(archives.isRunning)
@@ -230,7 +229,7 @@ struct NotchFilesView: View {
                 Text(count)
             }
             .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-            NotchIconButton(symbol: "xmark", title: l10n.s.uninstallerCancel, action: archives.cancel)
+            NotchIconButton(symbol: "xmark", title: L10n.s.uninstallerCancel, action: archives.cancel)
                 .disabled(archives.wasCancelled)
         }
         .accessibilityElement(children: .contain)
@@ -247,21 +246,21 @@ struct NotchFilesView: View {
             HStack {
                 Label(text.saved, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 Spacer()
-                Button(l10n.s.mediaOpenInFinder) {
+                Button(L10n.s.mediaOpenInFinder) {
                     NSWorkspace.shared.activateFileViewerSelecting(archives.outputURLs)
                 }
             }.font(.caption).controlSize(.small)
         } else if archives.wasCancelled {
-            Text(l10n.s.mediaCancelled).font(.caption).foregroundStyle(.secondary)
+            Text(L10n.s.mediaCancelled).font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private func toolTitle(_ tool: MediaTool) -> String {
         switch tool {
-        case .videoCompressor: return l10n.s.mediaToolVideo
-        case .gifMaker: return l10n.s.mediaToolGIF
-        case .imageCompressor: return l10n.s.mediaToolImage
-        case .textExtractor: return l10n.s.mediaToolText
+        case .videoCompressor: return L10n.s.mediaToolVideo
+        case .gifMaker: return L10n.s.mediaToolGIF
+        case .imageCompressor: return L10n.s.mediaToolImage
+        case .textExtractor: return L10n.s.mediaToolText
         }
     }
 
@@ -313,5 +312,4 @@ struct NotchFilesView: View {
         // Activation alone can leave the nonactivating island holding focus.
         panel.makeKeyAndOrderFront(nil)
     }
-
 }

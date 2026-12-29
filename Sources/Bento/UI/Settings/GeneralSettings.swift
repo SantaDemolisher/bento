@@ -61,9 +61,9 @@ struct GeneralSettings: View {
     @ObservedObject private var hotkeys = HotkeyManager.shared
     @StateObject private var loginItem = LoginItemState()
     @AppStorage(DefaultsKey.hotkeyEnabled) private var hotkeyEnabled = true
-    private let s = L10n.shared.s
-    private let text = FeatureStrings.generalSettings(L10n.shared.language)
-    private let appearanceText = FeatureStrings.appearance(L10n.shared.language)
+    private let s = L10n.s
+    private let text = FeatureStrings.generalSettings
+    private let appearanceText = FeatureStrings.appearance
 
     var body: some View {
         SettingsPageScroll {
@@ -72,7 +72,7 @@ struct GeneralSettings: View {
             appearanceCard
             if AppFeature.keepAwake.isAvailable { shortcutCard }
             SettingsCard {
-                let feedback = FeatureStrings.feedback(L10n.shared.language)
+                let feedback = FeatureStrings.feedback
                 SettingsRow(symbol: "bubble.left.and.text.bubble.right", title: feedback.sectionTitle,
                             caption: feedback.sectionCaption) {
                     Menu(feedback.openButton) { IssueFormMenuItems(strings: feedback) }.fixedSize()
@@ -114,7 +114,7 @@ struct GeneralSettings: View {
             Caption(text.appearanceCaption)
             #if compiler(>=6.2)
             if #available(macOS 26.0, *) {
-                let island = FeatureStrings.notch(L10n.shared.language).title
+                let island = FeatureStrings.notch.title
                 Divider()
                 SettingsRow(symbol: "sparkles", title: appearanceText.liquidGlass,
                             caption: text.liquidGlassCaption) { EmptyView() }

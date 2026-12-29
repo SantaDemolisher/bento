@@ -9,14 +9,13 @@ import SwiftUI
 struct NotchScratchpadView: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var pad = ScratchpadService.shared
-    @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchBand) private var band
     @State private var loadFailed = false
     @State private var copied = false
     @State private var hoveredPadID: UUID?
     @State private var editor = EditorHandle()
     @AppStorage(DefaultsKey.scratchpadTextSize) private var storedTextSize = ScratchpadSupport.defaultTextSize
-    private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad(l10n.language) }
+    private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad }
     private var textSize: CGFloat { CGFloat(ScratchpadSupport.sanitizedTextSize(storedTextSize)) }
     private static let editorInset = NSSize(width: 6, height: 6)
 

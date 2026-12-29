@@ -5,7 +5,6 @@ import SwiftUI
 
 /// The naming section of the screenshot page.
 struct ScreenshotNamingSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.screenshotAutoName) private var isOn = false
     @AppStorage(DefaultsKey.screenshotAutoNameIncludesDate) private var includesDate = true
     @AppStorage(DefaultsKey.screenshotAutoNameIncludesApp) private var includesApp = true
@@ -13,7 +12,7 @@ struct ScreenshotNamingSettings: View {
     @AppStorage(DefaultsKey.screenshotFileNamePattern) private var pattern = ""
     @State private var excluded = Self.savedApps
 
-    private var text: ScreenshotNamingStrings { FeatureStrings.screenshotNaming(l10n.language) }
+    private var text: ScreenshotNamingStrings { FeatureStrings.screenshotNaming }
 
     var body: some View {
         Section {

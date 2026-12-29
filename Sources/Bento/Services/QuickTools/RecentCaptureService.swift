@@ -85,7 +85,7 @@ final class RecentCaptureService: ObservableObject {
     private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
         let panel = FloatingPanel(width: 468, height: 360)
-        panel.title = FeatureStrings.recentCaptures(L10n.shared.language).title
+        panel.title = FeatureStrings.recentCaptures.title
         panel.isMovableByWindowBackground = true
         panel.isFloatingPanel = true
         panel.hasShadow = false

@@ -418,7 +418,7 @@ enum StatusItemTests {
                                                            groupContainerPlist: data) == verdict,
                          "the store on disk decodes to \(verdict)")
         }
-        suite.expect(Strings.enUS.menuBarIconDisallowedBody.contains("Allow in the Menu Bar"),
+        suite.expect(L10n.s.menuBarIconDisallowedBody.contains("Allow in the Menu Bar"),
                      "the hint names the System Settings switch by its own label")
     }
 }

@@ -11,8 +11,6 @@ struct WindowEdgeSnapZonePicker: View {
     let resetTitle: String
     var compact = false
 
-    @ObservedObject private var l10n = L10n.shared
-
     var body: some View {
         HStack(alignment: .top, spacing: compact ? 6 : 9) {
             VStack(spacing: cellSpacing) {
@@ -143,7 +141,7 @@ struct WindowEdgeSnapZonePicker: View {
 
     /// Names the zone's position so VoiceOver tells apart areas with the same placement.
     private func zoneName(_ zone: WindowEdgeSnapZone) -> String {
-        let positions = FeatureStrings.screenshot(l10n.language)
+        let positions = FeatureStrings.screenshot
         switch zone {
         case .topLeft: return positions.watermarkPositionTopLeading
         case .top: return positions.watermarkPositionTop

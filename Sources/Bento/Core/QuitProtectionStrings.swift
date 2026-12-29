@@ -47,16 +47,4 @@ struct QuitProtectionStrings {
     func extraHUDFormat(for shortcut: QuitProtectionShortcut) -> String {
         shortcut == .quit ? extraQuitHUDFormat : extraCloseHUDFormat
     }
-
-    static func make(_ language: AppLanguage) -> QuitProtectionStrings {
-        FeatureStrings.quitProtection(language)
-    }
-}
-
-extension FeatureStrings {
-    static func quitProtection(_ language: AppLanguage) -> QuitProtectionStrings { .enUS }
-}
-
-extension QuitProtectionStrings {
-    static let enUS = QuitProtectionStrings()
 }

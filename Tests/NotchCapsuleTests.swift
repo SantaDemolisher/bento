@@ -38,34 +38,33 @@ enum NotchCapsuleTests {
 
     /// Every closed strip a capsule can show, with long and short content.
     private static func strips(_ geometry: NotchGeometry) -> [(String, CGSize)] {
-        let language = AppLanguage.enUS
         let long = String(repeating: "A long title that keeps going ", count: 6)
         var result: [(String, CGSize)] = [
             ("rest", geometry.restingSize(showsContent: false)),
             ("music", Layout.musicSurface(title: "Song", geometry: geometry)),
             ("long music", Layout.musicSurface(title: long, geometry: geometry)),
             ("timer", Layout.timerSurface(reading: "25min", companion: nil, workingAgents: 0, downloadPercent: false,
-                                          geometry: geometry, language: language)),
+                                          geometry: geometry)),
             ("timer and download", Layout.timerSurface(reading: "1h02", companion: .downloads, workingAgents: 0,
-                                                       downloadPercent: true, geometry: geometry, language: language)),
+                                                       downloadPercent: true, geometry: geometry)),
             ("timer and agents", Layout.timerSurface(reading: "12:04", companion: .agents, workingAgents: 2,
-                                                     downloadPercent: false, geometry: geometry, language: language)),
+                                                     downloadPercent: false, geometry: geometry)),
             ("timer and music", Layout.timerSurface(reading: "9m", companion: .music, workingAgents: 0,
-                                                    downloadPercent: false, geometry: geometry, language: language)),
+                                                    downloadPercent: false, geometry: geometry)),
             ("timer and event", Layout.timerSurface(reading: "1h02", companion: .calendar, workingAgents: 0,
-                                                    downloadPercent: false, geometry: geometry, language: language)),
+                                                    downloadPercent: false, geometry: geometry)),
             ("event and download", Layout.calendarPairSurface(companion: .downloads, workingAgents: 0, downloadPercent: true,
-                                                              geometry: geometry, language: language)),
+                                                              geometry: geometry)),
             ("event and agents", Layout.calendarPairSurface(companion: .agents, workingAgents: 2, downloadPercent: false,
-                                                            geometry: geometry, language: language)),
+                                                            geometry: geometry)),
             ("event and music", Layout.calendarPairSurface(companion: .music, workingAgents: 0, downloadPercent: false,
-                                                           geometry: geometry, language: language)),
+                                                           geometry: geometry)),
             ("agents", Layout.agentSurface(reading: "1:02:33", working: 2, geometry: geometry)),
             ("agents waiting", Layout.agentSurface(reading: "0:00", working: 3, sessions: 12, needsYou: 12, geometry: geometry)),
             ("keep awake", Layout.keepAwakeSurface(reading: "26h05", geometry: geometry)),
             ("keep awake without an end", Layout.keepAwakeSurface(reading: nil, geometry: geometry)),
-            ("download", Layout.downloadSurface(name: "Installer.dmg", hasProgress: true, geometry: geometry, language: language)),
-            ("long download", Layout.downloadSurface(name: long, hasProgress: false, geometry: geometry, language: language)),
+            ("download", Layout.downloadSurface(name: "Installer.dmg", hasProgress: true, geometry: geometry)),
+            ("long download", Layout.downloadSurface(name: long, hasProgress: false, geometry: geometry)),
             ("calendar", Layout.calendarSurface(title: "Design review", time: "· 19:15", geometry: geometry)),
             ("long calendar", Layout.calendarSurface(title: long, time: "→ 19:15", geometry: geometry)),
             ("capture", Layout.captureSurface(geometry: geometry)),
@@ -218,9 +217,9 @@ enum NotchCapsuleTests {
         }
         for (first, second) in [("25min", "24min"), ("9m", "8m"), ("1h02", "1h59"), ("12:04", "59:59")] {
             let a = Layout.timerSurface(reading: first, companion: nil, workingAgents: 0, downloadPercent: false,
-                                        geometry: geometry, language: .enUS)
+                                        geometry: geometry)
             let b = Layout.timerSurface(reading: second, companion: nil, workingAgents: 0, downloadPercent: false,
-                                        geometry: geometry, language: .enUS)
+                                        geometry: geometry)
             suite.expect(a == b && Layout.agentSurface(reading: first, working: 1, geometry: geometry)
                             == Layout.agentSurface(reading: second, working: 1, geometry: geometry),
                          "a reading keeps its capsule while its digits change: \(first) and \(second)")
@@ -237,7 +236,7 @@ enum NotchCapsuleTests {
         suite.expect(abs(Layout.artworkInset(geometry) + cover / 2 - geometry.stripBodyHeight / 2) < 0.001 && cover >= 12,
                      "the cover is a circle concentric with the capsule's round end, an even gap inside it")
         let eventAndMusic = Layout.calendarPairSurface(companion: .music, workingAgents: 0, downloadPercent: false,
-                                                       geometry: geometry, language: .enUS)
+                                                       geometry: geometry)
         let eventAndMusicContent = Layout.artworkInset(geometry) + cover + Layout.groupSpacing + Layout.calendarClockWidth()
             + Layout.endPadding
         suite.expect(abs(visible(eventAndMusic) - max(visible(geometry.restingSize(showsContent: false)),
@@ -264,9 +263,9 @@ enum NotchCapsuleTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let short = Layout.calendarSurface(title: "Call", time: "· 12:30", geometry: geometry)
         let shortPair = Layout.calendarPairSurface(companion: .agents, workingAgents: 3, downloadPercent: false,
-                                                   geometry: geometry, language: .enUS)
+                                                   geometry: geometry)
         let shortTimer = Layout.timerSurface(reading: "25:00", companion: .calendar, workingAgents: 0,
-                                             downloadPercent: false, geometry: geometry, language: .enUS)
+                                             downloadPercent: false, geometry: geometry)
         for minutes in [15, 60, 99, 120, 240] {
             let lead = TimeInterval(minutes * 60)
             let shape = NotchCalendarSupport.countdownShape(leadTime: lead)
@@ -281,9 +280,9 @@ enum NotchCapsuleTests {
             let single = Layout.calendarSurface(title: "Call", time: "· 12:30", geometry: geometry,
                                                  calendarLeadTime: lead)
             let pair = Layout.calendarPairSurface(companion: .agents, workingAgents: 3, downloadPercent: false,
-                                                   geometry: geometry, language: .enUS, calendarLeadTime: lead)
+                                                   geometry: geometry, calendarLeadTime: lead)
             let timer = Layout.timerSurface(reading: "25:00", companion: .calendar, workingAgents: 0,
-                                             downloadPercent: false, geometry: geometry, language: .enUS,
+                                             downloadPercent: false, geometry: geometry,
                                              calendarLeadTime: lead)
             if minutes < 100 {
                 suite.expect(single == short && pair == shortPair && timer == shortTimer,

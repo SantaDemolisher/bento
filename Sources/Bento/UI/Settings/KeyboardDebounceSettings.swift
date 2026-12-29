@@ -10,7 +10,7 @@ struct KeyboardDebounceSettings: View {
     @AppStorage(DefaultsKey.keyboardDebounceKeyWindows) private var keyWindowsRaw = ""
     @State private var selectedKeyCode: Int64?
     @State private var selectedWindow = Defaults.defaultKeyboardDebounceWindowMs
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     var body: some View {
         Form {

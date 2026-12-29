@@ -4,9 +4,7 @@
 import Foundation
 
 /// Strings for the floating permission guide: the little card that walks the
-/// person through System Settings and notices the grant by itself. Same
-/// contract as the other FeatureStrings structs: memberwise init in
-/// declaration order, one static per language, all in this file.
+/// person through System Settings and notices the grant by itself.
 struct PermissionGuideStrings {
     let title = "One step left"
     let stepOpen = "macOS opened System Settings on the right list."
@@ -21,13 +19,4 @@ struct PermissionGuideStrings {
     let staleHint = "Already on in that list? That entry belongs to an earlier copy of the app. Start over to replace it."
     let startOver = "Start over"
     let relaunch = "Relaunch to apply"
-}
-
-extension FeatureStrings {
-    static func permissionGuide(_ language: AppLanguage) -> PermissionGuideStrings { .enUS }
-}
-
-
-extension PermissionGuideStrings {
-    static let enUS = PermissionGuideStrings()
 }

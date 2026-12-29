@@ -96,10 +96,6 @@ enum NotchLyricsContract {
         func cancel(_ sender: Any?) { cancelled = true; finish(.cancel) }
     }
     typealias NSOpenPanel = Panel
-    enum L10n {
-        static let shared = Localization()
-        final class Localization { let language: AppLanguage = .enUS }
-    }
     enum DispatchQueue {
         static var main = Queue()
         static var worker = Queue()

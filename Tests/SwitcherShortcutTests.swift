@@ -424,8 +424,6 @@ enum SwitcherShortcutTests {
         }
         suite.expect(!GlobalShortcutRole.availableRoles(isAvailable: { $0 != .switcher }).contains(role),
                      "removing the switcher removes the shortcut too")
-        let text = FeatureStrings.switcherShortcuts(.enUS)
-        suite.expect(!text.allWindows.isEmpty && !text.allWindowsCaption.isEmpty, "all windows is labelled")
     }
 }
 

@@ -191,7 +191,6 @@ enum RepositoryFeatureTests {
         }
     }
 
-
     static func run(_ suite: TestSuite) {
         func expectEqual(_ actual: String, _ expected: String, _ label: String,
                          file: StaticString = #filePath, line: UInt = #line) {
@@ -261,7 +260,7 @@ enum RepositoryFeatureTests {
         // own its whole row.
         let urlCleanerSettingsSource = repository.source(
             at: "Sources/Bento/UI/Settings/URLCleanerSettings.swift")
-        suite.expect(!urlCleanerSettingsSource.contains("TextField(l10n.s."),
+        suite.expect(!urlCleanerSettingsSource.contains("TextField(L10n.s."),
                "no Clean URL field spends its row on a label instead of the field")
         suite.expect(urlCleanerSettingsSource.components(separatedBy: "TextField(").count
                 == urlCleanerSettingsSource.components(separatedBy: ".labelsHidden()").count,
@@ -1753,40 +1752,6 @@ enum RepositoryFeatureTests {
                "the bulk volume fetch asks nothing that only a writable volume can answer")
         suite.expect(samplerCode.contains("guard !isReadOnly,"),
                "purgeable space is read only where there is something to purge")
-
-        // Only localized fields that reach String(format:) need matching
-        // placeholders in every language.
-        var formatFields: Set<String> = []
-        for path in repository.swiftPaths {
-            for piece in repository.source(at: path).components(separatedBy: "String(format:").dropFirst() {
-                let head = piece.prefix(120)
-                guard let comma = head.firstIndex(of: ",") else { continue }
-                let expression = head[head.startIndex..<comma]
-                guard let dot = expression.lastIndex(of: ".") else { continue }
-                let name = expression[expression.index(after: dot)...]
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty, name.allSatisfy({ $0.isLetter || $0.isNumber }) {
-                    formatFields.insert(name)
-                }
-            }
-        }
-        suite.expect(formatFields.count > 10, "the format fields were found to compare (\(formatFields.count))")
-        var mismatched: [String] = []
-        for (language, strings) in LocalizationTests.languages where language != .enUS {
-            let mine = Mirror(reflecting: strings).children
-            let base = Mirror(reflecting: Strings.enUS).children
-            for (left, right) in zip(base, mine) {
-                guard let label = left.label, formatFields.contains(label),
-                      let english = left.value as? String,
-                      let other = right.value as? String else { continue }
-                if TestFormat.parse(english) == nil
-                    || TestFormat.parse(english)?.arguments != TestFormat.parse(other)?.arguments {
-                    mismatched.append("\(label)/\(language.rawValue)")
-                }
-            }
-        }
-        suite.expect(mismatched.isEmpty,
-               "every language fills a format the same way (\(mismatched.prefix(5).joined(separator: ", ")))")
 
         // Every literal SF Symbol name resolves on the test system.
         var symbolNames: Set<String> = []

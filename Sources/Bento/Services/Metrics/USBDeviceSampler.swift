@@ -96,7 +96,7 @@ final class USBDeviceSampler {
             ?? (dict["USB Product Name"] as? String)
             ?? (dict["Product Name"] as? String) ?? ""
         // Without a product string the registry name is only the class name, so
-        // the name stays empty and the list shows its translated fallback.
+        // the name stays empty and the list shows its fallback.
         let displayName = productString.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let vendorString = (dict[kUSBVendorString as String] as? String)

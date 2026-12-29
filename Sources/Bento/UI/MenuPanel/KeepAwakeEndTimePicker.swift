@@ -9,7 +9,6 @@ import SwiftUI
 /// exact time, and starts the session from the popover. While that session
 /// runs the chip shows its end time, and a click stops it like any chip.
 struct KeepAwakeEndTimePicker: View {
-    @ObservedObject private var l10n = L10n.shared
     @Binding var selection: Date
     /// The end of a running "until" session, shown on the highlighted chip.
     var activeEnd: Date?
@@ -29,7 +28,7 @@ struct KeepAwakeEndTimePicker: View {
                 // Both labels hold their width, so starting or stopping never
                 // resizes the chip and moves the row between one and two lines.
                 ZStack {
-                    Text(l10n.s.keepAwakeUntilLabel + "…")
+                    Text(L10n.s.keepAwakeUntilLabel + "…")
                         .opacity(activeEnd == nil ? 1 : 0)
                     Text(activeEnd ?? Self.widestTime, style: .time)
                         .opacity(activeEnd == nil ? 0 : 1)
@@ -39,7 +38,7 @@ struct KeepAwakeEndTimePicker: View {
         .buttonStyle(KeepAwakeChipStyle(isSelected: activeEnd != nil))
         .accessibilityAddTraits(activeEnd != nil ? .isSelected : [])
         .fixedSize()
-        .accessibilityLabel(l10n.s.keepAwakeUntilLabel)
+        .accessibilityLabel(L10n.s.keepAwakeUntilLabel)
         .accessibilityValue(activeEnd.map { $0.formatted(date: .omitted, time: .shortened) } ?? "")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             editor
@@ -49,10 +48,10 @@ struct KeepAwakeEndTimePicker: View {
     private var editor: some View {
         VStack(spacing: 8) {
             HStack {
-                Text(l10n.s.keepAwakeUntilLabel)
+                Text(L10n.s.keepAwakeUntilLabel)
                     .font(.system(size: 11, weight: .semibold))
                 Spacer()
-                DatePicker(l10n.s.keepAwakeUntilLabel, selection: $selection,
+                DatePicker(L10n.s.keepAwakeUntilLabel, selection: $selection,
                            displayedComponents: .hourAndMinute)
                     .datePickerStyle(.field)
                     .controlSize(.small)
@@ -76,7 +75,7 @@ struct KeepAwakeEndTimePicker: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(l10n.s.keepAwakeUntilStart) {
+                Button(L10n.s.keepAwakeUntilStart) {
                     isPresented = false
                     onStart()
                 }
@@ -108,7 +107,7 @@ struct KeepAwakeEndTimePicker: View {
     private func endSummary(now: Date) -> String {
         let end = KeepAwakeAutomationSupport.resolvedUntilDate(picked: selection, now: now)
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: l10n.language.rawValue)
+        formatter.locale = Locale.english
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         formatter.doesRelativeDateFormatting = true
@@ -120,11 +119,7 @@ struct KeepAwakeEndTimePicker: View {
         return "\(formatter.string(from: end)) · \(remaining)"
     }
 
-    private var labels: (hour: String, minute: String) {
-        switch l10n.language {
-        case .enUS: return ("Hour (0–23)", "Minute")
-        }
-    }
+    private var labels: (hour: String, minute: String) { ("Hour (0–23)", "Minute") }
 }
 
 /// One scrollable two-digit column: the current value with its neighbours

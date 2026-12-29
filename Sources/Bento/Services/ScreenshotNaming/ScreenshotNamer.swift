@@ -41,7 +41,7 @@ final class ScreenshotNamer {
     private var isPrepared = false
     private var renamed: [UUID: SavedScreenshot] = [:]
     private var before: Task<ScreenshotSurroundings, Never>?
-    private var strings: ScreenshotNamingStrings { FeatureStrings.screenshotNaming(L10n.shared.language) }
+    private var strings: ScreenshotNamingStrings { FeatureStrings.screenshotNaming }
 
     static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool {
         AppFeature.screenshot.isAvailable && defaults.bool(forKey: DefaultsKey.screenshotAutoName)
@@ -278,7 +278,7 @@ final class ScreenshotLauncherProvider: LauncherProvider {
     func launcherDidClose() { searchableEntries = [] }
 
     static func rows(for captures: [RecentCaptureEntry]) -> [CommandBarEntry] {
-        let text = FeatureStrings.recentCaptures(L10n.shared.language)
+        let text = FeatureStrings.recentCaptures
         return captures.filter { $0.kind == .screenshot && ($0.title != nil || $0.text?.isEmpty == false) }.map { capture in
             var row = CommandBarEntry(
                 id: "recall.capture.\(capture.id.uuidString)", title: capture.title ?? text.screenshot,

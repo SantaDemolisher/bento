@@ -141,9 +141,7 @@ private struct RadialNowPlayingCard: View {
     let snapshot: RadialNowPlayingSnapshot
     let openApplication: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
-
-    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
+    private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu }
     private var appName: String {
         RadialNowPlayingApplication.name(for: snapshot) ?? text.mediaNowPlaying
     }

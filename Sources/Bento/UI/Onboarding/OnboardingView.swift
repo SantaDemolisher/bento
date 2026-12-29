@@ -22,7 +22,6 @@ struct OnboardingView: View {
     var mode: OnboardingMode = .full
     var onFinish: () -> Void
 
-    @ObservedObject private var l10n = L10n.shared
     /// Persisted so the flow resumes where it stopped — macOS relaunches the
     /// app when Screen Recording is granted mid-onboarding.
     @AppStorage(DefaultsKey.onboardingStep) private var index = 0
@@ -129,7 +128,7 @@ struct OnboardingView: View {
 
     private var navigationBar: some View {
         HStack {
-            Button(l10n.s.obBack) {
+            Button(L10n.s.obBack) {
                 withAnimation(.easeInOut(duration: 0.2)) { index = max(0, index - 1) }
             }
             .disabled(currentIndex == 0)
@@ -186,8 +185,8 @@ struct OnboardingView: View {
     }
 
     private var primaryButtonTitle: String {
-        if currentIndex >= steps.count - 1 { return l10n.s.obStart }
-        return l10n.s.obContinue
+        if currentIndex >= steps.count - 1 { return L10n.s.obStart }
+        return L10n.s.obContinue
     }
 }
 
@@ -219,8 +218,7 @@ extension OnboardingView {
 // MARK: - Step 1: welcome
 
 private struct WelcomeStep: View {
-    @ObservedObject private var l10n = L10n.shared
-    private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
+    private var text: OnboardingStrings { FeatureStrings.onboarding }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -280,7 +278,6 @@ private struct WelcomeStep: View {
 /// explaining itself once picked; the exact list last, for fine control.
 /// Cards and rows edit one selection, so they always agree.
 private struct PurposeStep: View {
-    @ObservedObject private var l10n = L10n.shared
     @Binding var selectedFeatures: Set<AppFeature>
     @Binding var launcherShortcut: OnboardingLauncherShortcut
     let offersKeepShortcut: Bool
@@ -297,8 +294,8 @@ private struct PurposeStep: View {
         _showsExactList = State(initialValue: showsExactList)
     }
 
-    private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
-    private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
+    private var hub: FeatureHubStrings { FeatureStrings.hub }
+    private var text: OnboardingStrings { FeatureStrings.onboarding }
     private static let gridRows: [[OnboardingStartingPoint]] = [
         [.menuBar, .batteryFans], [.aiUsage, .homeFocus], [.windows, .filesLinks],
     ]
@@ -649,7 +646,7 @@ private struct PurposeStep: View {
                 PanelIconChip(symbol: feature.symbolName, tint: PanelPalette.tint(forSymbol: feature.symbolName),
                               size: 32, filled: selected)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(feature.hubTitle(l10n.s, hub: hub))
+                    Text(feature.hubTitle(L10n.s, hub: hub))
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(feature.hubDescription(hub))
@@ -676,7 +673,7 @@ private struct PurposeStep: View {
         .disabled(blocked != nil)
         .opacity(blocked == nil ? 1 : 0.4)
         .saturation(blocked == nil ? 1 : 0)
-        .accessibilityLabel("\(feature.hubTitle(l10n.s, hub: hub)). \(feature.hubDescription(hub))"
+        .accessibilityLabel("\(feature.hubTitle(L10n.s, hub: hub)). \(feature.hubDescription(hub))"
                             + (blocked.map { ". \($0)" } ?? ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         // .help() never fires on a disabled control, so the tooltip sits on a
@@ -698,19 +695,18 @@ private struct PurposeStep: View {
         case .sound: return hub.groupSound
         case .energyDisplay: return hub.groupEnergyDisplay
         case .tools: return hub.groupTools
-        case .dynamicIsland: return FeatureStrings.notch(l10n.language).title
+        case .dynamicIsland: return FeatureStrings.notch.title
         case .monitor: return hub.groupMonitor
         }
     }
 }
 
 private struct SelectedPermissionsStep: View {
-    @ObservedObject private var l10n = L10n.shared
     @State private var showingOtherPermissions = false
     let features: Set<AppFeature>
     let permissions: [AppPermission]
 
-    private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
+    private var hub: FeatureHubStrings { FeatureStrings.hub }
     private var otherPermissions: [AppPermission] {
         AppPermission.allCases.filter { !permissions.contains($0) }
     }
@@ -779,10 +775,10 @@ private struct SelectedPermissionsStep: View {
 
             // Bento: onboarding — the checklist takes over from here.
             VStack(spacing: 6) {
-                Text(FeatureStrings.onboarding(l10n.language).permissionsLater)
+                Text(FeatureStrings.onboarding.permissionsLater)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(l10n.s.permissionRestartNote)
+                Text(L10n.s.permissionRestartNote)
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -798,7 +794,7 @@ private struct SelectedPermissionsStep: View {
     private func featureNames(for permission: AppPermission) -> String {
         features
             .filter { $0.onboardingPermissions.contains(permission) }
-            .map { $0.hubTitle(l10n.s, hub: hub) }
+            .map { $0.hubTitle(L10n.s, hub: hub) }
             // Localized: a plain sort orders by Unicode scalar, which throws
             // every accented name past Z. On the first screen someone sees,
             // in a language with accents, that reads as a list in no order.
@@ -810,8 +806,7 @@ private struct SelectedPermissionsStep: View {
 // MARK: - Done
 
 private struct DoneStep: View {
-    @ObservedObject private var l10n = L10n.shared
-    private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
+    private var text: OnboardingStrings { FeatureStrings.onboarding }
     var previewLauncherShortcut: String?
     var showsReview: Bool
     var reviewFixture: DuplicateMenuBarReview?

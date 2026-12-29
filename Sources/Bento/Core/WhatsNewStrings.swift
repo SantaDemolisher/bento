@@ -4,17 +4,6 @@
 import Foundation
 
 struct WhatsNewStrings {
-    let skipPreviewCheckbox: String
-    let showPreviewToggle: String
-}
-
-extension FeatureStrings {
-    static func whatsNew(_ language: AppLanguage) -> WhatsNewStrings {
-        switch language {
-        case .enUS:
-            return WhatsNewStrings(
-                skipPreviewCheckbox: "Don’t show what’s new before updating",
-                showPreviewToggle: "Show what’s new before updating")
-        }
-    }
+    let skipPreviewCheckbox = "Don’t show what’s new before updating"
+    let showPreviewToggle = "Show what’s new before updating"
 }

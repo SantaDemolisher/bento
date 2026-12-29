@@ -128,9 +128,8 @@ enum UninstallerFlowTests {
         var enabled = true
         func bool(forKey: String) -> Bool { enabled }
     }
-    final class Localization {
-        static let shared = Localization()
-        let s = Text()
+    enum Localization {
+        static let s = Text()
         struct Text {
             let uninstallerRemoving = "Removing"
             let uninstallerSelectionUnavailable = "Unavailable"

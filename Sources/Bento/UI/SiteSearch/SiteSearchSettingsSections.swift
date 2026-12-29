@@ -6,11 +6,10 @@ import SwiftUI
 /// The launcher's site searches in Settings: which sites answer to a
 /// keyword, what that keyword is, and the person's own sites.
 struct SiteSearchSettingsSections: View {
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.launcherSiteSearchEnabled) private var enabled = true
     @AppStorage(DefaultsKey.launcherSiteSearches) private var raw = ""
 
-    private var text: SiteSearchStrings { SiteSearchStrings.language(l10n.language) }
+    private var text: SiteSearchStrings { FeatureStrings.siteSearch }
 
     private var settings: LauncherSiteSearchSettings {
         get { LauncherSiteSearchSettings.decode(raw) }
@@ -144,7 +143,7 @@ struct SiteSearchSettingsSections: View {
                     .labelsHidden()
                     .font(.system(size: 12, design: .monospaced))
                     .frame(width: 76)
-                Button(FeatureStrings.commandBar(l10n.language).removeButton) {
+                Button(FeatureStrings.commandBar.removeButton) {
                     settings.custom.removeAll { $0.id == custom.id }
                 }
                 .buttonStyle(.bordered)

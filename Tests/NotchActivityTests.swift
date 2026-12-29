@@ -334,12 +334,10 @@ enum NotchActivityTests {
             suite.expect(NotchTimerSupport.compactHoursText(seconds) == expected,
                    "the compact strip writes hours as 1h35, never as a colon that reads like minutes and seconds: \(seconds)")
         }
-        for language in AppLanguage.allCases {
-            suite.expect(!NotchTimerSupport.compactText(870, locale: Locale(identifier: language.rawValue)).isEmpty,
-                   "remaining time has a compact unit in every supported language")
-            suite.expect(!NotchTimerSupport.compactText(8580, locale: Locale(identifier: language.rawValue)).isEmpty,
-                   "hour and minute units are available in every supported language")
-        }
+        suite.expect(!NotchTimerSupport.compactText(870, locale: Locale.english).isEmpty,
+               "remaining time has a compact unit")
+        suite.expect(!NotchTimerSupport.compactText(8580, locale: Locale.english).isEmpty,
+               "hour and minute units are available")
         for width: CGFloat in [320, 480, 560] {
             for notched in [false, true] {
                 let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
@@ -631,55 +629,53 @@ enum NotchActivityTests {
         var sizes: [(NotchSize, Double)] = [(.compact, NotchSize.defaultWidth), (.spacious, NotchSize.defaultWidth)]
         sizes += stride(from: NotchSize.widthRange.lowerBound, through: NotchSize.widthRange.upperBound, by: 20).map { (.custom, $0) }
         let cameras: [CGFloat] = [0, 156, 170, 180, 185, 190, 200, 208, 210, 224]
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.notchActivities(language)
-            let labels = [text.timer, text.pomodoro, text.stopwatch]
-            suite.expect(Set(labels).count == 3 && labels.allSatisfy { !$0.isEmpty },
-                   "each mode has its own name: \(language)")
-            let widths = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }
-            let named = (widths.max() ?? 0) + layout.menuSpacing + chevron + layout.labelPadding * 2
-            let narrowed = (widths.max() ?? 0) * layout.menuMinimumScale + layout.menuSpacing + chevron + layout.labelPadding * 2
-            let startFont = NSFont.systemFont(ofSize: NotchTimerSupport.StartButton.labelSize, weight: .semibold)
-            let start = (text.start as NSString).size(withAttributes: [.font: startFont]).width + NotchTimerSupport.StartButton.padding * 2
-            var floating = true, spacious = true, shown = true, starts = true, rows = true
-            var narrowest = CGFloat.infinity
-            for camera in cameras {
-                for (size, custom) in sizes {
-                    for sectionsButton in [false, true] {
-                        let geometry = page(camera: camera, size, custom: custom, sectionsButton: sectionsButton)
-                        let row = band(geometry)
-                        guard row.besideCamera else {
-                            // Across the top the marks give way before the name narrows.
-                            rows = rows && (sectionsButton ? button : 0) + named + 12 + start <= row.side
-                            continue
-                        }
-                        // What the menu's side keeps past the button, as the row draws it.
-                        let room = row.side - (sectionsButton ? button : 0)
-                        let fits = layout.menuNamesFit(labels, in: row.leadingRoom)
-                        shown = shown && (fits ? narrowed <= room : glyphMenu <= room)
-                        starts = starts && start <= row.side
-                        if !sectionsButton {
-                            // With the floating button the menu always names the mode.
-                            floating = floating && fits
-                            narrowest = min(narrowest, room)
-                        } else if size == .spacious {
-                            // The preset most islands use keeps the name's room past the button.
-                            spacious = spacious && fits
-                                && room == band(page(camera: camera, size, sectionsButton: false)).side
-                        }
+        let text = FeatureStrings.notchActivities
+        let labels = [text.timer, text.pomodoro, text.stopwatch]
+        suite.expect(Set(labels).count == 3 && labels.allSatisfy { !$0.isEmpty },
+               "each mode has its own name")
+        let widths = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }
+        let named = (widths.max() ?? 0) + layout.menuSpacing + chevron + layout.labelPadding * 2
+        let narrowed = (widths.max() ?? 0) * layout.menuMinimumScale + layout.menuSpacing + chevron + layout.labelPadding * 2
+        let startFont = NSFont.systemFont(ofSize: NotchTimerSupport.StartButton.labelSize, weight: .semibold)
+        let start = (text.start as NSString).size(withAttributes: [.font: startFont]).width + NotchTimerSupport.StartButton.padding * 2
+        var floating = true, spacious = true, shown = true, starts = true, rows = true
+        var narrowest = CGFloat.infinity
+        for camera in cameras {
+            for (size, custom) in sizes {
+                for sectionsButton in [false, true] {
+                    let geometry = page(camera: camera, size, custom: custom, sectionsButton: sectionsButton)
+                    let row = band(geometry)
+                    guard row.besideCamera else {
+                        // Across the top the marks give way before the name narrows.
+                        rows = rows && (sectionsButton ? button : 0) + named + 12 + start <= row.side
+                        continue
+                    }
+                    // What the menu's side keeps past the button, as the row draws it.
+                    let room = row.side - (sectionsButton ? button : 0)
+                    let fits = layout.menuNamesFit(labels, in: row.leadingRoom)
+                    shown = shown && (fits ? narrowed <= room : glyphMenu <= room)
+                    starts = starts && start <= row.side
+                    if !sectionsButton {
+                        // With the floating button the menu always names the mode.
+                        floating = floating && fits
+                        narrowest = min(narrowest, room)
+                    } else if size == .spacious {
+                        // The preset most islands use keeps the name's room past the button.
+                        spacious = spacious && fits
+                            && room == band(page(camera: camera, size, sectionsButton: false)).side
                     }
                 }
             }
-            suite.expect(floating,
-                   "every mode's name names the menu beside the camera in \(language), down to \(Int(narrowest)) points")
-            suite.expect(spacious,
-                   "past the sections button the spacious island keeps the name's room beside every camera in \(language)")
-            suite.expect(shown,
-                   "the menu's name never narrows past its minimum, and where it would the mode's glyph fits instead, in \(language): \(Int(narrowed))")
-            suite.expect(starts, "Start fits its side beside every camera in \(language): \(Int(start))")
-            suite.expect(rows,
-                   "a full top row holds the sections button, the whole name and Start in \(language): \(Int(button + named + 12 + start))")
         }
+        suite.expect(floating,
+               "every mode's name names the menu beside the camera, down to \(Int(narrowest)) points")
+        suite.expect(spacious,
+               "past the sections button the spacious island keeps the name's room beside every camera")
+        suite.expect(shown,
+               "the menu's name never narrows past its minimum, and where it would the mode's glyph fits instead,: \(Int(narrowed))")
+        suite.expect(starts, "Start fits its side beside every camera: \(Int(start))")
+        suite.expect(rows,
+               "a full top row holds the sections button, the whole name and Start: \(Int(button + named + 12 + start))")
         suite.expect(NotchPomodoroOption.focus.range == 1...180
                      && NotchPomodoroOption.shortBreak.range == 1...60
                      && NotchPomodoroOption.longBreak.range == 1...60
@@ -770,8 +766,8 @@ enum NotchActivityTests {
                      "an event's clock keeps its side beside a download, agents or music, whatever the timer does")
         suite.expect([NotchCompactActivity.downloads, .agents, .music].allSatisfy { companions(of: $0).isEmpty },
                      "downloads, agents and music need both wings and cannot lead a pair")
-        suite.expect(NotchActivityCombination(primary: .calendar, companion: .music).title(.enUS) == "Music + Calendar"
-                     && NotchActivityCombination(primary: .timer, companion: .calendar).title(.enUS) == "Calendar + Timer",
+        suite.expect(NotchActivityCombination(primary: .calendar, companion: .music).title == "Music + Calendar"
+                     && NotchActivityCombination(primary: .timer, companion: .calendar).title == "Calendar + Timer",
                      "a pair is named in the order the island shows it, the companion left of the camera first")
         let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
         for barHeight: CGFloat in [16, 22, 24, 32, 40, 64] {
@@ -833,7 +829,7 @@ enum NotchActivityTests {
     /// Compact strips measure their margins from the silhouette rather than
     /// from a flat padding, so the promise is geometric: whatever a wing draws
     /// keeps the shared gap from the curve, and the download reading still
-    /// fits the narrowest wing in every language.
+    /// fits the narrowest wing.
     private static func compactMarginContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
         let gap = NotchLayout.compactEdgeGap
@@ -873,12 +869,10 @@ enum NotchActivityTests {
                     }
                     guard wing >= 44 else { continue }
                     let inset = NotchDownloadSupport.percentInset(in: geometry)
-                    for language in AppLanguage.allCases {
-                        let reading = (1.0).formatted(NotchDownloadSupport.percentFormat(language)) as NSString
-                        let width = reading.size(withAttributes: [.font: font]).width
-                        suite.expect(wing - inset >= width * NotchDownloadSupport.percentMinimumScale,
-                               "a download reading its last percent keeps one whole line in every language")
-                    }
+                    let reading = (1.0).formatted(NotchDownloadSupport.percentFormat) as NSString
+                    let width = reading.size(withAttributes: [.font: font]).width
+                    suite.expect(wing - inset >= width * NotchDownloadSupport.percentMinimumScale,
+                           "a download reading its last percent keeps one whole line")
                 }
             }
         }
@@ -912,12 +906,10 @@ enum NotchActivityTests {
                         suite.expect(download.compactActivityEdgeInset(boxHeight: iconSize, radius: iconSize / 2) + iconSize <= wing,
                                "the download arrow fits its wing past the curved edge")
                         let inset = NotchDownloadSupport.percentInset(in: download)
-                        for language in AppLanguage.allCases {
-                            let reading = (1.0).formatted(NotchDownloadSupport.percentFormat(language)) as NSString
-                            suite.expect(wing - inset >= reading.size(withAttributes: [.font: font]).width
-                                            * NotchDownloadSupport.percentMinimumScale,
-                                   "a download reading its last percent keeps one whole line in every language")
-                        }
+                        let reading = (1.0).formatted(NotchDownloadSupport.percentFormat) as NSString
+                        suite.expect(wing - inset >= reading.size(withAttributes: [.font: font]).width
+                                        * NotchDownloadSupport.percentMinimumScale,
+                               "a download reading its last percent keeps one whole line")
                     }
                 }
             }
@@ -1113,12 +1105,10 @@ enum NotchActivityTests {
                "activity preferences and feature availability round-trip through settings backup")
         suite.expect(!Defaults.registeredDefaults.keys.contains(where: { $0 == "notchTimerSession" || $0 == "notchCameraSession" }),
                "live countdown and capture sessions are not persisted as settings")
-        for language in AppLanguage.allCases {
-            for child in Mirror(reflecting: FeatureStrings.notchActivities(language)).children {
-                if let value = child.value as? String {
-                    suite.expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !value.contains("—"),
-                           "activity copy is present and human-readable for \(language.rawValue) \(child.label ?? "")")
-                }
+        for child in Mirror(reflecting: FeatureStrings.notchActivities).children {
+            if let value = child.value as? String {
+                suite.expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !value.contains("—"),
+                       "activity copy is present and human-readable for \(child.label ?? "")")
             }
         }
     }

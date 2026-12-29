@@ -29,8 +29,8 @@ final class MicMuteService: ObservableObject {
 
         var message: String {
             switch self {
-            case .muteUnconfirmed: L10n.shared.s.micMutePartialHUD
-            case .restoreUnconfirmed: L10n.shared.s.micUnmutePartialHUD
+            case .muteUnconfirmed: L10n.s.micMutePartialHUD
+            case .restoreUnconfirmed: L10n.s.micUnmutePartialHUD
             }
         }
 
@@ -262,7 +262,7 @@ final class MicMuteService: ObservableObject {
         NotchService.shared.reactMascot(result.muted ? .hush : .perk)
         guard !shownInIsland else { return }
         QuickToolHUD.show(icon: result.muted ? "mic.slash.fill" : "mic.fill",
-                          message: result.muted ? L10n.shared.s.micMutedHUD : L10n.shared.s.micUnmutedHUD)
+                          message: result.muted ? L10n.s.micMutedHUD : L10n.s.micUnmutedHUD)
     }
 
     /// Runs on `halQueue`.

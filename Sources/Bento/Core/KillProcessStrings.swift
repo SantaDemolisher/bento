@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Strings for the Kill Process feature. Same contract as the other
-/// FeatureStrings structs: memberwise init in declaration order, one static
-/// per language, all in this file.
+/// Strings for the Kill Process feature.
 struct KillProcessFeatureStrings {
     let pageTitle = "Kill Process"
     let browseSubtitle = "Browse & Kill"
@@ -35,12 +33,4 @@ struct KillProcessFeatureStrings {
     let confirmKillAllFormat = "Kill all “%@” processes?"
     let confirmKillTreeFormat = "Kill %@ and all its child processes?"
     let adminPromptFormat = "Bento needs administrator access to end “%@”."
-}
-
-extension FeatureStrings {
-    static func killProcess(_ language: AppLanguage) -> KillProcessFeatureStrings { .enUS }
-}
-
-extension KillProcessFeatureStrings {
-    static let enUS = KillProcessFeatureStrings()
 }

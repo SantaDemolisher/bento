@@ -4,7 +4,6 @@
 import SwiftUI
 
 struct KeepAwakeAutomationEditor: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
     @AppStorage(DefaultsKey.keepAwakeExternalDisplay) private var externalDisplay = false
     @AppStorage(DefaultsKey.keepAwakeConnectedToPower) private var connectedToPower = false
@@ -70,7 +69,7 @@ struct KeepAwakeAutomationEditor: View {
                         ForEach(Defaults.allowedKeepAwakePowerDisconnectDelays, id: \.self) { seconds in
                             Text(Duration.seconds(seconds).formatted(.units(
                                 allowed: [.seconds], width: .abbreviated
-                            ).locale(Locale(identifier: l10n.language.rawValue))))
+                            ).locale(Locale.english)))
                                 .tag(seconds)
                         }
                     }
@@ -99,7 +98,7 @@ struct KeepAwakeAutomationEditor: View {
     }
 
     private var strings: KeepAwakeAutomationStrings {
-        FeatureStrings.keepAwakeAutomation(l10n.language)
+        FeatureStrings.keepAwakeAutomation
     }
 
     private var powerDisconnectDelaySelection: Binding<Int> {
@@ -154,5 +153,4 @@ struct KeepAwakeAutomationEditor: View {
         }
         .buttonStyle(.plain)
     }
-
 }

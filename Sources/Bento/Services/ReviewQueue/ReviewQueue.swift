@@ -226,7 +226,7 @@ final class ReviewQueue: ObservableObject {
     }
 
     func actions(_ row: ReviewRow) -> [Action] {
-        let text = ReviewQueueStrings.language(L10n.shared.language)
+        let text = FeatureStrings.reviewQueue
         var actions: [Action] = []
         if let editor = ReviewApps.editor {
             actions.append(Action(id: "editor", title: text.openIn(editor.name), symbol: "chevron.left.forwardslash.chevron.right") {

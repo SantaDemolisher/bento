@@ -64,7 +64,6 @@ struct NotchQuickAccessView: View {
     @ObservedObject var motion: NotchQuickAccessMotion
     /// Only the glass surface below follows it; it changes every frame of a resize.
     let backdrop: NotchBackdropPresentation
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
     @ObservedObject private var microphone = MicMuteService.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
@@ -120,21 +119,21 @@ struct NotchQuickAccessView: View {
             }
             return false
         }()
-        var actionTitle = action.title(l10n)
+        var actionTitle = action.title
         var symbol = action.symbol
         switch action {
         case .explore where isBack: symbol = "arrow.uturn.backward"
         case .pin:
-            actionTitle = service.pinned ? FeatureStrings.notch(l10n.language).unpin : FeatureStrings.notch(l10n.language).pin
+            actionTitle = service.pinned ? FeatureStrings.notch.unpin : FeatureStrings.notch.pin
             if service.pinned { symbol = "pin.fill" }
         case .control(.microphone):
-            actionTitle = microphone.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName
+            actionTitle = microphone.isMuted ? L10n.s.micUnmuteName : L10n.s.micMuteName
             symbol = microphone.controlSymbol
         case .control(.keepAwake) where awake.isActive: symbol = "cup.and.saucer.fill"
         case .control(.recording) where recorder.isRecording: symbol = "stop.circle.fill"
         default: break
         }
-        let title = isBack ? l10n.s.obBack : button.label.isEmpty ? actionTitle : button.label
+        let title = isBack ? L10n.s.obBack : button.label.isEmpty ? actionTitle : button.label
         let warning = action == .control(.microphone) ? microphone.warning?.message : nil
         return Button {
             service.activateQuickAction(action)
@@ -269,13 +268,13 @@ extension NotchQuickAction {
         }
     }
 
-    func title(_ l10n: L10n) -> String {
+    var title: String {
         switch self {
-        case .explore: return FeatureStrings.notch(l10n.language).sectionsTitle
-        case .settings: return l10n.s.menuSettings
-        case .pin: return FeatureStrings.notch(l10n.language).pin
-        case .module(let module): return module.title(l10n.language)
-        case .control(let item): return item.title(l10n)
+        case .explore: return FeatureStrings.notch.sectionsTitle
+        case .settings: return L10n.s.menuSettings
+        case .pin: return FeatureStrings.notch.pin
+        case .module(let module): return module.title
+        case .control(let item): return item.title
         }
     }
 }

@@ -280,30 +280,6 @@ enum WindowLayoutFeatureTests {
             suite.expect(WindowLayoutAction.allCases.allSatisfy { $0 == action || $0.symbolName != action.symbolName },
                    "\(action.rawValue) draws a glyph no other placement uses")
         }
-        for language in AppLanguage.allCases {
-            let layoutStrings = FeatureStrings.windowLayout(language)
-            suite.expect(!layoutStrings.fullScreen.isEmpty && !layoutStrings.previousDisplay.isEmpty
-                    && !layoutStrings.marginMaximize.isEmpty
-                    && !layoutStrings.marginPerEdge.isEmpty
-                    && !layoutStrings.centerHalf.isEmpty
-                    && !layoutStrings.centerTwoThirds.isEmpty
-                    && !layoutStrings.quarterRows.isEmpty
-                    && !layoutStrings.quarterColumns.isEmpty
-                    && !layoutStrings.leftQuarter.isEmpty
-                    && !layoutStrings.leftMiddleQuarter.isEmpty
-                    && !layoutStrings.rightMiddleQuarter.isEmpty
-                    && !layoutStrings.rightQuarter.isEmpty
-                    && !layoutStrings.topQuarter.isEmpty
-                    && !layoutStrings.upperMiddleQuarter.isEmpty
-                    && !layoutStrings.lowerMiddleQuarter.isEmpty
-                    && !layoutStrings.bottomQuarter.isEmpty
-                    && !layoutStrings.topThird.isEmpty
-                    && !layoutStrings.middleThird.isEmpty
-                    && !layoutStrings.bottomThird.isEmpty
-                    && !layoutStrings.topTwoThirds.isEmpty
-                    && !layoutStrings.bottomTwoThirds.isEmpty,
-                   "\(language.rawValue) names the latest window layout actions")
-        }
         suite.expect(WindowLayoutGeometry.accepts(actualRect: .zero, targetRect: .zero,
                                             action: .fullScreen, anchorTolerance: 10) == false,
                "full screen never joins the frame-based gesture acceptance")

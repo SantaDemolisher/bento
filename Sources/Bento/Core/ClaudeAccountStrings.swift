@@ -13,7 +13,3 @@ struct ClaudeAccountStrings {
     let noLimits = "Claude Code has not returned limits for this account yet."
     let signInHelp = "How to sign in to another Claude account"
 }
-
-extension FeatureStrings {
-    static func claudeAccount(_ language: AppLanguage) -> ClaudeAccountStrings { ClaudeAccountStrings() }
-}

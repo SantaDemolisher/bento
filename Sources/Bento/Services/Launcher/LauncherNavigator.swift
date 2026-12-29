@@ -335,7 +335,7 @@ final class LauncherNavigator: ObservableObject {
 
     var primaryActionTitle: String? {
         guard let top else { return nil }
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         switch top.content {
         case .list(let model): return model.selectedEntry == nil ? nil : model.primaryActionTitle
         case .detail(let model): return model.actions.first?.title

@@ -26,7 +26,7 @@ struct MonitorPanelConfig: View {
                     }
                 }
                 if let current, current != .mixer {
-                    MinorHeading(current.title(L10n.shared.s))
+                    MinorHeading(current.title(L10n.s))
                     LazyVGrid(columns: monitorLargeTokenColumns, spacing: 10) {
                         ForEach(PanelConfigItem.shown(in: current)) { PanelItemTile(item: $0, block: current) }
                     }
@@ -36,10 +36,10 @@ struct MonitorPanelConfig: View {
         } else {
             ForEach(blocks) { block in
                 if block == .mixer {
-                    SettingsToggle(block.title(L10n.shared.s), block.visibilityKey)
+                    SettingsToggle(block.title(L10n.s), block.visibilityKey)
                 } else {
                     DisclosureHeaderRow(isExpanded: $expandedBlocks.contains(block)) {
-                        Text(block.title(L10n.shared.s))
+                        Text(block.title(L10n.s))
                         Spacer()
                     }
                     if expandedBlocks.contains(block) { PanelBlockRows(block: block).disclosureIndent() }
@@ -72,8 +72,7 @@ struct PanelConfigItem: Identifiable {
     static func shown(in block: PanelSectionID) -> [PanelConfigItem] { all(in: block).filter(\.isAvailable) }
 
     static func all(in block: PanelSectionID) -> [PanelConfigItem] {
-        let s = L10n.shared.s
-        let language = L10n.shared.language
+        let s = L10n.s
         switch block {
         case .system:
             return [
@@ -81,7 +80,7 @@ struct PanelConfigItem: Identifiable {
                       features: [.monitorCPU, .monitorGPU]),
                 .init(title: s.cpuLabel, symbol: MenuBarMetric.cpu.symbolName, key: DefaultsKey.monitorSysCPU,
                       features: [.monitorCPU], graphKey: DefaultsKey.monitorGraphCPU,
-                      otherOption: ("square.grid.3x2", FeatureStrings.cpuCores(language).perCore,
+                      otherOption: ("square.grid.3x2", FeatureStrings.cpuCores.perCore,
                                     DefaultsKey.monitorSysCPUCores)),
                 .init(title: s.gpuLabel, symbol: MenuBarMetric.gpu.symbolName, key: DefaultsKey.monitorSysGPU,
                       features: [.monitorGPU], graphKey: DefaultsKey.monitorGraphGPU),
@@ -89,7 +88,7 @@ struct PanelConfigItem: Identifiable {
                       key: DefaultsKey.monitorSysMemory, features: [.monitorMemory],
                       graphKey: DefaultsKey.monitorGraphMemory),
                 .init(title: s.monitorItemUptime, symbol: "clock", key: DefaultsKey.monitorSysUptime),
-                .init(title: FeatureStrings.connectedDevices(language).title, symbol: "cable.connector",
+                .init(title: FeatureStrings.connectedDevices.title, symbol: "cable.connector",
                       key: DefaultsKey.monitorSysConnectedDevices, features: [.connectedDevices]),
             ]
         case .network:
@@ -120,7 +119,7 @@ struct PanelConfigItem: Identifiable {
                       needsBattery: true, graphKey: DefaultsKey.monitorGraphBattery),
                 .init(title: s.powerBattery, symbol: "battery.100percent.bolt", key: DefaultsKey.monitorPwrBattery,
                       needsBattery: true),
-                .init(title: FeatureStrings.batteryTime(language).title, symbol: "clock",
+                .init(title: FeatureStrings.batteryTime.title, symbol: "clock",
                       key: DefaultsKey.monitorPwrTimeRemaining, needsBattery: true),
                 .init(title: s.monitorShowBatteryTemperature, symbol: "thermometer.medium",
                       key: DefaultsKey.monitorPwrTemperature, needsBattery: true, isExtra: true),
@@ -148,7 +147,7 @@ private struct PanelBlockTile: View {
     }
 
     var body: some View {
-        MonitorToken(symbol: block.symbolName, title: block.title(L10n.shared.s), included: $shown,
+        MonitorToken(symbol: block.symbolName, title: block.title(L10n.s), included: $shown,
                      selected: isSelected, large: true, select: select)
     }
 }
@@ -170,7 +169,7 @@ private struct PanelItemTile: View {
     }
 
     var body: some View {
-        let graph = L10n.shared.s.monitorGraphsSection
+        let graph = L10n.s.monitorGraphsSection
         // The names of the options that are on, or a plain "options" when none is.
         let on = [drawsGraph ? graph : nil, other ? item.otherOption?.title : nil].compactMap { $0 }
         MonitorToken(
@@ -181,7 +180,7 @@ private struct PanelItemTile: View {
                     MonitorTokenOption(symbol: option.symbol, title: option.title, isOn: $other)
                 }
             }),
-            optionsSummary: on.isEmpty ? FeatureStrings.mouseClickDebounce(L10n.shared.language).moreOptions
+            optionsSummary: on.isEmpty ? FeatureStrings.mouseClickDebounce.moreOptions
                 : on.joined(separator: " · "),
             large: true)
     }
@@ -201,11 +200,11 @@ private struct PanelBlockRows: View {
     var body: some View {
         let items = PanelConfigItem.shown(in: block)
         let extras = items.filter(\.isExtra)
-        Toggle(L10n.shared.s.monitorShowInPanel, isOn: $shown)
+        Toggle(L10n.s.monitorShowInPanel, isOn: $shown)
         Group {
             ForEach(items) { item in
                 if item.id == extras.first?.id {
-                    DisclosureGroup(FeatureStrings.mouseClickDebounce(L10n.shared.language).moreOptions) {
+                    DisclosureGroup(FeatureStrings.mouseClickDebounce.moreOptions) {
                         ForEach(extras) { SettingsToggle($0.title, $0.key) }
                     }
                 } else if !item.isExtra {

@@ -9,7 +9,6 @@ struct NotchLayoutEditor: View {
     @Binding var width: Double
     @Binding var height: Double
     var editContents: () -> Void
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var notch = NotchService.shared
     /// Redraws when a feature behind a button is installed or removed, which
     /// dims the button or brings it back.
@@ -23,8 +22,8 @@ struct NotchLayoutEditor: View {
     @State private var translation = CGSize.zero
     @State private var dragLocation: CGPoint?
     @State private var resizeStart: CGSize?
-    private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
+    private var text: NotchStrings { FeatureStrings.notch }
+    private var editor: NotchEditorStrings { FeatureStrings.notchEditor }
 
     var body: some View {
         let layout = configuration
@@ -91,7 +90,7 @@ struct NotchLayoutEditor: View {
                             }
                             .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                             .help(editor.addButton)
-                            .accessibilityLabel(editor.addButton + ", " + side.title(l10n))
+                            .accessibilityLabel(editor.addButton + ", " + side.title)
                             .popover(isPresented: Binding(get: { addingSide == side }, set: { if !$0 { addingSide = nil } }),
                                      arrowEdge: side == .left ? .trailing : side == .right ? .leading : .top) {
                                 NotchActionChooser(title: editor.addButton) { action in
@@ -203,7 +202,7 @@ struct NotchLayoutEditor: View {
     }
 
     private func bubble(_ button: NotchQuickButton) -> some View {
-        let title = button.label.isEmpty ? button.action?.title(l10n) ?? editor.editButton : button.label
+        let title = button.label.isEmpty ? button.action?.title ?? editor.editButton : button.label
         // The island leaves out a button whose section or feature is off. It
         // stays here, dimmed, in the place it takes back once that is on.
         let hidden = button.action?.isAvailable() != true
@@ -223,7 +222,7 @@ struct NotchLayoutEditor: View {
                  arrowEdge: button.side == .left ? .trailing : button.side == .right ? .leading : .top) {
             VStack(alignment: .leading, spacing: 14) {
                 Text(editor.editButton).font(.headline)
-                TextField(editor.buttonName, text: $editingName, prompt: Text(button.action?.title(l10n) ?? ""))
+                TextField(editor.buttonName, text: $editingName, prompt: Text(button.action?.title ?? ""))
                     .onChange(of: editingName) { _, value in
                         if let index = configuration.buttons.firstIndex(where: { $0.id == button.id }) { configuration.buttons[index].label = value }
                     }
@@ -235,13 +234,13 @@ struct NotchLayoutEditor: View {
                     configuration.move(button.id, to: side)
                 })) {
                     ForEach(NotchQuickAccessSide.allCases, id: \.self) { side in
-                        Text(side.title(l10n)).tag(side)
+                        Text(side.title).tag(side)
                             .disabled(side != button.side && !configuration.hasRoom(on: side))
                     }
                 }.pickerStyle(.segmented)
                 HStack {
-                    Button(FeatureStrings.clipboard(l10n.language).moveUp) { reorder(button.id, by: -1) }
-                    Button(FeatureStrings.clipboard(l10n.language).moveDown) { reorder(button.id, by: 1) }
+                    Button(FeatureStrings.clipboard.moveUp) { reorder(button.id, by: -1) }
+                    Button(FeatureStrings.clipboard.moveDown) { reorder(button.id, by: 1) }
                 }.controlSize(.small)
                 NotchActionChooser(title: "", selected: button.action) { action in
                     if let index = configuration.buttons.firstIndex(where: { $0.id == button.id }) { configuration.buttons[index].actionID = action.id }
@@ -307,7 +306,7 @@ struct NotchLayoutEditor: View {
                                       width: contentWidth, spacing: NotchLayout.shortcutSpacing,
                                       leastSpacing: NotchLayout.shortcutLeastSpacing,
                                       rowSpacing: controls.shortcutRowSpacing) { item in
-                                NotchActionTile(symbol: item.symbol, title: item.title(l10n)) {}
+                                NotchActionTile(symbol: item.symbol, title: item.title) {}
                             }
                         }
                     }
@@ -333,7 +332,7 @@ struct NotchLayoutEditor: View {
             // Nothing plays here and no transport follows, so the hint keeps
             // its line beside the cover, as on the island.
             VStack(alignment: .leading, spacing: 2) {
-                Text(FeatureStrings.radialMenu(l10n.language).mediaNothingPlaying)
+                Text(FeatureStrings.radialMenu.mediaNothingPlaying)
                     .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(text.musicHint).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -365,8 +364,7 @@ struct NotchActionChooser: View {
     let title: String
     var selected: NotchQuickAction?
     let choose: (NotchQuickAction) -> Void
-    @ObservedObject private var l10n = L10n.shared
-    private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
+    private var editor: NotchEditorStrings { FeatureStrings.notchEditor }
     @State private var query = ""
     @FocusState private var searching: Bool
 
@@ -377,7 +375,7 @@ struct NotchActionChooser: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !NotchQuickAction.optionalActions.contains(where: { matchesQuery($0) }) {
-                        Text(FeatureStrings.clipboard(l10n.language).noResults)
+                        Text(FeatureStrings.clipboard.noResults)
                             .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
                     }
                     group(editor.sectionActions, actions: [.explore, .settings] + NotchModule.allCases.map(NotchQuickAction.module))
@@ -391,7 +389,7 @@ struct NotchActionChooser: View {
     private func matchesQuery(_ action: NotchQuickAction) -> Bool {
         guard action.isAvailable() else { return false }
         let term = CommandBarSearch.normalized(query)
-        return term.isEmpty || CommandBarSearch.normalized(action.title(l10n) + " " + action.id).contains(term)
+        return term.isEmpty || CommandBarSearch.normalized(action.title + " " + action.id).contains(term)
     }
 
     @ViewBuilder private func group(_ title: String, actions: [NotchQuickAction]) -> some View {
@@ -402,7 +400,7 @@ struct NotchActionChooser: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                     ForEach(matches) { action in
                         Button { choose(action) } label: {
-                            Label(action.title(l10n), systemImage: action.symbol)
+                            Label(action.title, systemImage: action.symbol)
                                 .font(.system(size: 11)).lineLimit(2)
                                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading).padding(.horizontal, 8)
                                 .background(selected == action ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
@@ -415,12 +413,12 @@ struct NotchActionChooser: View {
 }
 
 extension NotchQuickAccessSide {
-    func title(_ l10n: L10n) -> String {
-        let text = FeatureStrings.notch(l10n.language)
+    var title: String {
+        let text = FeatureStrings.notch
         switch self {
         case .left: return text.quickAccessLeft
         case .right: return text.quickAccessRight
-        case .bottom: return FeatureStrings.notchEditor(l10n.language).bottom
+        case .bottom: return FeatureStrings.notchEditor.bottom
         }
     }
 }

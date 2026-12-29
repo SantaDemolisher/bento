@@ -651,7 +651,7 @@ enum MetricsFeatureTests {
         expectEqual(MetricFormat.temperatureCompact(49.6, unit: .fahrenheit), "121°", "compact fahrenheit rounds")
         expectEqual(MetricFormat.temperatureUnitSuffix(.celsius), "°C", "celsius suffix is explicit")
         expectEqual(MetricFormat.temperatureUnitSuffix(.fahrenheit), "°F", "fahrenheit suffix is explicit")
-        let alertStrings = FeatureStrings.monitorAlerts(.enUS)
+        let alertStrings = FeatureStrings.monitorAlerts
         expectEqual(String(format: alertStrings.cpuTemperatureBodyFormat,
                            MetricFormat.temperature(90, unit: .fahrenheit)),
                     "CPU reached 194 °F.", "CPU temperature alert uses the selected unit")
@@ -1287,13 +1287,6 @@ enum MetricsFeatureTests {
         suite.expect(USBDeviceSampler.deduplicated([duplicateUSB, duplicateUSB, uniqueUSB]).map(\.id)
                          == ["same", "other"],
                      "USB devices are deduplicated by their stable registry identifier")
-        for language in AppLanguage.allCases {
-            let strings = FeatureStrings.connectedDevices(language)
-            suite.expect(!strings.title.isEmpty && !strings.hubDescription.isEmpty
-                    && !strings.noDevices.isEmpty && !strings.unnamedDevice.isEmpty
-                    && !strings.menuBarLabel.isEmpty && !strings.oneConnected.isEmpty,
-                         "connected device strings are complete for \(language.rawValue)")
-        }
 
         MetricFormat.locale = originalLocale
     }

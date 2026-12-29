@@ -8,7 +8,7 @@ import AppKit
 enum MenuBarCommands {
     static func entries() -> [CommandBarEntry] {
         var entries: [CommandBarEntry] = []
-        let area = FeatureStrings.menuBar(L10n.shared.language).pageTitle
+        let area = FeatureStrings.menuBar.pageTitle
         let manager = MenuBarManager.shared
 
         if AppFeature.menuBarManager.isAvailable {

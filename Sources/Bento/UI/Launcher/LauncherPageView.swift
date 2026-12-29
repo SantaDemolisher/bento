@@ -113,7 +113,7 @@ struct LauncherListPageView: View {
     @ObservedObject var model: LauncherListModel
 
     var body: some View {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         VStack(spacing: 0) {
             if model.rows.isEmpty {
                 LauncherPageEmpty(isLoading: model.isLoading,
@@ -188,7 +188,7 @@ struct LauncherDetailPageView: View {
                 if model.isLoading && model.body.isEmpty {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(FeatureStrings.launcher(L10n.shared.language).pageLoading)
+                        Text(FeatureStrings.launcher.pageLoading)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
@@ -266,7 +266,7 @@ struct LauncherChatPageView: View {
     @ObservedObject var session: LauncherChatSession
 
     var body: some View {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -357,7 +357,7 @@ struct LauncherFormPageView: View {
     @ObservedObject var model: LauncherFormModel
 
     var body: some View {
-        let text = FeatureStrings.launcher(L10n.shared.language)
+        let text = FeatureStrings.launcher
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ForEach(Array(model.fields.enumerated()), id: \.offset) { index, field in

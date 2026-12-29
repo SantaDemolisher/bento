@@ -10,11 +10,3 @@ struct AppearanceStrings {
     let dark = "Dark"
     let liquidGlass = "Liquid Glass"
 }
-
-extension FeatureStrings {
-    static func appearance(_ language: AppLanguage) -> AppearanceStrings { .enUS }
-}
-
-extension AppearanceStrings {
-    static let enUS = AppearanceStrings()
-}

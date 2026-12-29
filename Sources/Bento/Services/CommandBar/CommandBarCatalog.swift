@@ -186,10 +186,9 @@ enum CommandBarCatalog {
     ]
 
     static func build(automationDenied: Bool) -> [CommandBarEntry] {
-        let s = L10n.shared.s
-        let language = L10n.shared.language
-        let bar = FeatureStrings.commandBar(language)
-        var entries = builtInEntries(s, language: language, bar: bar,
+        let s = L10n.s
+        let bar = FeatureStrings.commandBar
+        var entries = builtInEntries(s, bar: bar,
                                      automationDenied: automationDenied)
         entries.append(contentsOf: snippetEntries(bar))
         entries.append(contentsOf: MenuBarCommands.entries()) // Bento: menubar
@@ -203,13 +202,11 @@ enum CommandBarCatalog {
     }
 
     private static func builtInEntries(_ s: Strings,
-                                       language: AppLanguage,
                                        bar: CommandBarFeatureStrings,
                                        automationDenied: Bool) -> [CommandBarEntry] {
-        var actions = actionEntries(s, language: language, bar: bar, automationDenied: automationDenied)
-        let settings = settingsEntries(SettingsDirectory.searchItems(s, language: language),
-                                      language: language, settingsTitle: s.settingsTitle, actions: &actions)
-        return actions + toggleEntries(s, language: language, bar: bar)
+        var actions = actionEntries(s, bar: bar, automationDenied: automationDenied)
+        let settings = settingsEntries(SettingsDirectory.searchItems(s), settingsTitle: s.settingsTitle, actions: &actions)
+        return actions + toggleEntries(s, bar: bar)
             + systemAnswerEntries(s, bar: bar) + settings
     }
 
@@ -223,7 +220,7 @@ enum CommandBarCatalog {
         case .sound: return hub.groupSound
         case .energyDisplay: return hub.groupEnergyDisplay
         case .tools: return hub.groupTools
-        case .dynamicIsland: return FeatureStrings.notch(L10n.shared.language).title
+        case .dynamicIsland: return FeatureStrings.notch.title
         case .monitor: return hub.groupMonitor
         }
     }
@@ -231,9 +228,8 @@ enum CommandBarCatalog {
     /// Every feature that is a plain on-or-off preference becomes a row that
     /// flips it, generated from the catalog itself.
     static func toggleEntries(_ s: Strings,
-                              language: AppLanguage,
                               bar: CommandBarFeatureStrings) -> [CommandBarEntry] {
-        let hub = FeatureStrings.hub(language)
+        let hub = FeatureStrings.hub
         func entry(for feature: AppFeature,
                    key: String,
                    name: String,
@@ -271,11 +267,11 @@ enum CommandBarCatalog {
                 ]
             }
             if feature == .mouseButtonShortcuts {
-                let buttons = FeatureStrings.mouseButtons(language)
+                let buttons = FeatureStrings.mouseButtons
                 return [
                     entry(for: feature,
                           key: DefaultsKey.mouseButtonShortcutsEnabled,
-                          name: feature.hubTitle(s, hub: hub, language: language),
+                          name: feature.hubTitle(s, hub: hub),
                           id: "toggle.mouseButtonShortcuts"),
                     entry(for: feature,
                           key: DefaultsKey.mouseSpacesGestureEnabled,
@@ -287,7 +283,7 @@ enum CommandBarCatalog {
             // would flip is a guess, and a guess here changes the person's Mac.
             guard feature.enabledKeys.count == 1,
                   let key = feature.enabledKeys.first else { return [] }
-            let name = feature.hubTitle(s, hub: hub, language: language)
+            let name = feature.hubTitle(s, hub: hub)
             return [entry(for: feature,
                           key: key,
                           name: name,
@@ -298,17 +294,16 @@ enum CommandBarCatalog {
     // MARK: - App actions
 
     private static func actionEntries(_ s: Strings,
-                                      language: AppLanguage,
                                       bar: CommandBarFeatureStrings,
                                       automationDenied: Bool) -> [CommandBarEntry] {
-        let hub = FeatureStrings.hub(language)
+        let hub = FeatureStrings.hub
         var entries: [CommandBarEntry] = []
 
         /// Where the action lives. When the feature's name IS the row title
         /// ("Screenshot" under "Screenshot" reads silly), the group name
         /// stands in.
         func area(_ feature: AppFeature, under title: String = "") -> String {
-            let hubTitle = feature.hubTitle(s, hub: hub, language: language)
+            let hubTitle = feature.hubTitle(s, hub: hub)
             guard hubTitle == title else { return hubTitle }
             return groupTitle(feature.group, hub: hub)
         }
@@ -396,7 +391,7 @@ enum CommandBarCatalog {
 
         // Screen tools first: the beat lets the bar leave before capture.
         if AppFeature.screenshot.isAvailable {
-            let screenshot = FeatureStrings.screenshot(language)
+            let screenshot = FeatureStrings.screenshot
             let autoScroll = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotScrollingAutoScroll)
             entries.append(CommandBarEntry(
                 id: "action.screenshot",
@@ -417,7 +412,7 @@ enum CommandBarCatalog {
                 run: { _ in afterBeat { ScreenshotService.shared.captureScrolling() } }))
         }
         if AppFeature.screenRecorder.isAvailable {
-            let recorder = FeatureStrings.recorder(language)
+            let recorder = FeatureStrings.recorder
             let running = ScreenRecorderService.shared.isRecording
             entries.append(CommandBarEntry(
                 id: "action.screenRecorder",
@@ -429,7 +424,7 @@ enum CommandBarCatalog {
                 run: { _ in afterBeat { ScreenRecorderService.shared.toggle() } }))
         }
         if AppFeature.screenshot.isAvailable || AppFeature.screenRecorder.isAvailable {
-            let recent = FeatureStrings.recentCaptures(language)
+            let recent = FeatureStrings.recentCaptures
             entries.append(CommandBarEntry(
                 id: "action.recentCaptures",
                 title: recent.title,
@@ -460,7 +455,7 @@ enum CommandBarCatalog {
                 run: { _ in afterBeat { ColorSamplerService.shared.pick() } }))
         }
         if AppFeature.clipboardHistory.isAvailable {
-            let clipboard = FeatureStrings.clipboard(language)
+            let clipboard = FeatureStrings.clipboard
             let keepsHistory = UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled)
             let canUseHistory = CommandBarClipboardAccess.canUseHistory(
                 captureEnabled: keepsHistory,
@@ -491,7 +486,7 @@ enum CommandBarCatalog {
         if AppFeature.textSnippets.isAvailable {
             entries.append(CommandBarEntry(
                 id: "action.snippetLibrary",
-                title: FeatureStrings.snippets(language).libraryTitle,
+                title: FeatureStrings.snippets.libraryTitle,
                 subtitle: area(.textSnippets),
                 icon: .symbol("text.append"),
                 shortcut: roleShortcut(.snippetLibrary),
@@ -500,8 +495,8 @@ enum CommandBarCatalog {
         if AppFeature.scratchpad.isAvailable {
             entries.append(CommandBarEntry(
                 id: "action.scratchpad",
-                title: FeatureStrings.scratchpad(language).pageTitle,
-                subtitle: area(.scratchpad, under: FeatureStrings.scratchpad(language).pageTitle),
+                title: FeatureStrings.scratchpad.pageTitle,
+                subtitle: area(.scratchpad, under: FeatureStrings.scratchpad.pageTitle),
                 icon: .symbol("note.text"),
                 shortcut: roleShortcut(.scratchpad),
                 run: { _ in afterBeat { ScratchpadService.shared.show() } }))
@@ -509,8 +504,8 @@ enum CommandBarCatalog {
         if AppFeature.cameraPreview.isAvailable {
             entries.append(CommandBarEntry(
                 id: "action.cameraPreview",
-                title: FeatureStrings.cameraPreview(language).pageTitle,
-                subtitle: area(.cameraPreview, under: FeatureStrings.cameraPreview(language).pageTitle),
+                title: FeatureStrings.cameraPreview.pageTitle,
+                subtitle: area(.cameraPreview, under: FeatureStrings.cameraPreview.pageTitle),
                 icon: .symbol("web.camera"),
                 shortcut: roleShortcut(.cameraPreview),
                 trouble: Permissions.shared.camera == .granted ? nil : .needsPermission,
@@ -581,7 +576,7 @@ enum CommandBarCatalog {
             }
             // Bento: agents-awake
             let agentRule = UserDefaults.standard.bool(forKey: DefaultsKey.keepAwakeAgents)
-            let awakeStrings = FeatureStrings.keepAwakeAutomation(language)
+            let awakeStrings = FeatureStrings.keepAwakeAutomation
             entries.append(CommandBarEntry(
                 id: "action.keepAwake.agents",
                 title: agentRule ? awakeStrings.agentsCommandOff : awakeStrings.agentsCommand,
@@ -678,10 +673,10 @@ enum CommandBarCatalog {
                     : area(.brightness),
                 // The Displays page name and the everyday word for the screen
                 // both find this row, so "screen 40" still sets brightness.
-                keywords: FeatureStrings.brightness(language).pageTitle + " " + bar.brightnessKeywords,
+                keywords: FeatureStrings.brightness.pageTitle + " " + bar.brightnessKeywords,
                 icon: .symbol("sun.max"),
                 trouble: enabled ? nil
-                    : .needsSetup(featureTitle: FeatureStrings.brightness(language).pageTitle,
+                    : .needsSetup(featureTitle: FeatureStrings.brightness.pageTitle,
                                   destination: AppFeature.brightness.settingsDestination),
                 numericRange: enabled ? 0...100 : nil,
                 run: { value in
@@ -708,7 +703,7 @@ enum CommandBarCatalog {
                 // would sit right below it.
                 if NotchSupport.routes(.volume), NotchService.shared.showVolume(level) { return }
                 QuickToolHUD.show(icon: "speaker.wave.2",
-                                  message: "\(FeatureStrings.commandBar(L10n.shared.language).volumeTitle) \(value)%")
+                                  message: "\(FeatureStrings.commandBar.volumeTitle) \(value)%")
             }))
         }
 
@@ -745,7 +740,7 @@ enum CommandBarCatalog {
         ]
         for (section, title, keywords) in connectionPanels where PanelLayout.isVisibleInPanel(section) {
             entries.append(CommandBarEntry(id: "panel." + section.rawValue, title: title,
-                subtitle: section.title(L10n.shared.s), keywords: keywords, icon: .symbol(section.symbolName),
+                subtitle: section.title(L10n.s), keywords: keywords, icon: .symbol(section.symbolName),
                 run: { _ in afterBeat { (NSApp.delegate as? AppDelegate)?.openConnectPanel(section) } }))
         }
         if AppFeature.wifiPanel.isAvailable {
@@ -756,7 +751,7 @@ enum CommandBarCatalog {
 
         if AppFeature.quickToggles.isAvailable {
             let toggles = QuickTogglesService.shared
-            let togglesText = FeatureStrings.quickToggles(language)
+            let togglesText = FeatureStrings.quickToggles
             let togglesArea = area(.quickToggles)
             // The WindowServer's answer can take 90 ms on a busy Mac, and this
             // only words the row. Running it still flips the real switch.
@@ -816,7 +811,7 @@ enum CommandBarCatalog {
         }
 
         if AppFeature.quitApps.isAvailable {
-            let quitText = FeatureStrings.quickToggles(L10n.shared.language)
+            let quitText = FeatureStrings.quickToggles
             // Both open the Quit apps window, which is the confirmation.
             entries.append(CommandBarEntry(
                 id: "action.quitAllApps",
@@ -845,7 +840,7 @@ enum CommandBarCatalog {
         }
 
         if AppFeature.windowLayout.isAvailable {
-            let layoutText = FeatureStrings.windowLayout(language)
+            let layoutText = FeatureStrings.windowLayout
             let layoutArea = area(.windowLayout)
             let axTrouble = accessibilityTrouble()
             for action in WindowLayoutAction.allCases {
@@ -881,7 +876,7 @@ enum CommandBarCatalog {
                 id: "action.appUpdates",
                 title: bar.actionCheckAppUpdates,
                 subtitle: area(.appUpdates),
-                keywords: FeatureStrings.appUpdates(language).pageTitle,
+                keywords: FeatureStrings.appUpdates.pageTitle,
                 icon: .symbol("arrow.down.app"),
                 run: { _ in
                     AppUpdatesService.shared.check()
@@ -949,7 +944,7 @@ enum CommandBarCatalog {
             run: { _ in CommandBarService.shared.setCategory(.emoji) }))
         if AppFeature.killProcess.isAvailable,
            UserDefaults.standard.bool(forKey: DefaultsKey.killProcessCommandBarEnabled) {
-            let killStrings = FeatureStrings.killProcess(language)
+            let killStrings = FeatureStrings.killProcess
             entries.append(CommandBarEntry(
                 id: CommandBarPreferences.killProcessBrowserRowID,
                 title: killStrings.pageTitle,
@@ -961,7 +956,7 @@ enum CommandBarCatalog {
                     CommandBarService.shared.query = ""
                 }))
         }
-        let feedback = FeatureStrings.feedback(language)
+        let feedback = FeatureStrings.feedback
         entries.append(CommandBarEntry(
             id: "action.feedback.bug",
             title: feedback.commandBug,
@@ -1040,7 +1035,7 @@ enum CommandBarCatalog {
         }
 
         if AppFeature.fanControl.isAvailable {
-            let fanStrings = FeatureStrings.fanControl(language)
+            let fanStrings = FeatureStrings.fanControl
             for preset in FanControlPreset.allCases {
                 entries.append(CommandBarEntry(
                     id: "action.fan.\(preset.rawValue)",
@@ -1099,7 +1094,7 @@ enum CommandBarCatalog {
     // MARK: - Settings pages
 
     /// Collect only visible labels, under the row that actually opens their control.
-    private static func settingsEntries(_ items: [SettingsSearchItem], language: AppLanguage,
+    private static func settingsEntries(_ items: [SettingsSearchItem],
                                         settingsTitle: String, actions: inout [CommandBarEntry],
                                         isAvailable: @escaping (AppFeature) -> Bool = { $0.isAvailable }) -> [CommandBarEntry] {
         var rows = items.filter { item in
@@ -1114,7 +1109,7 @@ enum CommandBarCatalog {
                 let target = group.item(on: item)
                 if case .notch(let location) = target.id, labels[target.id] == nil {
                     rows.append(SettingsSearchItem(id: target.id, destination: target.destination,
-                                                   title: location.title(language), icon: target.icon))
+                                                   title: location.title, icon: target.icon))
                 }
                 labels[target.id, default: []].append(contentsOf: group.titles)
             }
@@ -1142,7 +1137,7 @@ enum CommandBarCatalog {
             }
             return CommandBarEntry(
                 id: id, title: item.title,
-                subtitle: item.destination.notchLocation == nil ? settingsTitle : FeatureStrings.notch(language).title,
+                subtitle: item.destination.notchLocation == nil ? settingsTitle : FeatureStrings.notch.title,
                 keywords: keywords, icon: .symbol(item.icon),
                 run: { _ in
                     let routed = SettingsSearchSupport.route(for: item, isAvailable: isAvailable)
@@ -1395,13 +1390,13 @@ enum CommandBarCatalog {
               InstalledApps.isInApplicationsFolder(url),
               UninstallerSupport.selection(for: url) != nil
         else { return [] }
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        let bar = FeatureStrings.commandBar
         var name = FileManager.default.displayName(atPath: url.path)
         if name.hasSuffix(".app") { name.removeLast(4) }
         return [CommandBarEntry(
             id: "selection.uninstall",
             title: String(format: bar.uninstallAppFormat, name),
-            subtitle: L10n.shared.s.uninstallerName,
+            subtitle: L10n.s.uninstallerName,
             icon: .appIcon(path: url.path),
             trouble: automationDenied ? .needsPermission : nil,
             revealPath: url.path,
@@ -1591,7 +1586,7 @@ enum CommandBarCatalog {
             return NSPasteboard.general.setString(value, forType: .string)
         }, then: { copied in
             QuickToolHUD.show(icon: copied ? "doc.on.doc" : "exclamationmark.circle",
-                              message: copied ? value : FeatureStrings.commandBar(L10n.shared.language).copyFailed)
+                              message: copied ? value : FeatureStrings.commandBar.copyFailed)
         })
     }
 
@@ -1811,13 +1806,13 @@ enum CommandBarCatalog {
                 id: "selection.cleanLink",
                 title: bar.actionCleanURL,
                 subtitle: kind,
-                keywords: L10n.shared.s.urlCleanerName,
+                keywords: L10n.s.urlCleanerName,
                 icon: .symbol("link"),
                 run: { _ in
                     URLCleanerService.shared.copy(cleaned.url)
                     QuickToolHUD.show(icon: "link", message: cleaned.removed.isEmpty
-                        ? L10n.shared.s.urlCleanerCleaned
-                        : String(format: L10n.shared.s.urlCleanerRemovedFormat,
+                        ? L10n.s.urlCleanerCleaned
+                        : String(format: L10n.s.urlCleanerRemovedFormat,
                                  cleaned.removed.joined(separator: ", ")))
                 }))
         }
@@ -1849,7 +1844,7 @@ enum CommandBarCatalog {
                 id: "selection.shelf",
                 title: bar.selectionShelf,
                 subtitle: kind,
-                keywords: L10n.shared.s.shelfName,
+                keywords: L10n.s.shelfName,
                 icon: .symbol("tray.full"),
                 run: { _ in keepOnShelf(text) }))
         }
@@ -1878,7 +1873,7 @@ enum CommandBarCatalog {
             NSSound.beep()
             return
         }
-        QuickToolHUD.show(icon: "tray.full", message: L10n.shared.s.shelfName)
+        QuickToolHUD.show(icon: "tray.full", message: L10n.s.shelfName)
     }
 
     // MARK: - The calculator answer
@@ -1966,7 +1961,7 @@ enum CommandBarCatalog {
         guard CommandBarClipboardAccess.canUseHistory(
             captureEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled),
             hasSavedItems: !history.entries.isEmpty) else { return [] }
-        let imageLabel = FeatureStrings.clipboard(L10n.shared.language).imageEntryLabel
+        let imageLabel = FeatureStrings.clipboard.imageEntryLabel
         return history.filteredEntries(matching: query, surface: .commandBar, onDeferredResults: onDeferredResults)
             .prefix(limit)
             .map { clipboardRow($0, imageLabel: imageLabel, bar: bar, matchingQuery: query, paste: paste) }
@@ -2012,7 +2007,7 @@ enum CommandBarCatalog {
         guard CommandBarClipboardAccess.canUseHistory(
             captureEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled),
             hasSavedItems: !history.entries.isEmpty) else { return [] }
-        let imageLabel = FeatureStrings.clipboard(L10n.shared.language).imageEntryLabel
+        let imageLabel = FeatureStrings.clipboard.imageEntryLabel
         return history.entries.prefix(limit).map { entry in
             clipboardRow(entry, imageLabel: imageLabel, bar: bar, paste: paste)
         }
@@ -2045,7 +2040,7 @@ enum CommandBarCatalog {
         GeneralPasteboardAccess.shared.async({
             NSPasteboard.general.string(forType: .string)
         }, then: { raw in
-            let s = L10n.shared.s
+            let s = L10n.s
             guard let raw,
                   !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 QuickToolHUD.show(icon: "link", message: s.urlCleanerNoURL)

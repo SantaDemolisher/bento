@@ -52,7 +52,7 @@ struct PanelLayoutEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             MenuBarPanelMiniature(sections: tabs, active: open) { selected = $0 }
                 .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: tabs)
-            Caption(FeatureStrings.generalSettings(L10n.shared.language).panelReorderHint)
+            Caption(FeatureStrings.generalSettings.panelReorderHint)
         }
         .frame(width: MenuBarPanelMiniature.width)
     }
@@ -93,13 +93,13 @@ private extension PanelSectionID {
         case .utilities: return text.sectionUtilities
         case .controls: return text.sectionControls
         case .toggles: return text.sectionToggles
-        case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).panelDescription
+        case .wallpaper: return FeatureStrings.wallpaper.panelDescription
         // Bento: menubar
-        case .today: return FeatureStrings.menuBar(L10n.shared.language).todayPanelDescription
+        case .today: return FeatureStrings.menuBar.todayPanelDescription
         // Bento: refine
         case .overview: return "Everything at a glance: next event, weather, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake."
         // Bento: notes
-        case .weather: return FeatureStrings.menuBar(L10n.shared.language).weatherPanelDescription
+        case .weather: return FeatureStrings.menuBar.weatherPanelDescription
         }
     }
 }
@@ -131,7 +131,7 @@ private struct PanelSectionRow: View {
     }
 
     var body: some View {
-        let title = id.title(L10n.shared.s)
+        let title = id.title(L10n.s)
         let tint = shown ? Color.accentColor : .secondary
         HStack(spacing: 10) {
             HStack(spacing: 10) {
@@ -146,7 +146,7 @@ private struct PanelSectionRow: View {
                     .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.callout.weight(.medium)).foregroundStyle(shown ? .primary : .secondary)
-                    Caption(id.description(FeatureStrings.generalSettings(L10n.shared.language)))
+                    Caption(id.description(FeatureStrings.generalSettings))
                 }
                 Spacer(minLength: 0)
             }
@@ -273,8 +273,8 @@ private struct MenuBarPanelMiniature: View {
                     .foregroundStyle(isActive ? Color.accentColor : .secondary.opacity(0.86))
                     .background(isActive ? Color.accentColor.opacity(colorScheme == .light ? 0.13 : 0.20) : .clear,
                                 in: tab)
-                    .help(id.title(L10n.shared.s))
-                    .accessibilityLabel(id.title(L10n.shared.s))
+                    .help(id.title(L10n.s))
+                    .accessibilityLabel(id.title(L10n.s))
                     .accessibilityAddTraits(isActive ? .isSelected : [])
                 }
             }
@@ -286,7 +286,7 @@ private struct MenuBarPanelMiniature: View {
         plate(radius: 8) {
             VStack(alignment: .leading, spacing: 7) {
                 if let active {
-                    Text(active.title(L10n.shared.s).uppercased())
+                    Text(active.title(L10n.s).uppercased())
                         .font(.system(size: 8, weight: .semibold))
                         .kerning(0.4)
                         .foregroundStyle(.secondary)

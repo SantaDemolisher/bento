@@ -121,10 +121,6 @@ enum NotchDownloadFolderChoiceContract {
             func set(_ value: Any, forKey key: String) { values[key] = value }
         }
     }
-    enum L10n {
-        static let shared = Localization()
-        final class Localization { let language: AppLanguage = .enUS }
-    }
 
     static func reset(fromNotch: Bool = true, pinned: Bool = false, menuAction: Bool = false) {
         NSApp = Application()

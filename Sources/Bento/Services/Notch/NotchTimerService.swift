@@ -141,7 +141,7 @@ final class NotchTimerService: ObservableObject {
         alert.stop()
         // The notice takes the strip it watched from.
         NotchService.shared.endMascotCountdown(retreating: false)
-        let text = FeatureStrings.notchActivities(L10n.shared.language)
+        let text = FeatureStrings.notchActivities
         let reaction = NotchMascotSupport.timerReaction(finishing: session.phase)
         let title = session.cycleFinished ? text.pomodoroFinished : text.finished
         let detail = text.phase(session.phase)

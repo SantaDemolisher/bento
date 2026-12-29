@@ -94,15 +94,15 @@ enum TestHarnessTests {
         }
 
         struct TextFixture { let title: String; let statusFormat: String }
-        let base = TextFixture(title: "Ready", statusFormat: "%1$d in %2$@")
+        let filled = ["d @": "fixture.statusFormat"]
         let invalidText = TestSuite()
-        LocalizationTests.check(TextFixture(title: " \n", statusFormat: "%1$@ in %2$d"),
-                                against: base, name: "fixture", suite: invalidText)
-        suite.expect(invalidText.failures.count == 2,
+        LocalizationTests.check([("fixture", TextFixture(title: " \n", statusFormat: "%1$@ in %2$d"))],
+                                formats: filled, suite: invalidText)
+        suite.expect(invalidText.failures.count == 3,
                      "localization validation detects missing text and unsafe argument swaps")
         let revisedText = TestSuite()
-        LocalizationTests.check(TextFixture(title: "A different valid phrase", statusFormat: "%2$@: %1$d"),
-                                against: base, name: "fixture", suite: revisedText)
+        LocalizationTests.check([("fixture", TextFixture(title: "A different valid phrase", statusFormat: "%2$@: %1$d"))],
+                                formats: filled, suite: revisedText)
         suite.expect(revisedText.failures.isEmpty,
                      "valid editorial changes and safe argument reordering remain allowed")
     }

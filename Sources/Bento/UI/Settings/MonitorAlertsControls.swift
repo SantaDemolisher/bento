@@ -15,7 +15,7 @@ struct MonitorAlertsControls: View {
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
     /// Bumped when an alert is switched, since each switch keeps its own key.
     @State private var changes = 0
-    private let text = FeatureStrings.monitorAlerts(L10n.shared.language)
+    private let text = FeatureStrings.monitorAlerts
 
     var body: some View {
         let alerts = MonitorAlert.all(text).filter {

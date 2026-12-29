@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Strings for the display brightness feature. Same contract as the other
-/// FeatureStrings structs: memberwise init in declaration order, one static
-/// per language, all in this file.
+/// Strings for the display brightness feature.
 struct BrightnessFeatureStrings {
     let pageTitle = "Displays"
     let hubDescription = "Brightness and power controls for every display"
@@ -61,12 +59,4 @@ struct BrightnessFeatureStrings {
     func mutedVolumeDescription(percent: Int) -> String {
         "\(mutedState), \(percent)%"
     }
-}
-
-extension FeatureStrings {
-    static func brightness(_ language: AppLanguage) -> BrightnessFeatureStrings { .enUS }
-}
-
-extension BrightnessFeatureStrings {
-    static let enUS = BrightnessFeatureStrings()
 }

@@ -16,39 +16,37 @@ enum NotchSettingsChoiceTests {
         // under a switch as the AI agents card indents its menus.
         let column = 16 + settingsRowTextInset
         let indentedColumn = column + settingsRowTextInset
-        for (language, _) in LocalizationTests.languages {
-            let destinations = [FeatureStrings.notch(language).files, FeatureStrings.clipboard(language).title,
-                                FeatureStrings.scratchpad(language).pageTitle]
-            let choices = destinations.map { ($0, AnyView(Destination(language: language, title: $0))) }
-                + [(FeatureStrings.notchAgents(language).limitsAs, AnyView(Limits(language: language))),
-                   (FeatureStrings.notchClipboardSize(language).entrySize, AnyView(ClipboardEntrySize(language: language)))]
-            for (title, row) in choices {
-                let overflow = problems(row, width: narrowest, textColumn: column)
-                suite.expect(overflow.isEmpty, "\(language.rawValue): \(title) fits the narrowest Dynamic Island "
-                             + "options column (\(Int(narrowest)) points): \(overflow.joined(separator: "; "))")
-                suite.expect(drawsChoiceBesideTitle(row, width: 1000, segments: true),
-                             "\(language.rawValue): \(title) keeps its segments beside the title where they fit")
-            }
-            let agents = FeatureStrings.notchAgents(language)
-            let menus: [(String, AnyView, CGFloat)] = [
-                (agents.readout, AnyView(Readout(language: language)), indentedColumn),
-                (agents.finishAfter, AnyView(FinishAfter(language: language)), indentedColumn),
-                (agents.limitAt, AnyView(LimitAt(language: language)), indentedColumn),
-                (agents.budget, AnyView(Budget(language: language)), column),
-                (agents.limitFocus, AnyView(LimitFocus(language: language)), column),
-            ]
-            for (title, row, textColumn) in menus {
-                let overflow = problems(row, width: narrowest, textColumn: textColumn)
-                suite.expect(overflow.isEmpty, "\(language.rawValue): \(title) fits the narrowest Dynamic Island "
-                             + "options column (\(Int(narrowest)) points): \(overflow.joined(separator: "; "))")
-                suite.expect(drawsChoiceBesideTitle(row, width: 1000, segments: false),
-                             "\(language.rawValue): \(title) keeps its menu beside the title where it fits")
-            }
+        let destinations = [FeatureStrings.notch.files, FeatureStrings.clipboard.title,
+                            FeatureStrings.scratchpad.pageTitle]
+        let choices = destinations.map { ($0, AnyView(Destination(title: $0))) }
+            + [(FeatureStrings.notchAgents.limitsAs, AnyView(Limits())),
+               (FeatureStrings.notchClipboardSize.entrySize, AnyView(ClipboardEntrySize()))]
+        for (title, row) in choices {
+            let overflow = problems(row, width: narrowest, textColumn: column)
+            suite.expect(overflow.isEmpty, "\(title) fits the narrowest Dynamic Island "
+                         + "options column (\(Int(narrowest)) points): \(overflow.joined(separator: "; "))")
+            suite.expect(drawsChoiceBesideTitle(row, width: 1000, segments: true),
+                         "\(title) keeps its segments beside the title where they fit")
+        }
+        let agents = FeatureStrings.notchAgents
+        let menus: [(String, AnyView, CGFloat)] = [
+            (agents.readout, AnyView(Readout()), indentedColumn),
+            (agents.finishAfter, AnyView(FinishAfter()), indentedColumn),
+            (agents.limitAt, AnyView(LimitAt()), indentedColumn),
+            (agents.budget, AnyView(Budget()), column),
+            (agents.limitFocus, AnyView(LimitFocus()), column),
+        ]
+        for (title, row, textColumn) in menus {
+            let overflow = problems(row, width: narrowest, textColumn: textColumn)
+            suite.expect(overflow.isEmpty, "\(title) fits the narrowest Dynamic Island "
+                         + "options column (\(Int(narrowest)) points): \(overflow.joined(separator: "; "))")
+            suite.expect(drawsChoiceBesideTitle(row, width: 1000, segments: false),
+                         "\(title) keeps its menu beside the title where it fits")
         }
         // The entry size reads a stored value as the island's page does:
         // anything it does not know, nothing stored included, is comfortable.
         for (stored, segment) in [("compact", 0), ("comfortable", 1), ("", 1), ("huge", 1)] {
-            let row = AnyView(ClipboardEntrySize(language: .enUS, clipboardCardSize: stored))
+            let row = AnyView(ClipboardEntrySize(clipboardCardSize: stored))
             let segments = controls(in: host(row, width: 1000)).compactMap { $0 as? NSSegmentedControl }.first
             suite.expect(segments?.selectedSegment == segment,
                          "the clipboard entry size shows \"\(stored)\" as \(segment == 0 ? "compact" : "comfortable")")

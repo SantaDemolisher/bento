@@ -5,7 +5,6 @@ import SwiftUI
 
 /// What the agent rule needs said and set, under the condition tiles.
 struct KeepAwakeAgentsOptions: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @AppStorage(DefaultsKey.keepAwakeAgentsGrace) private var grace = 5
@@ -13,7 +12,7 @@ struct KeepAwakeAgentsOptions: View {
     var compact = false
 
     var body: some View {
-        let strings = FeatureStrings.keepAwakeAutomation(l10n.language)
+        let strings = FeatureStrings.keepAwakeAutomation
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(strings.agentsGrace)
@@ -40,7 +39,7 @@ struct KeepAwakeAgentsOptions: View {
                     Button(strings.agentsLidSetUp) { awake.clamshellPreferred = true }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    if awake.clamshellSetupFailed { note(l10n.s.sudoersFailed, color: .red) }
+                    if awake.clamshellSetupFailed { note(L10n.s.sudoersFailed, color: .red) }
                 } else if pausesWhenLocked {
                     note(strings.agentsLocked)
                 }

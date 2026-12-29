@@ -91,7 +91,6 @@ enum SettingsBackupSupport {
         DefaultsKey.autoClickerConfiguration,
         DefaultsKey.commandBarLinks,
         DefaultsKey.commandBarRowShortcuts,
-        DefaultsKey.language,
         DefaultsKey.appVolumes,
         DefaultsKey.appVolumesArePositions,
         DefaultsKey.appOutputDevices,
@@ -733,7 +732,7 @@ enum SettingsBackupSupport {
         case DefaultsKey.appOutputDevices, DefaultsKey.bluetoothDeviceShortcuts, DefaultsKey.mixerHiddenApps:
             return value is [String: String]
         case DefaultsKey.notchQuickAccessSide, DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird,
-             DefaultsKey.homeFireplaceScene, DefaultsKey.commandBarRowShortcuts, DefaultsKey.language,
+             DefaultsKey.homeFireplaceScene, DefaultsKey.commandBarRowShortcuts,
              DefaultsKey.preferredInputDevice, DefaultsKey.panelSectionOrder, DefaultsKey.panelUtilityOrder,
              DefaultsKey.panelControlOrder, DefaultsKey.panelToggleOrder, DefaultsKey.panelSystemOrder,
              DefaultsKey.panelNetworkOrder, DefaultsKey.panelDiskOrder, DefaultsKey.panelPowerOrder,

@@ -1232,12 +1232,9 @@ enum ScreenshotFeatureTests {
                                                          storedRegionDisplayIsAvailable: true),
                "the colour picker has no region to repeat, matching repeatLastRegion's own guard")
         // A button says what it does.
-        for language in AppLanguage.allCases {
-            let recorder = FeatureStrings.recorder(language)
-            suite.expect(!recorder.addZoomButton.isEmpty
-                    && recorder.addZoomButton != recorder.zoomLaneEmptyHint,
-                   "the empty zoom state has its own button label in \(language.rawValue)")
-        }
+        let recorder = FeatureStrings.recorder
+        suite.expect(recorder.addZoomButton != recorder.zoomLaneEmptyHint,
+               "the empty zoom state has its own button label")
         // A menu row says where the command lives.
         suite.expect(CommandBarMenuPath.crumb(appName: "Notes", path: ["Notes"]) == "Notes",
                "the app menu does not say the app name twice")

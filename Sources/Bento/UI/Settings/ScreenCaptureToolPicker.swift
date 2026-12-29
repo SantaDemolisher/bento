@@ -11,7 +11,6 @@ import SwiftUI
 struct ScreenCaptureToolPicker: View {
     let tools: [ScreenCaptureTool]
     let strings: Strings
-    let language: AppLanguage
     @Binding var selection: ScreenCaptureTool
 
     var body: some View {
@@ -25,9 +24,9 @@ struct ScreenCaptureToolPicker: View {
     }
 
     private var picker: some View {
-        Picker(FeatureStrings.screenshot(language).screenCaptureTitle, selection: $selection) {
+        Picker(FeatureStrings.screenshot.screenCaptureTitle, selection: $selection) {
             ForEach(tools, id: \.self) { tool in
-                Label(tool.settingsTitle(strings, language: language),
+                Label(tool.settingsTitle(strings),
                       systemImage: tool.systemImageName)
                     .tag(tool)
             }

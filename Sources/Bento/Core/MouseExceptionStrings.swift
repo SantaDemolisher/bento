@@ -32,11 +32,3 @@ struct MouseExceptionStrings {
         }
     }
 }
-
-extension FeatureStrings {
-    static func mouseExceptions(_ language: AppLanguage) -> MouseExceptionStrings { .enUS }
-}
-
-extension MouseExceptionStrings {
-    static let enUS = MouseExceptionStrings()
-}

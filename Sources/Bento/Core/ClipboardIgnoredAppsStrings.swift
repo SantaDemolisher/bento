@@ -9,11 +9,3 @@ struct ClipboardIgnoredAppsStrings {
     let removeButton = "Remove"
     let caption = "Nothing you copy in these apps is saved to the history."
 }
-
-extension FeatureStrings {
-    static func clipboardIgnoredApps(_ language: AppLanguage) -> ClipboardIgnoredAppsStrings { .enUS }
-}
-
-extension ClipboardIgnoredAppsStrings {
-    static let enUS = ClipboardIgnoredAppsStrings()
-}

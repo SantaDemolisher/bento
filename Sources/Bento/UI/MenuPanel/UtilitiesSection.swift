@@ -43,7 +43,6 @@ enum UtilityPanelItem: String, PanelRowItem {
 }
 
 struct UtilitiesSection: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
@@ -56,7 +55,7 @@ struct UtilitiesSection: View {
     var startCleaning: () -> Void
 
     var body: some View {
-        PanelSection(.utilities, title: l10n.s.utilitiesSection, collapsible: collapsible,
+        PanelSection(.utilities, title: L10n.s.utilitiesSection, collapsible: collapsible,
                      supportsEditing: true,
                      editButtonVisible: openTool == nil,
                      resetAction: UtilityPanelItem.resetPanelDefaults) { editing in
@@ -121,7 +120,7 @@ struct UtilitiesSection: View {
             visibility: editing ? item.visibility : nil, need: tool.need,
             captionStaysVisible: tool.captionStaysVisible, shortcut: tool.shortcut,
             link: tool.hasRecentCaptures
-                ? PanelRowLink(title: FeatureStrings.recentCaptures(l10n.language).title,
+                ? PanelRowLink(title: FeatureStrings.recentCaptures.title,
                                systemImage: "clock.arrow.circlepath") { openTool = .screenshot }
                 : nil,
             action: tool.open ?? { openTool = item })
@@ -129,20 +128,20 @@ struct UtilitiesSection: View {
     }
 
     private func tool(_ item: UtilityPanelItem) -> Tool {
-        let s = l10n.s, language = l10n.language
+        let s = L10n.s
         switch item {
         case .homebrew: return Tool(caption: s.homebrewEnableCaption)
-        case .appUpdates: return Tool(caption: FeatureStrings.appUpdates(language).panelCaption)
+        case .appUpdates: return Tool(caption: FeatureStrings.appUpdates.panelCaption)
         case .media: return Tool(caption: s.mediaEnableCaption)
         case .clipboard:
-            let text = FeatureStrings.clipboard(language)
+            let text = FeatureStrings.clipboard
             return Tool(caption: clipboardEnabled ? text.caption : text.disabled,
                         captionStaysVisible: !clipboardEnabled, shortcut: .clipboard)
-        case .windowLayout: return Tool(caption: FeatureStrings.windowLayout(language).caption)
+        case .windowLayout: return Tool(caption: FeatureStrings.windowLayout.caption)
         case .uninstaller: return Tool(caption: s.uninstallerEnableCaption)
         case .cleaner: return Tool(caption: s.cleanerPanelCaption, symbol: "sparkle")
         case .cleanURL: return Tool(caption: s.urlCleanerEnableCaption)
-        case .portManager: return Tool(caption: FeatureStrings.portManager(language).listeningCaption)
+        case .portManager: return Tool(caption: FeatureStrings.portManager.listeningCaption)
         case .cleaning:
             return Tool(caption: s.cleaningPanelCaption, symbol: "keyboard",
                         need: item.visibility.wrappedValue ? .accessibility : nil, open: startCleaning)
@@ -150,13 +149,13 @@ struct UtilitiesSection: View {
             return Tool(caption: s.ocrCaption, need: .screenRecording(), shortcut: .screenOCR,
                         open: afterPanelCloses(0.2) { ScreenTextService.shared.capture() })
         case .screenshot:
-            return Tool(caption: FeatureStrings.screenshot(language).panelCaption, need: .screenRecording(),
+            return Tool(caption: FeatureStrings.screenshot.panelCaption, need: .screenRecording(),
                         shortcut: .screenshot, hasRecentCaptures: true,
                         open: afterPanelCloses(0.2) { ScreenshotService.shared.capture() })
         case .screenRecorder:
             // While a recording runs the tile becomes the way to end it, so the
             // panel never shows an action the person cannot take.
-            let text = FeatureStrings.recorder(language), isRecording = recorder.isRecording
+            let text = FeatureStrings.recorder, isRecording = recorder.isRecording
             return Tool(title: isRecording ? text.stopButton : nil,
                         caption: isRecording ? RecorderSupport.elapsedLabel(seconds: recorder.elapsedSeconds)
                             : text.panelCaption,
@@ -168,7 +167,7 @@ struct UtilitiesSection: View {
             return Tool(caption: s.colorPickerCaption, shortcut: .colorPicker,
                         open: afterPanelCloses { ColorSamplerService.shared.pick() })
         case .cameraPreview:
-            let text = FeatureStrings.cameraPreview(language)
+            let text = FeatureStrings.cameraPreview
             return Tool(caption: text.panelCaption,
                         need: permissions.camera == .denied
                             ? PanelNeed(name: text.permName, button: s.permissionOpenSettings,
@@ -177,13 +176,13 @@ struct UtilitiesSection: View {
                         shortcut: .cameraPreview,
                         open: afterPanelCloses { CameraPreviewService.shared.show() })
         case .scratchpad:
-            return Tool(caption: FeatureStrings.scratchpad(language).panelCaption, shortcut: .scratchpad, pin: .scratchpad,
+            return Tool(caption: FeatureStrings.scratchpad.panelCaption, shortcut: .scratchpad, pin: .scratchpad,
                         open: afterPanelCloses { ScratchpadService.shared.show() })
         case .quickLauncher:
             return Tool(caption: s.launcherCaption, symbol: "square.grid.2x2", shortcut: .quickLauncher,
                         open: afterPanelCloses { QuickLauncherService.shared.show() })
         case .commandBar:
-            return Tool(caption: FeatureStrings.commandBar(language).panelCaption, shortcut: .commandBar,
+            return Tool(caption: FeatureStrings.commandBar.panelCaption, shortcut: .commandBar,
                         open: afterPanelCloses { CommandBarService.shared.show() })
         // Bento: aiusage — after the panel closes, so their dropdowns can take the item.
         case .agentUsage:

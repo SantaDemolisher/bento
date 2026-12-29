@@ -9,7 +9,7 @@ struct SuperKeySettings: View {
     @AppStorage(DefaultsKey.superKeySource) private var source = SuperKeySource.capsLock
     @AppStorage(DefaultsKey.superKeyModifiers) private var modifierStorage = SuperKeySupport.defaultModifierStorageValue
     @AppStorage(DefaultsKey.superKeySoloAction) private var soloAction = SuperKeySoloAction.none
-    private let text = FeatureStrings.superKey(L10n.shared.language)
+    private let text = FeatureStrings.superKey
 
     var body: some View {
         Form {
@@ -27,7 +27,7 @@ struct SuperKeySettings: View {
                     Label(text.mappingFailure(failure), systemImage: "exclamationmark.triangle.fill")
                         .captionStyle(.orange)
                 } else if enabled, superKey.isPausedForApplication {
-                    Label(FeatureStrings.mouseExceptions(L10n.shared.language).pausedSuperKey,
+                    Label(FeatureStrings.mouseExceptions.pausedSuperKey,
                           systemImage: "pause.circle")
                         .captionStyle()
                 } else if enabled, superKey.isRunning {

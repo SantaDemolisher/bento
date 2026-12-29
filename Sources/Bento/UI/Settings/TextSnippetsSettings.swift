@@ -18,7 +18,7 @@ struct TextSnippetsSettings: View {
         UserDefaults.standard.data(forKey: DefaultsKey.textSnippets))
     @State private var editing: TextSnippet?
     private let service = TextSnippetService.shared
-    private let text = FeatureStrings.snippets(L10n.shared.language)
+    private let text = FeatureStrings.snippets
 
     var body: some View {
         Form {
@@ -72,11 +72,10 @@ struct TextSnippetsSettings: View {
     }
 
     private var soundPicker: some View {
-        let language = L10n.shared.language
         return Picker(text.soundPickerLabel, selection: $soundName) {
-            ForEach(AlertSoundStrings.sortedNames(TextSnippetSupport.alertSoundNames, language: language),
+            ForEach(AlertSoundStrings.sortedNames(TextSnippetSupport.alertSoundNames),
                     id: \.self) { name in
-                Text(AlertSoundStrings.displayName(for: name, language: language)).tag(name)
+                Text(AlertSoundStrings.displayName(for: name)).tag(name)
             }
             // A name stored on another Mac, or dropped by a macOS update,
             // needs a row of its own or the picker shows an empty selection.
@@ -244,7 +243,7 @@ private struct SnippetEditor: View {
                     }
                 }
                 Spacer()
-                Button(L10n.shared.s.uninstallerCancel) { dismiss() }
+                Button(L10n.s.uninstallerCancel) { dismiss() }
                 Button(text.saveButton) {
                     var saved = snippet
                     saved.trigger = trigger
@@ -274,7 +273,7 @@ private struct SnippetEditor: View {
                           systemImage: "calendar.badge.plus")
                 }
                 .popover(isPresented: $showingDateBuilder) {
-                    DateVariableBuilder(text: text, cancelLabel: L10n.shared.s.uninstallerCancel, locale: .current,
+                    DateVariableBuilder(text: text, cancelLabel: L10n.s.uninstallerCancel, locale: .current,
                                         initial: dateBuilderInitial,
                                         confirm: { tokenText in
                                             insertDateToken(tokenText)

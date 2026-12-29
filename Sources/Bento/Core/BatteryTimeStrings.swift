@@ -8,11 +8,3 @@ struct BatteryTimeFeatureStrings {
     let systemEstimate = "System estimate"
     let calculating = "Calculating…"
 }
-
-extension FeatureStrings {
-    static func batteryTime(_ language: AppLanguage) -> BatteryTimeFeatureStrings { .enUS }
-}
-
-extension BatteryTimeFeatureStrings {
-    static let enUS = BatteryTimeFeatureStrings()
-}

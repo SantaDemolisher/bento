@@ -15,11 +15,3 @@ struct MenuBarAppearanceStrings {
     let mediumFrom = "Medium from"
     let highFrom = "High from"
 }
-
-extension FeatureStrings {
-    static func menuBarAppearance(_ language: AppLanguage) -> MenuBarAppearanceStrings { .enUS }
-}
-
-extension MenuBarAppearanceStrings {
-    static let enUS = MenuBarAppearanceStrings()
-}

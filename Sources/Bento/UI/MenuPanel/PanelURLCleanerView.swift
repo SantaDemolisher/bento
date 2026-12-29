@@ -5,7 +5,6 @@ import AppKit
 import SwiftUI
 
 struct PanelURLCleanerView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var cleaner = URLCleanerService.shared
     @AppStorage(DefaultsKey.urlCleanerEnabled) private var autoClean = false
     // The service reads the rules itself. `result` reads them too, so a rule
@@ -36,27 +35,27 @@ struct PanelURLCleanerView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Label(l10n.s.urlCleanerName, systemImage: "link")
+            Label(L10n.s.urlCleanerName, systemImage: "link")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            PanelCloseButton(help: l10n.s.uninstallerCancel, action: onClose)
+            PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
         }
     }
 
     private var autoCleanToggle: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle(l10n.s.urlCleanerEnable, isOn: $autoClean)
+            Toggle(L10n.s.urlCleanerEnable, isOn: $autoClean)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
                 .onChange(of: autoClean) { _, _ in
                     URLCleanerService.shared.syncWithPreferences()
                 }
-            Text(l10n.s.urlCleanerEnableCaption)
+            Text(L10n.s.urlCleanerEnableCaption)
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if autoClean, cleaner.isRunning {
-                Label(l10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
+                Label(L10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(.green)
             }
@@ -66,11 +65,11 @@ struct PanelURLCleanerView: View {
 
     private var manualCleaner: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(l10n.s.urlCleanerManualTitle)
+            Text(L10n.s.urlCleanerManualTitle)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.tertiary)
             HStack(spacing: 6) {
-                TextField(l10n.s.urlCleanerInputPlaceholder, text: $input)
+                TextField(L10n.s.urlCleanerInputPlaceholder, text: $input)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
                 Button {
@@ -82,15 +81,15 @@ struct PanelURLCleanerView: View {
                         .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
-                .help(l10n.s.urlCleanerClearButton)
+                .help(L10n.s.urlCleanerClearButton)
                 .disabled(input.isEmpty)
             }
             HStack(spacing: 7) {
-                Button(l10n.s.urlCleanerPasteButton) {
+                Button(L10n.s.urlCleanerPasteButton) {
                     paste()
                 }
                 Spacer()
-                Button(l10n.s.urlCleanerCopyButton) {
+                Button(L10n.s.urlCleanerCopyButton) {
                     copy()
                 }
                 .buttonStyle(.borderedProminent)
@@ -117,7 +116,7 @@ struct PanelURLCleanerView: View {
                     .foregroundStyle(.secondary)
             }
         } else {
-            Text(input.isEmpty ? l10n.s.urlCleanerOutputPlaceholder : message)
+            Text(input.isEmpty ? L10n.s.urlCleanerOutputPlaceholder : message)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .lineLimit(2)
@@ -125,13 +124,13 @@ struct PanelURLCleanerView: View {
     }
 
     private var message: String {
-        if let copied, copied == result?.url { return l10n.s.urlCleanerCopied }
+        if let copied, copied == result?.url { return L10n.s.urlCleanerCopied }
         switch URLCleaning.outcome(for: result, input: input) {
-        case .notAURL: return l10n.s.urlCleanerNoURL
-        case .unchanged: return l10n.s.urlCleanerNoChange
-        case .rewritten: return l10n.s.urlCleanerCleaned
+        case .notAURL: return L10n.s.urlCleanerNoURL
+        case .unchanged: return L10n.s.urlCleanerNoChange
+        case .rewritten: return L10n.s.urlCleanerCleaned
         case .removed(let names):
-            return String(format: l10n.s.urlCleanerRemovedFormat, names.joined(separator: ", "))
+            return String(format: L10n.s.urlCleanerRemovedFormat, names.joined(separator: ", "))
         }
     }
 

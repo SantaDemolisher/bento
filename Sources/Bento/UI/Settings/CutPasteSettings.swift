@@ -7,8 +7,8 @@ struct CutPasteSettings: View {
     @ObservedObject private var service = FinderCutPaste.shared
     @AppStorage(DefaultsKey.finderCutPasteEnabled) private var enabled = false
     @AppStorage(DefaultsKey.finderRenameEnabled) private var renameEnabled = false
-    private let s = L10n.shared.s
-    private let renameText = FeatureStrings.finderRename(L10n.shared.language)
+    private let s = L10n.s
+    private let renameText = FeatureStrings.finderRename
 
     var body: some View {
         let cutting = AppFeature.finderCutPaste.isAvailable && enabled

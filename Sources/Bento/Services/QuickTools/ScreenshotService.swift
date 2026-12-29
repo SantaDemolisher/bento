@@ -78,7 +78,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(L10n.shared.language)
+        FeatureStrings.screenshot
     }
 
     private init() {
@@ -296,7 +296,7 @@ final class ScreenshotService: ObservableObject {
                 QuickToolHUD.show(icon: "rectangle.stack",
                                   message: self.strings.scrollingCaptureTooLongHUD)
             case .cancelled:
-                QuickToolHUD.show(icon: "xmark", message: L10n.shared.s.mediaCancelled)
+                QuickToolHUD.show(icon: "xmark", message: L10n.s.mediaCancelled)
             case .failed:
                 QuickToolHUD.show(icon: "camera.viewfinder", message: self.strings.captureFailed)
             }

@@ -11,20 +11,18 @@ enum NotchSettingsTabRowTests {
         // The narrowest page row: the Settings window's minimum width, less the
         // sidebar at its widest and the page's margins.
         let narrowestRow = CGFloat(SettingsWindowSupport.minContentWidth) - 240 - 22 * 2
-        for (language, _) in LocalizationTests.languages {
-            let row = NotchSettingsTabRow(tab: .constant(.layout), language: language, canOpen: true, open: {})
-            let segmented = NSHostingView(rootView: row).fittingSize.width
-            let narrow = NSHostingController(rootView: row)
-                .sizeThatFits(in: CGSize(width: narrowestRow, height: 200)).width
-            suite.expect(narrow > 0 && narrow <= narrowestRow
-                            && (segmented <= narrowestRow || !drawsSegments(row, width: narrowestRow)),
-                         "\(language.rawValue): the Dynamic Island tabs fit the narrowest Settings page "
-                         + "(\(Int(segmented)) points as segments, \(Int(narrowestRow)) available)")
-            suite.expect(drawsSegments(row, width: 2000),
-                         "\(language.rawValue): the Dynamic Island tabs stay segmented where they fit")
-            suite.expect(!drawsSegments(row, width: 160),
-                         "\(language.rawValue): the Dynamic Island tabs become a menu where they don't fit")
-        }
+        let row = NotchSettingsTabRow(tab: .constant(.layout), canOpen: true, open: {})
+        let segmented = NSHostingView(rootView: row).fittingSize.width
+        let narrow = NSHostingController(rootView: row)
+            .sizeThatFits(in: CGSize(width: narrowestRow, height: 200)).width
+        suite.expect(narrow > 0 && narrow <= narrowestRow
+                        && (segmented <= narrowestRow || !drawsSegments(row, width: narrowestRow)),
+                     "the Dynamic Island tabs fit the narrowest Settings page "
+                     + "(\(Int(segmented)) points as segments, \(Int(narrowestRow)) available)")
+        suite.expect(drawsSegments(row, width: 2000),
+                     "the Dynamic Island tabs stay segmented where they fit")
+        suite.expect(!drawsSegments(row, width: 160),
+                     "the Dynamic Island tabs become a menu where they don't fit")
     }
 
     /// Whether the row draws its tabs as segments when laid out at this width.

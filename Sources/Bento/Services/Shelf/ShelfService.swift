@@ -1136,7 +1136,7 @@ final class ShelfService: ObservableObject {
 
     /// Every grabbed payload is gone.
     func handleDeadDrag(_ items: [Item]) {
-        QuickToolHUD.show(icon: "tray.full", message: L10n.shared.s.shelfFileMissing)
+        QuickToolHUD.show(icon: "tray.full", message: L10n.s.shelfFileMissing)
         let goneForever = items.filter { item in
             guard case let .file(url) = item.payload else { return false }
             let path = url.standardizedFileURL.path
@@ -1252,7 +1252,7 @@ final class ShelfService: ObservableObject {
 
     func finishPreparingDrag(_ prepared: PreparedDrag) {
         if prepared.living.isEmpty {
-            QuickToolHUD.show(icon: "tray.full", message: L10n.shared.s.shelfFileMissing)
+            QuickToolHUD.show(icon: "tray.full", message: L10n.s.shelfFileMissing)
             if !prepared.missingIDs.isEmpty { removeItems(prepared.missingIDs) }
         }
         // Replacing a healed tile rebuilds the view. Let its drag start first.
@@ -1392,7 +1392,6 @@ final class ShelfService: ObservableObject {
         return append(additions.count == 1 ? additions[0] : batchItem(children: additions))
     }
 
-
     /// Native destinations call this synchronously from performDragOperation,
     /// while the sender can still fulfill legacy file promises.
     func acceptDrop(pasteboard: NSPasteboard) -> Bool {
@@ -1473,7 +1472,7 @@ final class ShelfService: ObservableObject {
                 || (result.urls.isEmpty && additions.isEmpty) else {
                 ShelfFilePromiseTransfer.discard(result.urls, in: store)
                 self.discardOwnedPayloads(in: additions)
-                let strings = ShelfPromiseDeliveryStrings.localized(L10n.shared.language)
+                let strings = FeatureStrings.shelfPromiseDelivery
                 self.reportPromiseDeliveryProblem(title: strings.fullTitle, body: strings.fullBody)
                 return
             }
@@ -1490,7 +1489,7 @@ final class ShelfService: ObservableObject {
                 added = self.append(receivedItems.count == 1 ? receivedItems[0] : self.batchItem(children: receivedItems))
             }
             if !added { ShelfFilePromiseTransfer.discard(result.urls, in: store) }
-            let strings = ShelfPromiseDeliveryStrings.localized(L10n.shared.language)
+            let strings = FeatureStrings.shelfPromiseDelivery
             if !added {
                 self.reportPromiseDeliveryProblem(title: strings.fullTitle, body: strings.fullBody)
             } else if result.failed {
@@ -1498,7 +1497,7 @@ final class ShelfService: ObservableObject {
             }
         }) else {
             discardOwnedPayloads(in: additions)
-            let strings = ShelfPromiseDeliveryStrings.localized(L10n.shared.language)
+            let strings = FeatureStrings.shelfPromiseDelivery
             reportPromiseDeliveryProblem(title: strings.failedTitle, body: strings.failedBody)
             return false
         }
@@ -1535,7 +1534,7 @@ final class ShelfService: ObservableObject {
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = body
-        alert.addButton(withTitle: ShelfPromiseDeliveryStrings.localized(L10n.shared.language).okButton)
+        alert.addButton(withTitle: FeatureStrings.shelfPromiseDelivery.okButton)
         // A failed background delivery must not steal focus from another app.
         if let window = panel, window.isVisible {
             alert.beginSheetModal(for: window)
@@ -1695,7 +1694,7 @@ final class ShelfService: ObservableObject {
                   let rep = NSBitmapImageRep(data: tiff) else { return nil }
             return rep.representation(using: .png, properties: [:])
         }), let url = storePayloadData(png, fileExtension: "png") {
-            return Item(payload: .file(url), title: L10n.shared.s.shelfItemImage, icon: icon,
+            return Item(payload: .file(url), title: L10n.s.shelfItemImage, icon: icon,
                        isImage: true, hasContentThumbnail: true)
         }
         return nil

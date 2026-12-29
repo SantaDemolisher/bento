@@ -173,7 +173,7 @@ enum BuiltInAITests {
             suite.expect(item.language.map { prompt.contains(" The text is in \($0).") } ?? !prompt.contains("The text is in"),
                          "name the language only when it is plain: \(item.text)")
         }
-        let commands = LauncherAICommands.quickCommands(.enUS)
+        let commands = LauncherAICommands.quickCommands(FeatureStrings.launcher)
         suite.expect(commands.filter { $0.task == .edit }.map(\.id) == ["fixGrammar", "improve", "shorter", "translate"]
                      && !commands.contains { $0.task == .chat }, "commands that give the whole text back make room for it")
     }

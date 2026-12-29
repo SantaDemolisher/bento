@@ -16,9 +16,9 @@ enum CommandBarDates {
 
     // MARK: - Parser vocabulary
     //
-    // Not visible text: people type in their own words whatever the interface
-    // language is, so each set carries the languages the app speaks, already
-    // folded (no accents, lower case).
+    // Not visible text: people type in their own words though the app speaks
+    // English, so each set carries several languages, already folded (no
+    // accents, lower case).
 
     private static let todayWords: Set<String> = [
         "today", "hoje", "heute", "hoy", "oggi", "aujourdhui", "aujourd'hui",

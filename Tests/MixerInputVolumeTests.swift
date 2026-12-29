@@ -112,9 +112,8 @@ enum MixerInputVolumeContract {
         func reactMascot(_ reaction: NotchMascotReaction) { reactions.append(reaction) }
     }
     enum L10n {
-        static let shared = Strings()
+        static let s = Strings()
         struct Strings {
-            var s: Strings { self }
             let micMutedHUD = "muted"
             let micUnmutedHUD = "unmuted"
             let micMutePartialHUD = "mute partial"

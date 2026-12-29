@@ -34,10 +34,4 @@ struct WhatsAppOrganizerStrings {
     let notificationTitle = "WhatsApp organization"
     let notificationFormat = "%1$d files organized. %2$d duplicate downloads handled. %3$d failed."
     let privacyNote = "To identify exact duplicates, file bytes are read locally only while calculating a cryptographic digest. Contents and chats are never stored or uploaded."
-
-    static func localized(_ language: AppLanguage) -> WhatsAppOrganizerStrings { .enUS }
-}
-
-extension WhatsAppOrganizerStrings {
-    static let enUS = WhatsAppOrganizerStrings()
 }

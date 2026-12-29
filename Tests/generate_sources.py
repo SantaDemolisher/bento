@@ -839,7 +839,7 @@ def main():
     write("CommandBarMicrophone.swift", "import Foundation\nimport Combine\n"
           + "extension CommandBarMicMuteTests.CommandBarCatalog {\n"
           + "static func build(automationDenied: Bool) -> [CommandBarEntry] {\n"
-          + "let s = Strings.enUS\nvar entries: [CommandBarEntry] = []\n"
+          + "let s = L10n.s\nvar entries: [CommandBarEntry] = []\n"
           + declaration(catalog_source, "        if AppFeature.micMute.isAvailable {")
           + "return entries\n}\n}\nextension CommandBarMicMuteTests.Bar {\n"
           + "".join(declaration(bar, prefix).replace("private ", "", 1) for prefix in [
@@ -1601,9 +1601,7 @@ def main():
           + "final class UpdateService: ObservableObject {\nstatic let shared = UpdateService()\n"
           + declaration(update, "    enum State:")
           + "@Published var state: State = .idle\n}\n"
-          + "final class L10n: ObservableObject {\nstatic let shared = L10n()\n@Published var language = AppLanguage.enUS\n"
-          + declaration("Sources/Bento/Core/Localization.swift", "    var s: Strings")
-          + "}\nfinal class Service: State {\n"
+          + "final class Service: State {\n"
           + declaration(notch, "    func showUpdate()")
           + "}\n"
           + declaration(update_view, "struct NotchUpdateControl:")
@@ -1766,7 +1764,7 @@ def main():
           .replace("NotchSupport.showsInCaptures()", "showsInCaptures")
           .replace("UserDefaults.standard.bool(forKey: DefaultsKey.notchOutlineEnabled)", "outlineEnabled")
           .replace("UserDefaults.standard.bool(forKey: DefaultsKey.notchHideInFullscreen)", "hidesInFullscreen")
-          .replace("FeatureStrings.notch(L10n.shared.language).open", "openTitle")
+          .replace("FeatureStrings.notch.open", "openTitle")
           + "}\n}\n")
     write("NotchSectionScrollRoute.swift", "import AppKit\nextension NotchSectionPagingTests {\nfinal class Service: State {\n"
           + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
@@ -2021,7 +2019,7 @@ def main():
     # The Features page's wording and route live outside the tests, so the
     # row's copy speaks the feature's name and goes nowhere.
     feature_row = declaration(settings_card, "struct SettingsFeatureSwitchRow")
-    for call, stand_in in [("feature.enableReason(l10n)", "feature.rawValue"), ("feature.showInFeatures()", "_ = feature")]:
+    for call, stand_in in [("feature.enableReason", "feature.rawValue"), ("feature.showInFeatures()", "_ = feature")]:
         if call not in feature_row:
             raise ValueError(f"Expected {call!r} in SettingsFeatureSwitchRow")
         feature_row = feature_row.replace(call, stand_in)
@@ -2034,35 +2032,35 @@ def main():
           + feature_row
           + declaration(settings_card, "struct SettingsChoiceRow<")
           + declaration(settings_card, "struct SettingsMenuRow<")
-          + "struct Destination: View {\nlet language: AppLanguage\nlet title: String\n"
-          + "var text: NotchStrings { FeatureStrings.notch(language) }\n"
-          + "var editor: NotchEditorStrings { FeatureStrings.notchEditor(language) }\n"
+          + "struct Destination: View {\nlet title: String\n"
+          + "var text: NotchStrings { FeatureStrings.notch }\n"
+          + "var editor: NotchEditorStrings { FeatureStrings.notchEditor }\n"
           + 'var body: some View { destination(title, symbol: "tray.full", value: .constant(true)) }\n'
           + declaration("Sources/Bento/UI/Settings/NotchSettings.swift", "    private func destination(")
           # The clipboard's entry size, its value as Settings stored it.
-          + "}\nstruct ClipboardEntrySize: View {\nlet language: AppLanguage\n"
+          + "}\nstruct ClipboardEntrySize: View {\n"
           + "@State var clipboardCardSize = NotchClipboardCardSize.comfortable.rawValue\n"
-          + "var size: NotchClipboardSizeStrings { FeatureStrings.notchClipboardSize(language) }\n"
+          + "var size: NotchClipboardSizeStrings { FeatureStrings.notchClipboardSize }\n"
           + "var body: some View {\n"
           + declaration("Sources/Bento/UI/Settings/NotchSettings.swift",
                         '                    SettingsChoiceRow(symbol: "rectangle.compress.vertical"')
           + "}\n"
-          + "}\nstruct Limits: View {\nlet language: AppLanguage\n"
+          + "}\nstruct Limits: View {\n"
           + "@State var limitDisplay = NotchAgentLimitDisplay.remaining.rawValue\n"
-          + "var text: NotchAgentStrings { FeatureStrings.notchAgents(language) }\n"
+          + "var text: NotchAgentStrings { FeatureStrings.notchAgents }\n"
           + "var body: some View {\n"
           + declaration("Sources/Bento/UI/Settings/NotchAgentsSettings.swift",
                         "            SettingsChoiceRow(symbol: NotchAgentCard.limits.symbol")
           + "}\n}\n"
           # The AI agents card's menu rows, each with the indent it has there.
-          + "".join(f"struct {name}: View {{\nlet language: AppLanguage\n"
+          + "".join(f"struct {name}: View {{\n"
                     + "@State var readout = NotchAgentReadout.elapsed.rawValue\n"
                     + "@State var finishMinimum = NotchAgentSupport.defaultFinishMinimum\n"
                     + "@State var limitThreshold = NotchAgentSupport.defaultLimitThreshold\n"
                     + "@State var dailyBudget = 0.0\n"
                     + "@State var limitFocus = NotchAgentLimitFocus.mostUsed.rawValue\n"
-                    + "var text: NotchAgentStrings { FeatureStrings.notchAgents(language) }\n"
-                    + "var locale: Locale { language.formattingLocale() }\n"
+                    + "var text: NotchAgentStrings { FeatureStrings.notchAgents }\n"
+                    + "var locale: Locale { Locale.interface() }\n"
                     + "var body: some View {\nGroup {\n"
                     + declaration("Sources/Bento/UI/Settings/NotchAgentsSettings.swift", prefix)
                     + "}\n" + (".padding(.leading, settingsRowTextInset)\n" if indented else "") + "}\n}\n"
@@ -2839,21 +2837,11 @@ def main():
               "    private func cancelDirectionalGesture("])
           + "}\n}\n")
 
-    factories = []
-    pattern = r"static\s+func\s+(\w+)\s*\(\s*_\s+\w+:\s*AppLanguage\s*\)\s*->"
-    for path in sorted((ROOT / "Sources/Bento/Core").glob("*Strings.swift")):
-        source = path.read_text()
-        if "extension FeatureStrings" in source or "enum FeatureStrings" in source:
-            scopes = re.findall(r"(?:extension|enum) FeatureStrings \{(.*?)^\}", source, re.S | re.M)
-            names = [name for scope in scopes for name in re.findall(pattern, scope)]
-            if not names:
-                raise ValueError(f"No language factory found in {path}")
-            factories.extend(names)
-    if not factories or len(factories) != len(set(factories)):
-        raise ValueError("Missing or duplicate localization factories")
+    catalogs = re.findall(r"    static let (\w+) = \w+Strings\(\)",
+                          (ROOT / "Sources/Bento/Core/FeatureStrings.swift").read_text())
     write("LocalizationCatalog.swift", "extension LocalizationTests {\n"
-          + "static let factories: [(String, (AppLanguage) -> Any)] = [\n"
-          + "".join(f'("{name}", {{ FeatureStrings.{name}($0) }}),\n' for name in factories)
+          + "static let catalogs: [(String, Any)] = [\n"
+          + "".join(f'("{name}", FeatureStrings.{name}),\n' for name in catalogs)
           + "]\n}\n")
 
     screens = "Sources/Bento/Core/AppKitExtensions.swift"
@@ -2950,7 +2938,7 @@ def main():
           + "}\nfinal class RecorderExportActionFixture {\n"
           + "let model = RecorderExportControlsFixture()\nvar exported = false\nvar savedToFile = false\nvar confirmedClose = false\n"
           + "final class Window { var closes = 0; func close() { closes += 1 } }\nvar window: Window? = Window()\n"
-          + "let strings = FeatureStrings.recorder(.enUS)\nvar saved: (RecorderExporter.Output, URL)? { model.request }\nvar copied: (RecorderSupport.ExportFormat, Bool)?\n"
+          + "let strings = FeatureStrings.recorder\nvar saved: (RecorderExporter.Output, URL)? { model.request }\nvar copied: (RecorderSupport.ExportFormat, Bool)?\n"
           + "enum NSSound { static func beep() {} }\nenum QuickToolHUD { static func show(icon: String, message: String) {} }\n"
           + "enum ScreenRecorderService { static func saveDestination(strings: RecorderFeatureStrings, fileExtension: String) -> URL { URL(fileURLWithPath: \"/tmp/recording.\" + fileExtension) } }\n"
           + "struct RecentCaptureService { static let shared = RecentCaptureService(); func recordRecording(at url: URL) {} }\n"

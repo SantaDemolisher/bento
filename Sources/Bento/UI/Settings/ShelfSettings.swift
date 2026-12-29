@@ -13,7 +13,7 @@ struct ShelfSettings: View {
     @AppStorage(DefaultsKey.notchEnabled) private var islandEnabled = false
     @AppStorage(DefaultsKey.notchShelf) private var opensInIsland = true
     @State private var islandShowsFiles = NotchSupport.showsFiles()
-    private let s = L10n.shared.s
+    private let s = L10n.s
 
     var body: some View {
         Form {
@@ -45,10 +45,10 @@ struct ShelfSettings: View {
     private var options: some View {
         // Mirrors the island page's Files choice, which only matters while the island shows Files.
         if islandShowsFiles {
-            let editor = FeatureStrings.notchEditor(L10n.shared.language)
+            let editor = FeatureStrings.notchEditor
             Section {
                 ChoicePicker(editor.destinations, $opensInIsland,
-                             [(FeatureStrings.notch(L10n.shared.language).title, true), (editor.separate, false)])
+                             [(FeatureStrings.notch.title, true), (editor.separate, false)])
                     .pickerStyle(.segmented)
             }
         }

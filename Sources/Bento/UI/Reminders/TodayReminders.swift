@@ -14,7 +14,7 @@ struct TodayDueCard: View {
 
     @State private var showsAll = false
     @State private var problem: String?
-    private let text = ReminderStrings.current
+    private let text = FeatureStrings.reminders
     private var service: ReminderService { .shared }
 
     var body: some View {
@@ -132,7 +132,7 @@ struct QuickKindSwitch: View {
     var body: some View {
         HStack(spacing: 0) {
             choice("calendar", "Event", false)
-            choice("checklist", ReminderStrings.current.kind, true)
+            choice("checklist", FeatureStrings.reminders.kind, true)
         }
         .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(0.06)))
     }
@@ -158,7 +158,7 @@ struct QuickKindSwitch: View {
 struct ReminderSettingsRows: View {
     @ObservedObject private var service = ReminderService.shared
     @AppStorage(DefaultsKey.todayShowsReminders) private var shows = true
-    private let text = ReminderStrings.current
+    private let text = FeatureStrings.reminders
 
     var body: some View {
         Toggle(isOn: $shows) {

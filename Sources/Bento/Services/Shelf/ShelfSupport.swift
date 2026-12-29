@@ -303,49 +303,6 @@ struct ShelfTooltipPileBreakdown: Equatable {
     var total: Int { images + files + notes + links }
 }
 
-/// The localized words the pile breakdown needs (this app has no CLDR-style pluralization, so each
-/// form is its own string): one for a count of one, one for two through four where a language asks
-/// for it, and one for the rest.
-struct ShelfTooltipStrings {
-    let itemsFormat: String
-    let itemsFew: String
-    let imageSingular: String
-    let imageFew: String
-    let imagePlural: String
-    let fileSingular: String
-    let fileFew: String
-    let filePlural: String
-    let noteSingular: String
-    let noteFew: String
-    let notePlural: String
-    let linkSingular: String
-    let linkFew: String
-    let linkPlural: String
-    /// How the language agrees a counted noun with its number.
-    let agreement: CountAgreement
-
-    /// The form a count asks for.
-    enum Form { case one, few, many }
-
-    func form(for count: Int) -> Form {
-        let magnitude = abs(count)
-        switch agreement {
-        case .oneAndMany:
-            return magnitude == 1 ? .one : .many
-        case .byWholeNumber:
-            if magnitude == 1 { return .one }
-            return (2...4).contains(magnitude) ? .few : .many
-        case .byLastDigits:
-            if (11...14).contains(magnitude % 100) { return .many }
-            switch magnitude % 10 {
-            case 1: return .one
-            case 2, 3, 4: return .few
-            default: return .many
-            }
-        }
-    }
-}
-
 enum ShelfTooltipSupport {
     /// Long enough to show a real paragraph, short enough that a huge paste
     /// doesn't produce an unusably huge tooltip.
@@ -388,39 +345,14 @@ enum ShelfTooltipSupport {
     }
 
     /// A pile's tooltip: the total, then a breakdown of only the kinds it actually has, each in the
-    /// grammatically correct singular or plural form for its own count.
-    static func text(forPile breakdown: ShelfTooltipPileBreakdown, strings: ShelfTooltipStrings) -> String {
-        var parts: [String] = []
-        func worded(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
-            switch strings.form(for: count) {
-            case .one: return String(format: one, count)
-            case .few: return String(format: few, count)
-            case .many: return String(format: many, count)
-            }
+    /// right form for its own count.
+    static func text(forPile breakdown: ShelfTooltipPileBreakdown) -> String {
+        let parts = [(breakdown.images, "image"), (breakdown.files, "file"),
+                     (breakdown.notes, "note"), (breakdown.links, "link")].compactMap { count, kind in
+            count == 0 ? nil : "\(count) \(kind)\(count == 1 ? "" : "s")"
         }
-        if breakdown.images > 0 {
-            parts.append(worded(breakdown.images,
-                                strings.imageSingular, strings.imageFew, strings.imagePlural))
-        }
-        if breakdown.files > 0 {
-            parts.append(worded(breakdown.files,
-                                strings.fileSingular, strings.fileFew, strings.filePlural))
-        }
-        if breakdown.notes > 0 {
-            parts.append(worded(breakdown.notes,
-                                strings.noteSingular, strings.noteFew, strings.notePlural))
-        }
-        if breakdown.links > 0 {
-            parts.append(worded(breakdown.links,
-                                strings.linkSingular, strings.linkFew, strings.linkPlural))
-        }
-        // A pile always holds two or more, so the items count only ever needs
-        // the middle form or the last one.
-        let itemsText = strings.form(for: breakdown.total) == .few
-            ? String(format: strings.itemsFew, breakdown.total)
-            : String(format: strings.itemsFormat, breakdown.total)
-        guard !parts.isEmpty else { return itemsText }
-        return "\(itemsText): \(parts.joined(separator: ", "))"
+        let items = "\(breakdown.total) items"
+        return parts.isEmpty ? items : "\(items): \(parts.joined(separator: ", "))"
     }
 }
 

@@ -10,11 +10,3 @@ struct MouseClickDebounceStrings {
     let windowLabel = "Filter window"
     let windowCaption = "A repeated click inside this interval is treated as an accidental duplicate."
 }
-
-extension FeatureStrings {
-    static func mouseClickDebounce(_ language: AppLanguage) -> MouseClickDebounceStrings { .enUS }
-}
-
-extension MouseClickDebounceStrings {
-    static let enUS = MouseClickDebounceStrings()
-}

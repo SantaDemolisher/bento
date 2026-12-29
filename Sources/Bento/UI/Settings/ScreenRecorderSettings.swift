@@ -14,7 +14,7 @@ struct ScreenRecordingCaptureSettings: View {
     @AppStorage(DefaultsKey.recorderGIFFrameRate) private var gifFrameRate = 12
     @AppStorage(DefaultsKey.recorderMicrophone) private var microphone = false
     @State private var showsMoreOptions = false
-    private let text = FeatureStrings.recorder(L10n.shared.language)
+    private let text = FeatureStrings.recorder
 
     var body: some View {
         let isRecording = service.isRecording

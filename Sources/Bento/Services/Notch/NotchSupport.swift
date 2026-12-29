@@ -765,15 +765,15 @@ enum NotchCompactActivity: String, Identifiable {
 
     var id: String { rawValue }
 
-    func title(_ language: AppLanguage) -> String {
+    var title: String {
         switch self {
-        case .timer: return FeatureStrings.notchActivities(language).timer
-        case .watch: return FeatureStrings.notchWatch(language).title
-        case .downloads: return FeatureStrings.notchFiles(language).downloadsTitle
-        case .agents: return FeatureStrings.notchAgents(language).title
-        case .calendar: return FeatureStrings.notchCalendar(language).title
-        case .music: return FeatureStrings.notch(language).music
-        case .keepAwake: return Strings.localized(language).keepAwakeTitle
+        case .timer: return FeatureStrings.notchActivities.timer
+        case .watch: return FeatureStrings.notchWatch.title
+        case .downloads: return FeatureStrings.notchFiles.downloadsTitle
+        case .agents: return FeatureStrings.notchAgents.title
+        case .calendar: return FeatureStrings.notchCalendar.title
+        case .music: return FeatureStrings.notch.music
+        case .keepAwake: return L10n.s.keepAwakeTitle
         }
     }
 
@@ -804,8 +804,8 @@ struct NotchActivityCombination: Hashable, Identifiable {
     var id: String { primary.rawValue + "+" + companion.rawValue }
 
     /// Named in the order the island shows them, left to right.
-    func title(_ language: AppLanguage) -> String {
-        companion.title(language) + " + " + primary.title(language)
+    var title: String {
+        companion.title + " + " + primary.title
     }
 }
 
@@ -1017,13 +1017,13 @@ enum NotchCapsuleLayout {
         max(width(detail, font: levelFont), width("100%", font: levelFont))
     }
 
-    static func downloadPercentWidth(_ language: AppLanguage) -> CGFloat {
-        width((1.0).formatted(NotchDownloadSupport.percentFormat(language)), font: smallFont)
+    static var downloadPercentWidth: CGFloat {
+        width((1.0).formatted(NotchDownloadSupport.percentFormat), font: smallFont)
     }
 
-    static func calendarTitle(_ countdown: NotchCalendarCountdown, language: AppLanguage) -> String {
+    static func calendarTitle(_ countdown: NotchCalendarCountdown) -> String {
         let title = countdown.event.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty ? FeatureStrings.notchCalendar(language).untitled : title
+        return title.isEmpty ? FeatureStrings.notchCalendar.untitled : title
     }
 
     /// The row a notice reads in: its mark, its title and its detail, or a
@@ -1054,11 +1054,11 @@ enum NotchCapsuleLayout {
     /// or an event: a download's arrow and percentage, the working agents,
     /// the cover or the event's dot and countdown.
     static func timerMarkWidth(companion: NotchCompactActivity?, workingAgents: Int, downloadPercent: Bool,
-                               geometry: NotchGeometry, language: AppLanguage,
+                               geometry: NotchGeometry,
                                calendarLeadTime: TimeInterval = NotchCalendarSupport.timeLeftLeadTime) -> CGFloat {
         switch companion {
         case .downloads:
-            return symbolWidth + (downloadPercent ? markSpacing + downloadPercentWidth(language) : 0)
+            return symbolWidth + (downloadPercent ? markSpacing + downloadPercentWidth : 0)
         case .agents: return agentMarksWidth(working: workingAgents)
         case .music: return artworkSide(geometry)
         case .calendar: return calendarClockWidth(leadTime: calendarLeadTime)
@@ -1078,10 +1078,10 @@ enum NotchCapsuleLayout {
     /// A timer's reading beside its mark, measured by its shape, so the
     /// capsule only moves when a character comes or goes.
     static func timerSurface(reading: String, companion: NotchCompactActivity?, workingAgents: Int,
-                             downloadPercent: Bool, geometry: NotchGeometry, language: AppLanguage,
+                             downloadPercent: Bool, geometry: NotchGeometry,
                              calendarLeadTime: TimeInterval = NotchCalendarSupport.timeLeftLeadTime) -> CGSize {
         let mark = timerMarkWidth(companion: companion, workingAgents: workingAgents, downloadPercent: downloadPercent,
-                                  geometry: geometry, language: language, calendarLeadTime: calendarLeadTime)
+                                  geometry: geometry, calendarLeadTime: calendarLeadTime)
         let content = mark + markGap(companion) + width(NotchAgentSupport.readingShape(reading), font: readingFont)
         return surface(content: content, leading: companion == .music ? artworkInset(geometry) : endPadding,
                        maximum: Maximum.activity, geometry: geometry)
@@ -1090,10 +1090,10 @@ enum NotchCapsuleLayout {
     /// An event beside what shares the capsule with it: that activity's
     /// mark, then the event's dot and countdown.
     static func calendarPairSurface(companion: NotchCompactActivity, workingAgents: Int, downloadPercent: Bool,
-                                    geometry: NotchGeometry, language: AppLanguage,
+                                    geometry: NotchGeometry,
                                     calendarLeadTime: TimeInterval = NotchCalendarSupport.timeLeftLeadTime) -> CGSize {
         let mark = timerMarkWidth(companion: companion, workingAgents: workingAgents, downloadPercent: downloadPercent,
-                                  geometry: geometry, language: language)
+                                  geometry: geometry)
         return surface(content: mark + markGap(.calendar) + calendarClockWidth(leadTime: calendarLeadTime),
                        leading: companion == .music ? artworkInset(geometry) : endPadding,
                        maximum: Maximum.activity, geometry: geometry)
@@ -1122,8 +1122,8 @@ enum NotchCapsuleLayout {
 
     /// A download's arrow and name, then its meter and percentage, or a
     /// spinner until its size is known.
-    static func downloadSurface(name: String, hasProgress: Bool, geometry: NotchGeometry, language: AppLanguage) -> CGSize {
-        let progress = hasProgress ? groupSpacing + downloadMeterWidth + spacing + downloadPercentWidth(language)
+    static func downloadSurface(name: String, hasProgress: Bool, geometry: NotchGeometry) -> CGSize {
+        let progress = hasProgress ? groupSpacing + downloadMeterWidth + spacing + downloadPercentWidth
             : spacing + spinnerWidth
         let content = symbolWidth + spacing + width(name, font: detailFont) + progress
         return surface(content: content, maximum: Maximum.download, geometry: geometry)

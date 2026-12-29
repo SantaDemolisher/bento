@@ -42,7 +42,4 @@ struct WhatsAppDownloadStrings {
     let notificationFormat = "%1$d files (%2$@) moved to the Trash. %3$d failed."
     let scanFailed = "Downloads could not be scanned. Check Files & Folders in System Settings."
     let manageButton = "Manage…"
-
-    static let enUS = WhatsAppDownloadStrings()
-    static func localized(_ language: AppLanguage) -> WhatsAppDownloadStrings { .enUS }
 }

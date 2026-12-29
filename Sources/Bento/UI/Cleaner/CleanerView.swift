@@ -6,7 +6,6 @@ import UserNotifications
 
 /// The Cleaner module's Settings page: system cleaner and WhatsApp downloads.
 struct CleanerSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var router = SettingsRouter.shared
     @AppStorage(DefaultsKey.whatsAppDownloadsEnabled) private var whatsAppEnabled = false
     @State private var tool = Tool.system
@@ -27,9 +26,9 @@ struct CleanerSettings: View {
         VStack(spacing: 0) {
             if whatsAppEnabled {
                 Picker("", selection: $tool) {
-                    Label(l10n.s.cleanerName, systemImage: "sparkles")
+                    Label(L10n.s.cleanerName, systemImage: "sparkles")
                         .tag(Tool.system)
-                    Label(FeatureStrings.whatsAppDownloads(l10n.language).title,
+                    Label(FeatureStrings.whatsAppDownloads.title,
                           systemImage: "arrow.down.doc")
                         .tag(Tool.whatsApp)
                 }
@@ -69,7 +68,6 @@ struct CleanerSettings: View {
 /// The junk cleaner: a selected safe section and a collapsed, unchecked
 /// optional one.
 struct CleanerView: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var cleaner = JunkCleaner.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.cleanerScheduleFrequency) private var scheduleFrequencyRaw = "off"
@@ -106,9 +104,9 @@ struct CleanerView: View {
     private var content: some View {
         switch cleaner.phase {
         case .idle: settingsScrolling(idleState)
-        case .scanning: settingsScrolling(busyState(l10n.s.cleanerScanning, detail: scanningDetail))
+        case .scanning: settingsScrolling(busyState(L10n.s.cleanerScanning, detail: scanningDetail))
         case .results: resultsState
-        case .cleaning: settingsScrolling(busyState(l10n.s.cleanerCleaning, detail: nil))
+        case .cleaning: settingsScrolling(busyState(L10n.s.cleanerCleaning, detail: nil))
         case let .done(freed, failed): settingsScrolling(doneState(freed: freed, failed: failed))
         }
     }
@@ -200,31 +198,31 @@ struct CleanerView: View {
 
     private func title(for group: DisplayGroup) -> String {
         switch group {
-        case .loginItems: return l10n.s.cleanerCatLoginItems
-        case .safeCaches: return l10n.s.cleanerCatCaches
-        case .logs: return l10n.s.cleanerCatLogs
-        case .developer: return l10n.s.cleanerCatDeveloper
-        case .leftovers: return l10n.s.cleanerCatLeftovers
-        case .otherCaches: return l10n.s.cleanerCatOtherCaches
-        case .deviceBackups: return l10n.s.cleanerCatDeviceBackups
-        case .screenshots: return l10n.s.cleanerCatScreenshots
-        case .trash: return l10n.s.cleanerCatTrash
+        case .loginItems: return L10n.s.cleanerCatLoginItems
+        case .safeCaches: return L10n.s.cleanerCatCaches
+        case .logs: return L10n.s.cleanerCatLogs
+        case .developer: return L10n.s.cleanerCatDeveloper
+        case .leftovers: return L10n.s.cleanerCatLeftovers
+        case .otherCaches: return L10n.s.cleanerCatOtherCaches
+        case .deviceBackups: return L10n.s.cleanerCatDeviceBackups
+        case .screenshots: return L10n.s.cleanerCatScreenshots
+        case .trash: return L10n.s.cleanerCatTrash
         }
     }
 
     private func caption(for group: DisplayGroup) -> String {
         switch group {
-        case .loginItems: return l10n.s.cleanerLoginItemsCaption
-        case .safeCaches: return l10n.s.cleanerCachesCaption
-        case .logs: return l10n.s.cleanerLogsCaption
-        case .developer: return l10n.s.cleanerDeveloperCaption
-        case .leftovers: return l10n.s.cleanerLeftoversCaption
-        case .otherCaches: return l10n.s.cleanerOtherCachesCaption
-        case .deviceBackups: return l10n.s.cleanerDeviceBackupsCaption
+        case .loginItems: return L10n.s.cleanerLoginItemsCaption
+        case .safeCaches: return L10n.s.cleanerCachesCaption
+        case .logs: return L10n.s.cleanerLogsCaption
+        case .developer: return L10n.s.cleanerDeveloperCaption
+        case .leftovers: return L10n.s.cleanerLeftoversCaption
+        case .otherCaches: return L10n.s.cleanerOtherCachesCaption
+        case .deviceBackups: return L10n.s.cleanerDeviceBackupsCaption
         case .screenshots:
-            return String(format: l10n.s.cleanerScreenshotsCaptionFormat,
+            return String(format: L10n.s.cleanerScreenshotsCaptionFormat,
                           CleanerPolicy.sanitizedScreenshotAgeDays(screenshotAgeDays))
-        case .trash: return l10n.s.cleanerTrashNote
+        case .trash: return L10n.s.cleanerTrashNote
         }
     }
 
@@ -234,15 +232,15 @@ struct CleanerView: View {
         VStack(spacing: compact ? 12 : 18) {
             if !compact { Spacer() }
             SparkleGlyph(size: compact ? 34 : 46)
-            Text(l10n.s.cleanerIntroTitle)
+            Text(L10n.s.cleanerIntroTitle)
                 .font(.system(size: compact ? 15 : 17, weight: .semibold))
-            Text(l10n.s.cleanerIntroCaption)
+            Text(L10n.s.cleanerIntroCaption)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 380)
-            Button(l10n.s.cleanerScan) { cleaner.scan(attended: true) }
+            Button(L10n.s.cleanerScan) { cleaner.scan(attended: true) }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
             scheduleCard
@@ -275,14 +273,14 @@ struct CleanerView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "camera.viewfinder").foregroundStyle(.secondary)
-                Text(l10n.s.cleanerCatScreenshots)
+                Text(L10n.s.cleanerCatScreenshots)
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
                 Picker("", selection: $screenshotAgeDays) {
                     ForEach(screenshotAgeChoices, id: \.self) { days in
                         Text(days == 0
-                             ? l10n.s.cleanerScheduleOff
-                             : String(format: l10n.s.cleanerScreenshotsAfterFormat, days))
+                             ? L10n.s.cleanerScheduleOff
+                             : String(format: L10n.s.cleanerScreenshotsAfterFormat, days))
                             .tag(days)
                     }
                 }
@@ -290,7 +288,7 @@ struct CleanerView: View {
                 .fixedSize()
             }
             if !compact {
-                Text(l10n.s.cleanerScreenshotsSettingCaption)
+                Text(L10n.s.cleanerScreenshotsSettingCaption)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -304,7 +302,7 @@ struct CleanerView: View {
     // MARK: WhatsApp downloads (panel surface)
 
     private var whatsAppStrings: WhatsAppDownloadStrings {
-        FeatureStrings.whatsAppDownloads(l10n.language)
+        FeatureStrings.whatsAppDownloads
     }
 
     private var whatsAppOptInCard: some View {
@@ -322,7 +320,7 @@ struct CleanerView: View {
     }
 
     private var whatsAppSummary: String {
-        guard whatsAppAutomatic else { return l10n.s.cleanerScheduleOff }
+        guard whatsAppAutomatic else { return L10n.s.cleanerScheduleOff }
         if let next = whatsAppScheduler.nextFire {
             return Self.nextRunFormatter.string(from: next)
         }
@@ -454,17 +452,17 @@ struct CleanerView: View {
 
     private var scheduleSummary: String {
         switch scheduleFrequency {
-        case .off: return l10n.s.cleanerScheduleOff
-        case .daily: return l10n.s.cleanerScheduleDaily
-        case .weekly: return l10n.s.cleanerScheduleWeekly
+        case .off: return L10n.s.cleanerScheduleOff
+        case .daily: return L10n.s.cleanerScheduleDaily
+        case .weekly: return L10n.s.cleanerScheduleWeekly
         }
     }
 
     private var frequencyPicker: some View {
         Picker("", selection: $scheduleFrequencyRaw) {
-            Text(l10n.s.cleanerScheduleOff).tag(CleanerSchedule.Frequency.off.rawValue)
-            Text(l10n.s.cleanerScheduleDaily).tag(CleanerSchedule.Frequency.daily.rawValue)
-            Text(l10n.s.cleanerScheduleWeekly).tag(CleanerSchedule.Frequency.weekly.rawValue)
+            Text(L10n.s.cleanerScheduleOff).tag(CleanerSchedule.Frequency.off.rawValue)
+            Text(L10n.s.cleanerScheduleDaily).tag(CleanerSchedule.Frequency.daily.rawValue)
+            Text(L10n.s.cleanerScheduleWeekly).tag(CleanerSchedule.Frequency.weekly.rawValue)
         }
         .labelsHidden()
         .fixedSize()
@@ -488,7 +486,7 @@ struct CleanerView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 9)
                         Image(systemName: "clock").foregroundStyle(.secondary)
-                        Text(l10n.s.cleanerScheduleTitle)
+                        Text(L10n.s.cleanerScheduleTitle)
                             .font(.system(size: 12, weight: .medium))
                         Spacer()
                         Text(scheduleSummary)
@@ -505,7 +503,7 @@ struct CleanerView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack { frequencyPicker; Spacer() }
                         scheduleDetails
-                        Text(l10n.s.cleanerScheduleCaption)
+                        Text(L10n.s.cleanerScheduleCaption)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -532,13 +530,13 @@ struct CleanerView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "clock").foregroundStyle(.secondary)
-                Text(l10n.s.cleanerScheduleTitle)
+                Text(L10n.s.cleanerScheduleTitle)
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
                 frequencyPicker
             }
             scheduleDetails
-            Text(l10n.s.cleanerScheduleCaption)
+            Text(L10n.s.cleanerScheduleCaption)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -572,15 +570,15 @@ struct CleanerView: View {
                         }
                     }
                 }
-                Toggle(l10n.s.cleanerScheduleNotifyToggle, isOn: $scheduleNotify)
+                Toggle(L10n.s.cleanerScheduleNotifyToggle, isOn: $scheduleNotify)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 11.5))
                 if scheduleNotify, notificationsDenied {
-                    Text(l10n.s.cleanerNotifDenied)
+                    Text(L10n.s.cleanerNotifDenied)
                         .font(.caption2)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(l10n.s.cleanerNotifOpenSettings) {
+                    Button(L10n.s.cleanerNotifOpenSettings) {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
                             NSWorkspace.shared.open(url)
                         }
@@ -588,7 +586,7 @@ struct CleanerView: View {
                     .controlSize(.small)
                 }
                 if let next = scheduler.nextFire {
-                    Text(String(format: l10n.s.cleanerScheduleNextFormat,
+                    Text(String(format: L10n.s.cleanerScheduleNextFormat,
                                 Self.nextRunFormatter.string(from: next)))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -682,10 +680,10 @@ struct CleanerView: View {
     private var lastRunLine: String {
         let ranAt = Self.nextRunFormatter.string(from: Date(timeIntervalSince1970: lastAutoRun))
         let line = lastAutoFreed > 0
-            ? String(format: l10n.s.cleanerScheduleLastFormat, Int64(lastAutoFreed).fileSize)
-            : String(format: l10n.s.cleanerScheduleRanFormat, ranAt)
+            ? String(format: L10n.s.cleanerScheduleLastFormat, Int64(lastAutoFreed).fileSize)
+            : String(format: L10n.s.cleanerScheduleRanFormat, ranAt)
         // A pass that moved nothing still reads as a normal run unless what it left is said.
-        return lastAutoFailed > 0 ? line + " " + l10n.s.uninstallerSomeFailed : line
+        return lastAutoFailed > 0 ? line + " " + L10n.s.uninstallerSomeFailed : line
     }
 
     /// Delayed so a just-fired prompt can be answered first.
@@ -711,7 +709,7 @@ struct CleanerView: View {
                 Text(detail).font(.caption).foregroundStyle(.tertiary)
             }
             if cleaner.phase == .scanning {
-                Button(l10n.s.uninstallerCancel) { cleaner.reset() }
+                Button(L10n.s.uninstallerCancel) { cleaner.reset() }
                     .controlSize(compact ? .small : .large)
             }
             Spacer(minLength: compact ? 24 : 0)
@@ -731,7 +729,7 @@ struct CleanerView: View {
                     Image(systemName: "checkmark.seal")
                         .font(.system(size: 34, weight: .light))
                         .foregroundStyle(.green)
-                    Text(l10n.s.cleanerNothingFound)
+                    Text(L10n.s.cleanerNothingFound)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 24)
@@ -756,16 +754,16 @@ struct CleanerView: View {
 
     @ViewBuilder
     private var resultsGroups: some View {
-        section(l10n.s.cleanerSafeSection, groups: DisplayGroup.allCases.filter(\.isSafe))
-        section(l10n.s.cleanerOptionalSection, groups: DisplayGroup.allCases.filter { !$0.isSafe })
+        section(L10n.s.cleanerSafeSection, groups: DisplayGroup.allCases.filter(\.isSafe))
+        section(L10n.s.cleanerOptionalSection, groups: DisplayGroup.allCases.filter { !$0.isSafe })
     }
 
     private var resultsHeader: some View {
         HStack(spacing: 12) {
             SparkleGlyph(size: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(l10n.s.cleanerName).font(.system(size: 15, weight: .semibold))
-                Text("\(cleaner.totalSize.fileSize) \(l10n.s.uninstallerFoundTitle)")
+                Text(L10n.s.cleanerName).font(.system(size: 15, weight: .semibold))
+                Text("\(cleaner.totalSize.fileSize) \(L10n.s.uninstallerFoundTitle)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -802,12 +800,12 @@ struct CleanerView: View {
         let group_items = items(for: group)
         return DisclosureGroup {
             if group == .leftovers {
-                Text(l10n.s.cleanerLeftoversNote)
+                Text(L10n.s.cleanerLeftoversNote)
                     .font(.caption2)
                     .foregroundStyle(.orange)
             }
             if group == .loginItems {
-                Text(l10n.s.cleanerLoginItemsNote)
+                Text(L10n.s.cleanerLoginItemsNote)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -856,7 +854,7 @@ struct CleanerView: View {
         .padding(.leading, 8)
         .padding(.vertical, 1)
         .contextMenu {
-            Button(l10n.s.cleanerRevealInFinder) {
+            Button(L10n.s.cleanerRevealInFinder) {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
             }
         }
@@ -864,13 +862,13 @@ struct CleanerView: View {
 
     private var resultsFooter: some View {
         HStack {
-            Text(String(format: l10n.s.uninstallerSelectedFormat,
+            Text(String(format: L10n.s.uninstallerSelectedFormat,
                         cleaner.selectedCount, cleaner.items.count))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             Spacer()
-            Button(l10n.s.uninstallerCancel) { cleaner.reset() }
-            Button(String(format: l10n.s.cleanerCleanSizeFormat,
+            Button(L10n.s.uninstallerCancel) { cleaner.reset() }
+            Button(String(format: L10n.s.cleanerCleanSizeFormat,
                           cleaner.selectedSize.fileSize)) {
                 cleaner.cleanSelected(escalate: true)
             }
@@ -889,20 +887,20 @@ struct CleanerView: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: compact ? 40 : 54))
                 .foregroundStyle(.green)
-            Text(l10n.s.uninstallerDoneTitle).font(.system(size: compact ? 17 : 20, weight: .bold))
-            Text(String(format: l10n.s.uninstallerFreedFormat, freed.fileSize))
+            Text(L10n.s.uninstallerDoneTitle).font(.system(size: compact ? 17 : 20, weight: .bold))
+            Text(String(format: L10n.s.uninstallerFreedFormat, freed.fileSize))
                 .font(.system(size: 13)).foregroundStyle(.secondary)
-            Text(l10n.s.cleanerDoneNote)
+            Text(L10n.s.cleanerDoneNote)
                 .font(.caption).foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
             if failed > 0 {
-                Text(l10n.s.uninstallerSomeFailed)
+                Text(L10n.s.uninstallerSomeFailed)
                     .font(.caption).foregroundStyle(.orange)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
-            Button(l10n.s.cleanerAgain) { cleaner.reset() }
+            Button(L10n.s.cleanerAgain) { cleaner.reset() }
                 .controlSize(.large)
                 .padding(.top, 6)
             Spacer(minLength: compact ? 20 : 0)
@@ -937,7 +935,6 @@ struct CleanerView: View {
 
 /// The cleaner hosted inside the menu panel or the quick panel.
 struct PanelCleanerView: View {
-    @ObservedObject private var l10n = L10n.shared
     var onClose: () -> Void
 
     var body: some View {
@@ -945,7 +942,7 @@ struct PanelCleanerView: View {
             HStack(spacing: 8) {
                 Image(systemName: "sparkle")
                     .font(.system(size: 13, weight: .semibold))
-                Text(l10n.s.cleanerName)
+                Text(L10n.s.cleanerName)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button {
@@ -959,7 +956,7 @@ struct PanelCleanerView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(l10n.s.menuClose)
+                .accessibilityLabel(L10n.s.menuClose)
             }
             CleanerView(compact: true)
         }

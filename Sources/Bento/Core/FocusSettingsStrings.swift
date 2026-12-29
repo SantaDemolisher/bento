@@ -17,6 +17,4 @@ struct FocusSettingsStrings {
     let screenTime = "Screen time"
     let retention = "Recording & retention"
     let appLimits = "Daily app limits"
-
-    static func localized(_ language: AppLanguage) -> FocusSettingsStrings { .init() }
 }

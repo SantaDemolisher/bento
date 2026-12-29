@@ -45,7 +45,7 @@ enum MenuBarWorkstreamTests {
                      && MenuBarLayoutSupport.hostedName(.init(identifier: "com.apple.menuextra.TimeMachine", title: "")) == "Time Machine"
                      && MenuBarLayoutSupport.module(forIdentifier: "com.example.wifi") == nil,
                      "an icon's identifier names it in either case")
-        let strings = MenuBarFeatureStrings.english
+        let strings = FeatureStrings.menuBar
         suite.expect(strings.managerDescription(canHide: true).contains("chevron")
                      && !strings.managerDescription(canHide: false).contains("chevron")
                      && !strings.managerDescription(canHide: false).contains("Hide"),

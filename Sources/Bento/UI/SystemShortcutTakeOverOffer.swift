@@ -5,21 +5,20 @@ import SwiftUI
 
 /// Shown instead of refusing a combination macOS uses; the row decides what accepting does.
 struct SystemShortcutTakeOverOffer: View {
-    @ObservedObject private var l10n = L10n.shared
     let shortcut: GlobalShortcut
     let onAccept: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(String(format: l10n.s.shortcutTakeOverOffer, shortcut.displayString))
+            Text(String(format: L10n.s.shortcutTakeOverOffer, shortcut.displayString))
                 .font(.caption)
             HStack {
                 Spacer()
-                Button(l10n.s.shortcutTakeOverDismiss, action: onDismiss)
-                Button(l10n.s.shortcutTakeOverAction, action: onAccept)
+                Button(L10n.s.shortcutTakeOverDismiss, action: onDismiss)
+                Button(L10n.s.shortcutTakeOverAction, action: onAccept)
             }
-            Text(l10n.s.shortcutTakeOverCaption)
+            Text(L10n.s.shortcutTakeOverCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

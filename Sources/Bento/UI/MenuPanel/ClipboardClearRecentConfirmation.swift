@@ -7,10 +7,9 @@ import SwiftUI
 /// unpinned entries it saw, and only those are deleted.
 struct ClipboardClearRecentConfirmation: ViewModifier {
     @Binding var entryIDs: [UUID: Date]?
-    @ObservedObject private var l10n = L10n.shared
 
     func body(content: Content) -> some View {
-        let text = FeatureStrings.clipboard(l10n.language)
+        let text = FeatureStrings.clipboard
         content.alert(String(format: text.clearRecentConfirmFormat, entryIDs?.count ?? 0),
                       isPresented: Binding(get: { entryIDs != nil }, set: { if !$0 { entryIDs = nil } }),
                       presenting: entryIDs) { ids in
