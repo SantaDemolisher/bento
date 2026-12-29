@@ -122,6 +122,17 @@ enum SwitcherActivationTests {
             suite.expect(requests(desktop) == prepared(4, 21) + ["activate 20", "front 4", "press 4"] + focused(4, 21),
                          "a hosted window activates its host before its own process: \(requests(desktop))")
         }
+        desktop { desktop in
+            desktop.addApp(21, "Helper", windows: [4, 5])
+            WindowActivator.activate(item(desktop, 4, host: 20), source: editor)
+            desktop.settle()
+            desktop.frontmost = 21
+            desktop.apps[21]?.focused = 5
+            desktop.clearLog()
+            desktop.advance(by: 1)
+            suite.expect(requests(desktop).contains("front 4"),
+                         "a helper in front with another of its windows still gets a second pass")
+        }
         // Recovery belongs to the app only while it is still in front.
         for (name, frontmost, recovers) in [("another app", 10, false), ("another process of the app", 22, true),
                                             ("nothing", nil, false)] as [(String, pid_t?, Bool)] {

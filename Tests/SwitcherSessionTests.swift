@@ -754,6 +754,9 @@ enum SwitcherSessionTests {
                 rig.tracker.recordSwitch(to: 1, pid: 10, from: 3, focusPID: nil, sourceRequest: nil)
                 rig.inventory.receive(.changed(3))
                 rig.desktop.advance(by: 1)
+                // A scan of another app must not forget which windows are fullscreen.
+                rig.inventory.invalidate(pid: 10)
+                rig.desktop.advance(by: 1)
                 rig.open(.switcherDefault)
                 let browser: CGWindowID = currentOnly ? 4 : 3
                 var visited = [rig.selected]
