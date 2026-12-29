@@ -10,7 +10,6 @@ from pathlib import Path
 import os
 import plistlib
 import re
-import runpy
 import subprocess
 import sys
 
@@ -28,7 +27,7 @@ AREAS = {
     "DockClick": "dock-autohide pointer-input",
     "FocusFollowsMouse": "focus window-layout",
     "MouseAcceleration": "pointer-input",
-    "MouseButtons": "pointer-input",
+    "MouseButtons": "pointer-input linear-scroll",
     "MouseClickDebounce": "pointer-input",
     "MouseExceptions": "pointer-input scroll-speed linear-scroll",
     "MouseNavigation": "pointer-input",
@@ -43,7 +42,7 @@ AREAS = {
     "CameraPreview": "media notch",
     "Cleaner": "cleaner storage",
     "Clipboard": "clipboard transient-paste",
-    "CommandBar": "command-bar launcher-search",
+    "CommandBar": "command-bar launcher-search emoji",
     "DiskImageInstaller": "app-management",
     "Display": "display-restoration speaker-volume software-dimming",
     "DockPreview": "dock-autohide window-layout",
@@ -121,9 +120,10 @@ def feature_suites(file):
 # The release always exercises the updater and the repository contracts, including
 # resource references, the shipped changelog and upstream separation.
 BASELINE = {"repository", "updates"}
-RELEASE_TOOLS = {"Tools/release.sh", "Tools/release_tests.py", "Tests/ReleaseTestSelectionTests.py", "Tests/run_suites.py"}
+RELEASE_TOOLS = {"Tools/release.sh", "Tools/release_tests.py", "Tools/plant_bugs.py",
+                 "Tests/ReleaseTestSelectionTests.py", "Tests/run_suites.py"}
 SHARED = {RUNNER, "Tests/run_suites.py", "Tests/generate_sources.py", "Tests/ChargePolicyAssertions.swift",
-          "Tests/mutation_checks.py", "build.sh", "Package.swift"}
+          "build.sh", "Package.swift"}
 EXTRAS = {
     "Tests/PreferenceCleanupTests.sh": ["Tests/PreferenceCleanupTests.sh"],
     "Tests/DeveloperInstallIsolationTests.sh": ["Tests/DeveloperInstallIsolationTests.sh"],
@@ -169,13 +169,7 @@ def test_index():
                     pending.update(references[path] - seen)
         for name in seen:
             tested_names[name].add(suite)
-
-    # Mutation fixtures explicitly name the production file and the suite that
-    # catches its regression, including dependencies across feature boundaries.
-    mutations = defaultdict(set)
-    for _, suite, path, *_ in runpy.run_path(str(ROOT / "Tests/mutation_checks.py"))["MUTATIONS"]:
-        mutations[path].add(suite)
-    return owners, tested_names, mutations
+    return owners, tested_names
 
 
 def version_only(base, head):
@@ -258,7 +252,7 @@ def changed_paths(base, head):
 def selection(paths, index, fixture_types=None):
     if paths is None:
         return None, "previous release is missing or outside this history"
-    owners, tested_names, mutations = index
+    owners, tested_names = index
     suites = BASELINE.copy()
     for path in paths:
         file = Path(path)
@@ -284,7 +278,6 @@ def selection(paths, index, fixture_types=None):
             suites.add("file-tools")
         else:
             return None, path
-        suites.update(mutations.get(path, ()))
     if "notch" in suites:
         suites.discard("notch-music")  # notch already calls the music suite
     return sorted(suites), None
