@@ -29,6 +29,7 @@ enum UninstallerTrashTests {
 
     static func moveToFixtureTrash(_ item: URL) throws {
         let path = item.resolvingSymlinksInPath().path
+        guard AppleScriptRunner.onConsent == nil else { throw CocoaError(.fileWriteNoPermission) }
         guard path.hasPrefix(fixtureHome.path + "/Library/") || path.hasPrefix(fixtureHome.path + "/Applications/") else {
             throw CocoaError(.fileWriteNoPermission)
         }
@@ -83,9 +84,14 @@ enum UninstallerTrashTests {
         }
     }
     enum AppleScriptRunner {
-        static func consentToAutomate(bundleID: String) -> Bool { preconditionFailure("unexpected Finder removal") }
+        static var onConsent: (() -> Bool)?
+        static var sources: [String] = []
+        static func consentToAutomate(bundleID: String) -> Bool {
+            guard let onConsent else { preconditionFailure("unexpected Finder removal") }
+            return onConsent()
+        }
         static func literal(_ value: String) -> String { value }
-        static func run(_ source: String) -> Bool { false }
+        static func run(_ source: String) -> Bool { sources.append(source); return false }
     }
     final class CommandBarService {
         static let shared = CommandBarService()
@@ -162,6 +168,7 @@ enum UninstallerTrashTests {
             workspace.frontmostApplication = nil
             workspace.runningApplications = []
             NSRunningApplication.onQuit = nil
+            AppleScriptRunner.onConsent = nil
             fixtureGroups = [:]
             fixtureSpotlightPaths = []
             afterMovingApp = nil
@@ -386,6 +393,31 @@ enum UninstallerTrashTests {
             }
             workspace.runningApplications = []
             NSRunningApplication.onQuit = nil
+            afterMovingApp = nil
+            for (allowed, updated) in [(true, false), (false, false), (true, true)] {
+                model.reset()
+                _ = model.select(appURL: original)
+                DispatchQueue.drain()
+                brew.callback?(.success(nil))
+                model.setAllIncluded(true)
+                let old = home.appendingPathComponent("Old Editor.app", isDirectory: true)
+                AppleScriptRunner.sources = []
+                AppleScriptRunner.onConsent = {
+                    // An updater puts a new version in place while the question is on screen.
+                    if updated, (try? fm.moveItem(at: original, to: old)) != nil { try? writeBundle(at: original, id: id) }
+                    return allowed
+                }
+                model.removeSelected()
+                DispatchQueue.drain()
+                let sent = AppleScriptRunner.sources.joined()
+                suite.expect(sent.contains(original.path) == (allowed && !updated) && (allowed && !updated || sent.isEmpty),
+                             "Finder is sent only files that are still the reviewed ones once it may be asked (allowed: \(allowed), updated: \(updated))")
+                if updated {
+                    try fm.removeItem(at: original)
+                    try fm.moveItem(at: old, to: original)
+                }
+            }
+            AppleScriptRunner.onConsent = nil
             for reinstall in [true, false] {
                 model.reset()
                 _ = model.select(appURL: original)
