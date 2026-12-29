@@ -21,8 +21,10 @@ struct DictationMachine {
     var microphone: () -> Permissions.MicrophonePermissionState
     var askMicrophone: () -> Void
     var isMuted: () -> Bool
+    /// Cleaning Mode or a shortcut being recorded: the keys that end a dictation don't arrive.
+    var keyboardTaken: () -> Bool
     var model: (String) async -> DictationModelState
-    var ear: (String) -> DictationHearing
+    var ear: (String, AVAudioFormat) -> DictationHearing
     var startMicrophone: (AVAudioFormat, DictationHearing, @escaping (DictationMicrophoneEvent) -> Void) -> Void
     var stopMicrophone: () -> Void
     var paste: (String, _ allowed: @escaping () -> Bool, _ done: @escaping (Bool) -> Void) -> Void
@@ -68,12 +70,13 @@ extension DictationMachine {
             },
             askMicrophone: { Permissions.shared.requestMicrophone() },
             isMuted: { AppFeature.micMute.isAvailable && MicMuteService.shared.isMuted },
+            keyboardTaken: { ShortcutCapture.isCapturing || CleaningModeManager.shared.isActive },
             model: { language in
                 if #available(macOS 26.0, *) { return await DictationModel.look(language) }
                 return .unsupportedMac
             },
-            ear: { language in
-                if #available(macOS 26.0, *) { return DictationRecognizer(language: language) }
+            ear: { language, format in
+                if #available(macOS 26.0, *) { return DictationRecognizer(language: language, format: format) }
                 fatalError("Dictation is off before macOS 26")
             },
             startMicrophone: { format, ear, changed in

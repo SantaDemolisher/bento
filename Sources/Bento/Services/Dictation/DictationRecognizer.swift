@@ -16,8 +16,9 @@ protocol DictationHearing: AnyObject {
     func cancel()
 }
 
-/// Apple's on-device speech model. macOS reports "supported" for a model it has and for one it lacks alike, and
-/// an analyzer starts without one, so only the installed list decides. Nothing downloads without a click.
+/// Apple's on-device speech model. macOS reports "supported" for a model it has and for one it lacks alike, so only
+/// the installed list decides. An analyzer started without its model makes macOS fetch it, hundreds of megabytes nobody
+/// clicked for, so none starts before `isInstalled` says yes.
 @available(macOS 26.0, *)
 enum DictationModel {
     static var runsHere: Bool { SpeechTranscriber.isAvailable }
@@ -25,7 +26,7 @@ enum DictationModel {
     static func look(_ language: String) async -> DictationModelState {
         guard runsHere else { return .unsupportedMac }
         guard let locale = await locale(language) else { return .unsupportedLanguage }
-        guard await SpeechTranscriber.installedLocales.contains(where: { $0.identifier == locale.identifier }) else { return .missing }
+        guard await isInstalled(locale) else { return .missing }
         // An app may hold on to a few languages, so the last choice gives its place back.
         for held in await AssetInventory.reservedLocales where held.identifier != locale.identifier {
             await AssetInventory.release(reservedLocale: held)
@@ -54,22 +55,29 @@ enum DictationModel {
         await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language))
     }
 
+    static func isInstalled(_ locale: Locale) async -> Bool {
+        await SpeechTranscriber.installedLocales.contains { $0.identifier == locale.identifier }
+    }
+
     static func module(_ locale: Locale) -> SpeechTranscriber { SpeechTranscriber(locale: locale, preset: .transcription) }
 }
 
 @available(macOS 26.0, *)
 final class DictationRecognizer: DictationHearing, @unchecked Sendable {
-    private enum Failure: Error { case language }
+    private enum Failure: Error { case language, format }
     private let feed: AsyncStream<AnalyzerInput>.Continuation
-    private let heard = OSAllocatedUnfairLock(initialState: false)
+    private let format: AVAudioFormat
+    /// Nil before the first sound, false once some of it came in another format: that would end the whole app.
+    private let fits = OSAllocatedUnfairLock<Bool?>(initialState: nil)
     private let work: Task<(SpeechAnalyzer, Task<String, Error>), Error>
 
     /// Sound heard while the model wakes up waits in the stream, so no word is lost to it.
-    init(language: String) {
+    init(language: String, format: AVAudioFormat) {
+        self.format = format
         let (input, feed) = AsyncStream<AnalyzerInput>.makeStream()
         self.feed = feed
         work = Task.detached(priority: .userInitiated) {
-            guard let locale = await DictationModel.locale(language) else { throw Failure.language }
+            guard let locale = await DictationModel.locale(language), await DictationModel.isInstalled(locale) else { throw Failure.language }
             let module = DictationModel.module(locale), analyzer = SpeechAnalyzer(modules: [module])
             let text = Task {
                 var text = ""
@@ -88,14 +96,17 @@ final class DictationRecognizer: DictationHearing, @unchecked Sendable {
         buffer.frameLength = buffer.frameCapacity
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(sample.numSamples),
                                                            into: buffer.mutableAudioBufferList) == noErr else { return }
-        heard.withLock { $0 = true }
-        feed.yield(AnalyzerInput(buffer: buffer))
+        let sound = buffer.format, fitting = sound.sampleRate == format.sampleRate && sound.commonFormat == format.commonFormat
+            && sound.channelCount == format.channelCount
+        fits.withLock { $0 = $0 != false && fitting }
+        if fitting { feed.yield(AnalyzerInput(buffer: buffer)) }
     }
 
     func finish() async throws -> String {
         feed.finish()
         // Without any sound the analyzer never answers.
-        guard heard.withLock({ $0 }) else { cancel(); return "" }
+        guard let fitting = fits.withLock({ $0 }) else { cancel(); return "" }
+        guard fitting else { cancel(); throw Failure.format }
         let (analyzer, text) = try await work.value
         try await analyzer.finalizeAndFinishThroughEndOfInput()
         return try await text.value

@@ -26,6 +26,7 @@ final class DictationDisplay: ObservableObject {
         // The microphone is off by now, so its mark goes too.
         case .writing: live(0, text.writing, "character.cursor.ibeam", first: !wasLive)
         case .inserted: brief("checkmark", text.inserted)
+        case .unsure: action("character.cursor.ibeam", text.unsure, text.copyText) { DictationService.shared.copyLast() }
         case .nothing: brief("waveform.slash", text.nothing)
         case .hidden: NotchService.shared.retractMicrophoneNotice(); QuickToolHUD.hideDictation()
         case .copied(let reason): full("doc.on.doc", reason)

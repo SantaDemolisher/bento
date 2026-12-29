@@ -13,13 +13,14 @@ struct DictationStrings {
     let finish = "Finish Dictation"
     let copyLast = "Copy Last Dictation"
     let commandHint = "Talk, and Bento types it"
-    let caption = "Hold the shortcut while you talk, or press it twice to keep listening. Esc cancels. Speech becomes text on this Mac, and only the last result is kept, until Bento quits."
+    let caption = "Hold the shortcut while you talk, or press it twice to keep listening for up to ten minutes. Esc cancels. Speech becomes text on this Mac, and only the last result is kept, until Bento quits."
     let shortcut = "Dictation Shortcut"
 
     let listening = "Listening"
     func locked(_ shortcut: String) -> String { "\(shortcut) to finish" }
     let writing = "Writing"
     let inserted = "Inserted"
+    let unsure = "Typed. If it isn’t there, copy it."
     let nothing = "Didn’t catch that"
     let holdHint = "Hold the shortcut while you talk, or press it twice to keep listening."
 
@@ -27,11 +28,15 @@ struct DictationStrings {
     let copiedMoved = "Copied, because you moved to another window."
     let copiedNoField = "Copied, because no text field was selected."
     let copiedNoAccess = "Copied. To have Bento type it, allow Accessibility in System Settings."
+    let copiedAgain = "Copied, because you started again before it was typed."
     let copiedNoPaste = "Copied, because it couldn’t be typed here."
 
     let stoppedSecure = "Dictation stopped, because macOS is protecting what is typed."
     let stoppedSession = "Dictation stopped with the screen."
     let stoppedMicrophone = "Dictation stopped, because the microphone went away."
+    let stoppedMuted = "Dictation stopped, because the microphone was muted."
+    let stoppedKeyboard = "Dictation stopped, because Bento is using the keyboard for something else."
+    let stoppedLong = "Dictation stopped after ten minutes."
     let copyText = "Copy Text"
 
     let secure = "macOS is protecting what is typed right now, often for a password, so dictation can’t start."
@@ -59,5 +64,5 @@ struct DictationStrings {
     let removeFillers = "Leave out “um” and “uh”"
     let removeFillersHint = "In English only. Code editors and terminals get every word."
     let words = "Names and Terms"
-    let wordsHint = "One per line, spelled as you want it: useState also catches “use state”. If Apple writes something else, put that first: super base = Supabase."
+    let wordsHint = "One per line, spelled as you want it: useState also catches “use state”. If Apple writes something else, or a term has a symbol like + or #, put what Apple writes first: super base = Supabase."
 }
