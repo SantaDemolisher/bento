@@ -77,9 +77,7 @@ struct FocusSessionControls: View {
     }
 
     @ViewBuilder private var startButtons: some View {
-        Button { service.start(pomodoro: false) } label: {
-            Label("Start Focus", systemImage: "play.fill")
-        }
+        Button("Start Focus", systemImage: "play.fill") { service.start(pomodoro: false) }
         .buttonStyle(.borderedProminent)
         .tint(.indigo)
         Button("Pomodoro") { service.start(pomodoro: true) }

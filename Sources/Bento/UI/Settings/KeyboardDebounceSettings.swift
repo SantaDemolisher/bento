@@ -54,7 +54,7 @@ struct KeyboardDebounceSettings: View {
                         stepper(Binding(get: { window }, set: { setWindow($0, for: keyCode) })) {
                             milliseconds(window)
                         }
-                        Button { setWindow(nil, for: keyCode) } label: { Image(systemName: "trash") }
+                        SymbolButton("trash") { setWindow(nil, for: keyCode) }
                             .buttonStyle(.borderless)
                             .help("Remove key")
                     }

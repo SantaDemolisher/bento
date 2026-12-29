@@ -528,11 +528,9 @@ private struct NotchAppFader: View {
                 }
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .leading) {
-                    Button { mixer.setVolume(1, for: app) } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .typeset(12, .semibold, boosting ? Color.orange : Color.secondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
+                    SymbolButton("arrow.counterclockwise", 12, .semibold, boosting ? Color.orange : Color.secondary,
+                                 box: 28, hit: .box) {
+                        mixer.setVolume(1, for: app)
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 5))
                     .opacity(percent == 100 ? 0 : 1)
@@ -541,11 +539,9 @@ private struct NotchAppFader: View {
                     .accessibilityLabel(L10n.s.mixerResetTooltip)
                 }
                 .overlay(alignment: .trailing) {
-                    Button { mixer.toggleMute(app) } label: {
-                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .typeset(12, .medium, muted ? Color.red : Color.secondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
+                    SymbolButton(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", 12, .medium,
+                                 muted ? Color.red : Color.secondary, box: 28, hit: .box) {
+                        mixer.toggleMute(app)
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 5))
                     .accessibilityLabel(muted ? L10n.s.actionUnmute : L10n.s.actionMute)
@@ -610,9 +606,9 @@ private struct NotchAppFader: View {
             Button(action: togglePin) {
                 Label(isPinned ? strings.unpin : strings.pinFirst, systemImage: isPinned ? "pin.slash" : "pin")
             }
-            Button { moveBack?() } label: { Label(strings.moveLeft, systemImage: "arrow.left") }
+            Button(strings.moveLeft, systemImage: "arrow.left") { moveBack?() }
                 .disabled(moveBack == nil)
-            Button { moveForward?() } label: { Label(strings.moveRight, systemImage: "arrow.right") }
+            Button(strings.moveRight, systemImage: "arrow.right") { moveForward?() }
                 .disabled(moveForward == nil)
         }
         if app.supportsVolumeOverride {

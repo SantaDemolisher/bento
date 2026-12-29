@@ -74,11 +74,7 @@ struct AppPickerView: View {
                 .font(.system(size: compact ? 12 : 16, weight: .semibold))
             Spacer()
             if canBrowseApplications {
-                Button {
-                    isBrowsingApplications = true
-                } label: {
-                    Label(L10n.s.uninstallerChoose, systemImage: "folder")
-                }
+                Button(L10n.s.uninstallerChoose, systemImage: "folder") { isBrowsingApplications = true }
                 .controlSize(compact ? .small : .regular)
             }
             Button(L10n.s.uninstallerCancel, action: onCancel)

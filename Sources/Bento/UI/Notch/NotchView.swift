@@ -437,10 +437,8 @@ struct NotchView: View {
                 Label(service.showingSections ? L10n.s.obBack : text.sectionsTitle, systemImage: "square.grid.2x2")
             }
         }
-        Button {
+        Button(service.pinned ? text.unpin : text.pin, systemImage: service.pinned ? "pin.slash" : "pin") {
             service.pinned.toggle()
-        } label: {
-            Label(service.pinned ? text.unpin : text.pin, systemImage: service.pinned ? "pin.slash" : "pin")
         }
         Button(action: service.openSettings) {
             Label(L10n.s.menuSettings, systemImage: "gearshape")
@@ -840,9 +838,8 @@ struct NotchActivityPicker: View {
             if !combinations.isEmpty {
                 Menu {
                     ForEach(combinations) { pair in
-                        Button { combine(pair) } label: {
-                            Label(pair.title,
-                                  systemImage: combination == pair ? "checkmark" : pair.companion.symbol)
+                        Button(pair.title, systemImage: combination == pair ? "checkmark" : pair.companion.symbol) {
+                            combine(pair)
                         }
                     }
                 } label: {

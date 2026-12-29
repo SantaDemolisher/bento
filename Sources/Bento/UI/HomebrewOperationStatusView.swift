@@ -156,11 +156,7 @@ private struct HomebrewOperationStatusView: View {
                     Button("Open terminal") {
                         onOpenTerminal()
                     }
-                    Button {
-                        copy(terminalFallbackCommand)
-                    } label: {
-                        Label(L10n.s.menuCopy, systemImage: "doc.on.doc")
-                    }
+                    Button(L10n.s.menuCopy, systemImage: "doc.on.doc") { copy(terminalFallbackCommand) }
                 }
                 .controlSize(.small)
             }
@@ -168,12 +164,9 @@ private struct HomebrewOperationStatusView: View {
     }
 
     private var detailsToggle: some View {
-        Button {
+        LabelButton(showDetails ? "Hide details" : "Show details", showDetails ? "chevron.up" : "chevron.down",
+                    compact ? 10 : 11, .medium) {
             showDetails.toggle()
-        } label: {
-            Label(showDetails ? "Hide details" : "Show details",
-                  systemImage: showDetails ? "chevron.up" : "chevron.down")
-                .font(.system(size: compact ? 10 : 11, weight: .medium))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
@@ -186,11 +179,7 @@ private struct HomebrewOperationStatusView: View {
                 Text("Technical details")
                     .typeset(compact ? 9.5 : 11, .semibold, .tertiary)
                 Spacer(minLength: 0)
-                Button {
-                    copy(log)
-                } label: {
-                    Label(L10n.s.menuCopy, systemImage: "doc.on.doc")
-                }
+                Button(L10n.s.menuCopy, systemImage: "doc.on.doc") { copy(log) }
                 .controlSize(.mini)
                 .disabled(log.isEmpty)
             }

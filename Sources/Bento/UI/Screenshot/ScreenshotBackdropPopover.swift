@@ -259,11 +259,7 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
                     well(components: solidComponents, index: 0)
                 }
 
-                Button {
-                    model.saveCurrentBackdropAsPreset()
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                }
+                SymbolButton("plus.circle.fill") { model.saveCurrentBackdropAsPreset() }
                 .buttonStyle(.borderless)
                 .disabled(!canSavePreset)
                 .screenshotSafeHelp(strings.backdropSavePreset)

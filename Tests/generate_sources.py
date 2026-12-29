@@ -1004,7 +1004,7 @@ def main():
           + "extension DockPreviewPositionTests.Service {\n"
           + "".join(re.sub("(override file|)private func", "func", declaration(dock, prefix, scope="final class DockPreviewService:"),
                            count=1)
-                    for prefix in ["    private func handleMouseMoved(",
+                    for prefix in ["    private func handleMouseMoved(", "    private func handleMouseDown(",
                                    "    private func currentZone(",
                                    "    private func showPanel(",
                                    "    override fileprivate func resizePanel()"])

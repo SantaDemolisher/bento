@@ -143,14 +143,7 @@ struct ScratchpadView: View {
                 }
             }
 
-            Button {
-                service.createPad(defaultName: text.pageTitle)
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-            }
+            SymbolButton("plus", 12, .semibold, box: 22, hit: .box) { service.createPad(defaultName: text.pageTitle) }
             .buttonStyle(.plain)
             .disabled(!service.canCreatePad)
             .help(service.canCreatePad
@@ -189,11 +182,8 @@ struct ScratchpadView: View {
             .accessibilityLabel(text.padActions)
 
             if host == .dropdown {
-                Button { ScratchpadStatusController.shared.openFloating() } label: {
-                    Image(systemName: "arrow.up.forward.square")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+                SymbolButton("arrow.up.forward.square", 12.5, .medium, box: 22, hit: .box) {
+                    ScratchpadStatusController.shared.openFloating()
                 }
                 .buttonStyle(.plain)
                 .help("Open as Floating Pad")
@@ -220,14 +210,7 @@ struct ScratchpadView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if showClose {
-                    Button {
-                        requestClose(pad)
-                    } label: {
-                        Image(systemName: "xmark")
-                            .typeset(8, .semibold, Color.secondary)
-                            .frame(width: 14, height: 14)
-                            .contentShape(Rectangle())
-                    }
+                    SymbolButton("xmark", 8, .semibold, Color.secondary, box: 14, hit: .box) { requestClose(pad) }
                     .buttonStyle(.plain)
                     .help(text.closePad)
                     .accessibilityLabel(text.closePad)
@@ -342,26 +325,14 @@ struct ScratchpadView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .overlay(ScratchpadDragHandle())
-            Button {
+            SymbolButton(service.isPinned ? "pin.fill" : "pin", 12, .semibold, box: 22, hit: .box) {
                 service.togglePin()
-            } label: {
-                Image(systemName: service.isPinned ? "pin.fill" : "pin")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(service.isPinned ? Color.accentColor : Color.secondary)
             .help(service.isPinned ? text.closeOnClickOutside : text.keepOpen)
             .accessibilityLabel(service.isPinned ? text.closeOnClickOutside : text.keepOpen)
-            Button {
-                ScratchpadService.shared.hide()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .typeset(14, .secondary)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-            }
+            SymbolButton("xmark.circle.fill", 14, .secondary, box: 22, hit: .box) { ScratchpadService.shared.hide() }
             .buttonStyle(.plain)
             .help(L10n.s.menuClose)
             .accessibilityLabel(L10n.s.menuClose)

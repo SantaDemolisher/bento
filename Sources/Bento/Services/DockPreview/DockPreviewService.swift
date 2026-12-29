@@ -78,9 +78,9 @@ class DockPreviewWindows: ObservableObject {
             closeWindow: {
                 WindowActivator.closeWindowIncludingHiddenState(item) { [weak self] didClose in
                     guard didClose, let self else { return }
-                    if self.selectedWindowID == windowID {
-                        self.selectedWindowID = nil
-                    }
+                    // The app can still ask about unsaved changes, so a pinned
+                    // preview keeps its place until the window is gone.
+                    if !self.isPinned, self.selectedWindowID == windowID { self.selectedWindowID = nil }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
                         self?.finishClosing(item, windowID: windowID, attempt: 0)
                     }
@@ -109,7 +109,7 @@ class DockPreviewWindows: ObservableObject {
         let remaining = Set(state.remainingWindowIDs)
         windows = windows.filter { $0.windowID.map(remaining.contains) == true }
         previews = previews.filter { remaining.contains($0.key) }
-        selectedWindowID = state.selectedWindowID
+        selectedWindowID = isPinned && selectedWindowID == windowID ? windows.first?.windowID : state.selectedWindowID
         if state.shouldEndSession {
             closePreviewPanel()
         } else {
@@ -1334,7 +1334,6 @@ final class DockPreviewPinnedPanel: DockPreviewWindows, Identifiable {
     }
 
     override fileprivate func resizePanel() {
-        if selectedWindowID == nil { selectedWindowID = windows.first?.windowID }
         guard let panel else { return }
         let size = DockPreviewSupport.panelSize(itemCount: windows.count,
                                                 screenVisibleFrame: visibleFrameForScreen(containing: panel.frame),

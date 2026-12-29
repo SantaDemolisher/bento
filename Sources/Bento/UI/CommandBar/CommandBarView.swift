@@ -290,12 +290,7 @@ struct CommandBarView: View {
             .accessibilityLabel(text.pageTitle)
             if service.isCompactHome { compactHints }
             if !service.query.isEmpty {
-                Button {
-                    service.query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .typeset(13, .tertiary)
-                }
+                SymbolButton("xmark.circle.fill", 13, .tertiary) { service.query = "" }
                 .buttonStyle(.plain)
             }
         }

@@ -188,16 +188,14 @@ struct RadialMenuSettings: View {
             .help("Add profile")
             .disabled(!enabled)
 
-            Button {
+            SymbolButton("plus.square.on.square") {
                 add(selectedProfile.duplicate(named: "\(selectedProfile.displayName(text)) 2"))
-            } label: {
-                Image(systemName: "plus.square.on.square")
             }
             .buttonStyle(.borderless)
             .help("Duplicate profile")
             .disabled(!enabled)
 
-            Button { confirmingDeletion = selectedProfile } label: { Image(systemName: "trash") }
+            SymbolButton("trash") { confirmingDeletion = selectedProfile }
             .buttonStyle(.borderless)
             .help(text.deleteProfileButton)
             .disabled(!enabled || profiles.count <= 1)

@@ -19,9 +19,9 @@ struct ScreenRecordingCaptureSettings: View {
     var body: some View {
         let isRecording = service.isRecording
         Section(text.pageTitle) {
-            Button { service.toggle() } label: {
-                Label(isRecording ? text.stopButton : text.startButton,
-                      systemImage: isRecording ? "stop.circle" : "record.circle")
+            Button(isRecording ? text.stopButton : text.startButton,
+                   systemImage: isRecording ? "stop.circle" : "record.circle") {
+                service.toggle()
             }
             Text(isRecording ? RecorderSupport.elapsedLabel(seconds: service.elapsedSeconds) : text.panelCaption)
                 .captionStyle()

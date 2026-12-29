@@ -196,9 +196,7 @@ private struct FocusAppLimits: View {
                         get: { service.configuration.dailyLimitMinutes[id, default: 30] },
                         set: { minutes in service.update { $0.dailyLimitMinutes[id] = minutes } }
                     ), in: 1...1440).fixedSize()
-                    Button {
-                        service.update { $0.dailyLimitMinutes.removeValue(forKey: id) }
-                    } label: { Image(systemName: "minus.circle") }
+                    SymbolButton("minus.circle") { service.update { $0.dailyLimitMinutes.removeValue(forKey: id) } }
                         .buttonStyle(.borderless).accessibilityLabel("Remove limit for \(name)")
                 }
             }

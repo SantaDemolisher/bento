@@ -290,12 +290,10 @@ struct WhatsAppDownloadsSettings: View {
                     .controlSize(.small)
                     .disabled(organizer.isBusy)
                 }
-                Button {
+                SymbolButton("arrow.forward.circle") {
                     if let url = WhatsAppDownloadOrganizer.destinationURL() {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
-                } label: {
-                    Image(systemName: "arrow.forward.circle")
                 }
                 .buttonStyle(.borderless)
                 .help(L10n.s.cleanerRevealInFinder)

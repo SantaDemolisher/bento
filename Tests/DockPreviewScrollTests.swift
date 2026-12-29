@@ -76,14 +76,13 @@ enum DockPreviewScrollTests {
         let dockPreviewNextWindow = "Next window"
     }
     static var buttonActions: [String: () -> Void] = [:]
-    struct Button<Label: View>: View {
+    struct SymbolButton: View {
         let action: () -> Void
-        let label: Label
-        init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        init(_ symbol: String, _ size: CGFloat, _ weight: Font.Weight, box: CGFloat? = nil,
+             width: CGFloat? = nil, height: CGFloat? = nil, action: @escaping () -> Void) {
             self.action = action
-            self.label = label()
         }
-        var body: some View { label }
+        var body: some View { Color.clear }
         func help(_ title: String) -> Self {
             buttonActions[title] = action
             return self

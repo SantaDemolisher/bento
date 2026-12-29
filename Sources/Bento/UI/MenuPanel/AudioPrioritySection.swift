@@ -193,14 +193,7 @@ private struct PriorityDeviceList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if !available {
-                Button {
-                    onRemove(uid)
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .typeset(11, .semibold, .secondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
+                SymbolButton("xmark.circle.fill", 11, .semibold, .secondary, box: 22, hit: .box) { onRemove(uid) }
                 .buttonStyle(.plain)
                 .help(L10n.s.audioPriorityRemove)
                 .accessibilityLabel(L10n.s.audioPriorityRemove)

@@ -151,9 +151,7 @@ struct HomebrewSettings: View {
     }
 
     private var refreshButton: some View {
-        Button { homebrew.refreshInstalled() } label: {
-            Image(systemName: "arrow.clockwise")
-        }
+        SymbolButton("arrow.clockwise") { homebrew.refreshInstalled() }
         .fixedSize()
         .help(L10n.s.homebrewRefresh)
         .disabled(homebrew.isBusy)
@@ -271,17 +269,13 @@ struct HomebrewSettings: View {
                         let dependencies = folded.dependencies[package.id] ?? []
                         let isExpanded = expandedPackageIDs.contains(package.id)
                         HStack(spacing: 2) {
-                            Button {
+                            SymbolButton(isExpanded ? "chevron.down" : "chevron.right", 9, .semibold, .secondary,
+                                         width: 12, height: 20, hit: .box) {
                                 if isExpanded {
                                     expandedPackageIDs.remove(package.id)
                                 } else {
                                     expandedPackageIDs.insert(package.id)
                                 }
-                            } label: {
-                                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .typeset(9, .semibold, .secondary)
-                                    .frame(width: 12, height: 20)
-                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .opacity(dependencies.isEmpty ? 0 : 1)
@@ -414,13 +408,8 @@ struct HomebrewSettings: View {
     }
 
     private func updateButton(_ package: HomebrewPackage, update: HomebrewPackageUpdate) -> some View {
-        Button {
+        SymbolButton("arrow.up.circle.fill", 13, .semibold, .orange, width: 22, height: 20, hit: .box) {
             pendingAction = HomebrewPendingAction(action: .upgrade, package: package)
-        } label: {
-            Image(systemName: "arrow.up.circle.fill")
-                .typeset(13, .semibold, .orange)
-                .frame(width: 22, height: 20)
-                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(homebrew.isBusy)

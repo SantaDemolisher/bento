@@ -119,7 +119,7 @@ struct EventAlertView: View {
             Button(text.snooze, action: snooze).buttonStyle(EventAlertButtonStyle(prominent: false))
             Button(text.dismiss, action: dismiss).buttonStyle(EventAlertButtonStyle(prominent: call == nil))
             if let call {
-                Button { join(call) } label: { Label(text.join, systemImage: "video.fill") }
+                Button(text.join, systemImage: "video.fill") { join(call) }
                     .buttonStyle(EventAlertButtonStyle(prominent: true))
             }
         }

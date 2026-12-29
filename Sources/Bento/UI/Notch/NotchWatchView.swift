@@ -205,8 +205,8 @@ private struct NotchWatchRuleRow: View {
                 Text("Tell me").font(.caption).foregroundStyle(.secondary)
                 Menu {
                     ForEach(NotchWatchCondition.allCases) { condition in
-                        Button { watch.setCondition(condition) } label: {
-                            Label(text.condition(condition), systemImage: condition.symbol)
+                        Button(text.condition(condition), systemImage: condition.symbol) {
+                            watch.setCondition(condition)
                         }
                     }
                 } label: {

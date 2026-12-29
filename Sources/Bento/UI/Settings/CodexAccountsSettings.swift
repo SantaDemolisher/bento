@@ -38,7 +38,7 @@ struct CodexAccountsSettings: View {
                         Text(profile.directory).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             .truncationMode(.middle).help(profile.directory)
                     }
-                    Button { save(profiles.filter { $0.id != profile.id }) } label: { Image(systemName: "minus.circle") }
+                    SymbolButton("minus.circle") { save(profiles.filter { $0.id != profile.id }) }
                         .buttonStyle(.plain).help(text.remove).accessibilityLabel(text.remove)
                 }
             }

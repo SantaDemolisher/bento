@@ -44,6 +44,8 @@ enum DockPreviewPositionTests {
         var windows = [1, 2, 3]
         var pendingHover: DockHit?
         var pendingHide = false
+        var ended = false
+        func endSession() { ended = true }
         var lastAXMousePoint: CGPoint?
         var lastAppKitMousePoint: CGPoint?
         var screenVisibleFrame = CGRect.zero
@@ -135,6 +137,14 @@ enum DockPreviewPositionTests {
                 service.handleMouseMoved(CGPoint(x: resizedFrame.midX, y: resizedFrame.midY))
                 suite.expect(!service.pendingHide,
                              "returning to a stationary preview cancels dismissal")
+
+                service.pendingHide = true
+                service.pendingHover = hit
+                service.handleMouseDown(CGPoint(x: resizedFrame.midX, y: resizedFrame.midY))
+                suite.expect(!service.ended && !service.pendingHide && service.pendingHover == nil,
+                             "a click inside the preview keeps it open")
+                service.handleMouseDown(CGPoint(x: screen.midX, y: screen.maxY))
+                suite.expect(service.ended, "a click outside the preview closes it")
             }
         }
     }

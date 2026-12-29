@@ -175,24 +175,12 @@ private struct DockPreviewPanelContent: View {
             windowNavigationButtons(proxy: proxy)
             // Both belong to the pinned panel alone.
             if isPinned {
-                Button {
-                    onTogglePinned()
-                } label: {
-                    Image(systemName: "pin.slash.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 22, height: 20)
-                }
+                SymbolButton("pin.slash.fill", 12, .semibold, width: 22, height: 20) { onTogglePinned() }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
                 .help(L10n.s.dockPreviewUnpinPanel)
                 .accessibilityLabel(L10n.s.dockPreviewUnpinPanel)
-                Button {
-                    onClosePanel()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 20, height: 20)
-                }
+                SymbolButton("xmark", 11, .bold, box: 20) { onClosePanel() }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.secondary)
                 .help(L10n.s.dockPreviewClosePanel)
@@ -260,23 +248,13 @@ private struct DockPreviewPanelContent: View {
     private func windowNavigationButtons(proxy: ScrollViewProxy) -> some View {
         if windows.count > 1 {
             HStack(spacing: 1) {
-                Button {
+                SymbolButton("chevron.left", 11, .semibold, box: 18) {
                     revealSelection(onSelectPrevious(), proxy: proxy)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 18, height: 18)
                 }
                 .help(L10n.s.dockPreviewPreviousWindow)
                 .accessibilityLabel(L10n.s.dockPreviewPreviousWindow)
 
-                Button {
-                    revealSelection(onSelectNext(), proxy: proxy)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 18, height: 18)
-                }
+                SymbolButton("chevron.right", 11, .semibold, box: 18) { revealSelection(onSelectNext(), proxy: proxy) }
                 .help(L10n.s.dockPreviewNextWindow)
                 .accessibilityLabel(L10n.s.dockPreviewNextWindow)
             }
@@ -443,32 +421,20 @@ private struct DockPreviewCard: View {
 
     @ViewBuilder
     private var cardContextMenu: some View {
-        Button {
-            onCommit()
-        } label: {
-            Label("Open window", systemImage: "macwindow")
-        }
+        Button("Open window", systemImage: "macwindow") { onCommit() }
         if !window.isFullscreen {
-            Button {
+            Button(window.isMinimized ? L10n.s.dockPreviewRestoreWindow : L10n.s.dockPreviewMinimizeWindow,
+                   systemImage: window.isMinimized ? "plus.rectangle" : "minus.rectangle") {
                 onToggleMinimized()
-            } label: {
-                Label(window.isMinimized ? L10n.s.dockPreviewRestoreWindow : L10n.s.dockPreviewMinimizeWindow,
-                      systemImage: window.isMinimized ? "plus.rectangle" : "minus.rectangle")
             }
         }
         Divider()
-        Button {
+        Button(isPanelPinned ? L10n.s.dockPreviewUnpinPanel : "Pin preview",
+               systemImage: isPanelPinned ? "pin.slash" : "pin") {
             onTogglePinned()
-        } label: {
-            Label(isPanelPinned ? L10n.s.dockPreviewUnpinPanel : "Pin preview",
-                  systemImage: isPanelPinned ? "pin.slash" : "pin")
         }
         Divider()
-        Button(role: .destructive) {
-            onClose()
-        } label: {
-            Label(closeActionTitle, systemImage: "xmark.circle")
-        }
+        Button(closeActionTitle, systemImage: "xmark.circle", role: .destructive) { onClose() }
     }
 
     /// The title and the two window controls, side by side under the picture.

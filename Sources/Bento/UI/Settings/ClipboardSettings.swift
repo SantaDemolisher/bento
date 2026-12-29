@@ -91,9 +91,7 @@ struct ClipboardSettings: View {
                          [(text.historyLayoutList, .list), (text.historyLayoutCards, .cards)])
                 .pickerStyle(.segmented)
             SettingsToggle("Show source app icons in list view", DefaultsKey.clipboardHistoryShowSourceAppIcons)
-            Button { history.showHistoryWindow() } label: {
-                Label(text.shortcut, systemImage: "doc.on.clipboard")
-            }
+            Button(text.shortcut, systemImage: "doc.on.clipboard") { history.showHistoryWindow() }
             .disabled(history.entries.isEmpty)
         }
     }

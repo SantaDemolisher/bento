@@ -18,11 +18,7 @@ struct FanControlCurveEditor: View {
             }
 
             if let candidate = nextCurve {
-                Button {
-                    curves.append(candidate)
-                } label: {
-                    Label("Add sensor", systemImage: "plus.circle")
-                }
+                Button("Add sensor", systemImage: "plus.circle") { curves.append(candidate) }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
                 .disabled(disabled)
@@ -77,11 +73,7 @@ struct FanControlCurveEditor: View {
                 }
 
                 if curves.count > 1 {
-                    Button {
-                        curves.remove(at: curveIndex)
-                    } label: {
-                        Image(systemName: "minus.circle")
-                    }
+                    SymbolButton("minus.circle") { curves.remove(at: curveIndex) }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help(strings.removeSensor)
@@ -121,11 +113,9 @@ struct FanControlCurveEditor: View {
 
             if curve.wrappedValue.points.count < FanControlPolicy.maximumCurvePointCount,
                FanControlPolicy.nextCurvePoint(for: curve.wrappedValue.points) != nil {
-                Button {
+                Button("Add point", systemImage: "plus") {
                     guard let updated = FanControlPolicy.addingCurvePoint(to: curves[curveIndex].points) else { return }
                     curves[curveIndex].points = updated
-                } label: {
-                    Label("Add point", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.mini)
@@ -164,13 +154,10 @@ struct FanControlCurveEditor: View {
                 .accessibilityValue("\(point.coolingLevel)%")
                 .disabled(disabled)
 
-            Button {
+            SymbolButton("xmark", 8, .bold) {
                 var points = curves[curveIndex].points
                 points.remove(at: pointIndex)
                 curves[curveIndex].points = points
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)

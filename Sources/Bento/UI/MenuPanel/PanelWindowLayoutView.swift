@@ -76,12 +76,9 @@ struct PanelWindowLayoutView: View {
             // Same tune affordance as the quick panel: most people use a
             // handful of layouts, so actions can be hidden from the grid.
             // Hiding never touches an assigned shortcut.
-            Button {
+            SymbolButton(editingActions ? "checkmark.circle.fill" : "slider.horizontal.3", 14,
+                         editingActions ? Color.accentColor : Color.secondary, box: 22) {
                 withAnimation(.easeOut(duration: 0.15)) { editingActions.toggle() }
-            } label: {
-                Image(systemName: editingActions ? "checkmark.circle.fill" : "slider.horizontal.3")
-                    .typeset(14, editingActions ? Color.accentColor : Color.secondary)
-                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help(L10n.s.menuSettings)
@@ -179,12 +176,9 @@ struct PanelWindowLayoutView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !permissions.accessibility {
-                Button {
+                LabelButton(text.missingPermission, "hand.raised.fill", 10, .semibold) {
                     Permissions.shared.requestAccessibility()
                     Permissions.shared.openAccessibilitySettings()
-                } label: {
-                    Label(text.missingPermission, systemImage: "hand.raised.fill")
-                        .font(.system(size: 10, weight: .semibold))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)

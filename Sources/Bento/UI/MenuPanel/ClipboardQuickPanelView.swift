@@ -89,13 +89,7 @@ struct ClipboardQuickPanelView: View {
             .disabled(history.selectedQuickEntry == nil && !history.quickPreviewPresented)
             .help(text.previewLabel)
             .accessibilityLabel(text.previewLabel)
-            Button {
-                history.hideHistoryWindow()
-            } label: {
-                Image(systemName: "xmark")
-                    .typeset(10.5, .semibold, .secondary)
-                    .frame(width: 22, height: 22)
-            }
+            SymbolButton("xmark", 10.5, .semibold, .secondary, box: 22) { history.hideHistoryWindow() }
             .buttonStyle(.plain)
             .help(L10n.s.menuClose)
             .accessibilityLabel(L10n.s.menuClose)
@@ -294,11 +288,7 @@ struct ClipboardQuickPanelView: View {
                     history.clearQuickBatchSelection()
                 }
             } else {
-                Button {
-                    clearingIDs = history.recentEntriesSnapshot
-                } label: {
-                    Label(text.clearRecent, systemImage: "trash")
-                }
+                Button(text.clearRecent, systemImage: "trash") { clearingIDs = history.recentEntriesSnapshot }
                 .disabled(history.recentEntries.isEmpty)
                 .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
             }

@@ -209,12 +209,9 @@ struct MixerSection: View {
             if let volume = mixer.systemOutputVolume {
                 let showsMute = mixer.systemOutputMuted == true || (!mixer.outputIsMonitorSpeakers && volume <= 0.001)
                 HStack(spacing: 8) {
-                    Button {
+                    SymbolButton(showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill", 10.5, .semibold,
+                                 .secondary, width: 16) {
                         mixer.requestOutputMuteToggle()
-                    } label: {
-                        Image(systemName: showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .typeset(10.5, .semibold, .secondary)
-                            .frame(width: 16)
                     }
                     .buttonStyle(.plain)
                     .disabled(!mixer.canToggleOutputMute)
@@ -706,10 +703,8 @@ struct MixerOptionsControls: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if preciseVolumeRollerEnabled, !permissions.accessibility {
-                Button {
+                Button(L10n.s.permissionOpenSettings, systemImage: "hand.raised") {
                     Permissions.shared.openAccessibilitySettings()
-                } label: {
-                    Label(L10n.s.permissionOpenSettings, systemImage: "hand.raised")
                 }
                 .buttonStyle(.link)
                 .font(.system(size: 10.5, weight: .medium))
@@ -1038,12 +1033,9 @@ private struct MixerRow: View {
                             mixer.setVolume($0, for: app)
                         }
 
-                        Button {
+                        SymbolButton("arrow.counterclockwise", 9.5, .semibold,
+                                     isBoosting ? boostColor : Color.secondary, width: 14) {
                             mixer.setVolume(1, for: app)
-                        } label: {
-                            Image(systemName: "arrow.counterclockwise")
-                                .typeset(9.5, .semibold, isBoosting ? boostColor : Color.secondary)
-                                .frame(width: 14)
                         }
                         .buttonStyle(.plain)
                         .help(L10n.s.mixerResetTooltip)

@@ -43,9 +43,7 @@ struct ShortcutsSettings: View {
             }
             if AppFeature.commandBar.isAvailable {
                 Section {
-                    Button { showsAppShortcuts = true } label: {
-                        Label(commandBar.appCenterTitle, systemImage: "app.badge")
-                    }
+                    Button(commandBar.appCenterTitle, systemImage: "app.badge") { showsAppShortcuts = true }
                     Caption(commandBar.appCenterCaption)
                 }
             }

@@ -144,14 +144,11 @@ struct QuickLauncherView: View {
                     if launcher.activeUtility != nil {
                         closeButton
                     } else {
-                        Button {
+                        SymbolButton(launcher.isEditing ? "checkmark.circle.fill" : "slider.horizontal.3", 15,
+                                     .semibold, launcher.isEditing ? Color.accentColor : Color.secondary, box: 26) {
                             withAnimation(.easeOut(duration: 0.15)) {
                                 launcher.isEditing.toggle()
                             }
-                        } label: {
-                            Image(systemName: launcher.isEditing ? "checkmark.circle.fill" : "slider.horizontal.3")
-                                .typeset(15, .semibold, launcher.isEditing ? Color.accentColor : Color.secondary)
-                                .frame(width: 26, height: 26)
                         }
                         .buttonStyle(.plain)
                         .help(L10n.s.launcherEditHint)
@@ -174,26 +171,14 @@ struct QuickLauncherView: View {
     }
 
     private var closeButton: some View {
-        Button {
-            launcher.hide()
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .typeset(15, .semibold, .secondary)
-                .frame(width: 26, height: 26)
-        }
+        SymbolButton("xmark.circle.fill", 15, .semibold, .secondary, box: 26) { launcher.hide() }
         .buttonStyle(.plain)
         .help(L10n.s.menuClose)
         .accessibilityLabel(L10n.s.menuClose)
     }
 
     private var backButton: some View {
-        Button {
-            launcher.closeUtility()
-        } label: {
-            Image(systemName: "chevron.backward.circle.fill")
-                .typeset(15, .semibold, .secondary)
-                .frame(width: 26, height: 26)
-        }
+        SymbolButton("chevron.backward.circle.fill", 15, .semibold, .secondary, box: 26) { launcher.closeUtility() }
         .buttonStyle(.plain)
         .help(L10n.s.obBack)
         .accessibilityLabel(L10n.s.obBack)
@@ -404,11 +389,8 @@ struct QuickLauncherView: View {
                 Label(title(for: item), systemImage: icon(for: item))
                     .typeset(11, .semibold, .secondary)
                 Spacer()
-                Button {
+                SymbolButton("xmark.circle.fill", 12, .secondary) {
                     withAnimation(.easeOut(duration: 0.15)) { launcher.editingOptionsItem = nil }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .typeset(12, .secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.s.menuClose)

@@ -260,12 +260,7 @@ struct NotchScratchpadView: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
             } else if showsClose {
-                Button { requestClose(entry) } label: {
-                    Image(systemName: "xmark")
-                        .typeset(8, .semibold, .white.opacity(0.6))
-                        .frame(width: 14, height: 14)
-                        .contentShape(Rectangle())
-                }
+                SymbolButton("xmark", 8, .semibold, .white.opacity(0.6), box: 14, hit: .box) { requestClose(entry) }
                 .buttonStyle(.plain)
                 .help(text.closePad)
                 .accessibilityLabel(text.closePad)

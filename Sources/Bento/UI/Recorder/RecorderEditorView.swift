@@ -51,11 +51,7 @@ struct RecorderEditorView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(-1)
-            Button {
-                RecentCaptureService.shared.showHistoryWindow()
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-            }
+            SymbolButton("clock.arrow.circlepath") { RecentCaptureService.shared.showHistoryWindow() }
             .buttonStyle(RecorderToolbarButtonStyle(compact: true))
             .screenshotSafeHelp(recentCapturesTitle)
             .accessibilityLabel(recentCapturesTitle)
@@ -361,36 +357,21 @@ struct RecorderEditorView: View {
                 .typeset(12, .medium, Color(white: 0.78))
                 .monospacedDigit()
 
-            Button {
-                model.addText(at: model.sourceTime)
-            } label: {
-                Label(strings.addTextButton, systemImage: "textformat")
-                    .font(.system(size: 12, weight: .medium))
-            }
+            LabelButton(strings.addTextButton, "textformat", 12, .medium) { model.addText(at: model.sourceTime) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .screenshotSafeHelp(strings.addTextButton)
             .accessibilityLabel(strings.addTextButton)
             .foregroundStyle(Color(white: 0.8))
 
-            Button {
-                model.addImage(at: model.sourceTime)
-            } label: {
-                Label(strings.addImageButton, systemImage: "photo")
-                    .font(.system(size: 12, weight: .medium))
-            }
+            LabelButton(strings.addImageButton, "photo", 12, .medium) { model.addImage(at: model.sourceTime) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .screenshotSafeHelp(strings.addImageButton)
             .accessibilityLabel(strings.addImageButton)
             .foregroundStyle(Color(white: 0.8))
 
-            Button {
-                model.addBlur(at: model.sourceTime)
-            } label: {
-                Label(strings.addBlurButton, systemImage: "aqi.medium")
-                    .font(.system(size: 12, weight: .medium))
-            }
+            LabelButton(strings.addBlurButton, "aqi.medium", 12, .medium) { model.addBlur(at: model.sourceTime) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .screenshotSafeHelp(strings.addBlurButton)
@@ -530,10 +511,8 @@ private struct RecorderAudioLane: View {
                 .monospacedDigit()
                 .frame(width: 34, alignment: .trailing)
 
-            Button { model.toggleAudio(source) } label: {
-                Image(systemName: isKept ? "xmark" : "arrow.uturn.backward")
-                    .font(.system(size: 10, weight: .semibold))
-                    .frame(width: 18, height: 18)
+            SymbolButton(isKept ? "xmark" : "arrow.uturn.backward", 10, .semibold, box: 18) {
+                model.toggleAudio(source)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(isKept ? Color.secondary : tint)

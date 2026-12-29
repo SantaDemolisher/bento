@@ -157,18 +157,16 @@ struct NotchFilesView: View {
 
     private var fileActions: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { showingActions = false; chooseArchiveDestination() } label: {
-                Label(text.archive, systemImage: "doc.zipper")
-            }
+            Button(text.archive, systemImage: "doc.zipper") { showingActions = false; chooseArchiveDestination() }
             Text(text.archiveHint).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !supportedTools.isEmpty {
                 Divider()
                 ForEach(supportedTools) { tool in
-                    Button {
+                    Button(toolTitle(tool)) {
                         showingActions = false
                         archives.openMedia(tool, inputs: actionInputs)
-                    } label: { Text(toolTitle(tool)) }
+                    }
                 }
             }
         }

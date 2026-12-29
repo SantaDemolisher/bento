@@ -159,8 +159,8 @@ struct URLCleanerSettings: View {
     private func siteSwitch(for group: URLCleaning.RuleGroup) -> some View {
         let isOff = group.enabledCount == 0
         let label = isOff ? "Turn on every rule for this site" : "Turn off every rule for this site"
-        return Button { edit { $0.switchSite(group, on: isOff) } } label: {
-            Image(systemName: isOff ? "plus.circle" : "minus.circle").frame(width: 20, height: 20)
+        return SymbolButton(isOff ? "plus.circle" : "minus.circle", box: 20) {
+            edit { $0.switchSite(group, on: isOff) }
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)

@@ -763,12 +763,7 @@ struct ScreenshotEditorView: View {
     /// Opens the shared result panel that spells out the code's content, with
     /// copy and open actions.
     private var qrControl: some View {
-        Button {
-            controller.showQRResult()
-        } label: {
-            Image(systemName: "qrcode")
-                .frame(width: 24, height: 24)
-        }
+        SymbolButton("qrcode", box: 24) { controller.showQRResult() }
         .buttonStyle(.borderless)
         .tint(.accentColor)
         .screenshotSafeHelp(L10n.s.qrResultTitle)
@@ -779,45 +774,29 @@ struct ScreenshotEditorView: View {
 
     private var actionCluster: some View {
         HStack(spacing: 4) {
-            Button {
-                RecentCaptureService.shared.showHistoryWindow()
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-                    .frame(width: 24, height: 24)
-            }
+            SymbolButton("clock.arrow.circlepath", box: 24) { RecentCaptureService.shared.showHistoryWindow() }
             .buttonStyle(.borderless)
             .screenshotSafeHelp(recentCapturesTitle)
             .accessibilityLabel(recentCapturesTitle)
 
             Divider().frame(height: 16).padding(.horizontal, 3)
 
-            Button {
-                controller.discardAndClose()
-            } label: {
-                Image(systemName: "trash")
-                    .frame(width: 24, height: 24)
-            }
+            SymbolButton("trash", box: 24) { controller.discardAndClose() }
             .buttonStyle(.borderless)
             .screenshotSafeHelp(strings.discardConfirm)
             .accessibilityLabel(strings.discardConfirm)
 
             Divider().frame(height: 16).padding(.horizontal, 3)
 
-            Button {
+            SymbolButton("arrow.uturn.backward", box: 24) {
                 commitEditingTextIfNeeded()
                 model.undo()
-            } label: {
-                Image(systemName: "arrow.uturn.backward")
-                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
             .disabled(!model.canUndo)
-            Button {
+            SymbolButton("arrow.uturn.forward", box: 24) {
                 commitEditingTextIfNeeded()
                 model.redo()
-            } label: {
-                Image(systemName: "arrow.uturn.forward")
-                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
             .disabled(!model.canRedo)
@@ -830,12 +809,9 @@ struct ScreenshotEditorView: View {
 
             Divider().frame(height: 16).padding(.horizontal, 3)
 
-            Button {
+            SymbolButton("pin", box: 24) {
                 commitEditingTextIfNeeded()
                 controller.pin()
-            } label: {
-                Image(systemName: "pin")
-                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
             .screenshotSafeHelp(strings.pinButton + "  (⌘P)")
@@ -843,7 +819,7 @@ struct ScreenshotEditorView: View {
 
             Divider().frame(height: 16).padding(.horizontal, 3)
 
-            Button {
+            SymbolButton("square.and.arrow.up", box: 24) {
                 commitEditingTextIfNeeded()
                 guard let url = controller.shareFile() else {
                     NSSound.beep()
@@ -852,9 +828,6 @@ struct ScreenshotEditorView: View {
                 shareAnchor.present([url]) { chosen in
                     if chosen { model.markExported() }
                 }
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
             .background(ShelfSharePickerAnchor(anchor: shareAnchor))
@@ -974,12 +947,9 @@ struct ScreenshotEditorView: View {
     private func layerButton(_ move: ScreenshotSupport.LayerMove,
                              symbol: String,
                              label: String) -> some View {
-        Button {
+        SymbolButton(symbol, box: 24) {
             commitEditingTextIfNeeded()
             model.moveSelected(move)
-        } label: {
-            Image(systemName: symbol)
-                .frame(width: 24, height: 24)
         }
         .buttonStyle(.borderless)
         .disabled(!canMoveSelected(move))
@@ -1410,12 +1380,8 @@ struct ScreenshotEditorView: View {
 
     private func textSizeStepButton(up: Bool) -> some View {
         let next = ScreenshotSupport.steppedTextSize(from: model.textSize, up: up)
-        return Button {
+        return SymbolButton(up ? "textformat.size.larger" : "textformat.size.smaller", 12, .medium, box: 24) {
             if let next { model.textSize = next }
-        } label: {
-            Image(systemName: up ? "textformat.size.larger" : "textformat.size.smaller")
-                .font(.system(size: 12, weight: .medium))
-                .frame(width: 24, height: 24)
         }
         .buttonStyle(.borderless)
         .disabled(next == nil)

@@ -28,21 +28,13 @@ struct NotchLyricsView: View {
                         Text(text.offset).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                         // Hit the whole timing row height, not just the thin symbol.
-                        Button { service.adjustOffset(by: -0.25) } label: {
-                            Image(systemName: "minus")
-                                .frame(width: 24, height: 18)
-                                .contentShape(Rectangle())
-                        }
+                        SymbolButton("minus", width: 24, height: 18, hit: .box) { service.adjustOffset(by: -0.25) }
                             .help(text.earlier).accessibilityLabel(text.earlier)
                         Button { service.resetOffset() } label: {
                             Text(service.offset, format: .number.sign(strategy: .always()).precision(.fractionLength(2)))
                                 .monospacedDigit().frame(minWidth: 44)
                         }.help(text.reset).accessibilityLabel(text.reset)
-                        Button { service.adjustOffset(by: 0.25) } label: {
-                            Image(systemName: "plus")
-                                .frame(width: 24, height: 18)
-                                .contentShape(Rectangle())
-                        }
+                        SymbolButton("plus", width: 24, height: 18, hit: .box) { service.adjustOffset(by: 0.25) }
                             .help(text.later).accessibilityLabel(text.later)
                     }
                     .font(.caption).buttonStyle(.borderless)
@@ -54,7 +46,7 @@ struct NotchLyricsView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .notchScrollEdgeFade()
-                    Button { service.importLyrics() } label: { Label(text.importLyrics, systemImage: "doc.badge.plus") }
+                    Button(text.importLyrics, systemImage: "doc.badge.plus") { service.importLyrics() }
                         .buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
                 }
             } else if service.state == .loading {
@@ -106,7 +98,7 @@ struct NotchLyricsView: View {
 
     private var importButton: some View {
         // A file being added, not the usual download arrow, which reads as saving.
-        Button { service.importLyrics() } label: { Image(systemName: "doc.badge.plus") }
+        SymbolButton("doc.badge.plus") { service.importLyrics() }
             .buttonStyle(.borderless)
             .help(text.importLyrics)
             .accessibilityLabel(text.importLyrics)

@@ -14,7 +14,7 @@ struct NotchQueueView: View {
                 Text(text.queue).font(.callout.weight(.semibold))
                 Spacer()
                 if service.queueLoading || service.queueActionPending { ProgressView().controlSize(.mini) }
-                Button { service.refreshQueue() } label: { Image(systemName: "arrow.clockwise") }
+                SymbolButton("arrow.clockwise") { service.refreshQueue() }
                     .buttonStyle(.borderless).disabled(service.queueLoading || service.queueActionPending)
                     .help(text.refresh).accessibilityLabel(text.refresh)
             }

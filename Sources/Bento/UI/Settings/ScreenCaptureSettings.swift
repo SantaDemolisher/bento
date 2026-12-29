@@ -102,9 +102,7 @@ struct ScreenTextCaptureSettings: View {
 
     var body: some View {
         Section(s.ocrName) {
-            Button { ScreenTextService.shared.capture() } label: {
-                Label(s.ocrName, systemImage: "text.viewfinder")
-            }
+            Button(s.ocrName, systemImage: "text.viewfinder") { ScreenTextService.shared.capture() }
             Caption(s.ocrCaption)
             SettingsToggle(s.ocrRemoveLineBreaksToggle, DefaultsKey.screenOCRRemoveLineBreaks).disabled(tableMode)
             Caption("Removes line breaks so copied text pastes as one paragraph.")
@@ -123,9 +121,7 @@ private struct ColorCaptureSettings: View {
 
     var body: some View {
         Section(s.colorPickerName) {
-            Button { ColorSamplerService.shared.pick() } label: {
-                Label("Pick color", systemImage: "eyedropper")
-            }
+            Button("Pick color", systemImage: "eyedropper") { ColorSamplerService.shared.pick() }
             Caption(s.colorPickerCaption)
             ChoicePicker(s.colorPickerFormatLabel, $format, ColorCopyFormat.allCases.map { ($0.label, $0.rawValue) })
                 .pickerStyle(.segmented)

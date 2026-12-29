@@ -514,7 +514,7 @@ private struct NotchMusicTransport: View {
                     if service.requestingAutomation { ProgressView().controlSize(.small) }
                 } else if service.automationAvailability?.access == .denied {
                     Button(L10n.s.permissionOpenSettings) { Permissions.shared.openAutomationSettings() }
-                    Button { service.refreshAutomation() } label: { Image(systemName: "arrow.clockwise") }
+                    SymbolButton("arrow.clockwise") { service.refreshAutomation() }
                         .accessibilityLabel(FeatureStrings.notchMusicExtras.refresh)
                 } else {
                     Button(FeatureStrings.notchMusicExtras.openPlayer) { RadialNowPlayingApplication.open(playback.track) }

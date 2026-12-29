@@ -102,11 +102,7 @@ struct DateVariableBuilder: View {
                         Text(timeZoneIdentifier)
                             .font(.body.monospaced())
                         Spacer()
-                        Button {
-                            self.timeZoneIdentifier = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
+                        SymbolButton("xmark.circle.fill") { self.timeZoneIdentifier = nil }
                         .buttonStyle(.plain)
                         .help(text.dateTimeTimezoneClear)
                         .accessibilityLabel(text.dateTimeTimezoneClear)

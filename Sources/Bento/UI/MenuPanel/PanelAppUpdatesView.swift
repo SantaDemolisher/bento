@@ -33,13 +33,9 @@ struct PanelAppUpdatesView: View {
             Spacer()
             // The panel's own footer already has a plain Settings button, so
             // this one is an icon: same row, no second word saying Settings.
-            Button {
+            SymbolButton("gearshape", 12, .secondary, box: 22) {
                 SettingsRouter.shared.request(AppFeature.appUpdates.settingsDestination)
                 appDelegate()?.openSettingsWindow()
-            } label: {
-                Image(systemName: "gearshape")
-                    .typeset(12, .secondary)
-                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help(L10n.s.menuSettings)

@@ -187,11 +187,7 @@ struct UninstallerProgress: View {
                 .font(.system(size: place.pick(10.5, compact: 9.5)))
             }
             Spacer(minLength: 0)
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([item.url])
-            } label: {
-                Image(systemName: "folder")
-            }
+            SymbolButton("folder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
             .buttonStyle(.plain)
             .help(L10n.s.cleanerRevealInFinder)
             .accessibilityLabel(L10n.s.cleanerRevealInFinder)

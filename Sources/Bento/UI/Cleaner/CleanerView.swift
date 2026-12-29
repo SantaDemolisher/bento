@@ -746,9 +746,7 @@ struct CleanerView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { cleaner.reset() } label: {
-                Image(systemName: "xmark.circle.fill").typeset(16, .secondary)
-            }
+            SymbolButton("xmark.circle.fill", 16, .secondary) { cleaner.reset() }
             .buttonStyle(.plain)
         }
         .padding(compact ? 12 : 16)
@@ -919,14 +917,11 @@ struct PanelCleanerView: View {
                 Text(L10n.s.cleanerName)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Button {
+                SymbolButton("xmark.circle.fill", 14, .secondary) {
                     // Closing cancels a scan, never a clean in progress.
                     let cleaner = JunkCleaner.shared
                     if cleaner.phase == .scanning { cleaner.reset() }
                     onClose()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .typeset(14, .secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.s.menuClose)

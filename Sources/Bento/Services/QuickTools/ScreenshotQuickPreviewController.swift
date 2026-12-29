@@ -391,12 +391,7 @@ private struct ScreenshotQuickPreviewView: View {
 
     private var actionBar: some View {
         HStack(spacing: embedded ? 2 : 5) {
-            Button {
-                perform(.discard)
-            } label: {
-                Image(systemName: "trash")
-                    .frame(width: embedded ? 28 : 22, height: embedded ? 28 : 18)
-            }
+            SymbolButton("trash", width: embedded ? 28 : 22, height: embedded ? 28 : 18) { perform(.discard) }
             .modifier(ScreenshotPreviewActionStyle(embedded: embedded))
             .controlSize(.small)
             .screenshotSafeHelp("\(strings.discardConfirm)  (⌫)")
@@ -433,11 +428,7 @@ private struct ScreenshotQuickPreviewView: View {
             }
             if !embedded { Spacer(minLength: 4) }
             if embedded {
-                Button {
-                    perform(.pin)
-                } label: {
-                    Image(systemName: "pin").frame(width: 28, height: 28)
-                }
+                SymbolButton("pin", box: 28) { perform(.pin) }
                 .modifier(ScreenshotPreviewActionStyle(embedded: true))
                 .controlSize(.small)
                 .screenshotSafeHelp(strings.pinButton)

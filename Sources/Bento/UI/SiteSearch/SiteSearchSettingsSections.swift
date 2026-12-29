@@ -48,11 +48,7 @@ struct SiteSearchSettingsSections: View {
                 ForEach(settings.custom) { custom in
                     customRow(custom)
                 }
-                Button {
-                    settings.custom.append(.init())
-                } label: {
-                    Label("Add Site", systemImage: "plus")
-                }
+                Button("Add Site", systemImage: "plus") { settings.custom.append(.init()) }
                 .disabled(settings.custom.count >= 30)
                 Text(text.settingsCustomNote)
                     .font(.caption)

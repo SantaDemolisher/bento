@@ -1022,8 +1022,8 @@ enum UtilitiesFeatureTests {
         let allColors = RadialMenuColor.allCases
         suite.expect(allColors.count == 12
                 && Set(allColors.map(\.rawValue)).count == 12
-                && allColors.allSatisfy { $0.id == $0.rawValue },
-               "twelve distinct radial menu accent colors")
+                && allColors.allSatisfy { $0.id == $0.rawValue && $0.title == $0.rawValue.capitalized },
+               "twelve distinct radial menu accent colors, each under its own name")
         let enStrings = FeatureStrings.radialMenu
         let allPresets = RadialMenuProfilePreset.allCases
         suite.expect(allPresets.count == 6

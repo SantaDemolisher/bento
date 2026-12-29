@@ -232,17 +232,9 @@ private struct MenuBarPinSourceModifier: ViewModifier {
         return ForEach(all, id: \.id) { pin in
             let name = all.count > 1 ? " " + pins.menuName(pin) : ""
             if pins.isPinned(pin) {
-                Button {
-                    pins.set(pin, pinned: false)
-                } label: {
-                    Label("Unpin\(name) from Menu Bar", systemImage: "pin.slash")
-                }
+                Button("Unpin\(name) from Menu Bar", systemImage: "pin.slash") { pins.set(pin, pinned: false) }
             } else {
-                Button {
-                    pins.set(pin, pinned: true)
-                } label: {
-                    Label("Pin\(name) to Menu Bar", systemImage: "pin")
-                }
+                Button("Pin\(name) to Menu Bar", systemImage: "pin") { pins.set(pin, pinned: true) }
             }
         }
     }

@@ -304,7 +304,8 @@ struct SystemSection: View {
             }
             Button(action: toggleCPUApps) {
                 HStack(spacing: 8) {
-                    PanelChevron(isOpen: cpuAppsExpanded)
+                    // Folds while the card is edited too, so it never looks locked.
+                    PanelChevron(isOpen: cpuAppsExpanded).environment(\.panelBlockHide, nil)
                     PanelBlockTitle(text: FeatureStrings.cpuCores.apps)
                     Spacer(minLength: 0)
                 }

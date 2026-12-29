@@ -40,7 +40,7 @@ struct LauncherSettingsSections: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button { addScriptFolder() } label: { Label(text.settingsAddFolder, systemImage: "plus") }
+                    Button(text.settingsAddFolder, systemImage: "plus") { addScriptFolder() }
                         .buttonStyle(.borderedProminent)
                 }
             }
@@ -60,7 +60,7 @@ struct LauncherSettingsSections: View {
                 }
             }
             if !scriptFolders.isEmpty {
-                Button { addScriptFolder() } label: { Label(text.settingsAddFolder, systemImage: "plus") }
+                Button(text.settingsAddFolder, systemImage: "plus") { addScriptFolder() }
             }
             Text(text.settingsScriptFoldersNote)
                 .font(.caption)

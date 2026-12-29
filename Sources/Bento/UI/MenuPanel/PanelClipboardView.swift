@@ -91,25 +91,17 @@ struct PanelClipboardView: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
                     .disabled(history.entries.isEmpty)
-                Button {
+                SymbolButton("trash", 11, .semibold, width: 24, height: 22) {
                     let ids = history.recentEntriesSnapshot
                     if inNotch { confirmClearAboveIsland(ids) } else { clearingIDs = ids }
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 24, height: 22)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(text.clearRecent)
                 .disabled(history.recentEntries.isEmpty)
                 .modifier(ClipboardClearRecentConfirmation(entryIDs: $clearingIDs))
-                Button {
+                SymbolButton("arrow.up.forward.app", 11, .semibold, width: 24, height: 22) {
                     history.showHistoryWindow()
-                } label: {
-                    Image(systemName: "arrow.up.forward.app")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 24, height: 22)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
@@ -233,46 +225,29 @@ struct PanelClipboardView: View {
             }
             entryPreview(entry)
             HStack(spacing: 6) {
-                Button {
-                    history.move(entry, .up)
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 10, weight: .bold))
-                }
+                SymbolButton("arrow.up", 10, .bold) { history.move(entry, .up) }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(text.moveUp)
                 .disabled(!canReorderEntries || !history.canMove(entry, .up))
-                Button {
-                    history.move(entry, .down)
-                } label: {
-                    Image(systemName: "arrow.down")
-                        .font(.system(size: 10, weight: .bold))
-                }
+                SymbolButton("arrow.down", 10, .bold) { history.move(entry, .down) }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(text.moveDown)
                 .disabled(!canReorderEntries || !history.canMove(entry, .down))
-                Button {
-                    history.togglePin(entry)
-                } label: {
-                    Image(systemName: entry.isPinned ? "pin.slash" : "pin")
-                        .font(.system(size: 10, weight: .bold))
-                }
+                SymbolButton(entry.isPinned ? "pin.slash" : "pin", 10, .bold) { history.togglePin(entry) }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(entry.isPinned ? text.unpin : text.pin)
                 if entry.kind == .image, AppFeature.screenshot.isAvailable {
-                    Button { history.editImage(entry) } label: {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 10, weight: .bold))
-                    }
+                    SymbolButton("pencil", 10, .bold) { history.editImage(entry) }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                     .help(text.edit)
                     .accessibilityLabel(text.edit)
                 }
-                Button {
+                LabelButton(copiedID == entry.id ? text.copied : text.copy,
+                            copiedID == entry.id ? "checkmark" : "doc.on.doc", 10, .semibold) {
                     // A copied recent entry moves to the top, so the second
                     // click of a double click would copy whichever entry took
                     // its place.
@@ -289,19 +264,10 @@ struct PanelClipboardView: View {
                             NSSound.beep()
                         }
                     }
-                } label: {
-                    Label(copiedID == entry.id ? text.copied : text.copy,
-                          systemImage: copiedID == entry.id ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 10, weight: .semibold))
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.mini)
-                Button {
-                    history.remove(entry)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 10, weight: .bold))
-                }
+                SymbolButton("trash", 10, .bold) { history.remove(entry) }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(text.delete)

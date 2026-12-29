@@ -17,12 +17,7 @@ struct PortManagerView: View {
                     .typeset(15, .semibold, Color.accentColor)
                 Text(strings.title).font(.headline)
                 Spacer()
-                Button {
-                    service.refresh()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                }
+                SymbolButton("arrow.clockwise", 11, .semibold) { service.refresh() }
                 .buttonStyle(.plain).help(strings.refresh)
             }
             .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
@@ -126,7 +121,7 @@ struct PortManagerView: View {
                         .buttonStyle(.bordered).controlSize(.mini)
                         .disabled(entry.startedAt == nil
                                   || KillProcessService.isProtected(pid: entry.pid, name: entry.processName))
-                    Button { force = true; pending = entry } label: { Image(systemName: "bolt.fill") }
+                    SymbolButton("bolt.fill") { force = true; pending = entry }
                         .buttonStyle(.bordered).controlSize(.mini)
                         .accessibilityLabel(strings.forceKill)
                         .disabled(entry.startedAt == nil

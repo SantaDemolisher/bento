@@ -228,13 +228,7 @@ struct WallpaperSection: View {
     private var pager: some View {
         HStack(spacing: 12) {
             if pageCount > 1 {
-                Button {
-                    page = max(1, currentPage - 1)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 22, height: 22)
-                }
+                SymbolButton("chevron.left", 11, .semibold, box: 22) { page = max(1, currentPage - 1) }
                 .buttonStyle(.borderless)
                 .disabled(currentPage <= 1)
                 .help(text.previousPage)
@@ -245,13 +239,7 @@ struct WallpaperSection: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
 
-                Button {
-                    page = min(pageCount, currentPage + 1)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 22, height: 22)
-                }
+                SymbolButton("chevron.right", 11, .semibold, box: 22) { page = min(pageCount, currentPage + 1) }
                 .buttonStyle(.borderless)
                 .disabled(currentPage >= pageCount)
                 .help(text.nextPage)

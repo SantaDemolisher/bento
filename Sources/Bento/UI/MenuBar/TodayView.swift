@@ -128,13 +128,10 @@ struct TodayView: View {
             }
             .help("\(WeatherSupport.description(code: snapshot.current.weatherCode)) in \(snapshot.location.name), feels like \(WeatherSupport.temperatureText(snapshot.current.apparentTemperature))")
         } else {
-            Button {
+            LabelButton(weatherPlaceholder, "cloud.sun", 11, .medium) {
                 // Bento: settingslinks — straight to the weather section.
                 SettingsRouter.shared.request(FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarWeather))
                 appDelegate()?.openSettingsWindow()
-            } label: {
-                Label(weatherPlaceholder, systemImage: "cloud.sun")
-                    .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
@@ -604,19 +601,13 @@ struct TodayView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Button {
-                calendarService.openInCalendar(nil)
-            } label: {
-                Label("Calendar", systemImage: "calendar")
-            }
+            Button("Calendar", systemImage: "calendar") { calendarService.openInCalendar(nil) }
             Spacer()
             if context == .dropdown {
-                Button {
+                Button("Settings", systemImage: "gearshape") {
                     // Bento: settingslinks — Today's own section of Menu Bar.
                     SettingsRouter.shared.request(PanelSectionID.today.settingsDestination)
                     appDelegate()?.openSettingsWindow()
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
                 }
             }
         }

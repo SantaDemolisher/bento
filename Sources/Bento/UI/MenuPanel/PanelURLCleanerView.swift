@@ -69,12 +69,8 @@ struct PanelURLCleanerView: View {
                 TextField(L10n.s.urlCleanerInputPlaceholder, text: $input)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
-                Button {
+                SymbolButton("xmark.circle.fill", 13, Color.secondary.opacity(input.isEmpty ? 0.35 : 1), box: 20) {
                     clearInput()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .typeset(13, Color.secondary.opacity(input.isEmpty ? 0.35 : 1))
-                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .help(L10n.s.urlCleanerClearButton)

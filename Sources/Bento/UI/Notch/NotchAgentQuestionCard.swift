@@ -82,11 +82,8 @@ struct NotchAgentQuestionCard: View {
                 .buttonStyle(NotchButtonStyle(cornerRadius: 8.5, lifts: false))
                 .help("Show the next waiting question")
             }
-            Button { center?.leave(for: request.sessionID) } label: {
-                Image(systemName: "arrow.up.forward.app")
-                    .typeset(11, .medium, .white.opacity(0.7))
-                    .frame(width: 17, height: 17)
-                    .contentShape(Rectangle())
+            SymbolButton("arrow.up.forward.app", 11, .medium, .white.opacity(0.7), box: 17, hit: .box) {
+                center?.leave(for: request.sessionID)
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 5, lifts: false))
             .help(text.jump)

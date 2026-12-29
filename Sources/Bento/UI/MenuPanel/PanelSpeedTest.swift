@@ -19,12 +19,9 @@ struct PanelSpeedTest<Accessory: View>: View {
                         .controlSize(.small)
                         .accessibilityLabel("Stop speed test")
                 } else {
-                    Button {
+                    LabelButton(speed.downloadMbps == nil ? L10n.s.speedTestRun : "Test again",
+                                "gauge.with.dots.needle.67percent", 11) {
                         speed.start()
-                    } label: {
-                        Label(speed.downloadMbps == nil ? L10n.s.speedTestRun : "Test again",
-                              systemImage: "gauge.with.dots.needle.67percent")
-                            .font(.system(size: 11))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

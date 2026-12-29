@@ -41,11 +41,7 @@ struct FocusRuleSettings: View {
                     HStack {
                         Label(domain, systemImage: "checkmark.shield").foregroundStyle(.primary)
                         Spacer()
-                        Button {
-                            service.update { $0.allowedDomains.removeAll { $0 == domain } }
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
+                        SymbolButton("minus.circle") { service.update { $0.allowedDomains.removeAll { $0 == domain } } }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Remove exception for \(domain)")
                     }
@@ -130,12 +126,12 @@ struct FocusRuleSettings: View {
                     }
                 }
                 .labelsHidden().fixedSize()
-                Button {
+                SymbolButton("minus.circle") {
                     service.update { config in
                         config.rules.removeAll { $0.id == rule.id }
                         for index in config.schedules.indices { config.schedules[index].ruleIDs.remove(rule.id) }
                     }
-                } label: { Image(systemName: "minus.circle") }
+                }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Remove \(rule.displayName)")
             }
@@ -233,9 +229,9 @@ private struct FocusScheduleRow: View {
                     }
                 }
                 Spacer()
-                Button(role: .destructive) {
+                SymbolButton("minus.circle", role: .destructive) {
                     service.update { $0.schedules.removeAll { $0.id == schedule.id } }
-                } label: { Image(systemName: "minus.circle") }
+                }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Remove schedule")
             }

@@ -75,10 +75,8 @@ struct BrightnessSection: View {
                     .typeset(9.5, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if brightnessKeysEnabled, !permissions.accessibility {
-                    Button {
+                    Button(L10n.s.permissionOpenSettings, systemImage: "hand.raised") {
                         permissions.openAccessibilitySettings()
-                    } label: {
-                        Label(L10n.s.permissionOpenSettings, systemImage: "hand.raised")
                     }
                     .buttonStyle(.link)
                 }
@@ -176,12 +174,9 @@ struct MonitorSpeakerVolumeRow: View {
     var body: some View {
         HStack(spacing: compact ? 6 : 12) {
             if let muted = audio.muted {
-                Button {
+                SymbolButton(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", compact ? 10 : 12, .semibold,
+                             muted ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary), width: 16) {
                     BrightnessService.shared.requestSpeakers(.set(volume: nil, muted: !muted), target: audio.target)
-                } label: {
-                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .typeset(compact ? 10 : 12, .semibold, muted ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                        .frame(width: 16)
                 }
                 .buttonStyle(.plain)
                 .disabled(!audio.canToggleMute)

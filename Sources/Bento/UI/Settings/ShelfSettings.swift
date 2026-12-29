@@ -79,7 +79,7 @@ struct ShelfSettings: View {
             }
             SettingsToggle(s.shelfEdgeToggle, DefaultsKey.shelfEdgeDragEnabled, caption: s.shelfEdgeCaption,
                            together: true, changed: shelf.syncDragMonitor)
-            Button { shelf.summon() } label: { Label(s.shelfOpenNow, systemImage: "tray.and.arrow.down") }
+            Button(s.shelfOpenNow, systemImage: "tray.and.arrow.down") { shelf.summon() }
         }
         Section("After use") {
             SettingsToggle(s.shelfCloseAfterDrop, DefaultsKey.shelfCloseAfterDrop,

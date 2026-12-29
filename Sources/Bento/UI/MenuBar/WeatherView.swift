@@ -247,9 +247,7 @@ struct WeatherView: View {
             }
             Spacer()
             if snapshot != nil {
-                Button { weather.refresh(force: true) } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                Button("Refresh", systemImage: "arrow.clockwise") { weather.refresh(force: true) }
                 .disabled(isLoading)
             }
             if context == .dropdown {

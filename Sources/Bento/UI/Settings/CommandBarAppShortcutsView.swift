@@ -43,9 +43,7 @@ struct CommandBarAppShortcutsView: View {
                         .textFieldStyle(.plain)
                         .accessibilityLabel(L10n.s.uninstallerPickerSearch)
                     if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
+                        SymbolButton("xmark.circle.fill") { query = "" }
                         .buttonStyle(.plain)
                         .accessibilityLabel(text.removeButton)
                     }
@@ -196,9 +194,7 @@ struct CommandBarAppShortcutsView: View {
                     .accessibilityLabel(L10n.s.shortcutUnavailable)
             }
             if shortcut != nil {
-                Button { report(service.setRowShortcut(nil, for: entry), for: entry) } label: {
-                    Image(systemName: "xmark.circle")
-                }
+                SymbolButton("xmark.circle") { report(service.setRowShortcut(nil, for: entry), for: entry) }
                 .buttonStyle(.borderless)
                 .help(text.actionShortcutRemove)
                 .accessibilityLabel("\(entry.title): \(text.actionShortcutRemove)")

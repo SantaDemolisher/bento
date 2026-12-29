@@ -376,11 +376,7 @@ struct MediaWorkspaceView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
-                Button {
-                    chooseOutput()
-                } label: {
-                    Label("Destination", systemImage: "folder")
-                }
+                Button("Destination", systemImage: "folder") { chooseOutput() }
                 .controlSize(.small)
                 .disabled(inputURLs.isEmpty || isRunning)
             }
@@ -475,20 +471,12 @@ struct MediaWorkspaceView: View {
 
     private var actionRow: some View {
         HStack(spacing: 8) {
-            Button {
-                run()
-            } label: {
-                Label(actionTitle, systemImage: selectedTool == .textExtractor ? "text.viewfinder" : "play.fill")
-            }
+            Button(actionTitle, systemImage: selectedTool == .textExtractor ? "text.viewfinder" : "play.fill") { run() }
             .buttonStyle(.borderedProminent)
             .disabled(inputURLs.isEmpty || isRunning)
 
             if selectedTool == .videoCompressor {
-                Button {
-                    openVideoEditor()
-                } label: {
-                    Label(screenshotText.editButton, systemImage: "crop")
-                }
+                Button(screenshotText.editButton, systemImage: "crop") { openVideoEditor() }
                 .disabled(inputURLs.count != 1 || isRunning || isImportingVideo)
                 if isImportingVideo {
                     ProgressView()
@@ -497,11 +485,7 @@ struct MediaWorkspaceView: View {
             }
 
             if isRunning {
-                Button {
-                    media.cancel()
-                } label: {
-                    Label(L10n.s.mediaCancel, systemImage: "xmark")
-                }
+                Button(L10n.s.mediaCancel, systemImage: "xmark") { media.cancel() }
             }
 
             Spacer(minLength: 0)
@@ -578,31 +562,17 @@ struct MediaWorkspaceView: View {
             }
             HStack(spacing: 8) {
                 if let outputURL = result.outputURL {
-                    Button {
+                    Button(L10n.s.mediaOpenInFinder, systemImage: "folder") {
                         NSWorkspace.shared.activateFileViewerSelecting(result.outputURLs.isEmpty ? [outputURL] : result.outputURLs)
-                    } label: {
-                        Label(L10n.s.mediaOpenInFinder, systemImage: "folder")
                     }
                 }
                 if let text = result.text {
-                    Button {
-                        copy(text)
-                    } label: {
-                        Label("Copy text", systemImage: "doc.on.doc")
-                    }
+                    Button("Copy text", systemImage: "doc.on.doc") { copy(text) }
                 }
                 if result.imageBatchItems.count > 1 {
-                    Button {
-                        copy(batchSummaryText(result))
-                    } label: {
-                        Label("Copy summary", systemImage: "doc.on.doc")
-                    }
+                    Button("Copy summary", systemImage: "doc.on.doc") { copy(batchSummaryText(result)) }
                 }
-                Button {
-                    run()
-                } label: {
-                    Label("Run again", systemImage: "arrow.clockwise")
-                }
+                Button("Run again", systemImage: "arrow.clockwise") { run() }
             }
             .controlSize(.small)
         }
@@ -665,11 +635,7 @@ struct MediaWorkspaceView: View {
                           let profile = imageProfiles.first(where: { $0.id == value }) else { return }
                     applyImageOptions(profile.options)
                 }
-                Button {
-                    deleteSelectedProfile()
-                } label: {
-                    Image(systemName: "trash")
-                }
+                SymbolButton("trash") { deleteSelectedProfile() }
                 .disabled(imageSelectedProfileID.isEmpty)
                 .help(imageText.deleteProfile)
             }
@@ -680,18 +646,10 @@ struct MediaWorkspaceView: View {
             HStack(spacing: 6) {
                 TextField(imageText.profileName, text: $profileName)
                     .textFieldStyle(.roundedBorder)
-                Button {
-                    updateSelectedProfile()
-                } label: {
-                    Label("Update", systemImage: "checkmark")
-                }
+                Button("Update", systemImage: "checkmark") { updateSelectedProfile() }
                 .controlSize(.small)
                 .disabled(imageSelectedProfileID.isEmpty)
-                Button {
-                    saveNewProfile()
-                } label: {
-                    Label("Save new", systemImage: "plus")
-                }
+                Button("Save new", systemImage: "plus") { saveNewProfile() }
                 .controlSize(.small)
             }
         }
@@ -872,18 +830,10 @@ struct MediaWorkspaceView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
-                    Button {
-                        chooseWatermarkLogo()
-                    } label: {
-                        Label("Choose logo", systemImage: "photo")
-                    }
+                    Button("Choose logo", systemImage: "photo") { chooseWatermarkLogo() }
                     .controlSize(.small)
                     if !imageWatermarkLogoPath.isEmpty {
-                        Button {
-                            imageWatermarkLogoPath = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
+                        SymbolButton("xmark.circle.fill") { imageWatermarkLogoPath = "" }
                         .buttonStyle(.plain)
                     }
                 }

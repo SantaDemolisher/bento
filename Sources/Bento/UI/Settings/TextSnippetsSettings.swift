@@ -50,7 +50,7 @@ struct TextSnippetsSettings: View {
             Section {
                 if snippets.isEmpty { Caption("No snippets yet. Add the first one.") }
                 ForEach(TextSnippetSupport.sortedForDisplay(snippets), content: row)
-                Button { editing = TextSnippet() } label: { Label(text.addButton, systemImage: "plus") }
+                Button(text.addButton, systemImage: "plus") { editing = TextSnippet() }
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.variablesHint)
@@ -264,12 +264,10 @@ private struct SnippetEditor: View {
             HStack {
                 Text("Text")
                 Spacer()
-                Button {
+                Button(detectedTokenAtCursor == nil ? "Insert date/time" : "Edit date/time",
+                       systemImage: "calendar.badge.plus") {
                     dateBuilderInitial = detectedTokenAtCursor
                     showingDateBuilder = true
-                } label: {
-                    Label(detectedTokenAtCursor == nil ? "Insert date/time" : "Edit date/time",
-                          systemImage: "calendar.badge.plus")
                 }
                 .popover(isPresented: $showingDateBuilder) {
                     DateVariableBuilder(text: text, cancelLabel: L10n.s.uninstallerCancel, locale: .current,

@@ -94,12 +94,7 @@ struct PanelHomebrewView: View {
                 .typeset(10.5, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
-                homebrew.openHomebrewInstaller()
-            } label: {
-                Label(L10n.s.homebrewInstallHomebrew, systemImage: "terminal")
-                    .font(.system(size: 11, weight: .medium))
-            }
+            LabelButton(L10n.s.homebrewInstallHomebrew, "terminal", 11, .medium) { homebrew.openHomebrewInstaller() }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
             Text(homebrew.didOpenInstaller ? L10n.s.homebrewInstallHomebrewOpened : L10n.s.homebrewInstallHomebrewCaption)
@@ -111,12 +106,7 @@ struct PanelHomebrewView: View {
                     .typeset(9.5, .orange, lines: 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button {
-                homebrew.refreshInstalled()
-            } label: {
-                Label(L10n.s.homebrewRefresh, systemImage: "arrow.clockwise")
-                    .font(.system(size: 11, weight: .medium))
-            }
+            LabelButton(L10n.s.homebrewRefresh, "arrow.clockwise", 11, .medium) { homebrew.refreshInstalled() }
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
@@ -143,19 +133,13 @@ struct PanelHomebrewView: View {
                     .typeset(9.5, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 7) {
-                    Button {
+                    LabelButton(L10n.s.homebrewShellSetupButton, "wrench.and.screwdriver", 10.5, .medium) {
                         homebrew.openShellConfiguration()
-                    } label: {
-                        Label(L10n.s.homebrewShellSetupButton, systemImage: "wrench.and.screwdriver")
-                            .font(.system(size: 10.5, weight: .medium))
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    Button {
+                    LabelButton(L10n.s.homebrewRefresh, "arrow.clockwise", 10.5, .medium) {
                         homebrew.refreshShellConfigurationStatus()
-                    } label: {
-                        Label(L10n.s.homebrewRefresh, systemImage: "arrow.clockwise")
-                            .font(.system(size: 10.5, weight: .medium))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -172,12 +156,7 @@ struct PanelHomebrewView: View {
                                          placeholder: L10n.s.homebrewSearchPlaceholder,
                                          onSubmit: search)
                     .frame(height: 24)
-                Button {
-                    search()
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .frame(width: 20, height: 18)
-                }
+                SymbolButton("magnifyingglass", width: 20, height: 18) { search() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || homebrew.isBusy)
@@ -202,23 +181,15 @@ struct PanelHomebrewView: View {
                                       caskCount: homebrew.installed(.cask).count, formulaCount: homebrew.installed(.formula).count)
 
             HStack(spacing: 7) {
-                Button {
+                LabelButton(L10n.s.homebrewCheckPackages, "arrow.clockwise", 10.5, .medium, lines: 1) {
                     homebrew.refreshInstalled()
-                } label: {
-                    Label(L10n.s.homebrewCheckPackages, systemImage: "arrow.clockwise")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(L10n.s.homebrewCheckPackages)
                 .disabled(homebrew.isBusy)
-                Button {
+                LabelButton(L10n.s.homebrewUpdateHomebrew, "arrow.triangle.2.circlepath", 10.5, .medium, lines: 1) {
                     presentConfirmation(HomebrewPendingAction(action: .updateHomebrew))
-                } label: {
-                    Label(L10n.s.homebrewUpdateHomebrew, systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -246,12 +217,8 @@ struct PanelHomebrewView: View {
                       systemImage: "arrow.up.circle.fill")
                     .typeset(10, .semibold, .orange)
                 Spacer(minLength: 0)
-                Button {
+                LabelButton(L10n.s.homebrewUpgradeAll, "arrow.up.circle", 10.5, .medium, lines: 1) {
                     presentConfirmation(HomebrewPendingAction(action: .upgradeAll))
-                } label: {
-                    Label(L10n.s.homebrewUpgradeAll, systemImage: "arrow.up.circle")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -360,13 +327,8 @@ struct PanelHomebrewView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .typeset(10, .green)
             } else {
-                Button {
+                SymbolButton("arrow.down.circle.fill", 12, .semibold, width: 22, height: 20, hit: .box) {
                     presentConfirmation(HomebrewPendingAction(action: .install, package: package))
-                } label: {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 22, height: 20)
-                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(homebrew.isBusy)
@@ -385,13 +347,8 @@ struct PanelHomebrewView: View {
     }
 
     private func updateButton(_ package: HomebrewPackage, update: HomebrewPackageUpdate) -> some View {
-        Button {
+        SymbolButton("arrow.up.circle.fill", 12, .semibold, .orange, width: 20, height: 18, hit: .box) {
             presentConfirmation(HomebrewPendingAction(action: .upgrade, package: package))
-        } label: {
-            Image(systemName: "arrow.up.circle.fill")
-                .typeset(12, .semibold, .orange)
-                .frame(width: 20, height: 18)
-                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(homebrew.isBusy)
@@ -402,31 +359,21 @@ struct PanelHomebrewView: View {
     @ViewBuilder
     private func packageContextMenu(_ package: HomebrewPackage) -> some View {
         let isBusy = homebrew.isBusy || homebrew.activeStatus(for: package) != nil
-        Button {
-            homebrew.select(package)
-        } label: {
-            Label(L10n.s.homebrewDetailsTitle, systemImage: "info.circle")
-        }
+        Button(L10n.s.homebrewDetailsTitle, systemImage: "info.circle") { homebrew.select(package) }
         if package.update != nil {
-            Button {
+            Button(L10n.s.homebrewUpgrade, systemImage: "arrow.up.circle") {
                 presentConfirmation(HomebrewPendingAction(action: .upgrade, package: package))
-            } label: {
-                Label(L10n.s.homebrewUpgrade, systemImage: "arrow.up.circle")
             }
             .disabled(isBusy)
         }
         if package.isInstalled {
-            Button(role: .destructive) {
+            Button(L10n.s.homebrewUninstall, systemImage: "trash", role: .destructive) {
                 presentConfirmation(HomebrewPendingAction(action: .uninstall, package: package))
-            } label: {
-                Label(L10n.s.homebrewUninstall, systemImage: "trash")
             }
             .disabled(isBusy)
         } else {
-            Button {
+            Button(L10n.s.homebrewInstall, systemImage: "arrow.down.circle") {
                 presentConfirmation(HomebrewPendingAction(action: .install, package: package))
-            } label: {
-                Label(L10n.s.homebrewInstall, systemImage: "arrow.down.circle")
             }
             .disabled(isBusy)
         }
@@ -519,36 +466,24 @@ struct PanelHomebrewView: View {
         } else if package.isInstalled {
             if package.update != nil {
                 VStack(alignment: .trailing, spacing: 6) {
-                    Button {
+                    LabelButton(L10n.s.homebrewUpgrade, "arrow.up.circle", 11, .semibold) {
                         presentConfirmation(HomebrewPendingAction(action: .upgrade, package: package))
-                    } label: {
-                        Label(L10n.s.homebrewUpgrade, systemImage: "arrow.up.circle")
-                            .font(.system(size: 11, weight: .semibold))
                     }
                     .buttonStyle(.borderedProminent)
-                    Button(role: .destructive) {
+                    LabelButton(L10n.s.homebrewUninstall, "trash", 11, .semibold, role: .destructive) {
                         presentConfirmation(HomebrewPendingAction(action: .uninstall, package: package))
-                    } label: {
-                        Label(L10n.s.homebrewUninstall, systemImage: "trash")
-                            .font(.system(size: 11, weight: .semibold))
                     }
                     .tint(.red)
                 }
             } else {
-                Button(role: .destructive) {
+                LabelButton(L10n.s.homebrewUninstall, "trash", 11, .semibold, role: .destructive) {
                     presentConfirmation(HomebrewPendingAction(action: .uninstall, package: package))
-                } label: {
-                    Label(L10n.s.homebrewUninstall, systemImage: "trash")
-                        .font(.system(size: 11, weight: .semibold))
                 }
                 .tint(.red)
             }
         } else {
-            Button {
+            LabelButton(L10n.s.homebrewInstall, "arrow.down.circle", 11, .semibold) {
                 presentConfirmation(HomebrewPendingAction(action: .install, package: package))
-            } label: {
-                Label(L10n.s.homebrewInstall, systemImage: "arrow.down.circle")
-                    .font(.system(size: 11, weight: .semibold))
             }
             .buttonStyle(.borderedProminent)
         }

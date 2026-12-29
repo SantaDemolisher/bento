@@ -142,6 +142,19 @@ enum LocalizationTests {
         check(catalogs + [("app", L10n.s), ("dictation", DictationStrings.current),
                           ("eventAlerts", EventAlertStrings.current)], formats: formats, suite: suite)
 
+        // Texts read in one place are written there, so the source is read for them.
+        let known: Set = ["PanelOverviewSupport", "BentoBarView", "SetupChecklistSettings"]
+        let files = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources/Bento"),
+                                                   includingPropertiesForKeys: nil)
+        for case let file as URL in files ?? .init() where file.pathExtension == "swift" {
+            let name = file.deletingPathExtension().lastPathComponent
+            guard !known.contains(name), let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            let line = source.split(separator: "\n").first {
+                $0.contains(" \u{2014} ") && $0.range(of: #"^[^"/]*"[^"]* — "#, options: .regularExpression) != nil
+            }
+            suite.expect(line == nil, "\(name) writes no em dash in a text: \(line ?? "")")
+        }
+
         let disk = [L10n.s.diskMenuBarStyleLabel, L10n.s.diskMenuBarUsedPercentage,
                     L10n.s.diskMenuBarAvailableSpace, L10n.s.diskMenuBarUsedSpace]
         suite.expect(disk == ["Disk display", "Used percentage", "Available space", "Used space"],

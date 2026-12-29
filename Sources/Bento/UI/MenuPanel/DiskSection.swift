@@ -260,22 +260,12 @@ struct DiskSection: View {
     @ViewBuilder
     private func protectionBlock(_ disk: DiskDeviceReading) -> some View {
         HStack(spacing: 7) {
-            Button {
-                protection.eject(disk)
-            } label: {
-                Label(L10n.s.diskEject, systemImage: "eject.fill")
-                    .font(.system(size: 10.5, weight: .medium))
-            }
+            LabelButton(L10n.s.diskEject, "eject.fill", 10.5, .medium) { protection.eject(disk) }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(!disk.canEject || protection.state(for: disk) == .ejecting)
 
-            Button {
-                protection.ejectAll(disks)
-            } label: {
-                Label("Eject all", systemImage: "eject.fill")
-                    .font(.system(size: 10.5, weight: .medium))
-            }
+            LabelButton("Eject all", "eject.fill", 10.5, .medium) { protection.ejectAll(disks) }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(ejectableDisks.isEmpty)
@@ -309,22 +299,14 @@ struct DiskSection: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
-            Button {
-                NSWorkspace.shared.open(URL(fileURLWithPath: disk.mountPath))
-            } label: {
-                Label("Open", systemImage: "folder")
-                    .font(.system(size: 10.5))
-            }
+            LabelButton("Open", "folder", 10.5) { NSWorkspace.shared.open(URL(fileURLWithPath: disk.mountPath)) }
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
-        Button {
+        LabelButton("Storage", "gearshape", 10.5, .medium) {
             if let url = URL(string: "x-apple.systempreferences:com.apple.Storage-Settings.extension") {
                 NSWorkspace.shared.open(url)
             }
-        } label: {
-            Label("Storage", systemImage: "gearshape")
-                .font(.system(size: 10.5, weight: .medium))
         }
         .buttonStyle(.bordered)
         .controlSize(.small)

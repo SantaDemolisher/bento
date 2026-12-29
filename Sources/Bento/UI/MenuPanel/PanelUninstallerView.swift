@@ -60,15 +60,11 @@ struct PanelUninstallerView: View {
             Label(L10n.s.uninstallerName, systemImage: "trash")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            Button {
+            SymbolButton("xmark.circle.fill", 14, .secondary, box: 22) {
                 // Closing means cancel: a scan left running would come back
                 // on the next open. A removal in progress is left alone.
                 if uninstaller.phase == .scanning { uninstaller.reset() }
                 onClose()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .typeset(14, .secondary)
-                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help(L10n.s.uninstallerCancel)
@@ -83,12 +79,7 @@ struct PanelUninstallerView: View {
                 UninstallRefusalNote(refusal: refusal, compact: true)
             }
 
-            Button {
-                showingAppPicker = true
-            } label: {
-                Label(L10n.s.uninstallerChoose, systemImage: "plus.app")
-                    .font(.system(size: 11.5, weight: .medium))
-            }
+            LabelButton(L10n.s.uninstallerChoose, "plus.app", 11.5, .medium) { showingAppPicker = true }
             .buttonStyle(.bordered)
             .controlSize(.small)
 

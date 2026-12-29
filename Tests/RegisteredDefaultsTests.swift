@@ -32,6 +32,8 @@ enum RegisteredDefaultsTests {
         suite.expect(table.count == 932 && fingerprint == "3b3f6bce7456",
                      "a starting value or what a backup carries changed in SavedSettings.swift; "
                          + "if that is meant, write it down here: \(table.count) settings, \(fingerprint)")
+        suite.expect(registered[Key.temperatureUnit] as? String == TemperatureUnit.localeDefault().rawValue,
+                     "temperatures start in the unit of the Mac's region")
         for key in [Key.spacesOrderRestore, Key.spacesOrderRestartPending, Key.systemShortcutTakeOverKeys] {
             suite.expect(registered[key] == nil, "\(key) is state, so nothing is registered for it")
         }

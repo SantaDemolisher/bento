@@ -106,22 +106,12 @@ struct ScreenshotToolOrderControls: View {
             shortcutRecorder(for: tool)
                 .opacity(shortcutsEnabled ? 1 : 0.48)
 
-            Button {
-                move(tool, by: -1)
-            } label: {
-                Image(systemName: "chevron.up")
-                    .frame(width: 20, height: 22)
-            }
+            SymbolButton("chevron.up", width: 20, height: 22) { move(tool, by: -1) }
             .buttonStyle(.borderless)
             .disabled(index == 0)
             .accessibilityLabel(movementStrings.moveUp)
 
-            Button {
-                move(tool, by: 1)
-            } label: {
-                Image(systemName: "chevron.down")
-                    .frame(width: 20, height: 22)
-            }
+            SymbolButton("chevron.down", width: 20, height: 22) { move(tool, by: 1) }
             .buttonStyle(.borderless)
             .disabled(index == orderedTools.count - 1)
             .accessibilityLabel(movementStrings.moveDown)

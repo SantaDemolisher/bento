@@ -50,13 +50,9 @@ struct PanelPortManagerView: View {
             Label(strings.title, systemImage: "network")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            Button {
+            SymbolButton("gearshape", 12, .secondary, box: 22) {
                 SettingsRouter.shared.request(AppFeature.portManager.settingsDestination)
                 appDelegate()?.openSettingsWindow()
-            } label: {
-                Image(systemName: "gearshape")
-                    .typeset(12, .secondary)
-                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help(L10n.s.menuSettings)
@@ -79,13 +75,7 @@ struct PanelPortManagerView: View {
                 TextField(strings.filter, text: $service.query)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
-                Button {
-                    service.refresh()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 24, height: 22)
-                }
+                SymbolButton("arrow.clockwise", 11, .semibold, width: 24, height: 22) { service.refresh() }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(strings.refresh)
@@ -176,7 +166,7 @@ struct PanelPortManagerView: View {
                         .buttonStyle(.bordered).controlSize(.mini)
                         .disabled(entry.startedAt == nil
                                   || KillProcessService.isProtected(pid: entry.pid, name: entry.processName))
-                    Button { confirmTermination(entry, force: true) } label: { Image(systemName: "bolt.fill") }
+                    SymbolButton("bolt.fill") { confirmTermination(entry, force: true) }
                         .buttonStyle(.bordered).controlSize(.mini)
                         .accessibilityLabel(strings.forceKill)
                         .disabled(entry.startedAt == nil

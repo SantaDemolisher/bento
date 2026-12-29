@@ -52,7 +52,7 @@ private struct DeskRow: View {
             }
             Button(text.open) { service.open(desk) }.disabled(!canMove)
             Button(text.update) { service.saveDesk(named: desk.name ?? "") }.disabled(!canMove).help(text.updateHelp)
-            Button { service.delete(desk.id) } label: { Image(systemName: "trash") }
+            SymbolButton("trash") { service.delete(desk.id) }
                 .buttonStyle(.borderless)
                 .help(text.delete)
                 .accessibilityLabel("\(text.delete) \(desk.name ?? "")")

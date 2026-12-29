@@ -73,12 +73,8 @@ struct RecentCapturesView: View {
             Label(text.title, systemImage: "clock.arrow.circlepath")
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
-            Button {
+            SymbolButton("trash", 11, .semibold, box: 22) {
                 if inNotch { Self.confirmClearAboveIsland() } else { confirmingClear = true }
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
             .help(text.clear)
@@ -174,12 +170,8 @@ struct RecentCapturesView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.mini)
                     if notchSize == nil, let path = entry.savedPath {
-                        Button {
+                        SymbolButton("folder", 10, .semibold, height: 12) {
                             ScreenshotNamer.shared.showInFinder(entry.id, path: path)
-                        } label: {
-                            Image(systemName: "folder")
-                                .font(.system(size: 10, weight: .semibold))
-                                .frame(height: 12)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
@@ -187,25 +179,15 @@ struct RecentCapturesView: View {
                         .accessibilityLabel(text.showInFinder)
                     }
                     if notchSize == nil, entry.originalName != nil {
-                        Button {
+                        SymbolButton("arrow.uturn.backward", 10, .semibold, height: 12) {
                             ScreenshotNamer.shared.useDatedName(entry.id)
-                        } label: {
-                            Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 10, weight: .semibold))
-                                .frame(height: 12)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
                         .help(FeatureStrings.screenshotNaming.useDatedName)
                         .accessibilityLabel(FeatureStrings.screenshotNaming.useDatedName)
                     }
-                    Button {
-                        history.remove(entry)
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 10, weight: .semibold))
-                            .frame(height: 12)
-                    }
+                    SymbolButton("trash", 10, .semibold, height: 12) { history.remove(entry) }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                     .help(text.remove)
