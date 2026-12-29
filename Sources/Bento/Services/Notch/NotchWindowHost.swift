@@ -132,6 +132,8 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         canvas.setOutline(enabled: enabled, color: color)
     }
 
+    var restingLook: NotchRestingLook { canvas.restingLook }
+
     /// Draws the closed island for its surroundings. Out of sight over an
     /// app's own content it takes no clicks or hover either.
     func setRestingLook(_ look: NotchRestingLook, passesMouse: Bool, animated: Bool) {

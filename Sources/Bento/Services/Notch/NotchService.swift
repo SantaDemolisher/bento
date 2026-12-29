@@ -1206,7 +1206,6 @@ final class NotchService: ObservableObject {
         updateFullscreenDisplays()
         updateScreen()
         syncAppFullscreenMonitoring()
-        syncSurroundingsMonitoring()
         syncPointerFollowing()
         syncGestures()
         tell(.timer, .sync)
@@ -3494,28 +3493,29 @@ final class NotchService: ObservableObject {
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.readSurroundings() }
         timer.tolerance = 0.3
         surroundingsTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        port.start(timer)
     }
 
     private func stopSurroundingsMonitoring() {
         surroundingsTimer?.invalidate(); surroundingsTimer = nil
         menuBarRevealWork?.cancel(); menuBarRevealWork = nil
-        menuBarRevealMonitor.map(NSEvent.removeMonitor)
+        menuBarRevealMonitor.map(port.removeMonitor)
         menuBarRevealMonitor = nil
         surroundings = [:]
     }
 
     /// Only a change redraws the island.
     private func readSurroundings() {
-        guard running, !suspended, windowHost != nil, let windows = NotchAppFullscreen.onScreenWindows() else { return }
-        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard running, !suspended, windowHost != nil, let windows = port.onScreenWindows() else { return }
+        let screens = port.screens(), top = screens.first?.frame.maxY ?? 0
         var next: [CGDirectDisplayID: NotchSurroundings] = [:]
-        for screen in NSScreen.screens where screen.safeAreaInsets.top <= 0 {
-            let id = screen.notchDisplayID
+        for screen in screens where screen.safeAreaInsets.top <= 0 {
+            let id = screen.notchDisplayID, frame = screen.frame
             guard id == displayID || showsOnAllDisplays else { continue }
-            next[id] = .read(windows: windows, display: CGDisplayBounds(id),
+            next[id] = .read(windows: windows,
+                             display: CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height),
                              barHeight: id == displayID ? geometry.menuBarHeight : baseGeometry(for: screen).menuBarHeight,
-                             frontmostPID: frontmost, ownPID: getpid())
+                             frontmostPID: port.frontmostPID(), ownPID: getpid())
         }
         let dark = readsDarkMenuBar?() ?? (UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
         guard next != surroundings || dark != darkMenuBar else { return }
@@ -3531,22 +3531,21 @@ final class NotchService: ObservableObject {
     /// for the next reading.
     private func syncMenuBarReveal() {
         guard surroundings.values.contains(.noBar) else {
-            menuBarRevealMonitor.map(NSEvent.removeMonitor)
+            menuBarRevealMonitor.map(port.removeMonitor)
             menuBarRevealMonitor = nil
             return
         }
         guard menuBarRevealMonitor == nil else { return }
-        menuBarRevealMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
-            guard let self, self.menuBarRevealWork == nil, let top = self.surroundings.first(where: { $0.value == .noBar }),
-                  let location = CGEvent(source: nil)?.location else { return }
-            let display = CGDisplayBounds(top.key)
-            guard display.contains(location), location.y <= display.minY + 2 else { return }
+        menuBarRevealMonitor = port.globalMonitor([.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            guard let self, self.menuBarRevealWork == nil, let screen = self.port.screenUnderPointer(),
+                  self.surroundings[screen.notchDisplayID] == .noBar,
+                  self.port.pointer().y >= screen.frame.maxY - 2 else { return }
             let work = DispatchWorkItem { [weak self] in
                 self?.menuBarRevealWork = nil
                 self?.readSurroundings()
             }
             self.menuBarRevealWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+            self.port.after(0.25, work)
         }
     }
 
@@ -3865,6 +3864,8 @@ final class NotchService: ObservableObject {
         } else { windowHost?.setFileDropActions(nil) }
         panel?.sharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         updateFullscreenVisibility(displayID: screen.notchDisplayID)
+        // Here, so an island that moves to another display fits in there at once.
+        syncSurroundingsMonitoring()
     }
 
     /// A display can move while the interactive island is suspended.

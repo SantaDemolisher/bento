@@ -92,6 +92,8 @@ final class NotchDesktop {
     var menuOwner: pid_t = 88_888
     private(set) var measured: [pid_t] = []
     var fullscreenApps: Set<CGDirectDisplayID> = []
+    /// Everything on screen, in the window list's top-left coordinates.
+    var windows: [NotchAppFullscreen.WindowInfo] = []
     /// Mission Control: its window over the display, and the server animating frames.
     var overview = false, animatesFrames = false
     private(set) var overviewReads = 0, probeReads = 0
@@ -170,6 +172,7 @@ final class NotchDesktop {
         port.isBuiltIn = { [unowned self] id in screens.contains { $0.id == id && $0.builtIn } }
         port.topology = { nil }
         port.coveredDisplays = { [unowned self] in fullscreenApps }
+        port.onScreenWindows = { [unowned self] in windows }
         port.overviewIsVisible = { [unowned self] _ in overviewReads += 1; return overview }
         port.serverAnimates = { [unowned self] _, _, _ in probeReads += 1; return animatesFrames }
         port.reduceMotion = { [unowned self] in reduceMotion }

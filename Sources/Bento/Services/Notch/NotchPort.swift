@@ -39,6 +39,7 @@ struct NotchPort {
     var isBuiltIn: (CGDirectDisplayID) -> Bool = { CGDisplayIsBuiltin($0) != 0 }
     var topology = { SpaceWindowBridge.topology() }
     var coveredDisplays = { NotchAppFullscreen.coveredDisplays() }
+    var onScreenWindows = { NotchAppFullscreen.onScreenWindows() }
     var overviewIsVisible: (CGRect) -> Bool = NotchFrameProbe.overviewIsVisible
     var serverAnimates: (NotchFrameProbe, NSWindow.Level, CGRect) -> Bool = {
         $0.serverAnimatesFrames(level: $1, screen: $2)
