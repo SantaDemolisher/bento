@@ -4,6 +4,49 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.8.0] - 2026-12-29
+
+### Summary
+Ten new features: hold a key to dictate, AI that needs no setup, windows that go back to their places, reminders, and more ways to keep up with your coding agents. Most start off, so turn on the ones you want.
+
+### Added
+- Dictation: hold ⌃⌥⌘R, talk, and the text appears where your cursor is. Press the shortcut twice to keep listening for up to ten minutes. Your speech becomes text on your Mac and is never sent anywhere. Needs macOS 26 or later. Install it from Settings › Features.
+- Built-in AI: Ask AI, Fix, Shorten, Summarize and Rewrite use Apple's model on your Mac when Apple Intelligence is on, with nothing to install. If you already chose Ollama or Claude, that stays. One AI model setting now covers all of Bento.
+- Desks: windows return to where you had them when your displays come back or your Mac wakes, with Undo. You can also save an arrangement by name and open it from the launcher.
+- Reminders: type “remind me to call mom fri 5pm” in the launcher. Today shows what's due and lets you tick it off.
+- Full-screen alerts: a countdown fills every display before a class, call or deadline, with Join, Snooze and Dismiss. Turn it on in Settings › Menu Bar.
+- Screenshots can name themselves from the words in the picture. It's read on your Mac, has Undo, and leaves password managers alone. Recent captures can be searched.
+- Ready to Check lists the project folders where Claude Code, Codex or Copilot left changes you haven't committed or pushed.
+- Answer Claude Code's questions from the island. The same question stays open in the app it came from, and the first answer wins.
+- AI Usage says when your Claude or Codex limit will run out at your current pace, and warns you once if it won't last until the reset.
+- Keep Awake can hold your Mac awake while Claude or Codex works, then let it sleep. With closed-lid mode, that works with the lid shut too.
+
+### Changed
+- When windows fill a display without a camera notch, an empty island tucks into the menu bar instead of sitting there as a black pill.
+- The panel's tabs are all the same size, and each page opens at its top.
+- Settings › Menu Bar lists everything Bento keeps in the menu bar, each with a way to remove it. Compact spacing is narrower.
+- Bento is now in English only.
+
+### Fixed
+- A timer that ends while the Mac is locked still rings, and you get a notification when the island can't show it.
+- Command-Q and Command-H go to the app in front, not to the open island. Dropping a file on the island no longer takes the keyboard from the app it came from.
+- The panel stays open while you type or fetch a Wi-Fi password, and Escape cancels the form first.
+- The uninstaller waits for an app to close, so one kept open by unsaved work keeps its files.
+- Clipboard history skips private keys and links with a password in them.
+- A window recording stops with an error if its window closes before it starts. It used to record the whole display.
+- Canceled and declined meetings no longer show in the launcher's schedule, and all-day events no longer hide your appointments.
+- The weather tries again as soon as the connection is back.
+- The Wi-Fi icon no longer appears in the menu bar uninvited.
+- AI usage history is kept across updates, so the first start after one does far less work.
+- Detailed monitoring stops when you close the panel on System, Network, Disk or Power.
+- Mouse features leave a listed app alone even when another app draws a click-through frame over it.
+- Many smaller fixes in the launcher, island, Today, volume mixer, Dock tools and VoiceOver labels.
+
+## [3.7.1] - 2026-12-23
+
+### Changed
+- The panel's tabs sit in even rows that fill the width, however many tabs you show.
+
 ## [3.7.0] - 2026-12-21
 
 ### Summary

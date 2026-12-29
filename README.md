@@ -89,7 +89,7 @@ Your next meeting, battery, Wi-Fi, Bluetooth devices, sound output, what's playi
 <td width="50%" valign="top">
 
 ### AI usage, at a glance
-See how much of your Claude and ChatGPT (Codex) limits you have left, right in the menu bar. The dropdown shows both side by side, with when each limit resets and what you've used today.
+See how much of your Claude and ChatGPT (Codex) limits you have left, right in the menu bar. The dropdown shows both side by side, with when each limit resets and what you've used today. Bento also says whether a limit will last until its reset, and can keep your Mac awake while your agents work.
 
 </td>
 <td width="50%">
@@ -142,7 +142,7 @@ Build routines that run with one click or on a schedule: dim the Hue lights, run
 <td width="50%" valign="top">
 
 ### Today
-Your calendar with one-click meeting links, and world clocks. Join a call straight from the menu bar. The weather, in °F or °C, has its own tab and can sit in the menu bar by itself or inside the clock.
+Your calendar with one-click meeting links, and world clocks. Join a call straight from the menu bar. Your reminders are there too, and you can add one by typing it in the launcher. The weather, in °F or °C, has its own tab and can sit in the menu bar by itself or inside the clock.
 
 </td>
 </tr>
