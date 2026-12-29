@@ -174,6 +174,15 @@ enum DockPreviewModelTests {
         }
         suite.expect(visible(99) < 99 && visible(2) == 2,
                      "the panel reports how many cards it shows before it has to scroll")
+        for (orientation, stacks) in [(DockPreviewOrientation.bottom, false), (.left, true)] {
+            for count in [1, 2, 99] {
+                let shown = Support.visibleCardCount(itemCount: count, screenVisibleFrame: screen,
+                                                     orientation: orientation, isPinned: false)
+                suite.expect(Support.showsEveryCard(count, in: panel(count, orientation), stacksVertically: stacks)
+                                == (shown == count),
+                             "\(count) cards at a \(orientation) Dock scroll only when their own panel cuts them off")
+            }
+        }
 
         let drop = CGRect(x: -1440, y: 24, width: 1440, height: 876)
         for (pointer, size, origin, name) in [

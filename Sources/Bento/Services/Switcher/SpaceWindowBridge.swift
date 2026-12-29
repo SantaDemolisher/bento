@@ -274,9 +274,9 @@ enum SpaceWindowBridge {
         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: false)
         else { return }
-        for event in [down, up] {
-            event.flags = shortcut.flags
-            event.post(tap: .cghidEventTap)
-        }
+        down.flags = shortcut.flags
+        // The release carries the keys really held, or the shortcut's modifiers stay down.
+        up.flags = CGEventSource.flagsState(.hidSystemState)
+        for event in [down, up] { event.post(tap: .cghidEventTap) }
     }
 }

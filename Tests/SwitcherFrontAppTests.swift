@@ -354,6 +354,7 @@ enum SwitcherFrontAppTests {
             Case(name: "focus a scan forgot, then back again", before: { $0.openWindow(3) },
                  during: { $0.observe(4); $0.reconcile(1, 2, 3); $0.observe(3) }, result: nil),
             Case(name: "a target that closes meanwhile", during: closed(1), result: nil),
+            Case(name: "a source that closes meanwhile", during: closed(2), result: nil),
             Case(name: "Escape", during: { $0.escape() }, result: nil),
             Case(name: "a click elsewhere", during: { $0.click() }, result: nil),
             Case(name: "an answer after a second", during: { $0.desktop.clock += 1 }, result: nil),
@@ -385,6 +386,10 @@ enum SwitcherFrontAppTests {
                     suite.expect(Array(rig.tracker.windows.prefix(2)) == [result.target, result.source],
                                  "\(test.name): records the switch from \(result.source), got \(rig.tracker.windows)")
                 }
+                rig.desktop.advance(by: 2)
+                rig.flick(.switcherDefault)
+                suite.expect(rig.fronted.count == (test.result == nil ? 1 : 2) && !rig.ownsKeyboard,
+                             "\(test.name): the next press switches as ever, got \(rig.fronted)")
             }
         }
     }

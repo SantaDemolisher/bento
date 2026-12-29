@@ -77,10 +77,14 @@ final class SwitcherEventTap: SwitcherTap {
 
     /// Stops filtering at once and leaves the thread to finish by itself.
     func stop() {
-        perform { CFRunLoopStop(CFRunLoopGetCurrent()) }
-        let port = lock.withLock {
+        // One look at both: a thread that starts between two would never be told to end.
+        let (port, runLoop) = lock.withLock {
             isStopped = true
-            return self.port
+            return (self.port, self.runLoop)
+        }
+        if let runLoop {
+            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) { CFRunLoopStop(CFRunLoopGetCurrent()) }
+            CFRunLoopWakeUp(runLoop)
         }
         if let port { CGEvent.tapEnable(tap: port, enable: false) }
     }

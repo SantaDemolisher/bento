@@ -489,7 +489,6 @@ enum SwitcherActivationTests {
 
     /// The Dock animation lasts a while, and the system promotes a window of its own choice during it.
     private static func minimizePromotionChecks(_ suite: TestSuite) {
-        let returned = prepared(1, 10) + ["front 1", "press 1"]
         let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification, done
             = kAXWindowMiniaturizedNotification
         func minimized(_ desktop: SwitcherDesktop) { desktop[3].isMinimized = true }

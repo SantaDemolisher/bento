@@ -97,6 +97,7 @@ private struct DockPreviewPanelContent: View {
 
     @ObservedObject private var l10n = L10n.shared
     @State private var draggingWindowID: CGWindowID?
+    @State private var viewport = CGSize.zero
     @AppStorage(DefaultsKey.minimalWindowPreviews) private var minimalPreviews = false
     @AppStorage(DefaultsKey.dockPreviewBackgroundOpacity) private var backgroundOpacity = 1.0
     @AppStorage(DefaultsKey.dockPreviewQuitAppOnClose) private var quitAppOnClose = false
@@ -168,7 +169,9 @@ private struct DockPreviewPanelContent: View {
                 // A panel that already shows every window has nothing to
                 // scroll, and a scroll view that can move steals the drag that
                 // carries a window out of the panel.
-                .scrollDisabled(showsEveryWindow)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+                .scrollDisabled(DockPreviewSupport.showsEveryCard(windows.count, in: viewport,
+                                                                  stacksVertically: stacksVertically))
             }
         }
         .frame(width: stacksVertically ? DockPreviewSupport.cardWidth
@@ -191,18 +194,6 @@ private struct DockPreviewPanelContent: View {
 
     private var showsHeader: Bool {
         DockPreviewSupport.showsPanelHeader(isPinned: isPinned)
-    }
-
-    /// The panel is sized by the service against the real screen; this only
-    /// keeps the content from collapsing before the first capture lands, so a
-    /// nominal screen is enough for it.
-    private var showsEveryWindow: Bool {
-        DockPreviewSupport.visibleCardCount(
-            itemCount: windows.count,
-            screenVisibleFrame: NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900),
-            orientation: orientation,
-            isPinned: isPinned
-        ) >= windows.count
     }
 
     private var cardRunHeight: CGFloat {

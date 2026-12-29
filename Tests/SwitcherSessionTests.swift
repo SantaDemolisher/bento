@@ -135,8 +135,8 @@ enum SwitcherSessionTests {
             }, [false, false], false, false),
             ("after the row scrolled away", { rig in
                 rig.switcher.hoverSelect(index: 3)
-                rig.switcher.route(.scrollWheel, CGEvent(scrollWheelEvent2Source: .untouched, units: .line, wheelCount: 1,
-                                                         wheel1: -1, wheel2: 0, wheel3: 0)!)
+                _ = rig.switcher.route(.scrollWheel, CGEvent(scrollWheelEvent2Source: .untouched, units: .line,
+                                                             wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0)!)
             }, [false, false], false, true),
         ]
         for (name, before, kept, closes, stays) in cases {

@@ -212,6 +212,16 @@ enum SwitcherAccessibilityTests {
         tapTwo.stop()
         suite.expect(WindowPreviewTests.spin { !CFMachPortIsValid(new.ports[0]) } && new.ports.count == 1,
                      "each tap makes one port")
+        // Stopping can meet the thread at any point of its start.
+        let hasStopped = (0..<200).map { round in
+            let heard = Heard()
+            weak let tap = tap(heard)
+            Thread.sleep(forTimeInterval: Double(round) * 0.000_002)
+            tap?.stop()
+            return { tap == nil }
+        }
+        suite.expect(WindowPreviewTests.spin { hasStopped.allSatisfy { $0() } },
+                     "a tap stopped while it starts leaves no thread behind")
     }
 
     // MARK: - Finding one window's element
