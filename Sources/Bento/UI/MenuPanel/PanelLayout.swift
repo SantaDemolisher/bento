@@ -468,31 +468,6 @@ struct PanelDragHandle: View {
     }
 }
 
-/// The blocks of a panel card with a line between them, each with a handle to
-/// drag it into another place while the card is being edited.
-struct PanelBlockList<Block: PanelOrderItem, Content: View>: View {
-    let blocks: [Block]
-    let editing: Bool
-    /// Whether the first block follows other content in the card.
-    var dividesFirst = false
-    @Binding var order: [Block]
-    @ViewBuilder let content: (Block) -> Content
-    @State private var dragging: Block?
-
-    var body: some View {
-        ForEach(Array(blocks.enumerated()), id: \.element) { index, block in
-            if dividesFirst || index > 0 { Divider() }
-            PanelReorderableItem(item: block, isEnabled: editing, order: $order, dragging: $dragging) {
-                HStack(alignment: .top, spacing: 8) {
-                    if editing { PanelDragHandle() }
-                    content(block)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-}
-
 /// The fold-out at the end of a panel card, for the options needed less often.
 struct PanelOptionsDisclosure<Content: View>: View {
     @ViewBuilder let content: () -> Content

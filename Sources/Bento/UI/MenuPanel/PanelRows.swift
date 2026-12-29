@@ -3,32 +3,43 @@
 
 import SwiftUI
 
-/// A row people can hide or drag to another place. Its settings go by name, so a list keeps nothing
-/// for each of its rows.
-protocol PanelRowItem: PanelOrderItem, Identifiable {
+/// Something in a panel list people can hide or drag to another place. Its settings go by name, so a
+/// list keeps nothing for each.
+protocol PanelHideable: PanelOrderItem, Identifiable {
     static var orderKey: String { get }
-    /// The hub feature behind the row; off in the hub removes it everywhere, including edit mode.
-    var feature: AppFeature { get }
     var visibleKey: String { get }
+    /// Other settings the same list shows and resets.
+    static var extraKeys: [String] { get }
 }
 
-extension PanelRowItem {
+extension PanelHideable {
+    static var extraKeys: [String] { [] }
+
     var id: String { rawValue }
 
     var visibility: Binding<Bool> { .saved(visibleKey, default: true) }
 
+    static var settingKeys: [String] { [orderKey] + allCases.map(\.visibleKey) + extraKeys }
+
+    static func resetPanelDefaults() {
+        PanelLayout.resetItemOrder(key: orderKey)
+        for key in settingKeys.dropFirst() {
+            UserDefaults.standard.set(Defaults.registeredDefaults[key] ?? true, forKey: key)
+        }
+    }
+}
+
+/// A row with the feature behind it; off in the hub removes it everywhere, including edit mode.
+protocol PanelRowItem: PanelHideable {
+    var feature: AppFeature { get }
+}
+
+extension PanelRowItem {
     /// Every row that can be used while the list is edited, otherwise the ones that aren't hidden.
     static func rows(editing: Bool) -> [Self] {
         PanelLayout.itemOrder(Self.self, key: orderKey).filter {
             $0.feature.isAvailable && (editing || $0.visibility.wrappedValue)
         }
-    }
-
-    static var settingKeys: [String] { [orderKey] + allCases.map(\.visibleKey) }
-
-    static func resetPanelDefaults() {
-        PanelLayout.resetItemOrder(key: orderKey)
-        allCases.forEach { $0.visibility.wrappedValue = true }
     }
 }
 

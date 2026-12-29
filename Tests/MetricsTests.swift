@@ -164,6 +164,7 @@ struct MetricsTests {
             ("features", {
                 FeatureCatalogTests.run(suite)
                 PanelRowTests.run(suite)
+                PanelBlockTests.run(suite)
                 StartupGatingTests.run(suite)
             }),
             ("shortcut-clearing", { ShortcutClearingTests.run(suite) }),

@@ -64,12 +64,12 @@ struct PanelConfigItem: Identifiable {
     var isExtra = false
     var id: String { key }
 
-    static func shown(in block: PanelSectionID) -> [PanelConfigItem] {
-        all(in: block).filter { item in
-            (item.features.isEmpty || item.features.contains(where: \.isAvailable))
-                && (!item.needsBattery || PowerSampler.hasInternalBattery)
-        }
+    var isAvailable: Bool {
+        (features.isEmpty || features.contains(where: \.isAvailable))
+            && (!needsBattery || PowerSampler.hasInternalBattery)
     }
+
+    static func shown(in block: PanelSectionID) -> [PanelConfigItem] { all(in: block).filter(\.isAvailable) }
 
     static func all(in block: PanelSectionID) -> [PanelConfigItem] {
         let s = L10n.shared.s

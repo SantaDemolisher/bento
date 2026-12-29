@@ -12,12 +12,7 @@ struct NetworkSection: View {
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
     @AppStorage(DefaultsKey.monitorGraphNetwork) private var showGraph = true
-    @AppStorage(DefaultsKey.monitorNetSpeed) private var netSpeed = true
     @AppStorage(DefaultsKey.monitorNetApps) private var netApps = true
-    @AppStorage(DefaultsKey.monitorNetTotals) private var netTotals = true
-    @AppStorage(DefaultsKey.monitorNetTest) private var netTest = true
-    @AppStorage(DefaultsKey.monitorNetAddresses) private var netAddresses = true
-    @AppStorage(DefaultsKey.panelNetworkOrder) private var networkOrderRaw = ""
     @AppStorage(DefaultsKey.networkSpeedUnit) private var speedUnit = NetworkSpeedUnit.bytes
     @State private var appRows: [ProcessUsage]?
     @State private var lastAppRefresh = Date.distantPast
@@ -27,11 +22,16 @@ struct NetworkSection: View {
 
     var body: some View {
         PanelSection(.network, title: l10n.s.networkSection, collapsible: collapsible,
-                     supportsEditing: true,
-                     resetAction: resetPanelDefaults) { editing in
+                     supportsEditing: true, resetAction: Block.resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
-                PanelBlockList(blocks: blocks(editing: editing), editing: editing, order: blockOrder) { block in
-                    blockContent(block, editing: editing)
+                PanelBlockList<Block, _>(editing: editing) { block in
+                    switch block {
+                    case .speed: speedBlock(editing: editing)
+                    case .apps: appUsageBlock
+                    case .totals: totalsRow
+                    case .addresses: NetworkAddressBlock(service: addresses)
+                    case .test: PanelSpeedTest { PanelBlockHideButton() }
+                    }
                 }
             }
             .panelCard()
@@ -64,130 +64,86 @@ struct NetworkSection: View {
         .holdsMonitorNeeds(SystemMonitorPanelNeeds(network: true))
     }
 
-    private enum Block: String, PanelOrderItem { case speed, apps, totals, addresses, test }
+    enum Block: String, PanelBlock {
+        case speed, apps, totals, addresses, test
 
-    private var visibleBlocks: [Block] {
-        orderedBlocks.filter(isVisible)
-    }
+        static let section = PanelSectionID.network
+        static let orderKey = DefaultsKey.panelNetworkOrder
 
-    private func blocks(editing: Bool) -> [Block] {
-        editing ? orderedBlocks : visibleBlocks
-    }
+        var visibleKey: String {
+            switch self {
+            case .speed: return DefaultsKey.monitorNetSpeed
+            case .apps: return DefaultsKey.monitorNetApps
+            case .totals: return DefaultsKey.monitorNetTotals
+            case .addresses: return DefaultsKey.monitorNetAddresses
+            case .test: return DefaultsKey.monitorNetTest
+            }
+        }
 
-    private var orderedBlocks: [Block] {
-        _ = networkOrderRaw
-        return PanelLayout.itemOrder(Block.self, key: DefaultsKey.panelNetworkOrder)
-    }
-
-    private var blockOrder: Binding<[Block]> {
-        PanelLayout.orderBinding(orderedBlocks, key: DefaultsKey.panelNetworkOrder)
-    }
-
-    private func isVisible(_ block: Block) -> Bool {
-        switch block {
-        case .speed: return netSpeed
-        case .apps: return netApps
-        case .totals: return netTotals
-        case .addresses: return netAddresses
-        case .test: return netTest
+        var symbol: String {
+            switch self {
+            case .speed: return "arrow.down"
+            case .apps: return "list.bullet.rectangle"
+            case .totals: return "sum"
+            case .addresses: return "network"
+            case .test: return "gauge.with.dots.needle.67percent"
+            }
         }
     }
 
-    private func resetPanelDefaults() {
-        PanelLayout.resetItemOrder(key: DefaultsKey.panelNetworkOrder)
-        networkOrderRaw = ""
-        netSpeed = true
-        netApps = true
-        netTotals = true
-        netAddresses = true
-        netTest = true
-    }
-
-    @ViewBuilder
-    private func blockContent(_ block: Block, editing: Bool) -> some View {
-        switch block {
-        case .speed: speedBlock(editing: editing)
-        case .apps: appUsageBlock(editing: editing)
-        case .totals: totalsRow(editing: editing)
-        case .addresses: NetworkAddressBlock(service: addresses, isVisible: $netAddresses, editing: editing)
-        case .test: speedTestRow(editing: editing)
-        }
-    }
-
-    @ViewBuilder
-    private func appUsageBlock(editing: Bool) -> some View {
-        if !netApps {
-            PanelHiddenItemRow(title: l10n.s.networkApps,
-                               systemImage: "list.bullet.rectangle",
-                               isVisible: $netApps)
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
+    private var appUsageBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PanelBlockHeader(title: l10n.s.networkApps, isQuiet: true)
+            if let appRows, !appRows.isEmpty {
+                ForEach(appRows) { row in
+                    ProcessUsageRow(row: row,
+                                    value: networkValue(row),
+                                    iconSize: 14)
+                }
+            } else {
                 HStack(spacing: 6) {
-                    Text(l10n.s.networkApps)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.tertiary)
-                    Spacer(minLength: 0)
-                    if editing {
-                        PanelInlineHideButton(isVisible: $netApps)
+                    if appRows == nil {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "checkmark.circle")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(PanelSectionID.network.accent)
                     }
+                    Text(appRows == nil ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
                 }
-                if let appRows, !appRows.isEmpty {
-                    ForEach(appRows) { row in
-                        ProcessUsageRow(row: row,
-                                        value: networkValue(row),
-                                        iconSize: 14)
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        if appRows == nil {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            Image(systemName: "checkmark.circle")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(PanelSectionID.network.accent)
-                        }
-                        Text(appRows == nil ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 16)
-                    .transition(.opacity)
-                }
+                .frame(minHeight: 16)
+                .transition(.opacity)
             }
         }
     }
 
-    @ViewBuilder
     private func speedBlock(editing: Bool) -> some View {
-        if !netSpeed {
-            PanelHiddenItemRow(title: l10n.s.monitorItemNetSpeed,
-                               systemImage: "arrow.down",
-                               isVisible: $netSpeed)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                if editing {
-                    HStack {
-                        Spacer(minLength: 0)
-                        PanelInlineHideButton(isVisible: $netSpeed)
-                    }
-                }
-                HStack(spacing: 10) {
-                    rateColumn(icon: "arrow.down",
-                               label: l10n.s.networkDownload,
-                               value: monitor.snapshot.netDownBytesPerSec,
-                               color: .accentColor)
-                    Divider().frame(height: 28)
-                    rateColumn(icon: "arrow.up",
-                               label: l10n.s.networkUpload,
-                               value: monitor.snapshot.netUpBytesPerSec,
-                               color: PanelMetricColor.green(for: colorScheme))
-                    speedUnitToggle
-                }
-                if showGraph, monitor.snapshot.netDownHistory.count >= 2 {
-                    graph
+        let upload = PanelMetricColor.green(for: colorScheme)
+        return VStack(alignment: .leading, spacing: 10) {
+            if editing {
+                HStack {
+                    Spacer(minLength: 0)
+                    PanelBlockHideButton()
                 }
             }
+            HStack(spacing: 10) {
+                PanelRate(icon: "arrow.down", label: l10n.s.networkDownload,
+                          value: rate(monitor.snapshot.netDownBytesPerSec), color: .accentColor)
+                Divider().frame(height: 28)
+                PanelRate(icon: "arrow.up", label: l10n.s.networkUpload,
+                          value: rate(monitor.snapshot.netUpBytesPerSec), color: upload)
+                speedUnitToggle
+            }
+            if showGraph {
+                PanelHistoryGraph.network(monitor.snapshot, upload: upload, inBits: speedInBits)
+            }
         }
+    }
+
+    private func rate(_ bytesPerSecond: Double?) -> String? {
+        bytesPerSecond.map { MetricFormat.networkRate($0, inBits: speedInBits) }
     }
 
     private var speedInBits: Bool { speedUnit == .bits }
@@ -218,78 +174,19 @@ struct NetworkSection: View {
         .accessibilityValue(symbol)
     }
 
-    private func rateColumn(icon: String, label: String, value: Double?, color: Color) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(color)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value.map { MetricFormat.networkRate($0, inBits: speedInBits) } ?? l10n.s.networkMeasuring)
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+    private var totalsRow: some View {
+        HStack(spacing: 6) {
+            Text(l10n.s.networkThisSession)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            Spacer()
+            if let down = monitor.snapshot.netTotalDown, let up = monitor.snapshot.netTotalUp {
+                Text("↓\(MetricFormat.bytes(down))  ↑\(MetricFormat.bytes(up))")
+                    .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(label)
-                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Download (filled) and upload (line) share one scale so they compare fairly.
-    private var graph: some View {
-        let down = monitor.snapshot.netDownHistory
-        let up = monitor.snapshot.netUpHistory
-        let peak = MetricFormat.networkGraphCeiling(max(down.max() ?? 0, up.max() ?? 0, 1),
-                                                    inBits: speedInBits)
-        return ZStack {
-            Sparkline(values: down, color: .accentColor, maxValue: peak, showsZeroBaseline: true)
-            Sparkline(values: up,
-                      color: PanelMetricColor.green(for: colorScheme),
-                      maxValue: peak,
-                      fillOpacity: 0.08)
-        }
-        .frame(height: 30)
-        .graphCeilingLabel(MetricFormat.networkRate(peak, inBits: speedInBits))
-    }
-
-    @ViewBuilder
-    private func totalsRow(editing: Bool) -> some View {
-        if !netTotals {
-            PanelHiddenItemRow(title: l10n.s.monitorItemNetTotals,
-                               systemImage: "sum",
-                               isVisible: $netTotals)
-        } else {
-            HStack(spacing: 6) {
-                Text(l10n.s.networkThisSession)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                if let down = monitor.snapshot.netTotalDown, let up = monitor.snapshot.netTotalUp {
-                    Text("↓\(MetricFormat.bytes(down))  ↑\(MetricFormat.bytes(up))")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                if editing {
-                    PanelInlineHideButton(isVisible: $netTotals)
-                }
-            }
-        }
-    }
-
-    /// On-demand internet speed test (latency, download, upload).
-    @ViewBuilder
-    private func speedTestRow(editing: Bool) -> some View {
-        if !netTest {
-            PanelHiddenItemRow(title: l10n.s.monitorItemNetTest,
-                               systemImage: "gauge.with.dots.needle.67percent",
-                               isVisible: $netTest)
-        } else {
-            PanelSpeedTest {
-                if editing { PanelInlineHideButton(isVisible: $netTest) }
-            }
+            PanelBlockHideButton()
         }
     }
 
@@ -346,36 +243,29 @@ struct NetworkSection: View {
 /// The local address block. Nothing here leaves the machine.
 private struct NetworkAddressBlock: View {
     @ObservedObject var service: NetworkAddressService
-    @Binding var isVisible: Bool
-    var editing: Bool
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        if !isVisible {
-            PanelHiddenItemRow(title: l10n.s.networkIPAddresses,
-                               systemImage: "network", isVisible: $isVisible)
-        } else {
-            HStack(alignment: .top, spacing: 6) {
-                Text(l10n.s.networkLocalIP)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                Spacer()
-                // Nothing connected: the value is left out, like the totals block.
-                if !service.localAddresses.isEmpty {
-                    Text(service.localAddresses.joined(separator: "\n"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .monospacedDigit()
-                        .multilineTextAlignment(.trailing)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-                if editing { PanelInlineHideButton(isVisible: $isVisible) }
+        HStack(alignment: .top, spacing: 6) {
+            Text(l10n.s.networkLocalIP)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            Spacer()
+            // Nothing connected: the value is left out, like the totals block.
+            if !service.localAddresses.isEmpty {
+                Text(service.localAddresses.joined(separator: "\n"))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
-            // The interfaces are read only while this line is on screen: a
-            // hidden block or a collapsed card costs nothing per snapshot.
-            .onAppear { service.refreshLocalAddresses() }
-            .onReceive(SystemMonitor.shared.$snapshot) { _ in service.refreshLocalAddresses() }
-            .onDisappear { service.cancel() }
+            PanelBlockHideButton()
         }
+        // The interfaces are read only while this line is on screen: a
+        // hidden block or a collapsed card costs nothing per snapshot.
+        .onAppear { service.refreshLocalAddresses() }
+        .onReceive(SystemMonitor.shared.$snapshot) { _ in service.refreshLocalAddresses() }
+        .onDisappear { service.cancel() }
     }
 }

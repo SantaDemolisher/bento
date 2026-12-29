@@ -12,20 +12,39 @@ struct DiskSection: View {
     var collapsible = true
     @AppStorage(DefaultsKey.monitorGraphDisk) private var showGraph = true
     @AppStorage(DefaultsKey.monitorDiskUsage) private var diskUsage = true
-    @AppStorage(DefaultsKey.monitorDiskActivity) private var diskActivity = true
-    @AppStorage(DefaultsKey.monitorDiskSMART) private var diskSMART = true
-    @AppStorage(DefaultsKey.monitorDiskProtection) private var diskProtection = true
-    @AppStorage(DefaultsKey.monitorDiskTools) private var diskTools = true
-    @AppStorage(DefaultsKey.panelDiskOrder) private var diskOrderRaw = ""
-    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
+    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault()
     @State private var selectedDiskID: String?
 
-    private enum Block: String, PanelOrderItem { case usage, activity, smart, protection, tools }
+    enum Block: String, PanelBlock {
+        case usage, activity, smart, protection, tools
+
+        static let section = PanelSectionID.disk
+        static let orderKey = DefaultsKey.panelDiskOrder
+
+        var visibleKey: String {
+            switch self {
+            case .usage: return DefaultsKey.monitorDiskUsage
+            case .activity: return DefaultsKey.monitorDiskActivity
+            case .smart: return DefaultsKey.monitorDiskSMART
+            case .protection: return DefaultsKey.monitorDiskProtection
+            case .tools: return DefaultsKey.monitorDiskTools
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .usage: return "internaldrive"
+            case .activity: return "arrow.up.arrow.down"
+            case .smart: return "checkmark.shield"
+            case .protection: return "eject"
+            case .tools: return "folder.badge.gearshape"
+            }
+        }
+    }
 
     var body: some View {
         PanelSection(.disk, title: l10n.s.diskSection, collapsible: collapsible,
-                     supportsEditing: true,
-                     resetAction: resetPanelDefaults) { editing in
+                     supportsEditing: true, resetAction: Block.resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
                 if disks.isEmpty {
                     Text(l10n.s.diskNoDisks)
@@ -34,9 +53,17 @@ struct DiskSection: View {
                 } else {
                     diskSelector
                     if let selected = selectedDisk {
-                        PanelBlockList(blocks: blocks(editing: editing), editing: editing, dividesFirst: true,
-                                       order: blockOrder) { block in
-                            blockContent(block, disk: selected, editing: editing)
+                        PanelBlockList<Block, _>(editing: editing, dividesFirst: true) { block in
+                            VStack(alignment: .leading, spacing: block == .protection || block == .tools ? 7 : 8) {
+                                PanelBlockHeader(title: block.config?.title ?? "", isQuiet: true)
+                                switch block {
+                                case .usage: usageBlock(selected)
+                                case .activity: activityBlock(selected)
+                                case .smart: smartBlock(selected)
+                                case .protection: protectionBlock(selected)
+                                case .tools: toolsBlock(selected)
+                                }
+                            }
                         }
                     }
                 }
@@ -77,50 +104,6 @@ struct DiskSection: View {
         }
         if selectedDiskID == nil || !disks.contains(where: { $0.id == selectedDiskID }) {
             selectedDiskID = disks.first?.id
-        }
-    }
-
-    private var orderedBlocks: [Block] {
-        _ = diskOrderRaw
-        return PanelLayout.itemOrder(Block.self, key: DefaultsKey.panelDiskOrder)
-    }
-
-    private var blockOrder: Binding<[Block]> {
-        PanelLayout.orderBinding(orderedBlocks, key: DefaultsKey.panelDiskOrder)
-    }
-
-    private func blocks(editing: Bool) -> [Block] {
-        editing ? orderedBlocks : orderedBlocks.filter(isVisible)
-    }
-
-    private func isVisible(_ block: Block) -> Bool {
-        switch block {
-        case .usage: return diskUsage
-        case .activity: return diskActivity
-        case .smart: return diskSMART
-        case .protection: return diskProtection
-        case .tools: return diskTools
-        }
-    }
-
-    private func resetPanelDefaults() {
-        PanelLayout.resetItemOrder(key: DefaultsKey.panelDiskOrder)
-        diskOrderRaw = ""
-        diskUsage = true
-        diskActivity = true
-        diskSMART = true
-        diskProtection = true
-        diskTools = true
-    }
-
-    @ViewBuilder
-    private func blockContent(_ block: Block, disk: DiskDeviceReading, editing: Bool) -> some View {
-        switch block {
-        case .usage: usageBlock(disk: disk, editing: editing)
-        case .activity: activityBlock(disk: disk, editing: editing)
-        case .smart: smartBlock(disk: disk, editing: editing)
-        case .protection: protectionBlock(disk: disk, editing: editing)
-        case .tools: toolsBlock(disk: disk, editing: editing)
         }
     }
 
@@ -190,130 +173,66 @@ struct DiskSection: View {
     }
 
     @ViewBuilder
-    private func usageBlock(disk: DiskDeviceReading, editing: Bool) -> some View {
-        if !diskUsage {
-            PanelHiddenItemRow(title: l10n.s.monitorItemDiskUsage,
-                               systemImage: "internaldrive",
-                               isVisible: $diskUsage)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                blockHeader(l10n.s.monitorItemDiskUsage, editing: editing, visible: $diskUsage)
-                VStack(alignment: .leading, spacing: 5) {
-                    diskTitleRow(disk)
-                    DiskUsageBar(fraction: disk.usedFraction)
-                    HStack(spacing: 6) {
-                        Text("\(MetricFormat.percent(disk.usedFraction)) \(l10n.s.diskUsed)")
-                        Spacer()
-                        Text("\(MetricFormat.diskBytes(disk.freeBytes)) \(l10n.s.diskAvailable)")
-                    }
-                    .font(.system(size: 10.5, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        Text("\(MetricFormat.diskBytes(disk.usedBytes)) / \(MetricFormat.diskBytes(disk.totalBytes))")
-                        if let purgeable = disk.purgeableBytes, purgeable >= 500_000_000 {
-                            Spacer()
-                            Text("\(MetricFormat.diskBytes(purgeable)) \(l10n.s.diskPurgeable)")
-                        }
-                    }
-                    .font(.system(size: 10))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
-                }
+    private func usageBlock(_ disk: DiskDeviceReading) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            diskTitleRow(disk)
+            DiskUsageBar(fraction: disk.usedFraction)
+            HStack(spacing: 6) {
+                Text("\(MetricFormat.percent(disk.usedFraction)) \(l10n.s.diskUsed)")
+                Spacer()
+                Text("\(MetricFormat.diskBytes(disk.freeBytes)) \(l10n.s.diskAvailable)")
             }
-        }
-    }
-
-    @ViewBuilder
-    private func activityBlock(disk: DiskDeviceReading, editing: Bool) -> some View {
-        if !diskActivity {
-            PanelHiddenItemRow(title: l10n.s.monitorItemDiskActivity,
-                               systemImage: "arrow.up.arrow.down",
-                               isVisible: $diskActivity)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                blockHeader(l10n.s.monitorItemDiskActivity, editing: editing, visible: $diskActivity)
-                HStack(spacing: 10) {
-                    rateColumn(icon: "arrow.down",
-                               label: l10n.s.diskRead,
-                               value: disk.readBytesPerSec,
-                               color: .accentColor)
-                    Divider().frame(height: 28)
-                    rateColumn(icon: "arrow.up",
-                               label: l10n.s.diskWrite,
-                               value: disk.writeBytesPerSec,
-                               color: PanelMetricColor.pink(for: colorScheme))
-                }
-                if showGraph, monitor.snapshot.diskReadHistory.count >= 2 {
-                    graph
-                }
-                HStack(spacing: 6) {
-                    Text(l10n.s.networkThisSession)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+            .font(.system(size: 10.5, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("\(MetricFormat.diskBytes(disk.usedBytes)) / \(MetricFormat.diskBytes(disk.totalBytes))")
+                if let purgeable = disk.purgeableBytes, purgeable >= 500_000_000 {
                     Spacer()
-                    Text("↓ \(MetricFormat.diskBytes(disk.totalReadBytes ?? 0))  ↑ \(MetricFormat.diskBytes(disk.totalWrittenBytes ?? 0))")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    Text("\(MetricFormat.diskBytes(purgeable)) \(l10n.s.diskPurgeable)")
                 }
             }
+            .font(.system(size: 10))
+            .monospacedDigit()
+            .foregroundStyle(.tertiary)
         }
-    }
-
-    private var graph: some View {
-        let read = monitor.snapshot.diskReadHistory
-        let write = monitor.snapshot.diskWriteHistory
-        let peak = MetricFormat.graphCeiling(max(read.max() ?? 0, write.max() ?? 0, 1), unitStep: 1024)
-        return ZStack {
-            Sparkline(values: read, color: .accentColor, maxValue: peak, showsZeroBaseline: true)
-            Sparkline(values: write,
-                      color: PanelMetricColor.pink(for: colorScheme),
-                      maxValue: peak,
-                      fillOpacity: 0.08)
-        }
-        .frame(height: 30)
-        .graphCeilingLabel(MetricFormat.bytesPerSec(peak))
-    }
-
-    private func rateColumn(icon: String, label: String, value: Double?, color: Color) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(color)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value.map { MetricFormat.bytesPerSec($0) } ?? l10n.s.networkMeasuring)
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(label)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private func smartBlock(disk: DiskDeviceReading, editing: Bool) -> some View {
-        if !diskSMART {
-            PanelHiddenItemRow(title: l10n.s.monitorItemDiskSMART,
-                               systemImage: "checkmark.shield",
-                               isVisible: $diskSMART)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                blockHeader(l10n.s.monitorItemDiskSMART, editing: editing, visible: $diskSMART)
-                VStack(alignment: .leading, spacing: 5) {
-                    diskTitleRow(disk, showsTags: !diskUsage)
-                    if let smart = disk.smart {
-                        smartRows(smart)
-                    } else {
-                        Text(l10n.s.diskSMARTUnavailable)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
+    private func activityBlock(_ disk: DiskDeviceReading) -> some View {
+        HStack(spacing: 10) {
+            PanelRate(icon: "arrow.down", label: l10n.s.diskRead,
+                      value: disk.readBytesPerSec.map { MetricFormat.bytesPerSec($0) }, color: .accentColor)
+            Divider().frame(height: 28)
+            PanelRate(icon: "arrow.up", label: l10n.s.diskWrite,
+                      value: disk.writeBytesPerSec.map { MetricFormat.bytesPerSec($0) },
+                      color: PanelMetricColor.pink(for: colorScheme))
+        }
+        if showGraph {
+            PanelHistoryGraph.disk(monitor.snapshot, write: PanelMetricColor.pink(for: colorScheme))
+        }
+        HStack(spacing: 6) {
+            Text(l10n.s.networkThisSession)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            Spacer()
+            Text("↓ \(MetricFormat.diskBytes(disk.totalReadBytes ?? 0))  ↑ \(MetricFormat.diskBytes(disk.totalWrittenBytes ?? 0))")
+                .font(.system(size: 10.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func smartBlock(_ disk: DiskDeviceReading) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            diskTitleRow(disk, showsTags: !diskUsage)
+            if let smart = disk.smart {
+                smartRows(smart)
+            } else {
+                Text(l10n.s.diskSMARTUnavailable)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
             }
         }
     }
@@ -330,7 +249,7 @@ struct DiskSection: View {
             smartRow(l10n.s.diskTotalRead, MetricFormat.diskBytesPrecise(read))
         }
         if let temp = smart.temperatureCelsius {
-            smartRow(l10n.s.diskTemperature, MetricFormat.temperature(temp, unit: displayTemperatureUnit))
+            smartRow(l10n.s.diskTemperature, MetricFormat.temperature(temp, unit: temperatureUnit))
         }
         if let health = smart.healthPercent {
             smartRow(l10n.s.diskHealth, "\(health)%")
@@ -357,41 +276,32 @@ struct DiskSection: View {
     }
 
     @ViewBuilder
-    private func protectionBlock(disk: DiskDeviceReading, editing: Bool) -> some View {
-        if !diskProtection {
-            PanelHiddenItemRow(title: l10n.s.monitorItemDiskProtection,
-                               systemImage: "eject",
-                               isVisible: $diskProtection)
-        } else {
-            VStack(alignment: .leading, spacing: 7) {
-                blockHeader(l10n.s.monitorItemDiskProtection, editing: editing, visible: $diskProtection)
-                HStack(spacing: 7) {
-                    Button {
-                        protection.eject(disk)
-                    } label: {
-                        Label(l10n.s.diskEject, systemImage: "eject.fill")
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(!disk.canEject || protection.state(for: disk) == .ejecting)
-
-                    Button {
-                        protection.ejectAll(disks)
-                    } label: {
-                        Label(l10n.s.diskEjectAll, systemImage: "eject.fill")
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(ejectableDisks.isEmpty)
-                }
-                Text(disk.canEject ? ejectCaption(for: disk) : l10n.s.diskNoExternal)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(disk.canEject ? ejectCaptionColor(for: disk) : .secondary)
-                    .lineLimit(2)
+    private func protectionBlock(_ disk: DiskDeviceReading) -> some View {
+        HStack(spacing: 7) {
+            Button {
+                protection.eject(disk)
+            } label: {
+                Label(l10n.s.diskEject, systemImage: "eject.fill")
+                    .font(.system(size: 10.5, weight: .medium))
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(!disk.canEject || protection.state(for: disk) == .ejecting)
+
+            Button {
+                protection.ejectAll(disks)
+            } label: {
+                Label(l10n.s.diskEjectAll, systemImage: "eject.fill")
+                    .font(.system(size: 10.5, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(ejectableDisks.isEmpty)
         }
+        Text(disk.canEject ? ejectCaption(for: disk) : l10n.s.diskNoExternal)
+            .font(.system(size: 9.5))
+            .foregroundStyle(disk.canEject ? ejectCaptionColor(for: disk) : .secondary)
+            .lineLimit(2)
     }
 
     private func ejectCaption(for disk: DiskDeviceReading) -> String {
@@ -412,41 +322,32 @@ struct DiskSection: View {
     }
 
     @ViewBuilder
-    private func toolsBlock(disk: DiskDeviceReading, editing: Bool) -> some View {
-        if !diskTools {
-            PanelHiddenItemRow(title: l10n.s.monitorItemDiskTools,
-                               systemImage: "folder.badge.gearshape",
-                               isVisible: $diskTools)
-        } else {
-            VStack(alignment: .leading, spacing: 7) {
-                blockHeader(l10n.s.monitorItemDiskTools, editing: editing, visible: $diskTools)
-                HStack(spacing: 8) {
-                    Text(disk.name)
-                        .font(.system(size: 11, weight: .medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    Button {
-                        NSWorkspace.shared.open(URL(fileURLWithPath: disk.mountPath))
-                    } label: {
-                        Label(l10n.s.diskOpenInFinder, systemImage: "folder")
-                            .font(.system(size: 10.5))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                Button {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Storage-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                } label: {
-                    Label(l10n.s.diskStorageSettings, systemImage: "gearshape")
-                        .font(.system(size: 10.5, weight: .medium))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+    private func toolsBlock(_ disk: DiskDeviceReading) -> some View {
+        HStack(spacing: 8) {
+            Text(disk.name)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer()
+            Button {
+                NSWorkspace.shared.open(URL(fileURLWithPath: disk.mountPath))
+            } label: {
+                Label(l10n.s.diskOpenInFinder, systemImage: "folder")
+                    .font(.system(size: 10.5))
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
         }
+        Button {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Storage-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
+        } label: {
+            Label(l10n.s.diskStorageSettings, systemImage: "gearshape")
+                .font(.system(size: 10.5, weight: .medium))
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
     }
 
     private func diskTitleRow(_ disk: DiskDeviceReading, showsTags: Bool = true) -> some View {
@@ -475,22 +376,6 @@ struct DiskSection: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(Capsule().fill(Color.primary.opacity(0.07)))
-    }
-
-    private func blockHeader(_ title: String, editing: Bool, visible: Binding<Bool>) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.tertiary)
-            Spacer(minLength: 0)
-            if editing {
-                PanelInlineHideButton(isVisible: visible)
-            }
-        }
-    }
-
-    private var displayTemperatureUnit: TemperatureUnit {
-        TemperatureUnit(rawValue: temperatureUnit) ?? .localeDefault()
     }
 }
 
