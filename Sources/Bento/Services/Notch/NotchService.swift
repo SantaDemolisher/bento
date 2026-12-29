@@ -2446,8 +2446,9 @@ final class NotchService: ObservableObject {
         guard NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else {
             if let id = incoming.agentSessionID { waitingNotices.removeAll { $0.notice.agentSessionID == id } }
             if incoming.event == .agents || incoming.event == .battery, waitingNotices.count < 4 {
+                // Dictation holds the island as long as someone talks, and this may never be said again.
                 waitingNotices.append((incoming, AgentSessionCenter.shared.session(incoming.agentSessionID)?.phase,
-                                       port.uptime() + 10))
+                                       notice?.event == .microphone ? .infinity : port.uptime() + 10))
             }
             return false
         }

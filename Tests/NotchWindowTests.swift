@@ -14,6 +14,7 @@ enum NotchWindowTests {
     static func run(_ suite: TestSuite) {
         NotchDesktop.use(hovers) { hoverChecks(suite, $0) }
         NotchDesktop.use([DefaultsKey.clipboardHistoryEnabled: true]) { noticeChecks(suite, $0) }
+        NotchDesktop.use([DefaultsKey.notchAgentsEnabled: true, DefaultsKey.notchKeyboardLight: true]) { waitingChecks(suite, $0) }
         NotchDesktop.use([DefaultsKey.notchCoversMenus: false]) { menuChecks(suite, $0) }
         NotchDesktop.use([DefaultsKey.notchDisplay: NotchDisplay.pointer.rawValue]) { displayChecks(suite, $0) }
         NotchDesktop.use { motionChecks(suite, $0) }
@@ -78,6 +79,36 @@ enum NotchWindowTests {
         mac.advance(1)
         suite.expect(mac.service.departingNotice == nil && mac.host.targetSize == resting && mac.panel.isVisible,
                      "leaving the island at rest as it was")
+    }
+
+    /// An agent's news that comes while something more urgent is up.
+    private static func waitingChecks(_ suite: TestSuite, _ mac: NotchDesktop) {
+        mac.start()
+        let service = mac.service!
+        let limit = NotchNotice(event: .agents, title: "Limit", detail: "90%", symbol: "gauge")
+        /// What shows after `event` was kept up for `seconds`, renewed twice a second as dictation does.
+        func shown(after event: NotchEvent, _ seconds: Int) -> NotchEvent? {
+            let urgent = NotchNotice(event: event, title: "", detail: "Now", symbol: "mic.fill")
+            service.show(urgent)
+            let refused = !service.show(limit)
+            suite.expect(refused && service.notice == urgent, "\(event) is not covered by an agent's news")
+            for _ in 0..<seconds * 2 {
+                mac.advance(0.5)
+                service.show(urgent)
+            }
+            mac.advance(NotchEvent.microphone.duration + NotchMotion.departureHidden + 0.05)
+            defer { mac.advance(20) }
+            return service.notice?.event
+        }
+        suite.expect(shown(after: .microphone, 40) == .agents, "a warning waits for a long dictation to end")
+        suite.expect(shown(after: .keyboardLight, 4) == .agents && shown(after: .keyboardLight, 15) == nil,
+                     "behind anything else it is dropped once it is old")
+        service.show(NotchNotice(event: .microphone, title: "", detail: "Now", symbol: "mic.fill"))
+        service.show(limit)
+        service.stop()
+        mac.start()
+        mac.advance(5)
+        suite.expect(service.notice == nil, "turning the island off forgets what was waiting")
     }
 
     private static func menuChecks(_ suite: TestSuite, _ mac: NotchDesktop) {
