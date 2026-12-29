@@ -142,6 +142,10 @@ final class ClipboardHistoryService: ObservableObject {
         copyWithChangeCount(selectedEntries) { completion($0 != nil) }
     }
 
+    func copyForPaste(_ entry: ClipboardHistoryEntry, completion: @escaping (Int?) -> Void) {
+        copyWithChangeCount([entry], completion: completion)
+    }
+
     private func copyWithChangeCount(_ selectedEntries: [ClipboardHistoryEntry],
                                      completion: @escaping (Int?) -> Void) {
         guard !selectedEntries.isEmpty else {

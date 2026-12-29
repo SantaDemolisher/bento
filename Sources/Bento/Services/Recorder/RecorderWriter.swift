@@ -50,7 +50,8 @@ final class RecorderWriter {
     private var lastVideoSample: CMSampleBuffer?
     private var lastVideoTime: CMTime = .zero
     private var started = false
-    private var failed = false
+    private let appendFailed = Locked(false)
+    var hasFailed: Bool { appendFailed.value || writer.status == .failed }
     private var loggedInvalidAudio = false
 
     /// Frames actually written, so a recording that produced nothing can be
@@ -212,7 +213,7 @@ final class RecorderWriter {
     @discardableResult
     func append(_ sampleBuffer: CMSampleBuffer,
                 kind: RecorderCaptureEngine.Kind) -> AppendOutcome {
-        guard !failed else { return .dropped }
+        guard !appendFailed.value else { return .dropped }
         let presentation = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         guard presentation.isValid else { return .dropped }
 
@@ -237,7 +238,7 @@ final class RecorderWriter {
                 lastVideoTime = videoTime
                 return .appended
             } else {
-                failed = true
+                appendFailed.set(true)
                 return .dropped
             }
         case .systemAudio:
@@ -251,7 +252,7 @@ final class RecorderWriter {
                 return .dropped
             }
             guard systemAudioInput.append(retimed) else {
-                failed = true
+                appendFailed.set(true)
                 return .dropped
             }
             return .appended
@@ -266,7 +267,7 @@ final class RecorderWriter {
                 return .dropped
             }
             guard microphoneInput.append(retimed) else {
-                failed = true
+                appendFailed.set(true)
                 return .dropped
             }
             return .appended
@@ -353,8 +354,8 @@ final class RecorderWriter {
 
     /// Closes the file.
     func finish(at wallClockEnd: CMTime) async -> Bool {
-        guard started, !failed, videoFrameCount > 0 else {
-            writer.cancelWriting()
+        guard started, !hasFailed, videoFrameCount > 0 else {
+            cancel()
             return false
         }
         if let lastVideoSample {

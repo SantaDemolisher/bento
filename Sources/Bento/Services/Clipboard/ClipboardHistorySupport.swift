@@ -1143,7 +1143,11 @@ enum ClipboardHistorySensitiveText {
         if credentialAssignment?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
             return true
         }
-        if isWebURL(text) { return false }
+        if text.contains("-----BEGIN "),
+           text.range(of: #"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"#, options: .regularExpression) != nil {
+            return true
+        }
+        if let url = webURL(text) { return url.password?.isEmpty == false }
         // An identifier code is nobody's secret, and it fits the shape below exactly: long,
         // unbroken, letters and digits with dashes between them.
         if isIdentifierCode(text) { return false }
@@ -1169,14 +1173,14 @@ enum ClipboardHistorySensitiveText {
         return groups.allSatisfy { $0.allSatisfy(\.isHexDigit) }
     }
 
-    private static func isWebURL(_ text: String) -> Bool {
+    private static func webURL(_ text: String) -> URL? {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
               url.host != nil else {
-            return false
+            return nil
         }
-        return true
+        return url
     }
 }
 

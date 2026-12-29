@@ -25,6 +25,7 @@ final class TextSnippetService {
     private var activationObserver: NSObjectProtocol?
     private let inputLock = NSLock()
     private var buffer = ""
+    private var inputGeneration: UInt64 = 0
     private var libraryVisible = false
     private var commandBarVisible = false
     /// Registered once when the preferences change, so no expansion pays
@@ -243,7 +244,10 @@ final class TextSnippetService {
     }
 
     private func resetBuffer() {
-        inputLock.withLock { buffer = "" }
+        inputLock.withLock {
+            buffer = ""
+            inputGeneration &+= 1
+        }
     }
 
     // MARK: - Tap
@@ -271,6 +275,8 @@ final class TextSnippetService {
         guard event.getIntegerValueField(.eventSourceUserData) != Self.syntheticMarker else {
             return Unmanaged.passUnretained(event)
         }
+        // A new key invalidates any pending backspaces at the old caret.
+        inputLock.withLock { inputGeneration &+= 1 }
         // Password fields: the system enables secure input; typing there must
         // stay exactly as typed, and the buffer must not remember any of it.
         guard !IsSecureEventInputEnabled() else {
@@ -377,12 +383,14 @@ final class TextSnippetService {
                         trailingText: String,
                         failureKeyCode: CGKeyCode?,
                         failureFlags: CGEventFlags = []) -> Bool {
+        let generation = inputLock.withLock { inputGeneration }
         let didExpand = expansionSoundCue()
         let post = { () -> Bool in
             let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let targetWindow = MainActor.assumeIsolated { NSApp.keyWindow }
             let canPost = {
-                !IsSecureEventInputEnabled()
+                self.inputLock.withLock { self.inputGeneration == generation }
+                    && !IsSecureEventInputEnabled()
                     && NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
                     && MainActor.assumeIsolated { NSApp.keyWindow === targetWindow }
             }
