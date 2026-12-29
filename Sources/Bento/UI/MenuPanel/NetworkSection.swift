@@ -19,7 +19,6 @@ struct NetworkSection: View {
     @AppStorage(DefaultsKey.monitorNetAddresses) private var netAddresses = true
     @AppStorage(DefaultsKey.panelNetworkOrder) private var networkOrderRaw = ""
     @AppStorage(DefaultsKey.networkSpeedUnit) private var speedUnit = NetworkSpeedUnit.bytes
-    @State private var draggingBlock: Block?
     @State private var appRows: [ProcessUsage]?
     @State private var lastAppRefresh = Date.distantPast
     @State private var appRefreshSerial = 0
@@ -31,20 +30,8 @@ struct NetworkSection: View {
                      supportsEditing: true,
                      resetAction: resetPanelDefaults) { editing in
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(blocks(editing: editing).enumerated()), id: \.element) { index, block in
-                    if index > 0 { Divider() }
-                    PanelReorderableItem(item: block,
-                                         isEnabled: editing,
-                                         order: blockOrderBinding,
-                                         dragging: $draggingBlock) {
-                        HStack(alignment: .top, spacing: 8) {
-                            if editing {
-                                PanelDragHandle()
-                            }
-                            blockContent(block, editing: editing)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
+                PanelBlockList(blocks: blocks(editing: editing), editing: editing, order: blockOrder) { block in
+                    blockContent(block, editing: editing)
                 }
             }
             .panelCard()
@@ -92,12 +79,8 @@ struct NetworkSection: View {
         return PanelLayout.itemOrder(Block.self, key: DefaultsKey.panelNetworkOrder)
     }
 
-    private var blockOrderBinding: Binding<[Block]> {
-        Binding {
-            orderedBlocks
-        } set: { newValue in
-            PanelLayout.setItemOrder(newValue, key: DefaultsKey.panelNetworkOrder)
-        }
+    private var blockOrder: Binding<[Block]> {
+        PanelLayout.orderBinding(orderedBlocks, key: DefaultsKey.panelNetworkOrder)
     }
 
     private func isVisible(_ block: Block) -> Bool {

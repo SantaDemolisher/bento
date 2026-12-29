@@ -22,7 +22,6 @@ struct MixerSection: View {
     private var arrangementValue = ""
     @AppStorage(DefaultsKey.mixerHideInactiveApps)
     private var hideInactiveApps = false
-    @State private var optionsExpanded = false
     @State private var normalSliderTint = Color(nsColor: .controlAccentColor)
     @State private var accentRevision = 0
     @State private var lastResolvedAccent: NSColor?
@@ -156,40 +155,17 @@ struct MixerSection: View {
     }
 
     private var optionsDisclosure: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                optionsExpanded.toggle()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
-                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                    Text(l10n.s.keepAwakeOptions)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if optionsExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !universalOutputDevices.isEmpty {
-                        Menu("Move All Apps to…") {
-                            ForEach(universalOutputDevices) { device in
-                                Button(device.name) { mixer.setUniversalOutputDeviceUID(device.uid) }
-                            }
-                        }
-                        .controlSize(.small)
-                        .help("Resets per-app output routing and moves the default output.")
+        PanelOptionsDisclosure {
+            if !universalOutputDevices.isEmpty {
+                Menu("Move All Apps to…") {
+                    ForEach(universalOutputDevices) { device in
+                        Button(device.name) { mixer.setUniversalOutputDeviceUID(device.uid) }
                     }
-                    MixerOptionsControls(includeSharedAudioFeatures: !settingsMode)
                 }
-                .padding(.leading, 19)
+                .controlSize(.small)
+                .help("Resets per-app output routing and moves the default output.")
             }
+            MixerOptionsControls(includeSharedAudioFeatures: !settingsMode)
         }
     }
 

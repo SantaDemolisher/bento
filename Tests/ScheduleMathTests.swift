@@ -10,12 +10,9 @@ struct ScheduleMathTests {
 
     static func run(_ suite: TestSuite) {
         let tests = Self(suite: suite)
-        tests.testOnceNeverRepeats()
-        tests.testDailyLandsInTheFuture()
+        tests.testFixedDates()
         tests.testWeeklyKeepsTheWeekday()
-        tests.testBiweeklyStepsTwoWeeks()
         tests.testMonthlyStepsOneMonth()
-        tests.testYearlyStepsOneYear()
         tests.testWeekdaysSkipsWeekends()
         tests.testCatchesUpAcrossLongGapsInOneCall()
         tests.testResultIsAlwaysStrictlyFuture()
@@ -42,16 +39,17 @@ struct ScheduleMathTests {
         cal.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
     }
 
-    func testOnceNeverRepeats() {
-        let next = ScheduleMath.nextFireDate(
-            after: date(2026, 1, 1), rule: 0, reference: date(2026, 6, 1), calendar: cal)
-        suite.assertNil(next)
-    }
-
-    func testDailyLandsInTheFuture() {
-        let next = ScheduleMath.nextFireDate(
-            after: date(2026, 1, 1), rule: 1, reference: date(2026, 1, 5), calendar: cal)
-        suite.assertEqual(next, date(2026, 1, 6))
+    func testFixedDates() {
+        let cases: [(Int, Date, Date, Date?)] = [
+            (0, date(2026, 1, 1), date(2026, 6, 1), nil),
+            (1, date(2026, 1, 1), date(2026, 1, 5), date(2026, 1, 6)),
+            (4, date(2026, 1, 1), date(2026, 1, 1, 10), date(2026, 1, 15)),
+            (6, date(2026, 3, 10), date(2026, 6, 1), date(2027, 3, 10)),
+        ]
+        for (rule, start, reference, expected) in cases {
+            let next = ScheduleMath.nextFireDate(after: start, rule: rule, reference: reference, calendar: cal)
+            suite.assertEqual(next, expected, "rule \(rule)")
+        }
     }
 
     func testWeeklyKeepsTheWeekday() {
@@ -64,12 +62,6 @@ struct ScheduleMathTests {
         suite.assertGreaterThan(next!, date(2026, 1, 20))
     }
 
-    func testBiweeklyStepsTwoWeeks() {
-        let next = ScheduleMath.nextFireDate(
-            after: date(2026, 1, 1), rule: 4, reference: date(2026, 1, 1, 10), calendar: cal)
-        suite.assertEqual(next, date(2026, 1, 15))
-    }
-
     func testMonthlyStepsOneMonth() {
         let next = ScheduleMath.nextFireDate(
             after: date(2026, 1, 15), rule: 5, reference: date(2026, 1, 20), calendar: cal)
@@ -78,12 +70,6 @@ struct ScheduleMathTests {
                                               through: date(2026, 3, 1), calendar: cal)
         suite.assertEqual(missed.latest, date(2026, 2, 28))
         suite.assertEqual(missed.next, date(2026, 3, 28), "sleeping through February keeps the same monthly cadence")
-    }
-
-    func testYearlyStepsOneYear() {
-        let next = ScheduleMath.nextFireDate(
-            after: date(2026, 3, 10), rule: 6, reference: date(2026, 6, 1), calendar: cal)
-        suite.assertEqual(next, date(2027, 3, 10))
     }
 
     func testWeekdaysSkipsWeekends() {

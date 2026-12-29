@@ -37,7 +37,7 @@ enum CleanerScanFlowTests {
         var items: [Item] = []
         var scanningCategory: CleanerSupport.Category?
         var scanToken = UUID()
-        var scanCancellation: CleanerSupport.ScanCancellation?
+        var scanCancellation: CancellationFlag?
         static var scanned: [CleanerSupport.Category] = []
         static var onScan: ((CleanerSupport.Category) -> Void)?
         static var fixtureApps: Set<String>?

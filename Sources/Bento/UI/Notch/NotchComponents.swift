@@ -172,6 +172,48 @@ struct NotchSectionsButton: View {
     }
 }
 
+/// The symbol of a page with nothing to show yet.
+struct NotchEmptyGlyph: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 26, weight: .light))
+            .foregroundStyle(.white.opacity(0.65))
+            .frame(width: 56, height: 56)
+            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A page that waits to be set up: what it does and the step that starts it,
+/// side by side where the island is short.
+struct NotchSetupLayout<Copy: View, Actions: View>: View {
+    let symbol: String
+    let copy: Copy
+    let actions: Actions
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 12) {
+                NotchEmptyGlyph(symbol: symbol)
+                copy.multilineTextAlignment(.center)
+                actions
+            }
+            HStack(spacing: 16) {
+                NotchEmptyGlyph(symbol: symbol)
+                VStack(alignment: .leading, spacing: 10) {
+                    copy.multilineTextAlignment(.leading)
+                    actions
+                }
+            }
+        }
+        .frame(maxWidth: 360)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// A short island puts the glyph beside its message; taller ones stack them.
 struct NotchEmptyView<Actions: View>: View {
     let symbol: String
@@ -197,14 +239,7 @@ struct NotchEmptyView<Actions: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var glyph: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 26, weight: .light))
-            .foregroundStyle(.white.opacity(0.65))
-            .frame(width: 56, height: 56)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .accessibilityHidden(true)
-    }
+    private var glyph: some View { NotchEmptyGlyph(symbol: symbol) }
 
     private var label: some View {
         Text(message)

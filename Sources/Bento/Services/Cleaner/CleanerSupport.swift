@@ -13,24 +13,6 @@ enum CleanerSupport {
         var id: Int { rawValue }
     }
 
-    /// Set on the main thread, read by the scan between categories.
-    final class ScanCancellation {
-        private let lock = NSLock()
-        private var cancelled = false
-
-        var isCancelled: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return cancelled
-        }
-
-        func cancel() {
-            lock.lock()
-            cancelled = true
-            lock.unlock()
-        }
-    }
-
     /// Infrastructure embedded in other vendors' apps (updaters, crash
     /// reporters, analytics), never attributable to one uninstalled app.
     static let sharedInfrastructurePrefixes = [

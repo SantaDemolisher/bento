@@ -18,7 +18,6 @@ struct DiskSection: View {
     @AppStorage(DefaultsKey.monitorDiskTools) private var diskTools = true
     @AppStorage(DefaultsKey.panelDiskOrder) private var diskOrderRaw = ""
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
-    @State private var draggingBlock: Block?
     @State private var selectedDiskID: String?
 
     private enum Block: String, PanelOrderItem { case usage, activity, smart, protection, tools }
@@ -35,20 +34,9 @@ struct DiskSection: View {
                 } else {
                     diskSelector
                     if let selected = selectedDisk {
-                        ForEach(blocks(editing: editing), id: \.self) { block in
-                            Divider()
-                            PanelReorderableItem(item: block,
-                                                 isEnabled: editing,
-                                                 order: blockOrderBinding,
-                                                 dragging: $draggingBlock) {
-                                HStack(alignment: .top, spacing: 8) {
-                                    if editing {
-                                        PanelDragHandle()
-                                    }
-                                    blockContent(block, disk: selected, editing: editing)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
+                        PanelBlockList(blocks: blocks(editing: editing), editing: editing, dividesFirst: true,
+                                       order: blockOrder) { block in
+                            blockContent(block, disk: selected, editing: editing)
                         }
                     }
                 }
@@ -97,12 +85,8 @@ struct DiskSection: View {
         return PanelLayout.itemOrder(Block.self, key: DefaultsKey.panelDiskOrder)
     }
 
-    private var blockOrderBinding: Binding<[Block]> {
-        Binding {
-            orderedBlocks
-        } set: { newValue in
-            PanelLayout.setItemOrder(newValue, key: DefaultsKey.panelDiskOrder)
-        }
+    private var blockOrder: Binding<[Block]> {
+        PanelLayout.orderBinding(orderedBlocks, key: DefaultsKey.panelDiskOrder)
     }
 
     private func blocks(editing: Bool) -> [Block] {

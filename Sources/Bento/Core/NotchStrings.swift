@@ -80,7 +80,6 @@ struct NotchStrings {
     let fromTop = "Distance from top"
     let capsuleFitHint = "Resizes the capsule and lowers it from the top of the screen on displays without a notch."
     let hapticFeedback = "Haptic feedback"
-    let hapticHint = "Gentle taps when opening, switching sections or adjusting timer minutes, on a compatible trackpad."
     let playbackPosition = "Playback position"
     let musicHint = "Your music and playback controls appear here."
     let music = "Music"

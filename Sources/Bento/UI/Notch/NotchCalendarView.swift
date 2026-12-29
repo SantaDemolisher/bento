@@ -103,7 +103,7 @@ struct NotchCalendarView: View {
 
     /// Picking a day lands back on the strip with that day.
     private func monthGrid(now: Date) -> some View {
-        NotchCalendarMonthGrid(month: focus, selectedDay: selectedDay, now: now, height: size.height,
+        NotchCalendarMonthView(month: focus, selectedDay: selectedDay, now: now, height: size.height,
                                events: calendar.events, text: text) { date in
             select(date)
             showingMonth = false

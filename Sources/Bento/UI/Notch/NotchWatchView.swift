@@ -276,34 +276,9 @@ private struct NotchWatchSetupView: View {
     private var text: NotchWatchStrings { FeatureStrings.notchWatch(l10n.language) }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(spacing: 12) {
-                glyph
-                copy.multilineTextAlignment(.center)
-                actions
-            }
-            HStack(spacing: 16) {
-                glyph
-                VStack(alignment: .leading, spacing: 10) {
-                    copy.multilineTextAlignment(.leading)
-                    actions
-                }
-            }
-        }
-        .frame(maxWidth: 360)
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        NotchSetupLayout(symbol: NotchModule.watch.symbol, copy: copy, actions: actions)
         .onAppear { permissions.setActivePermissionSurface(pollingDemandID, visible: true) }
         .onDisappear { permissions.setActivePermissionSurface(pollingDemandID, visible: false) }
-    }
-
-    private var glyph: some View {
-        Image(systemName: NotchModule.watch.symbol)
-            .font(.system(size: 26, weight: .light))
-            .foregroundStyle(.white.opacity(0.65))
-            .frame(width: 56, height: 56)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .accessibilityHidden(true)
     }
 
     private var copy: some View {

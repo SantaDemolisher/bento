@@ -87,10 +87,8 @@ enum RecorderGIFWriterTests {
                          "every chunk keeps its own palette and clears preceding transparent pixels")
             suite.expectClose(duration, 450.0 / Double(fps),
                               "centisecond delays preserve the whole timeline at \(fps) fps", tol: 0.0051)
-            do {
-                try writer.append(pictures[0])
-                suite.expect(false, "finished GIF writer rejects new frames")
-            } catch { suite.expect(true, "finished GIF writer rejects new frames") }
+            suite.expect((try? writer.append(pictures[0])) == nil,
+                         "finished GIF writer rejects new frames")
         }
 
         let data = try encodedTogether(pictures)
@@ -104,15 +102,11 @@ enum RecorderGIFWriterTests {
         suite.expect(rejected == data.count, "truncated native GIF blocks are rejected safely")
         let mismatch = try RecorderGIFWriter(url: folder.appendingPathComponent("mismatch.gif"), fps: 12)
         try mismatch.append(pictures[0])
-        do {
-            try mismatch.append(picture(red: 1, green: 0, transparent: false, width: 16))
-            suite.expect(false, "changing frame dimensions fails instead of corrupting the canvas")
-        } catch { suite.expect(true, "changing frame dimensions fails instead of corrupting the canvas") }
+        suite.expect((try? mismatch.append(picture(red: 1, green: 0, transparent: false, width: 16))) == nil,
+                     "changing frame dimensions fails instead of corrupting the canvas")
         let empty = try RecorderGIFWriter(url: folder.appendingPathComponent("empty.gif"), fps: 12)
-        do {
-            try empty.finish()
-            suite.expect(false, "an empty GIF cannot be finalized")
-        } catch { suite.expect(true, "an empty GIF cannot be finalized") }
+        suite.expect((try? empty.finish()) == nil,
+                     "an empty GIF cannot be finalized")
     }
 
     /// Chunks of three put a boundary before each transparent picture and before opaque pictures

@@ -6,7 +6,6 @@ import Foundation
 /// Plain-language copy for the General page: one short line per control and
 /// one per panel section, so the page explains itself without paragraphs.
 struct GeneralSettingsStrings {
-    let pageDescription = "How Bento starts, how it looks and what its menu bar panel shows."
     let appearanceCaption = "Applies to Bento’s own windows and panels, not to the whole Mac."
     let launchAtLoginCaption = "Opens by itself every time you turn on your Mac."
     let liquidGlassCaption = "See-through, glass-like panels."

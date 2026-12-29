@@ -22,7 +22,6 @@ struct SiteSearchStrings {
     let settingsRestore = "Restore Defaults"
     let settingsTaken = "Another site already uses this keyword"
     let settingsBadAddress = "Needs a web address with {query} in it"
-    let commandTitle = "Site Search Settings"
 
     static let enUS = SiteSearchStrings()
 

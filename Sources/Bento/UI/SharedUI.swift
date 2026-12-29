@@ -309,3 +309,20 @@ extension View {
         padding(.leading, 25)
     }
 }
+
+/// The round cross that closes a panel tool.
+struct PanelCloseButton: View {
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}

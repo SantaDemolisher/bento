@@ -19,7 +19,6 @@ struct SnippetFeatureStrings {
     let triggerLabel = "Trigger"
     let triggerPlaceholder = ";email"
     let replacementLabel = "Text"
-    let replacementPlaceholder = "myemail@example.com"
     let expansionLabel = "Expand"
     let expansionImmediate = "Right away"
     let expansionDelimiter = "After space, Tab or Return"
