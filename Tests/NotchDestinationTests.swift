@@ -86,7 +86,7 @@ enum NotchDestinationContract {
         var onPress: (() -> Void)?
         var refuses = false
         var requests: [Bool] = []
-        func sync(enabled: Bool, shortcut: GlobalShortcut, storageKey: String) -> Bool {
+        func sync(_ role: GlobalShortcutRole, enabled: Bool) -> Bool {
             requests.append(enabled)
             return !(enabled && refuses)
         }

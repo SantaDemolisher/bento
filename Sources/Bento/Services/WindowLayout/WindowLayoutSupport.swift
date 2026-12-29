@@ -67,59 +67,6 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         }
     }
 
-    var shortcutID: UInt32 {
-        switch self {
-        case .leftHalf: return 30
-        case .rightHalf: return 31
-        case .topHalf: return 32
-        case .bottomHalf: return 33
-        case .topLeft: return 34
-        case .topRight: return 35
-        case .bottomLeft: return 36
-        case .bottomRight: return 37
-        case .maximize: return 38
-        case .center: return 39
-        case .restore: return 40
-        case .leftThird: return 41
-        case .centerThird: return 42
-        case .rightThird: return 43
-        case .leftTwoThirds: return 44
-        case .rightTwoThirds: return 45
-        case .nextDisplay: return 46
-        case .topLeftSixth: return 47
-        case .topCenterSixth: return 48
-        case .topRightSixth: return 49
-        case .bottomLeftSixth: return 50
-        case .bottomCenterSixth: return 51
-        case .bottomRightSixth: return 52
-        case .fullScreen: return 53
-        case .previousDisplay: return 54
-        case .marginMaximize: return 55
-        case .centerTwoThirds: return 56
-        case .centerHalf: return 57
-        case .upperMiddleQuarter: return 58
-        case .lowerMiddleQuarter: return 59
-        case .bottomQuarter: return 60
-        case .topThird: return 61
-        case .middleThird: return 62
-        case .bottomThird: return 63
-        case .topTwoThirds: return 64
-        case .bottomTwoThirds: return 65
-        // 56 went to center two thirds upstream, so the top quarter takes the
-        // next free id rather than moving an already-registered shortcut.
-        case .topQuarter: return 66
-        case .leftQuarter: return 67
-        case .leftMiddleQuarter: return 68
-        case .rightMiddleQuarter: return 69
-        case .rightQuarter: return 70
-        }
-    }
-
-    init?(shortcutID: UInt32) {
-        guard let action = Self.allCases.first(where: { $0.shortcutID == shortcutID }) else { return nil }
-        self = action
-    }
-
     var shortcutKey: String {
         switch self {
         case .leftHalf: return DefaultsKey.windowLayoutShortcutLeft

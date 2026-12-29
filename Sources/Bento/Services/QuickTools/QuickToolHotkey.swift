@@ -4,8 +4,8 @@
 import Carbon.HIToolbox
 import Foundation
 
-/// One Carbon global hotkey with the register/unregister lifecycle the quick
-/// tools share.
+/// One Carbon global hotkey, with the lifecycle every shortcut shares. It needs
+/// no Accessibility permission.
 final class QuickToolHotkey {
     private static var instances: [UInt32: QuickToolHotkey] = [:]
     private static var sharedHandler: EventHandlerRef?
@@ -13,7 +13,7 @@ final class QuickToolHotkey {
     private let hotKeyID: UInt32
     private var registeredID: UInt32?
     private var hotKeyRef: EventHotKeyRef?
-    private var registeredShortcut: GlobalShortcut?
+    private(set) var registeredShortcut: GlobalShortcut?
     /// The key the registered combination is stored under, so the take-over
     /// hears about this hotkey coming and going.
     private var claimedKey: String?
@@ -25,10 +25,19 @@ final class QuickToolHotkey {
         hotKeyID = id
     }
 
-    /// Applies the wanted state; returns false when macOS refused the
-    /// registration (combination taken by another app).
+    /// Follows the shortcut saved for a role; a cleared one registers nothing.
     @discardableResult
-    func sync(enabled: Bool, shortcut: GlobalShortcut, storageKey: String) -> Bool {
+    func sync(_ role: GlobalShortcutRole, enabled: Bool) -> Bool {
+        let shortcut = role.assignedShortcut()
+        return sync(enabled: enabled && shortcut != nil, shortcut: shortcut ?? role.defaultShortcut,
+                    storageKey: role.storageKey)
+    }
+
+    /// Applies the wanted state; returns false when macOS refused the
+    /// registration (combination taken by another app). Without a key to claim
+    /// it under, a shortcut macOS also uses is never taken over.
+    @discardableResult
+    func sync(enabled: Bool, shortcut: GlobalShortcut, storageKey: String?) -> Bool {
         guard enabled else {
             unregister()
             return true
@@ -56,7 +65,7 @@ final class QuickToolHotkey {
         hotKeyRef = ref
         registeredShortcut = shortcut
         claimedKey = storageKey
-        SystemShortcutTakeover.claim(storageKey, shortcut: shortcut)
+        if let storageKey { SystemShortcutTakeover.claim(storageKey, shortcut: shortcut) }
         return true
     }
 
@@ -74,9 +83,10 @@ final class QuickToolHotkey {
         registeredID = nil
     }
 
-    /// Releases every quick tool key at once, for the moment a shortcut field
-    /// is listening and the combination being typed must reach it instead of
-    /// firing a tool. Each owner registers again on its next `sync`.
+    /// Releases every key at once, for the moment a shortcut field is listening
+    /// and the combination being typed must reach it instead of firing a tool,
+    /// even one a feature already uses. Each owner registers again on its next
+    /// `sync`.
     static func unregisterAll() {
         for instance in instances.values { instance.unregister() }
     }
@@ -86,6 +96,8 @@ final class QuickToolHotkey {
         var specs = [kEventHotKeyPressed, kEventHotKeyReleased].map {
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
         }
+        // Every handler sees every hotkey: one that is not ours goes back
+        // unhandled, for the others to see.
         InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ -> OSStatus in
             var id = EventHotKeyID()
             if let event {

@@ -34,13 +34,7 @@ final class SnippetLibraryService: ObservableObject {
     func syncWithPreferences() {
         let enabled = AppFeature.textSnippets.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.snippetLibraryEnabled)
-        if let shortcut = GlobalShortcutRole.snippetLibrary.assignedShortcut() {
-            shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut,
-                                                      storageKey: DefaultsKey.snippetLibraryShortcut)
-        } else {
-            hotkey.unregister()
-            shortcutRegistrationFailed = false
-        }
+        shortcutRegistrationFailed = !hotkey.sync(.snippetLibrary, enabled: enabled)
         if !enabled { hide() }
         if isVisible {
             reloadSnippets()

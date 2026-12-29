@@ -393,13 +393,9 @@ final class MenuBarManager: NSObject, ObservableObject {
     // MARK: Hotkey
 
     private func syncHotkey() {
-        guard isRunning, defaults.bool(forKey: DefaultsKey.menuBarRevealShortcutEnabled),
-              let shortcut = GlobalShortcutRole.menuBarReveal.assignedShortcut() else {
-            hotkey.unregister()
-            return
-        }
         hotkey.onPress = { [weak self] in self?.handle(.hotkey) }
-        hotkey.sync(enabled: true, shortcut: shortcut, storageKey: DefaultsKey.menuBarRevealShortcut)
+        hotkey.sync(.menuBarReveal, enabled: isRunning
+            && defaults.bool(forKey: DefaultsKey.menuBarRevealShortcutEnabled))
     }
 
     // MARK: Pointer and scroll

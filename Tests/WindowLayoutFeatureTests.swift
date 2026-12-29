@@ -244,74 +244,38 @@ enum WindowLayoutFeatureTests {
         }
         suite.expect(modifierWorkWasDeferred && modifierWorkRan,
             "modifier target lookup and placement begin only after the input callback returns")
-        // The native full screen action, wired like the sixths: real strings,
-        // a stable id, and no system-wide key claimed until someone asks.
-        suite.expect(WindowLayoutAction.allCases.contains(.fullScreen)
-                && WindowLayoutAction.fullScreen.shortcutID == 53
-                && WindowLayoutAction(shortcutID: 53) == .fullScreen,
-               "full screen exists and answers to its own shortcut id")
-        suite.expect(WindowLayoutAction.fullScreen.defaultShortcut == nil
-                && Defaults.registeredDefaults[DefaultsKey.windowLayoutShortcutFullScreen] as? String
-                    == WindowLayoutAction.clearedShortcutStorageValue,
-               "full screen starts with no combination of its own")
-        suite.expect(WindowLayoutAction.allCases.contains(.previousDisplay)
-                && WindowLayoutAction.previousDisplay.shortcutID == 54
-                && WindowLayoutAction(shortcutID: 54) == .previousDisplay,
-               "previous display exists and answers to its own shortcut id")
-        suite.expect(WindowLayoutAction.previousDisplay.defaultShortcut == nil,
-               "previous display does not claim a new system-wide combination")
-        suite.expect(WindowLayoutAction.allCases.contains(.marginMaximize)
-                && WindowLayoutAction.marginMaximize.shortcutID == 55
-                && WindowLayoutAction(shortcutID: 55) == .marginMaximize,
-               "margin maximize exists and answers to its own shortcut id")
-        suite.expect(WindowLayoutAction.marginMaximize.defaultShortcut == nil
-                && Defaults.registeredDefaults[DefaultsKey.windowLayoutShortcutMarginMaximize] as? String
-                    == WindowLayoutAction.clearedShortcutStorageValue,
-               "margin maximize starts with no combination of its own")
-        suite.expect(WindowLayoutAction.allCases.contains(.centerHalf)
-                && WindowLayoutAction.centerHalf.shortcutID == 57
-                && WindowLayoutAction(shortcutID: 57) == .centerHalf,
-               "center half exists and answers to its own shortcut id")
-        suite.expect(WindowLayoutAction.centerHalf.defaultShortcut == nil
-                && Defaults.registeredDefaults[DefaultsKey.windowLayoutShortcutCenterHalf] as? String
-                    == WindowLayoutAction.clearedShortcutStorageValue,
-               "center half starts with no combination of its own")
-        suite.expect(WindowLayoutAction.allCases.contains(.centerTwoThirds)
-                && WindowLayoutAction.centerTwoThirds.shortcutID == 56
-                && WindowLayoutAction(shortcutID: 56) == .centerTwoThirds,
-               "center two thirds exists and answers to its own shortcut id")
-        suite.expect(WindowLayoutAction.centerTwoThirds.defaultShortcut == nil
-                && Defaults.registeredDefaults[DefaultsKey.windowLayoutShortcutCenterTwoThirds] as? String
-                    == WindowLayoutAction.clearedShortcutStorageValue,
-               "center two thirds starts with no combination of its own")
-        let verticalLayouts: [(WindowLayoutAction, UInt32, String)] = [
-            (.topQuarter, 66, DefaultsKey.windowLayoutShortcutTopQuarter),
-            (.upperMiddleQuarter, 58, DefaultsKey.windowLayoutShortcutUpperMiddleQuarter),
-            (.lowerMiddleQuarter, 59, DefaultsKey.windowLayoutShortcutLowerMiddleQuarter),
-            (.bottomQuarter, 60, DefaultsKey.windowLayoutShortcutBottomQuarter),
-            (.leftQuarter, 67, DefaultsKey.windowLayoutShortcutLeftQuarter),
-            (.leftMiddleQuarter, 68, DefaultsKey.windowLayoutShortcutLeftMiddleQuarter),
-            (.rightMiddleQuarter, 69, DefaultsKey.windowLayoutShortcutRightMiddleQuarter),
-            (.rightQuarter, 70, DefaultsKey.windowLayoutShortcutRightQuarter),
-            (.topThird, 61, DefaultsKey.windowLayoutShortcutTopThird),
-            (.middleThird, 62, DefaultsKey.windowLayoutShortcutMiddleThird),
-            (.bottomThird, 63, DefaultsKey.windowLayoutShortcutBottomThird),
-            (.topTwoThirds, 64, DefaultsKey.windowLayoutShortcutTopTwoThirds),
-            (.bottomTwoThirds, 65, DefaultsKey.windowLayoutShortcutBottomTwoThirds),
+        // Actions added since the first set claim no system-wide key until
+        // someone asks for one.
+        let unclaimed: [(WindowLayoutAction, String)] = [
+            (.fullScreen, DefaultsKey.windowLayoutShortcutFullScreen),
+            (.marginMaximize, DefaultsKey.windowLayoutShortcutMarginMaximize),
+            (.centerHalf, DefaultsKey.windowLayoutShortcutCenterHalf),
+            (.centerTwoThirds, DefaultsKey.windowLayoutShortcutCenterTwoThirds),
+            (.topQuarter, DefaultsKey.windowLayoutShortcutTopQuarter),
+            (.upperMiddleQuarter, DefaultsKey.windowLayoutShortcutUpperMiddleQuarter),
+            (.lowerMiddleQuarter, DefaultsKey.windowLayoutShortcutLowerMiddleQuarter),
+            (.bottomQuarter, DefaultsKey.windowLayoutShortcutBottomQuarter),
+            (.leftQuarter, DefaultsKey.windowLayoutShortcutLeftQuarter),
+            (.leftMiddleQuarter, DefaultsKey.windowLayoutShortcutLeftMiddleQuarter),
+            (.rightMiddleQuarter, DefaultsKey.windowLayoutShortcutRightMiddleQuarter),
+            (.rightQuarter, DefaultsKey.windowLayoutShortcutRightQuarter),
+            (.topThird, DefaultsKey.windowLayoutShortcutTopThird),
+            (.middleThird, DefaultsKey.windowLayoutShortcutMiddleThird),
+            (.bottomThird, DefaultsKey.windowLayoutShortcutBottomThird),
+            (.topTwoThirds, DefaultsKey.windowLayoutShortcutTopTwoThirds),
+            (.bottomTwoThirds, DefaultsKey.windowLayoutShortcutBottomTwoThirds),
         ]
-        for (action, shortcutID, defaultsKey) in verticalLayouts {
-            suite.expect(WindowLayoutAction.allCases.contains(action)
-                    && action.shortcutID == shortcutID
-                    && WindowLayoutAction(shortcutID: shortcutID) == action,
-                   "\(action.rawValue) exists and answers to its own shortcut id")
-            suite.expect(action.defaultShortcut == nil
+        for (action, defaultsKey) in unclaimed {
+            suite.expect(action.shortcutKey == defaultsKey && action.defaultShortcut == nil
                     && Defaults.registeredDefaults[defaultsKey] as? String
                         == WindowLayoutAction.clearedShortcutStorageValue,
                    "\(action.rawValue) starts with no combination of its own")
         }
-        suite.expect(Set(WindowLayoutAction.allCases.map(\.shortcutID)).count
+        suite.expect(WindowLayoutAction.previousDisplay.defaultShortcut == nil,
+               "previous display does not claim a new system-wide combination")
+        suite.expect(Set(WindowLayoutAction.allCases.map(\.shortcutKey)).count
                 == WindowLayoutAction.allCases.count,
-               "every layout action keeps a distinct shortcut id")
+               "every layout action keeps its own saved shortcut")
         // A strip that borrowed another placement's glyph would show two
         // different places as the same picture wherever the actions are listed.
         for (action, _, _) in verticalLayouts {

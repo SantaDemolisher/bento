@@ -1257,9 +1257,7 @@ final class NotchService: ObservableObject {
     /// shortcut's state does not flicker with the lid or the lock screen;
     /// `open` already refuses while the island is suspended.
     private func syncShortcut() {
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.notchShortcut, fallback: .notchDefault)
-        let failed = !hotkey.sync(enabled: NotchSupport.holdsShortcut() && !ShortcutCapture.isCapturing,
-                                  shortcut: shortcut, storageKey: DefaultsKey.notchShortcut)
+        let failed = !hotkey.sync(.notch, enabled: NotchSupport.holdsShortcut() && !ShortcutCapture.isCapturing)
         if failed != shortcutRegistrationFailed { shortcutRegistrationFailed = failed }
     }
 

@@ -130,15 +130,11 @@ enum ShortcutClearingTests {
         var capturing = false
         func setCapturingShortcut(_ value: Bool) { capturing = value }
     }
-    final class Suspension {
-        var count = 0
-        func suspendShortcut() { count += 1 }
-        func suspendShortcuts() { count += 1 }
+    final class WindowLayoutService {
+        static let shared = WindowLayoutService()
+        var suspensions = 0
+        func suspendShortcuts() { suspensions += 1 }
     }
-    enum ShelfService { static let shared = Suspension() }
-    enum ClipboardHistoryService { static let shared = Suspension() }
-    enum SoundOutputSwitcher { static let shared = Suspension() }
-    enum WindowLayoutService { static let shared = Suspension() }
     final class BluetoothPanelService {
         static let shared = BluetoothPanelService()
         func toggle(_ device: String) {}
@@ -228,7 +224,6 @@ enum ShortcutClearingTests {
         }
         defer {
             ShortcutCapture.end()
-            HotkeyManager.shared.setEnabled(false)
             QuickToolHotkey.unregisterAll()
             SystemShortcutTakeover.restoreAll()
             for role in [GlobalShortcutRole.keepAwake, .snippetLibrary] {
@@ -420,13 +415,11 @@ enum ShortcutClearingTests {
             recorder.invalidAction = { invalidCaptures += 1 }
             for key in [kVK_Delete, kVK_ForwardDelete] {
                 row.reset()
-                let holders = [ShelfService.shared, ClipboardHistoryService.shared,
-                               SoundOutputSwitcher.shared, WindowLayoutService.shared]
-                let suspensionCounts = holders.map(\.count)
+                let suspensions = WindowLayoutService.shared.suspensions
                 recorder.beginRecording()
                 suite.expect(ShortcutCapture.isCapturing && registrations.isEmpty && AppSwitcher.shared.capturing
-                             && holders.map(\.count) == suspensionCounts.map { $0 + 1 },
-                             "recording \(role) suspends both registrars and every other shortcut holder")
+                             && WindowLayoutService.shared.suspensions == suspensions + 1,
+                             "recording \(role) releases every shortcut and quiets the layout keys")
                 ShortcutRecordingTap.press(Int64(key))
                 suite.expect(!ShortcutCapture.isCapturing && ShortcutRecordingTap.handler == nil
                              && assigned(role) == nil && !isRegistered(role.defaultShortcut)

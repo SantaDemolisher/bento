@@ -339,10 +339,7 @@ final class CommandBarService: ObservableObject {
         let available = AppFeature.commandBar.isAvailable
         let enabled = available
             && UserDefaults.standard.bool(forKey: DefaultsKey.commandBarShortcutEnabled)
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.commandBarShortcut,
-                                            fallback: .commandBarDefault)
-        shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut,
-                                                  storageKey: DefaultsKey.commandBarShortcut)
+        shortcutRegistrationFailed = !hotkey.sync(.commandBar, enabled: enabled)
         let usesSpotlightTap = enabled && hotkey.isRegistered && CommandBarSpotlightShortcut.isConfigured
         Permissions.shared.monitorCommandBarAccessibility(usesSpotlightTap)
         spotlightShortcut.sync(enabled: usesSpotlightTap)

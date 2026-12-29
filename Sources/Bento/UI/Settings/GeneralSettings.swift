@@ -134,7 +134,7 @@ struct GeneralSettings: View {
     private var shortcutCard: some View {
         SettingsCard(title: s.globalHotkeySection) {
             SettingsSwitch(symbol: "keyboard", title: s.hotkeyToggle, caption: s.hotkeyCaption,
-                           key: DefaultsKey.hotkeyEnabled, changed: { hotkeys.setEnabled(hotkeyEnabled) })
+                           key: DefaultsKey.hotkeyEnabled, changed: hotkeys.syncWithPreferences)
             ShortcutPreferenceRow(role: .keepAwake, isEnabled: hotkeyEnabled, onChange: hotkeys.syncWithPreferences)
                 .underRowText()
             if hotkeyEnabled, hotkeys.registrationFailed { ShortcutUnavailable().underRowText() }

@@ -77,10 +77,7 @@ final class QuickLauncherService: ObservableObject {
     func syncWithPreferences() {
         let enabled = AppFeature.quickLauncher.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.quickLauncherShortcutEnabled)
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.quickLauncherShortcut,
-                                            fallback: .quickLauncherDefault)
-        shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut,
-                                                  storageKey: DefaultsKey.quickLauncherShortcut)
+        shortcutRegistrationFailed = !hotkey.sync(.quickLauncher, enabled: enabled)
     }
 
     func suspend() {

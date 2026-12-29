@@ -24,9 +24,7 @@ final class PointerDisplayService: ObservableObject {
         let front = NSWorkspace.shared.frontmostApplication
         let paused = WindowLayoutIgnoredApps.shared.contains(bundleID: front?.bundleIdentifier,
                                                              executablePath: front?.executableURL?.path)
-        shortcutRegistrationFailed = !hotkey.sync(enabled: enabled && !paused,
-                                                  shortcut: GlobalShortcutRole.pointerNextDisplay.savedShortcut,
-                                                  storageKey: DefaultsKey.pointerDisplayShortcut)
+        shortcutRegistrationFailed = !hotkey.sync(.pointerNextDisplay, enabled: enabled && !paused)
     }
 
     func suspend() {

@@ -57,10 +57,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         let available = AppFeature.scratchpad.isAvailable
         let enabled = available
             && UserDefaults.standard.bool(forKey: DefaultsKey.scratchpadShortcutEnabled)
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.scratchpadShortcut,
-                                            fallback: .scratchpadDefault)
-        shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut,
-                                                  storageKey: DefaultsKey.scratchpadShortcut)
+        shortcutRegistrationFailed = !hotkey.sync(.scratchpad, enabled: enabled)
         if !available {
             hide()
             // Uninstalled in the hub: nothing stays resident.

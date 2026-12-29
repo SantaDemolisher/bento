@@ -86,12 +86,8 @@ enum MixerInputVolumeContract {
     final class QuickToolHotkey {
         var onPress: (() -> Void)?
         init(id: Int) {}
-        func sync(enabled: Bool, shortcut: GlobalShortcut, storageKey: String) -> Bool { true }
+        func sync(_ role: GlobalShortcutRole, enabled: Bool) -> Bool { true }
         func unregister() {}
-    }
-    struct GlobalShortcut {
-        static let micMuteDefault = GlobalShortcut()
-        static func saved(for key: String, fallback: GlobalShortcut) -> GlobalShortcut { fallback }
     }
     enum QuickToolHUD {
         static var messages: [String] = []

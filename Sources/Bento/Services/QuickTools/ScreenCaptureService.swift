@@ -92,10 +92,7 @@ final class ScreenCaptureService: ObservableObject {
         for (tool, hotkey) in toolHotkeys {
             let keys = tool.dedicatedShortcut
             let enabled = availableTools.contains(tool) && defaults.bool(forKey: keys.enabledKey)
-            if !hotkey.sync(enabled: enabled, shortcut: keys.role.savedShortcut,
-                            storageKey: keys.role.storageKey) {
-                failures.insert(tool)
-            }
+            if !hotkey.sync(keys.role, enabled: enabled) { failures.insert(tool) }
         }
         toolShortcutRegistrationFailures = failures
     }

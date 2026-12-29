@@ -104,33 +104,12 @@ final class ScreenshotService: ObservableObject {
             return
         }
         let defaults = UserDefaults.standard
-        let fullScreenEnabled = defaults.bool(
-            forKey: DefaultsKey.screenshotFullScreenShortcutEnabled)
-        let fullScreenShortcut = GlobalShortcut.saved(
-            for: DefaultsKey.screenshotFullScreenShortcut,
-            fallback: .screenshotFullScreenDefault)
         fullScreenShortcutRegistrationFailed = !fullScreenHotkey.sync(
-            enabled: fullScreenEnabled,
-            shortcut: fullScreenShortcut,
-            storageKey: DefaultsKey.screenshotFullScreenShortcut)
-        let lastCaptureEnabled = defaults.bool(
-            forKey: DefaultsKey.screenshotLastCaptureShortcutEnabled)
-        let lastCaptureShortcut = GlobalShortcut.saved(
-            for: DefaultsKey.screenshotLastCaptureShortcut,
-            fallback: .screenshotLastCaptureDefault)
+            .screenshotFullScreen, enabled: defaults.bool(forKey: DefaultsKey.screenshotFullScreenShortcutEnabled))
         lastCaptureShortcutRegistrationFailed = !lastCaptureHotkey.sync(
-            enabled: lastCaptureEnabled,
-            shortcut: lastCaptureShortcut,
-            storageKey: DefaultsKey.screenshotLastCaptureShortcut)
-        let clipboardEnabled = defaults.bool(
-            forKey: DefaultsKey.screenshotClipboardShortcutEnabled)
-        let clipboardShortcut = GlobalShortcut.saved(
-            for: DefaultsKey.screenshotClipboardShortcut,
-            fallback: .screenshotClipboardDefault)
+            .screenshotLastCapture, enabled: defaults.bool(forKey: DefaultsKey.screenshotLastCaptureShortcutEnabled))
         clipboardShortcutRegistrationFailed = !clipboardHotkey.sync(
-            enabled: clipboardEnabled,
-            shortcut: clipboardShortcut,
-            storageKey: DefaultsKey.screenshotClipboardShortcut)
+            .screenshotClipboard, enabled: defaults.bool(forKey: DefaultsKey.screenshotClipboardShortcutEnabled))
         syncLatestCapture(with: defaults)
     }
 

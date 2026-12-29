@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Carbon.HIToolbox
 import Combine
 import Foundation
 
 final class BluetoothDeviceShortcuts: ObservableObject {
     static let shared = BluetoothDeviceShortcuts()
-    private static let signature: OSType = 0x424E_5442 // BNTB
 
     @Published private(set) var shortcuts: [String: GlobalShortcut] = [:]
     @Published private(set) var conflicts: Set<String> = []
 
-    private var listener: EventHandlerRef?
-    private var registrations: [String: EventHotKeyRef] = [:]
-    private var devicesByHotKey: [UInt32: String] = [:]
+    private var hotkeys: [QuickToolHotkey] = []
     private var enabled = false
     private var isCapturing = false
 
@@ -44,42 +40,16 @@ final class BluetoothDeviceShortcuts: ObservableObject {
     }
 
     private func register() {
-        for reference in registrations.values { UnregisterEventHotKey(reference) }
-        registrations = [:]
-        devicesByHotKey = [:]
+        hotkeys.forEach { $0.unregister() }
+        hotkeys = []
         var failures = Set<String>()
         defer { if conflicts != failures { conflicts = failures } }
-        guard enabled, !isCapturing, !shortcuts.isEmpty else {
-            if let listener { RemoveEventHandler(listener); self.listener = nil }
-            return
-        }
-        if listener == nil {
-            var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetEventDispatcherTarget(), { _, event, context in
-                guard let event, let context else { return OSStatus(eventNotHandledErr) }
-                var hotKey = EventHotKeyID()
-                let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
-                                               EventParamType(typeEventHotKeyID), nil,
-                                               MemoryLayout<EventHotKeyID>.size, nil, &hotKey)
-                guard status == noErr, hotKey.signature == BluetoothDeviceShortcuts.signature else {
-                    return OSStatus(eventNotHandledErr)
-                }
-                let shortcuts = Unmanaged<BluetoothDeviceShortcuts>.fromOpaque(context).takeUnretainedValue()
-                guard let device = shortcuts.devicesByHotKey[hotKey.id] else { return OSStatus(eventNotHandledErr) }
-                DispatchQueue.main.async { BluetoothPanelService.shared.toggle(device) }
-                return noErr
-            }, 1, &eventType, Unmanaged.passUnretained(self).toOpaque(), &listener)
-        }
-        guard listener != nil else { failures = Set(shortcuts.keys); return }
-        for (index, device) in shortcuts.keys.sorted().enumerated() {
-            guard let shortcut = shortcuts[device] else { continue }
-            let hotKey = EventHotKeyID(signature: Self.signature, id: UInt32(index + 1))
-            var reference: EventHotKeyRef?
-            let status = RegisterEventHotKey(shortcut.carbonKeyCode, shortcut.carbonModifiers, hotKey,
-                                             GetEventDispatcherTarget(), 0, &reference)
-            if status == noErr, let reference {
-                registrations[device] = reference
-                devicesByHotKey[hotKey.id] = device
+        guard enabled, !isCapturing else { return }
+        for (index, (device, shortcut)) in shortcuts.sorted(by: { $0.key < $1.key }).enumerated() {
+            let hotkey = QuickToolHotkey(id: 3000 + UInt32(index))
+            hotkey.onPress = { BluetoothPanelService.shared.toggle(device) }
+            if hotkey.sync(enabled: true, shortcut: shortcut, storageKey: nil) {
+                hotkeys.append(hotkey)
             } else {
                 failures.insert(device)
             }

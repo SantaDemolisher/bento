@@ -91,9 +91,7 @@ final class ClipboardHistoryService: ObservableObject {
     private var panelSizeLimit: ClipboardPanelSizeLimit?
     private var keyMonitor: Any?
     private let dismissMonitors = PanelDismissMonitors()
-    private var hotKeyRef: EventHotKeyRef?
-    private var hotKeyHandler: EventHandlerRef?
-    private var registeredShortcut: GlobalShortcut?
+    private let hotkey = QuickToolHotkey(id: 3)
     private var pasteTargetApp: NSRunningApplication?
     private var promptedForAccessibility = false
     /// Writes coalesce per mutation cycle; the JSON encode and the disk write
@@ -108,6 +106,7 @@ final class ClipboardHistoryService: ObservableObject {
     private var migrateLegacyBlob = false
 
     private init() {
+        hotkey.onPress = { [weak self] in self?.toggleHistoryWindow() }
         load()
     }
 
@@ -115,12 +114,11 @@ final class ClipboardHistoryService: ObservableObject {
         if AppFeature.clipboardHistory.isAvailable,
            UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled) {
             start()
-            syncHotkey()
         } else {
             stop()
-            unregisterHotkey()
             if !AppFeature.clipboardHistory.isAvailable { hideHistoryWindow() }
         }
+        syncHotkey()
     }
 
     /// Skips capturing pasteboard changes up to the given change count.
@@ -1158,63 +1156,11 @@ final class ClipboardHistoryService: ObservableObject {
     // MARK: - Shortcut
 
     func syncHotkey() {
-        let wanted = UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled)
+        let wanted = AppFeature.clipboardHistory.isAvailable
+            && UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled)
             && UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryShortcutEnabled)
-        wanted ? registerHotkey() : unregisterHotkey()
-    }
-
-    private func registerHotkey() {
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.clipboardHistoryShortcut,
-                                            fallback: .clipboardDefault)
-        if hotKeyRef != nil, registeredShortcut == shortcut { return }
-        unregisterHotkey()
-        if hotKeyHandler == nil {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
-                                     eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetEventDispatcherTarget(), { _, event, userData -> OSStatus in
-                guard let userData else { return OSStatus(eventNotHandledErr) }
-                var id = EventHotKeyID()
-                if let event {
-                    GetEventParameter(event, EventParamName(kEventParamDirectObject),
-                                      EventParamType(typeEventHotKeyID), nil,
-                                      MemoryLayout<EventHotKeyID>.size, nil, &id)
-                }
-                guard id.signature == 0x5655_434C, id.id == 3
-                else { return OSStatus(eventNotHandledErr) }
-                let service = Unmanaged<ClipboardHistoryService>.fromOpaque(userData).takeUnretainedValue()
-                DispatchQueue.main.async { service.toggleHistoryWindow() }
-                return noErr
-            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
-        }
-        let id = EventHotKeyID(signature: 0x5655_434C, id: 3) // 'VUCL'
-        var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(shortcut.carbonKeyCode,
-                                         shortcut.carbonModifiers,
-                                         id, GetEventDispatcherTarget(), 0, &ref)
-        if status == noErr, let ref {
-            hotKeyRef = ref
-            registeredShortcut = shortcut
-            shortcutRegistrationFailed = false
-            SystemShortcutTakeover.claim(DefaultsKey.clipboardHistoryShortcut, shortcut: shortcut)
-        } else {
-            hotKeyRef = nil
-            registeredShortcut = nil
-            shortcutRegistrationFailed = true
-        }
-    }
-
-    /// Lets go of the global key while a shortcut field is listening, so the user can record the
-    /// very combination this feature uses.
-    func suspendShortcut() { unregisterHotkey() }
-
-    private func unregisterHotkey() {
-        if let hotKeyRef {
-            UnregisterEventHotKey(hotKeyRef)
-            SystemShortcutTakeover.release(DefaultsKey.clipboardHistoryShortcut)
-        }
-        hotKeyRef = nil
-        registeredShortcut = nil
-        shortcutRegistrationFailed = false
+        let failed = !hotkey.sync(.clipboard, enabled: wanted)
+        if shortcutRegistrationFailed != failed { shortcutRegistrationFailed = failed }
     }
 
     // MARK: - Quick window

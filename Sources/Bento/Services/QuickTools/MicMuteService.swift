@@ -118,8 +118,7 @@ final class MicMuteService: ObservableObject {
     func syncWithPreferences() {
         let available = AppFeature.micMute.isAvailable
         let enabled = available && UserDefaults.standard.bool(forKey: DefaultsKey.micMuteShortcutEnabled)
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.micMuteShortcut, fallback: .micMuteDefault)
-        let failed = !hotkey.sync(enabled: enabled, shortcut: shortcut, storageKey: DefaultsKey.micMuteShortcut)
+        let failed = !hotkey.sync(.micMute, enabled: enabled)
         if shortcutRegistrationFailed != failed { shortcutRegistrationFailed = failed }
 
         if available {

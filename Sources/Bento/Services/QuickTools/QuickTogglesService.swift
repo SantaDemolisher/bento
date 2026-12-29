@@ -56,15 +56,10 @@ final class QuickTogglesService: ObservableObject {
         let available = quitAppsAvailable
         let defaults = UserDefaults.standard
         shortcutRegistrationFailed = !hotkey.sync(
-            enabled: available && defaults.bool(forKey: DefaultsKey.quitAppsShortcutEnabled),
-            shortcut: GlobalShortcut.saved(for: DefaultsKey.quitAppsShortcut,
-                                           fallback: .quitAllDefault),
-            storageKey: DefaultsKey.quitAppsShortcut)
+            .quitAll, enabled: available && defaults.bool(forKey: DefaultsKey.quitAppsShortcutEnabled))
         othersShortcutRegistrationFailed = !othersHotkey.sync(
-            enabled: available && defaults.bool(forKey: DefaultsKey.quitAppsExceptFrontShortcutEnabled),
-            shortcut: GlobalShortcut.saved(for: DefaultsKey.quitAppsExceptFrontShortcut,
-                                           fallback: .quitAllExceptFrontDefault),
-            storageKey: DefaultsKey.quitAppsExceptFrontShortcut)
+            .quitAllExceptFront,
+            enabled: available && defaults.bool(forKey: DefaultsKey.quitAppsExceptFrontShortcutEnabled))
         if !available {
             hotkey.unregister()
             othersHotkey.unregister()

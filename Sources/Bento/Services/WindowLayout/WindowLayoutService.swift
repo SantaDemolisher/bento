@@ -3,7 +3,6 @@
 
 import AppKit
 import ApplicationServices
-import Carbon.HIToolbox
 import Combine
 import CoreGraphics
 import QuartzCore
@@ -41,10 +40,9 @@ final class WindowLayoutService: ObservableObject {
     // Where each window's last placement left it, as requested and as read
     // back, minimum sizes included.
     private var settledFrames: [WindowLayoutWindowKey: WindowLayoutSettledFrame] = [:]
-    private var hotKeyRefs: [WindowLayoutAction: EventHotKeyRef] = [:]
-    private var eventHandler: EventHandlerRef?
+    private var hotkeys: [QuickToolHotkey] = []
     private var registeredShortcuts: [WindowLayoutAction: GlobalShortcut] = [:]
-    private var directionalHotKeyRef: EventHotKeyRef?
+    private let directionalHotkey = QuickToolHotkey(id: 2999)
     private var registeredDirectionalTrigger: WindowDirectionalTrigger?
     private var directionalModifierHold: WindowDirectionalModifierHold?
     private var directionalModifierButtons = WindowDirectionalModifierButtons()
@@ -102,6 +100,14 @@ final class WindowLayoutService: ObservableObject {
     private let edgeSnapResolveAttemptLimit = 4
 
     private init() {
+        directionalHotkey.onPress = { [weak self] in
+            guard let self, self.directionalHotkey.isRegistered, !ShortcutCapture.isCapturing else { return }
+            self.beginDirectionalGesture()
+        }
+        directionalHotkey.onRelease = { [weak self] in
+            guard let self, self.directionalHotkey.isRegistered, !ShortcutCapture.isCapturing else { return }
+            self.finishDirectionalGesture()
+        }
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
     }
 
@@ -843,67 +849,23 @@ final class WindowLayoutService: ObservableObject {
         let shortcuts = Dictionary(uniqueKeysWithValues: WindowLayoutAction.shortcutActions.compactMap { action in
             action.savedShortcut.map { (action, $0) }
         })
-        if !hotKeyRefs.isEmpty, shortcuts == registeredShortcuts { return }
+        if !hotkeys.isEmpty, shortcuts == registeredShortcuts { return }
+        // All at once: two actions may have swapped combinations.
         unregisterHotkeys()
 
-        ensureHotKeyEventHandler()
-
         var failures = Set<WindowLayoutAction>()
-        for action in WindowLayoutAction.shortcutActions {
+        for (index, action) in WindowLayoutAction.shortcutActions.enumerated() {
             guard let shortcut = shortcuts[action] else { continue }
-            let id = EventHotKeyID(signature: 0x5655_574C, id: action.shortcutID) // 'VUWL'
-            var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(shortcut.carbonKeyCode,
-                                             shortcut.carbonModifiers,
-                                             id,
-                                             GetEventDispatcherTarget(),
-                                             0,
-                                             &ref)
-            if status == noErr, let ref {
-                hotKeyRefs[action] = ref
-                SystemShortcutTakeover.claim(action.shortcutKey, shortcut: shortcut)
+            let hotkey = QuickToolHotkey(id: 2900 + UInt32(index))
+            hotkey.onPress = { [weak self] in self?.apply(action) }
+            if hotkey.sync(enabled: true, shortcut: shortcut, storageKey: action.shortcutKey) {
+                hotkeys.append(hotkey)
             } else {
                 failures.insert(action)
             }
         }
         registeredShortcuts = shortcuts
         failedShortcutActions = failures
-    }
-
-    private func ensureHotKeyEventHandler() {
-        if eventHandler == nil {
-            var specs = [
-                EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
-                EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
-            ]
-            InstallEventHandler(GetEventDispatcherTarget(), { _, event, userData -> OSStatus in
-                guard let userData else { return OSStatus(eventNotHandledErr) }
-                var id = EventHotKeyID()
-                if let event {
-                    GetEventParameter(event, EventParamName(kEventParamDirectObject),
-                                      EventParamType(typeEventHotKeyID), nil,
-                                      MemoryLayout<EventHotKeyID>.size, nil, &id)
-                }
-                let service = Unmanaged<WindowLayoutService>.fromOpaque(userData).takeUnretainedValue()
-                let kind = event.map(GetEventKind) ?? 0
-                if id.signature == 0x5655_5744 { // 'VUWD'
-                    DispatchQueue.main.async {
-                        guard service.directionalHotKeyRef != nil, !ShortcutCapture.isCapturing else { return }
-                        kind == UInt32(kEventHotKeyPressed)
-                            ? service.beginDirectionalGesture()
-                            : service.finishDirectionalGesture()
-                    }
-                    return noErr
-                }
-                guard id.signature == 0x5655_574C,
-                      kind == UInt32(kEventHotKeyPressed),
-                      let action = WindowLayoutAction(shortcutID: id.id) else {
-                    return OSStatus(eventNotHandledErr)
-                }
-                DispatchQueue.main.async { service.apply(action) }
-                return noErr
-            }, specs.count, &specs, Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
-        }
     }
 
     /// Lets go of the layout keys while a shortcut field is listening, so the
@@ -914,11 +876,8 @@ final class WindowLayoutService: ObservableObject {
     }
 
     private func unregisterHotkeys() {
-        for (action, ref) in hotKeyRefs {
-            UnregisterEventHotKey(ref)
-            SystemShortcutTakeover.release(action.shortcutKey)
-        }
-        hotKeyRefs.removeAll()
+        hotkeys.forEach { $0.unregister() }
+        hotkeys.removeAll()
         registeredShortcuts.removeAll()
         failedShortcutActions.removeAll()
     }
@@ -932,7 +891,7 @@ final class WindowLayoutService: ObservableObject {
         }
         if registeredDirectionalTrigger == trigger {
             switch trigger {
-            case .key where directionalHotKeyRef != nil: return
+            case .key where directionalHotkey.isRegistered: return
             case .modifiers where directionalModifierTap != nil: return
             default: break
             }
@@ -948,26 +907,12 @@ final class WindowLayoutService: ObservableObject {
             return
         }
         guard case .key(let shortcut) = trigger else { return }
-        ensureHotKeyEventHandler()
-        var ref: EventHotKeyRef?
-        let id = EventHotKeyID(signature: 0x5655_5744, id: 56)
-        let status = RegisterEventHotKey(shortcut.carbonKeyCode, shortcut.carbonModifiers, id,
-                                         GetEventDispatcherTarget(), 0, &ref)
-        if status == noErr, let ref {
-            directionalHotKeyRef = ref
-            directionalShortcutRegistrationFailed = false
-            SystemShortcutTakeover.claim(DefaultsKey.windowDirectionalShortcut, shortcut: shortcut)
-        } else {
-            directionalShortcutRegistrationFailed = true
-        }
+        directionalShortcutRegistrationFailed = !directionalHotkey.sync(
+            enabled: true, shortcut: shortcut, storageKey: DefaultsKey.windowDirectionalShortcut)
     }
 
     private func unregisterDirectionalHotkey() {
-        if let directionalHotKeyRef {
-            UnregisterEventHotKey(directionalHotKeyRef)
-            SystemShortcutTakeover.release(DefaultsKey.windowDirectionalShortcut)
-        }
-        directionalHotKeyRef = nil
+        directionalHotkey.unregister()
         registeredDirectionalTrigger = nil
         directionalShortcutRegistrationFailed = false
         stopDirectionalModifierTap()

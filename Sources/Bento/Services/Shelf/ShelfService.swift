@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Carbon.HIToolbox
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
@@ -141,9 +140,7 @@ final class ShelfService: ObservableObject {
     @Published private(set) var automaticExclusions: [String] = []
 
     private var panel: NSPanel?
-    private var hotKeyRef: EventHotKeyRef?
-    private var hotKeyHandler: EventHandlerRef?
-    private var registeredShortcut: GlobalShortcut?
+    private let hotkey = QuickToolHotkey(id: 2)
     private var mouseMonitor: Any?
     private var shakeSamples: [(t: TimeInterval, x: CGFloat)] = []
     private var lastSummon: TimeInterval = 0
@@ -240,6 +237,7 @@ final class ShelfService: ObservableObject {
     private var storeSession: ShelfStoreSession?
 
     private init() {
+        hotkey.onPress = { [weak self] in self?.handleShortcut() }
         automaticExclusions = Defaults.sanitizedBundleIdentifierList(
             UserDefaults.standard.stringArray(forKey: DefaultsKey.shelfAutomaticExclusions) ?? [])
         restoreItems()
@@ -298,16 +296,15 @@ final class ShelfService: ObservableObject {
         reloadAutomaticExclusions()
         if NotchSupport.routesShelf() { hide(); hideDocked(); retractEdgePeek() }
         if AppFeature.shelf.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled) {
-            syncHotkey()
             syncDragMonitor()
         } else {
             shortcutSelectionRequests.invalidate()
             cancelPendingPromiseDeliveries()
-            unregisterHotkey()
             stopDragMonitor()
             hide()
             hideDocked()
         }
+        syncHotkey()
         syncDockedShelf()
     }
 
@@ -350,65 +347,11 @@ final class ShelfService: ObservableObject {
     // MARK: - Triggers
 
     func syncHotkey() {
-        let wanted = UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled)
+        let wanted = AppFeature.shelf.isAvailable
+            && UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled)
             && UserDefaults.standard.bool(forKey: DefaultsKey.shelfShortcutEnabled)
-        if wanted { registerHotkey() } else { unregisterHotkey() }
-    }
-
-    private func registerHotkey() {
-        let shortcut = GlobalShortcut.saved(for: DefaultsKey.shelfShortcut,
-                                            fallback: .shelfDefault)
-        if hotKeyRef != nil, registeredShortcut == shortcut { return }
-        unregisterHotkey()
-        if hotKeyHandler == nil {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
-                                     eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetEventDispatcherTarget(), { _, event, userData -> OSStatus in
-                guard let userData else { return OSStatus(eventNotHandledErr) }
-                var id = EventHotKeyID()
-                if let event {
-                    GetEventParameter(event, EventParamName(kEventParamDirectObject),
-                                      EventParamType(typeEventHotKeyID), nil,
-                                      MemoryLayout<EventHotKeyID>.size, nil, &id)
-                }
-                // Not our hotkey: hand it back so the keep-awake handler on the same dispatch
-                // target still receives its shortcut.
-                guard id.signature == 0x5655_5348, id.id == 2
-                else { return OSStatus(eventNotHandledErr) }
-                let service = Unmanaged<ShelfService>.fromOpaque(userData).takeUnretainedValue()
-                DispatchQueue.main.async { service.handleShortcut() }
-                return noErr
-            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
-        }
-        let id = EventHotKeyID(signature: 0x5655_5348, id: 2) // 'VUSH'
-        var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(shortcut.carbonKeyCode,
-                                         shortcut.carbonModifiers,
-                                         id, GetEventDispatcherTarget(), 0, &ref)
-        if status == noErr, let ref {
-            hotKeyRef = ref
-            registeredShortcut = shortcut
-            hotkeyRegistrationFailed = false
-            SystemShortcutTakeover.claim(DefaultsKey.shelfShortcut, shortcut: shortcut)
-        } else {
-            hotKeyRef = nil
-            registeredShortcut = nil
-            hotkeyRegistrationFailed = true
-        }
-    }
-
-    /// Lets go of the global key while a shortcut field is listening, so the user can record the
-    /// very combination this feature uses.
-    func suspendShortcut() { unregisterHotkey() }
-
-    private func unregisterHotkey() {
-        if let hotKeyRef {
-            UnregisterEventHotKey(hotKeyRef)
-            SystemShortcutTakeover.release(DefaultsKey.shelfShortcut)
-        }
-        hotKeyRef = nil
-        registeredShortcut = nil
-        hotkeyRegistrationFailed = false
+        let failed = !hotkey.sync(.shelf, enabled: wanted)
+        if hotkeyRegistrationFailed != failed { hotkeyRegistrationFailed = failed }
     }
 
     private func startDragMonitor() {

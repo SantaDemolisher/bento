@@ -16,10 +16,6 @@ enum ShortcutCapture {
         isCapturing = true
         // A flag, not a teardown: rebuilding the tap churns the keyboard path.
         AppSwitcher.shared.setCapturingShortcut(true)
-        HotkeyManager.shared.setEnabled(false)
-        ShelfService.shared.suspendShortcut()
-        ClipboardHistoryService.shared.suspendShortcut()
-        SoundOutputSwitcher.shared.suspendShortcut()
         WindowLayoutService.shared.suspendShortcuts()
         BluetoothDeviceShortcuts.shared.setCapturing(true)
         QuickToolHotkey.unregisterAll()
