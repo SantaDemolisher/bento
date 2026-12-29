@@ -849,8 +849,6 @@ enum FeatureCatalogTests {
         suite.expect((Defaults.registeredDefaults[DefaultsKey.panelShowFanControl] as? Bool) == true,
                "installing fan control reveals its panel section by default")
 
-        let strings = FeatureStrings.diskImageInstaller
-
         let installerInfo: [String: Any] = [
             "images": [[
                 "image-path": "/Users/test/Downloads/App.dmg",
@@ -1922,7 +1920,6 @@ enum FeatureCatalogTests {
 
         // MARK: Features hub strings
 
-        let clipboard = FeatureStrings.clipboard
         suite.expect(FeatureStrings.backup.description.contains(
             FeatureStrings.scratchpad.pageTitle),
                "every backup description accounts for the Scratchpad text")
