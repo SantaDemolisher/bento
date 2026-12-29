@@ -77,6 +77,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case menuBarToday
     case menuBarWeather
     case dictation // Bento: dictation
+    case aiModel // Bento: built-in-ai
 
     var page: SettingsPage {
         switch self {
@@ -102,6 +103,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         // Bento: settingslinks
         case .menuBarClock, .menuBarToday, .menuBarWeather: return .menuBar
         case .dictation: return .quickTools // Bento: dictation
+        case .aiModel: return .commandBar // Bento: built-in-ai
         }
     }
 }

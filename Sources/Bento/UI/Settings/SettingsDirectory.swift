@@ -240,6 +240,11 @@ enum SettingsDirectory {
         if state.hardware.keyboardLight {
             items.append(SettingsSearchSupport.keyboardBrightnessShortcutItem(language: language))
         }
+        // Bento: built-in-ai
+        items.append(SettingsSearchItem(
+            id: .setting(.aiModel), destination: FeatureSettingsDestination(.commandBar, sectionAnchor: .aiModel),
+            title: FeatureStrings.launcher(language).settingsAIProvider, icon: "sparkles",
+            keywords: AIModelSettings.searchWords, feature: .commandBar))
         return items
     }
 
@@ -626,7 +631,7 @@ enum SettingsDirectory {
                                       keywords: [FeatureStrings.commandBar(language).openButton,
                                                  FeatureStrings.commandBar(language).searchPlaceholder,
                                                  FeatureStrings.commandBar(language).appCenterTitle,
-                                                 FeatureStrings.commandBar(language).appAliasLabel] + AIModelSettings.searchWords), // Bento: built-in-ai
+                                                 FeatureStrings.commandBar(language).appAliasLabel]),
                 SettingsDirectoryItem(page: .quickTools, title: s.quickToolsTab, icon: "wand.and.rays",
                                        featureKeywords: [
                                         (.quickLauncher, [s.launcherName]),
