@@ -164,7 +164,7 @@ final class CleanerScheduler: ObservableObject {
         var sentences: [String] = []
         if freed > 0 {
             sentences.append(String(format: strings.cleanerAutoNotificationFormat,
-                                    ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)))
+                                    freed.fileSize))
         }
         // An unattended pass never escalates, so say what it left behind.
         if failed > 0 {

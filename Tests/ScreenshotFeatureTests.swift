@@ -330,13 +330,13 @@ enum ScreenshotFeatureTests {
                "window capture checks its existing Accessibility grant before AX confirmation")
         let accessibilityAttachedWindowIDsBody = (screenshotCaptureEngineSource
             .components(separatedBy: "private static func accessibilityAttachedWindowIDs(").last ?? "")
-            .components(separatedBy: "\n    private static func accessibilityElements(").first ?? ""
+            .components(separatedBy: "\n    /// Draws the clicked window").first ?? ""
         let accessibilityAttachedWindowIDsCode = accessibilityAttachedWindowIDsBody
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         let unresolvedCandidatePasses = accessibilityAttachedWindowIDsCode.range(of: "guard let element = elementsByID[candidateID] else {\n                confirmed.insert(candidateID)\n                continue\n            }")
-        let standardWindowFails = accessibilityAttachedWindowIDsCode.range(of: "if let subrole = accessibilityString(element, kAXSubroleAttribute as CFString),\n               subrole == (kAXStandardWindowSubrole as String) || subrole == \"AXFullScreenWindow\" {\n                continue\n            }\n            confirmed.insert(candidateID)")
+        let standardWindowFails = accessibilityAttachedWindowIDsCode.range(of: "if let subrole = element.axString(kAXSubroleAttribute),\n               subrole == kAXStandardWindowSubrole || subrole == \"AXFullScreenWindow\" {\n                continue\n            }\n            confirmed.insert(candidateID)")
         let childrenPassIsAbsent = !accessibilityAttachedWindowIDsCode.contains("kAXChildrenAttribute")
         suite.expect(unresolvedCandidatePasses != nil && standardWindowFails != nil && childrenPassIsAbsent,
                "AX keeps unresolved candidates and excludes only identified standard windows")

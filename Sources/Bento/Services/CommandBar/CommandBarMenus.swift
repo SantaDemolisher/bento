@@ -23,7 +23,7 @@ enum CommandBarMenus {
 
     /// The menu commands of `pid`. Blocking: call it off the main thread.
     static func items(for pid: pid_t) -> [CommandBarMenuItem] {
-        guard AXIsProcessTrusted() else { return [] }
+        guard AccessibilityPort.current.isTrusted() else { return [] }
         // A hung app must not hold the walk.
         guard let menuBar = AXUIElement.app(pid).axElement(kAXMenuBarAttribute) else { return [] }
 

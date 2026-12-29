@@ -1564,7 +1564,7 @@ enum RepositoryFeatureTests {
             let file = String(path.dropFirst(appPrefix.count))
             let lines = repository.lines(at: path)
             var applicationElements: Set<String> = []
-            for line in lines where line.contains("AXUIElementCreateApplication(") {
+            for line in lines where line.contains("AXUIElementCreateApplication(") || line.contains("AXUIElement.app(") {
                 let assigned = (line.components(separatedBy: "=").first ?? "")
                     .trimmingCharacters(in: .whitespaces)
                     .components(separatedBy: " ")
@@ -1572,49 +1572,33 @@ enum RepositoryFeatureTests {
                 applicationElements.insert(assigned[1])
             }
             for (index, line) in lines.enumerated()
-            where line.contains("kAXRoleAttribute")
-                && !isCommentLine(line)
-                && applicationElements.contains(where: { line.contains("(\($0), ") }) {
+            where !isCommentLine(line) && applicationElements.contains(where: {
+                line.contains("(\($0), kAXRoleAttribute") || line.contains(" \($0).axRole")
+                    || line.contains("\($0).axString(kAXRoleAttribute")
+            }) {
                 applicationRoleReads.append("\(file):\(index + 1)")
             }
         }
         suite.expect(!appSources.isEmpty && applicationRoleReads.isEmpty,
                "no application element is ever asked for its role: \(applicationRoleReads)")
 
-        // The snippet probe asks whatever app is in front while typing waits,
-        // so its questions share one deadline, and a spent one stops them: a
-        // zero timeout means the system default, which is seconds.
-        let readerLines = repository.lines(at: appPrefix + "Services/SelectedTextReader.swift")
-            .filter { !isCommentLine($0) }
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        let focusedTextProbe = readerLines
-            .drop(while: { !$0.hasPrefix("func text(in range: NSRange)") })
-            .prefix(while: { !$0.hasPrefix("private static func limit(") })
-        suite.expect(readerLines.contains("guard left > 0 else { return false }")
-               && focusedTextProbe.filter { $0.contains("limit(") }.count == 5
-               && focusedTextProbe.filter { $0.contains("copyElement(") || $0.contains("copyValue(")
-                   || $0.contains("copyString(") }.count == 5
-               && focusedTextProbe.contains("guard textLength <= wholeValueLimit,")
-               && !focusedTextProbe.contains(where: {
-                   $0.contains("kAXRoleAttribute") || $0.contains("AXUIElementSetMessagingTimeout")
-               }),
-               "the focused text probe asks every question within one deadline, never a role, and copies only a short value whole")
-
-        // A walk up kAXParent reaches an application element without naming it,
-        // so every such walk must stop before asking that parent for its role.
-        var unguardedParentWalks: [String] = []
+        // One port asks other apps everything, so a test can stand in for them.
+        // A walk up kAXParent reaches an application element without naming it;
+        // the port's own walk stops there, and no other one may ask for roles.
+        let portPath = "Services/AccessibilityPort.swift"
+        let rawQuestions = ["AXUIElementCopyAttributeValue", "AXUIElementCopyParameterizedAttributeValue",
+                            "AXUIElementSetAttributeValue", "AXUIElementPerformAction", "AXUIElementCopyElementAtPosition"]
+        let ownReaders = ["Services/Notch/NotchMenuBarSpace.swift", "Services/Notch/NotchNotificationReader.swift"]
+        var strayQuestions: [String] = []
         for path in appSources {
             let file = String(path.dropFirst(appPrefix.count))
-            let lines = repository.lines(at: path)
-            for (index, line) in lines.enumerated()
-            where line.contains("role(of: parent)") && !isCommentLine(line) {
-                let guarded = lines[max(0, index - 3)..<index]
-                    .contains { $0.contains("isApplicationElement(parent)") && !isCommentLine($0) }
-                if !guarded { unguardedParentWalks.append("\(file):\(index + 1)") }
-            }
+            guard file != portPath, !ownReaders.contains(file) else { continue }
+            let code = repository.lines(at: path).filter { !isCommentLine($0) }
+            if code.contains(where: { line in rawQuestions.contains { line.contains($0) } }) { strayQuestions.append(file) }
+            if code.contains(where: { $0.contains("parent.axRole") }) { strayQuestions.append("\(file) (parent's role)") }
         }
-        suite.expect(!appSources.isEmpty && unguardedParentWalks.isEmpty,
-               "a walk up the parent chain stops at the application element: \(unguardedParentWalks)")
+        suite.expect(!appSources.isEmpty && strayQuestions.isEmpty,
+               "other apps are only asked through the Accessibility port: \(strayQuestions)")
 
         // Availability is only ever written by the runtime that gates it, so a
         // new install surface cannot walk around the hardware check.

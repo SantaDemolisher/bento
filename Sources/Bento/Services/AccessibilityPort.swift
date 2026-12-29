@@ -147,7 +147,7 @@ extension AXUIElement {
     func axRange(_ attribute: String) -> CFRange? { Self.unwrap(axValue(attribute), .cfRange, CFRange()) }
 
     /// A rectangle, point, size or range travels inside an AXValue.
-    static func unwrap<Value>(_ value: CFTypeRef?, _ type: AXValueType, _ start: Value) -> Value? {
+    static func unwrap<Value: BitwiseCopyable>(_ value: CFTypeRef?, _ type: AXValueType, _ start: Value) -> Value? {
         guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var result = start
         return AXValueGetValue(value as! AXValue, type, &result) ? result : nil

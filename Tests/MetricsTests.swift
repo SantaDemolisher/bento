@@ -40,6 +40,7 @@ struct MetricsTests {
             ("pointer-input", {
                 PointerOnDisplayContract.run(suite)
                 EventTapTests.run(suite)
+                AccessibilityPortTests.run(suite)
                 PointerInputFeatureTests.run(suite)
                 MouseSpacesGestureTapTests.run(suite)
                 SmoothScrollRoutingTests.run(suite)

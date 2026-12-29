@@ -381,7 +381,7 @@ struct WhatsAppDownloadsSettings: View {
         } else {
             HStack {
                 Text(String(format: text.resultsFormat,
-                            manager.candidates.count, byteString(manager.totalBytes)))
+                            manager.candidates.count, manager.totalBytes.fileSize))
                     .captionStyle()
                 Spacer()
                 Button(text.selectRules) { manager.selectRules() }
@@ -408,7 +408,7 @@ struct WhatsAppDownloadsSettings: View {
                     .foregroundStyle(.tertiary)
                 Spacer()
                 Button(String(format: text.cleanSelectedFormat,
-                              manager.selectedCount, byteString(manager.selectedBytes))) {
+                              manager.selectedCount, manager.selectedBytes.fileSize)) {
                     manager.cleanSelected(automatic: false)
                 }
                 .buttonStyle(.borderedProminent)
@@ -439,7 +439,7 @@ struct WhatsAppDownloadsSettings: View {
                     .foregroundStyle(.tertiary)
             }
             Spacer(minLength: 8)
-            Text(byteString(candidate.size))
+            Text(candidate.size.fileSize)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -473,7 +473,7 @@ struct WhatsAppDownloadsSettings: View {
         HStack(spacing: 9) {
             Image(systemName: failed == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(failed == 0 ? Color.green : Color.orange)
-            Text(String(format: text.notificationFormat, moved, byteString(bytes), failed))
+            Text(String(format: text.notificationFormat, moved, bytes.fileSize, failed))
                 .font(.caption)
         }
     }
@@ -483,7 +483,7 @@ struct WhatsAppDownloadsSettings: View {
             if lastCleanup > 0 {
                 Text(String(format: text.lastRunFormat,
                             Self.activityDate.string(from: Date(timeIntervalSince1970: lastCleanup)),
-                            lastCount, byteString(Int64(lastBytes)), lastFailed))
+                            lastCount, Int64(lastBytes).fileSize, lastFailed))
                     .font(.caption)
             } else {
                 Caption(text.neverRun)
@@ -521,10 +521,6 @@ struct WhatsAppDownloadsSettings: View {
         default:
             break
         }
-    }
-
-    private func byteString(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     private static let shortDate = dateFormatter(relative: false)

@@ -49,12 +49,11 @@ enum StorageFeatureTests {
         // Both done states have to route through that decision and name what
         // survived; neither may spell a tick of its own.
         for path in ["Sources/Bento/UI/Uninstall/UninstallerView.swift",
-                     "Sources/Bento/UI/MenuPanel/PanelUninstallerView.swift"] {
+                     "Sources/Bento/UI/MenuPanel/PanelUninstallerView.swift",
+                     "Sources/Bento/UI/CommandBar/CommandBarView.swift"] {
             let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(source.contains("UninstallFailureNote(items:"),
-                   "\(path) names what the removal left behind")
-            suite.expect(!source.contains("\"checkmark.circle.fill\""),
-                   "\(path) takes its done symbol from UninstallerSupport")
+            suite.expect(source.contains("UninstallerProgress(place:"),
+                   "\(path) shows the shared finished state, which names what the removal left behind")
             if path.hasSuffix("/Uninstall/UninstallerView.swift") {
                 let emptyPage = source.components(separatedBy: "case .empty:").last?
                     .components(separatedBy: "case .scanning:").first ?? ""

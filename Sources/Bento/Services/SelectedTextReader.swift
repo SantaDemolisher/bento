@@ -23,7 +23,7 @@ enum SelectedTextReader {
     /// Reads the selection of the focused element in the app `processID`.
     /// Blocking, so callers run it off the main thread.
     static func read(processID: pid_t, includeBounds: Bool = false) -> Selection? {
-        guard AXIsProcessTrusted() else { return nil }
+        guard AccessibilityPort.current.isTrusted() else { return nil }
         // Asked of the app, not of the system-wide element: a timeout set on
         // the system-wide element is the DEFAULT FOR THE WHOLE PROCESS, and
         // every other Accessibility call in the app would inherit this short
@@ -97,9 +97,9 @@ enum SelectedTextReader {
     /// mode for the rest of its life (issue #953), and this is asked of
     /// whatever app is in front.
     static func focusedTextSelection(processID: pid_t, timeout: TimeInterval) -> FocusedTextSelection? {
-        guard AXIsProcessTrusted(), processID != ProcessInfo.processInfo.processIdentifier
+        guard AccessibilityPort.current.isTrusted(), processID != ProcessInfo.processInfo.processIdentifier
         else { return nil }
-        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let deadline = AccessibilityPort.current.uptime() + timeout
         let app = AXUIElementCreateApplication(processID)
         guard limit(app, to: deadline),
               let focused = app.axElement(kAXFocusedUIElementAttribute),
@@ -121,7 +121,7 @@ enum SelectedTextReader {
     /// False once nothing is left: a zero timeout means the system default,
     /// which is seconds.
     private static func limit(_ element: AXUIElement, to deadline: TimeInterval) -> Bool {
-        let left = deadline - ProcessInfo.processInfo.systemUptime
+        let left = deadline - AccessibilityPort.current.uptime()
         guard left > 0 else { return false }
         element.axTimeout(Float(left))
         return true
