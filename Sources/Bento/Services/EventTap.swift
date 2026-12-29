@@ -55,8 +55,18 @@ final class InputThread {
 final class EventTap {
     /// Returns the event to pass on, or nil to swallow it.
     typealias Handler = (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
-    typealias Create = (CGEventTapLocation, CGEventTapPlacement, CGEventTapOptions, CGEventMask,
-                        CGEventTapCallBack, UnsafeMutableRawPointer?) -> CFMachPort?
+
+    /// What the window server and the person's privacy settings have a say in.
+    struct System {
+        var allowsTaps = { SessionActivity.shared.isActive && AXIsProcessTrusted() }
+        var create: (CGEventTapLocation, CGEventTapPlacement, CGEventTapOptions, CGEventMask,
+                     CGEventTapCallBack, UnsafeMutableRawPointer?) -> CFMachPort? = CGEvent.tapCreate
+        var enable: (CFMachPort, Bool) -> Void = CGEvent.tapEnable
+        var isEnabled: (CFMachPort) -> Bool = CGEvent.tapIsEnabled
+    }
+
+    /// Replaced in tests.
+    static var system = System()
 
     /// Whether a tap should be in the event chain at all.
     ///
@@ -65,7 +75,7 @@ final class EventTap {
     /// cannot answer and wait out the timeout on each one, and the account on
     /// screen stalls. And without Accessibility a handler that looks at other
     /// apps' windows hangs.
-    static var mayRun: Bool { SessionActivity.shared.isActive && AXIsProcessTrusted() }
+    static var mayRun: Bool { system.allowsTaps() }
 
     /// Where the event being handled came in, for a handler that posts another
     /// one there. Only for use inside the handler.
@@ -92,12 +102,12 @@ final class EventTap {
     init?(_ events: CGEventMask, at location: CGEventTapLocation = .cgSessionEventTap,
           place: CGEventTapPlacement = .headInsertEventTap, options: CGEventTapOptions = .defaultTap,
           on thread: InputThread = .main, resumes: @escaping () -> Bool = { EventTap.mayRun },
-          lost: @escaping () -> Void = {}, create: Create = CGEvent.tapCreate, handler: @escaping Handler) {
+          lost: @escaping () -> Void = {}, handler: @escaping Handler) {
         self.thread = thread
         self.resumes = resumes
         self.lost = lost
         self.handler = handler
-        guard let port = create(location, place, options, events, { proxy, type, event, tap in
+        guard let port = Self.system.create(location, place, options, events, { proxy, type, event, tap in
             guard let tap else { return Unmanaged.passUnretained(event) }
             return Unmanaged<EventTap>.fromOpaque(tap).takeUnretainedValue().receive(proxy, type, event)
         }, Unmanaged.passUnretained(self).toOpaque()) else { return nil }
@@ -109,7 +119,7 @@ final class EventTap {
         // The callback's reference, given back once the tap has left the chain.
         _ = Unmanaged.passRetained(self)
         CFRunLoopAddSource(thread.runLoop, source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        Self.system.enable(port, true)
     }
 
     convenience init?(_ events: [CGEventType], at location: CGEventTapLocation = .cgSessionEventTap,
@@ -122,13 +132,13 @@ final class EventTap {
 
     /// Whether events still arrive.
     var isEnabled: Bool {
-        lock.withLock { port.map { CFMachPortIsValid($0) && CGEvent.tapIsEnabled(tap: $0) } ?? false }
+        lock.withLock { port.map { CFMachPortIsValid($0) && Self.system.isEnabled($0) } ?? false }
     }
 
     /// Turns the tap back on, unless it has been stopped.
     func resume() {
         // Under the lock: a stop must not lose a race to this.
-        lock.withLock { if let port { CGEvent.tapEnable(tap: port, enable: true) } }
+        lock.withLock { if let port { Self.system.enable(port, true) } }
     }
 
     /// Ends the tap at once, from any thread and also from its own handler. A
@@ -139,7 +149,7 @@ final class EventTap {
             defer { self.port = nil }
             return self.port
         }) else { return }
-        CGEvent.tapEnable(tap: port, enable: false)
+        Self.system.enable(port, false)
         CFRunLoopPerformBlock(thread.runLoop, CFRunLoopMode.commonModes.rawValue) { [self] in
             CFMachPortInvalidate(port) // and its source with it
             Unmanaged.passUnretained(self).release()
