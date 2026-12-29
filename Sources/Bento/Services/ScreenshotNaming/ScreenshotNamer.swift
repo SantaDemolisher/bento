@@ -61,7 +61,7 @@ final class ScreenshotNamer {
     func prepare() {
         guard Self.isEnabled(), !isPrepared else { return }
         isPrepared = true
-        let languages = MediaSupport.recognitionLanguages(for: L10n.shared.language.rawValue)
+        let languages = MediaSupport.recognitionLanguages()
         Task.detached(priority: .utility) {
             guard let context = CGContext(data: nil, width: 400, height: 120, bitsPerComponent: 8, bytesPerRow: 0,
                                           space: CGColorSpaceCreateDeviceRGB(),
@@ -130,7 +130,7 @@ final class ScreenshotNamer {
     private func suggest(for image: CGImage, area: CGRect,
                          surroundings: Task<[ScreenshotSurroundings], Never>) -> Task<Suggestion?, Never> {
         let excluded = Set(UserDefaults.standard.stringArray(forKey: DefaultsKey.screenshotAutoNameExcludedApps) ?? [])
-        let languages = MediaSupport.recognitionLanguages(for: L10n.shared.language.rawValue)
+        let languages = MediaSupport.recognitionLanguages()
         let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
         return Task.detached(priority: .utility) {
             let area = ScreenshotSurroundings.windowServerRect(area, primaryHeight: primaryHeight)

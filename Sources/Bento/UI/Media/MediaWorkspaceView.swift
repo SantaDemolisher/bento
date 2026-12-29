@@ -1589,7 +1589,7 @@ struct MediaWorkspaceView: View {
             media.extractText(inputURL: inputURL, outputURL: outputURL,
                               options: MediaTextOptions(accurate: textAccurate,
                                                         languageCorrection: true,
-                                                        recognitionLanguages: MediaSupport.recognitionLanguages(for: l10n.language.rawValue)))
+                                                        recognitionLanguages: MediaSupport.recognitionLanguages()))
         }
     }
 

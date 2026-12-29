@@ -56,7 +56,7 @@ final class ScreenTextService: ObservableObject {
         let generation = recognitionGeneration
         let pasteboardChangeCount = NSPasteboard.general.changeCount
         let removeLineBreaks = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRRemoveLineBreaks)
-        let fallbackLanguages = MediaSupport.recognitionLanguages(for: L10n.shared.language.rawValue)
+        let fallbackLanguages = MediaSupport.recognitionLanguages()
         let tableMode = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRTableMode)
         let finish: (Outcome) -> Void = { [weak self] outcome in
             DispatchQueue.main.async { [weak self] in

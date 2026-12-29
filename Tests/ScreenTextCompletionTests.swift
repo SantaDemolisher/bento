@@ -44,7 +44,7 @@ enum ScreenTextCompletionTests {
         let s = Strings()
     }
     enum MediaSupport {
-        static func recognitionLanguages(for language: String) -> [String] { [language] }
+        static func recognitionLanguages() -> [String] { ["en-US"] }
     }
     final class NSPasteboard {
         static let general = NSPasteboard()
