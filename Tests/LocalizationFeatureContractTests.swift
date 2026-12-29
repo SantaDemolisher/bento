@@ -56,7 +56,7 @@ enum LocalizationFeatureContractTests {
                "Dock Preview background explains why Liquid Glass turns it off")
         suite.expect(strings.dockPreviewCurrentSpaceOnlyCaption != strings.switcherCurrentSpaceOnlyCaption,
                "Dock Preview explains its own desktop scope")
-        suite.expect(GlobalShortcutRole.switcher.title(strings) != strings.switcherSection,
+        suite.expect(GlobalShortcutRole.switcher.title != strings.switcherSection,
                "the cross-app switcher shortcut is named for apps, not after the window switcher")
         // Shortcut recording (#308).
         suite.expect(!ShortcutRecordingCaption.text(strings, canClear: false).isEmpty

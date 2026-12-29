@@ -48,19 +48,19 @@ struct CameraPreviewView: View {
                 .controlSize(.small)
                 .tint(.white)
         case .denied:
-            statusMessage(icon: "video.slash", text: strings.deniedMessage) {
+            statusMessage(icon: "video.slash", text: "Camera access for Bento is turned off in System Settings.") {
                 Button(L10n.s.permissionOpenSettings) {
                     Permissions.shared.openCameraSettings()
                 }
                 .controlSize(.small)
             }
         case .unavailable:
-            statusMessage(icon: "video.slash", text: FeatureStrings.notchActivities.cameraUnavailable) {
+            statusMessage(icon: "video.slash", text: "The camera could not start. Try opening it again.") {
                 Button(FeatureStrings.notchActivities.startCamera, action: service.retryCapture)
                     .controlSize(.small)
             }
         case .noCamera:
-            statusMessage(icon: "web.camera", text: strings.noCameraMessage) { EmptyView() }
+            statusMessage(icon: "web.camera", text: "No camera detected") { EmptyView() }
         }
     }
 

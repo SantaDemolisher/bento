@@ -28,7 +28,7 @@ struct AdvancedSettings: View {
             Section(backup.title) {
                 Caption(backup.description)
                 FlowLayoutLite(spacing: 10) {
-                    Button(backup.exportButton, systemImage: "square.and.arrow.up") {
+                    Button("Export settings…", systemImage: "square.and.arrow.up") {
                         importFailed = false
                         exported = SettingsBackup.runExportPanel()
                     }
@@ -43,7 +43,7 @@ struct AdvancedSettings: View {
                             importFailed = true
                         }
                     }
-                    Button(backup.configFileButton, systemImage: "doc.badge.gearshape") {
+                    Button("Save to settings file…", systemImage: "doc.badge.gearshape") {
                         exported = nil
                         importFailed = false
                         showConfigFileConfirm = true
@@ -58,11 +58,11 @@ struct AdvancedSettings: View {
                     Caption(backup.exportFailed, .orange)
                 }
                 if importFailed {
-                    Caption(backup.invalidFile, .orange)
+                    Caption("This file is not a valid Bento backup.", .orange)
                 }
             }
 
-            Section(L10n.s.advancedResetSection) {
+            Section("Permissions") {
                 Caption(L10n.s.advancedResetDescription)
                 Button(L10n.s.advancedClearButton, systemImage: "lock.slash", role: .destructive) {
                     showClearConfirm = true
@@ -71,14 +71,14 @@ struct AdvancedSettings: View {
                 if cleared == true {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(L10n.s.advancedCleared).captionStyle(.green)
+                        Text("Permissions cleared.").captionStyle(.green)
                     }
                 } else if cleared == false {
                     Caption(L10n.s.advancedClearFailed, .orange)
                 }
             }
 
-            Section(L10n.s.advancedUninstallSection) {
+            Section("Uninstall") {
                 Caption(L10n.s.advancedUninstallDescription)
                 Button(L10n.s.advancedUninstallButton, systemImage: "trash", role: .destructive) {
                     showUninstallConfirm = true
@@ -87,7 +87,7 @@ struct AdvancedSettings: View {
             }
         }
         .formStyle(.grouped)
-        .alert(L10n.s.advancedClearConfirmTitle, isPresented: $showClearConfirm) {
+        .alert("Clear all permissions?", isPresented: $showClearConfirm) {
             Button(L10n.s.uninstallerCancel, role: .cancel) {}
             Button(L10n.s.advancedClearButton, role: .destructive) {
                 working = true
@@ -98,9 +98,9 @@ struct AdvancedSettings: View {
                 }
             }
         } message: {
-            Text(L10n.s.advancedClearConfirmBody)
+            Text("Features that need permissions will stop working until you grant them again. Your settings are kept.")
         }
-        .alert(L10n.s.advancedUninstallConfirmTitle, isPresented: $showUninstallConfirm) {
+        .alert("Uninstall Bento?", isPresented: $showUninstallConfirm) {
             Button(L10n.s.uninstallerCancel, role: .cancel) {}
             Button(L10n.s.advancedUninstallButton, role: .destructive) {
                 working = true
@@ -116,14 +116,14 @@ struct AdvancedSettings: View {
         } message: {
             Text(L10n.s.advancedUninstallConfirmBody)
         }
-        .alert(L10n.s.advancedUninstallFailedTitle, isPresented: $uninstallFailed) {
+        .alert("Uninstall stopped", isPresented: $uninstallFailed) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(uninstallFailedBody)
         }
-        .alert(backup.importConfirmTitle, isPresented: $showImportConfirm) {
+        .alert("Import these settings?", isPresented: $showImportConfirm) {
             Button(L10n.s.uninstallerCancel, role: .cancel) { pendingImport = nil }
-            Button(backup.importAction) {
+            Button("Import and restart") {
                 if let pendingImport {
                     SettingsBackup.applyAndRelaunch(settings: pendingImport)
                 }
@@ -133,12 +133,12 @@ struct AdvancedSettings: View {
                 ? backup.importMissingIslandBody : backup.importConfirmBody
             let routineNotice = pendingImport?[DefaultsKey.homeRoutines] != nil ? backup.importRoutineNotice : nil
             let configNotice = FileManager.default.fileExists(atPath: SettingsBackup.configFileURL.path)
-                ? backup.importConfigFileNotice : nil
+                ? "On relaunch, settings in your XDG file take precedence over the imported values." : nil
             Text([body, routineNotice, configNotice].compactMap { $0 }.joined(separator: "\n\n"))
         }
-        .alert(backup.configFileConfirmTitle, isPresented: $showConfigFileConfirm) {
+        .alert("Save to the settings file?", isPresented: $showConfigFileConfirm) {
             Button(L10n.s.uninstallerCancel, role: .cancel) {}
-            Button(backup.configFileAction) {
+            Button("Save") {
                 exported = SettingsBackup.writeConfigFile()
             }
         } message: {

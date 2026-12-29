@@ -23,7 +23,6 @@ struct SwitcherSettings: View {
     private var appearanceDelay = SwitcherSupport.defaultAppearanceDelayMilliseconds
     @AppStorage(DefaultsKey.switcherMaxColumns) private var maxColumns = 0
     private let s = L10n.s
-    private let pages = FeatureStrings.settingsPages
 
     private var engaged: Bool { enabled && AppFeature.switcher.isAvailable }
 
@@ -40,7 +39,7 @@ struct SwitcherSettings: View {
 
     var body: some View {
         SettingsPageScroll {
-            PageHeader(s.tabSwitcher, pages.switcherDescription)
+            PageHeader(s.tabSwitcher, "Switch between apps and windows your way.")
             if AppFeature.switcher.isAvailable {
                 switcherCard.settingsSectionAnchor(.switcher, cornerRadius: 16)
                 optionsCard.disabled(!enabled)
@@ -60,17 +59,16 @@ struct SwitcherSettings: View {
     // MARK: - App switcher
 
     private var switcherCard: some View {
-        let shortcutText = FeatureStrings.switcherShortcuts
-        return SettingsCard(title: s.switcherSection) {
+        SettingsCard(title: s.switcherSection) {
             SettingsSwitch(symbol: "rectangle.on.rectangle", title: s.switcherEnable, caption: s.switcherEnableCaption,
                            key: DefaultsKey.switcherEnabled, changed: sync)
             Group {
                 VStack(alignment: .leading, spacing: 8) {
                     MinorHeading(FeatureStrings.notchEditor.layout)
                     HStack(spacing: 10) {
-                        layoutChoice(.windows, pages.switcherLayoutWindows, pages.switcherLayoutWindowsCaption)
-                        layoutChoice(.icons, pages.switcherLayoutIcons, s.switcherIconRowModeCaption)
-                        layoutChoice(.simple, pages.switcherLayoutSimple, s.switcherSimpleModeCaption)
+                        layoutChoice(.windows, "Window previews", "One preview per window, minimized ones included.")
+                        layoutChoice(.icons, "Large icons", s.switcherIconRowModeCaption)
+                        layoutChoice(.simple, "Simple list", s.switcherSimpleModeCaption)
                     }
                 }
                 Divider()
@@ -79,8 +77,9 @@ struct SwitcherSettings: View {
                 ShortcutPreferenceRow(role: .switcherWindow, isEnabled: enabled, label: s.switcherShortcutHintWindows,
                                       symbolName: "macwindow.on.rectangle", onChange: sync)
                 Caption(s.switcherWindowShortcutCaption)
-                SettingsSwitch(symbol: "macwindow.on.rectangle", title: shortcutText.allWindows,
-                               caption: shortcutText.allWindowsCaption,
+                SettingsSwitch(symbol: "macwindow.on.rectangle", title: s.switcherAllWindows,
+                               caption: "Use a separate shortcut to cycle through windows from all apps in any layout. "
+                                   + "Your window filters still apply.",
                                key: DefaultsKey.switcherAllWindowsShortcutEnabled, changed: sync) {
                     ShortcutPreferenceRow(role: .switcherAllWindows, isEnabled: enabled, onChange: sync)
                 }
@@ -113,7 +112,7 @@ struct SwitcherSettings: View {
                       value: Binding(get: { SwitcherSupport.sanitizedMaxColumns(maxColumns) ?? columns.lowerBound - 1 },
                                      set: { maxColumns = $0 < columns.lowerBound ? 0 : $0 }),
                       in: columns.lowerBound - 1...columns.upperBound, step: 1) {
-                $0 < columns.lowerBound ? s.switcherMaxColumnsAuto : "\($0)"
+                $0 < columns.lowerBound ? "Auto" : "\($0)"
             }
             SettingsSwitch(symbol: "cursorarrow.rays", title: s.switcherInstantSelection,
                            caption: s.switcherInstantSelectionCaption, key: DefaultsKey.switcherInstantSelection)
@@ -133,8 +132,8 @@ struct SwitcherSettings: View {
             Divider()
             chipRow(symbol: "arrow.down.to.line", title: s.switcherMinimizedPlacementLabel,
                     selection: $minimizedPlacement, choices: [
-                        (s.switcherMinimizedPlacementNormal, .normal), (s.switcherMinimizedPlacementEnd, .end),
-                        (s.switcherMinimizedPlacementHidden, .hidden),
+                        ("Normal ordering", .normal), ("Place at end", .end),
+                        ("Hide", .hidden),
                     ])
                 .onChange(of: minimizedPlacement) { _, _ in sync() }
             if minimizedPlacement != .normal {
@@ -143,8 +142,8 @@ struct SwitcherSettings: View {
             }
             chipRow(symbol: "display.2", title: s.switcherScreenPlacementLabel,
                     caption: s.switcherScreenPlacementCaption, selection: $screenPlacement, choices: [
-                        (s.switcherScreenPlacementPointer, .pointer), (s.switcherScreenPlacementMenuBar, .menuBar),
-                        (s.switcherScreenPlacementActiveWindow, .activeWindow),
+                        ("Display with the pointer", .pointer), ("Display with the menu bar", .menuBar),
+                        ("Display with the active window", .activeWindow),
                     ])
             SettingsSwitch(symbol: "display", title: s.switcherCurrentDisplayOnly,
                            caption: s.switcherCurrentDisplayOnlyCaption, key: DefaultsKey.switcherCurrentDisplayOnly)
@@ -153,8 +152,8 @@ struct SwitcherSettings: View {
             Divider()
             chipRow(symbol: "app.dashed", title: s.switcherWindowlessApps, caption: s.switcherWindowlessAppsCaption,
                     selection: takesOverSystemShortcuts ? .constant(.all) : $windowlessApps, choices: [
-                        (s.switcherWindowlessAppsOff, .off), (s.switcherWindowlessAppsFinder, .finder),
-                        (s.switcherWindowlessAppsAll, .all),
+                        ("Do not show", .off), ("Finder only", .finder),
+                        ("All apps", .all),
                     ])
                 .disabled(takesOverSystemShortcuts)
             // Replacing ⌘Tab keeps every running app in the switcher, as the
@@ -301,12 +300,12 @@ struct WindowPreviewsCard: View {
     var body: some View {
         SettingsCard(title: exclusionText.sectionTitle) {
             VStack(alignment: .leading, spacing: 8) {
-                MinorHeading(s.previewSizeLabel)
+                MinorHeading("Preview size")
                 HStack(spacing: 10) {
-                    sizeChoice("small", title: s.previewSizeSmall, scale: 0.5)
-                    sizeChoice("normal", title: s.previewSizeNormal, scale: 0.66)
-                    sizeChoice("large", title: s.previewSizeLarge, scale: 0.83)
-                    sizeChoice("xlarge", title: s.previewSizeXLarge, scale: 1)
+                    sizeChoice("small", title: "Small", scale: 0.5)
+                    sizeChoice("normal", title: "Normal", scale: 0.66)
+                    sizeChoice("large", title: "Large", scale: 0.83)
+                    sizeChoice("xlarge", title: "Extra large", scale: 1)
                 }
             }
             SettingsSwitch(symbol: "rectangle.dashed", title: s.minimalWindowPreviews,

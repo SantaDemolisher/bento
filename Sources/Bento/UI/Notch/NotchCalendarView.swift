@@ -151,14 +151,14 @@ struct NotchCalendarView: View {
         let byWeek = !showsMonth && !showingMonth
         return HStack(spacing: 6) {
             HStack(spacing: 0) {
-                NotchIconButton(symbol: "chevron.left", title: byWeek ? text.previousWeek : text.previousMonth) {
+                NotchIconButton(symbol: "chevron.left", title: byWeek ? "Previous week" : "Previous month") {
                     byWeek ? moveWeek(-1) : moveMonth(-1)
                 }
                 NotchIconButton(symbol: "circle.circle", title: text.today) {
                     today(now: Date())
                     showingMonth = false
                 }
-                NotchIconButton(symbol: "chevron.right", title: byWeek ? text.nextWeek : text.nextMonth) {
+                NotchIconButton(symbol: "chevron.right", title: byWeek ? text.nextWeek : "Next month") {
                     byWeek ? moveWeek(1) : moveMonth(1)
                 }
             }
@@ -294,7 +294,7 @@ struct NotchCalendarView: View {
                 .foregroundStyle(.white.opacity(0.45))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
-                Text(selectedDay == nil ? text.empty : text.emptyDay)
+                Text(selectedDay == nil ? text.empty : "No appointments on this day")
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
                 // With no card to open it from and no room for it in the row.
@@ -459,7 +459,7 @@ private struct NotchCountdownChoice: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if let chosen {
-            let title = chosen ? text.removeCountdown : text.addCountdown
+            let title = chosen ? "Remove Countdown" : "Add Countdown"
             content
                 .contextMenu { Button(title) { choose(!chosen) } }
                 .accessibilityAction(named: Text(title)) { choose(!chosen) }

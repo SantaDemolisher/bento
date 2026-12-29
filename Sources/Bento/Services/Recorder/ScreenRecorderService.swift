@@ -523,9 +523,9 @@ final class ScreenRecorderService: ObservableObject {
             onPause: { [weak self] in self?.togglePause() },
             onStop: { [weak self] in self?.stop() })
         indicator.show(on: NSScreen.screens.first { $0.displayID == region.displayID },
-                       tooltip: strings.indicatorTooltip,
+                       tooltip: "Recording controls",
                        pauseTooltip: strings.pauseButton,
-                       resumeTooltip: strings.resumeButton,
+                       resumeTooltip: "Resume recording",
                        stopTooltip: strings.stopButton)
         indicator.update(elapsed: RecorderSupport.elapsedLabel(seconds: 0))
         self.indicator = indicator
@@ -635,7 +635,7 @@ final class ScreenRecorderService: ObservableObject {
                 // The answer belongs to the recording that asked for it: one
                 // that lands late says nothing about the one running now.
                 guard low, self.isRecording, self.session?.take.id == asked else { return }
-                self.stop(reason: self.strings.stoppedNoSpaceHUD)
+                self.stop(reason: "Recording stopped, the disk is almost full")
             }
         }
     }
@@ -792,8 +792,8 @@ final class ScreenRecorderService: ObservableObject {
 
     private func reportNoSpace() {
         let alert = NSAlert()
-        alert.messageText = strings.noSpaceTitle
-        alert.informativeText = strings.noSpaceMessage
+        alert.messageText = "Not enough space to record"
+        alert.informativeText = "Free up some space on the disk and try again."
         alert.alertStyle = .warning
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()

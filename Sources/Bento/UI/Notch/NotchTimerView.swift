@@ -188,7 +188,7 @@ struct NotchTimerView: View {
         HStack(spacing: 16) {
             if !service.session.completed, !service.session.isFocusLocked {
                 roundButton(symbol: service.session.isPaused ? "play.fill" : "pause.fill",
-                            title: service.session.isPaused ? text.resume : L10n.s.actionPause,
+                            title: service.session.isPaused ? text.resume : "Pause",
                             action: service.pauseOrResume)
             } else if service.session.canStartNext {
                 roundButton(symbol: "play.fill", title: text.start + " " + text.phase(service.session.nextPhase),

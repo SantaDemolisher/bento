@@ -24,7 +24,7 @@ struct MonitorVolumeKeyControls: View {
             limit(strings.speakersMinimum, $minimum, settings.minimumPercent, in: 0...(settings.maximumPercent - 1))
         }
         SettingsRow(symbol: "speaker.wave.3.fill", title: strings.speakersMaximum,
-                    caption: strings.speakersMaximumCaption) {
+                    caption: "Volume up stops here.") {
             limit(strings.speakersMaximum, $maximum, settings.maximumPercent, in: (settings.minimumPercent + 1)...100)
         }
     }

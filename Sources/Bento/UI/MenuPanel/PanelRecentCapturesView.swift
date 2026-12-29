@@ -103,7 +103,7 @@ struct RecentCapturesView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(text.clearSearch)
+                .accessibilityLabel("Clear search")
             }
         }
         .font(.system(size: 11.5))
@@ -125,7 +125,7 @@ struct RecentCapturesView: View {
     @ViewBuilder
     private var content: some View {
         if foundEntries.isEmpty {
-            Text(visibleEntries.isEmpty ? text.empty : text.noMatch)
+            Text(visibleEntries.isEmpty ? text.empty : "No recent capture has these words.")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

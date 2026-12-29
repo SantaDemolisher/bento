@@ -75,7 +75,7 @@ struct NotchFilesView: View {
                 archiveStatus
                 if archives.mediaSession != nil {
                     Button(action: archives.showMedia) {
-                        Label(text.resumeMedia, systemImage: "wand.and.stars")
+                        Label("Return to media", systemImage: "wand.and.stars")
                     }.controlSize(.small)
                 }
             }

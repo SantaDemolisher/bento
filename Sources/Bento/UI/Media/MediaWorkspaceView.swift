@@ -283,7 +283,7 @@ struct MediaWorkspaceView: View {
             Label(L10n.s.mediaName, systemImage: "photo.on.rectangle.angled")
                 .font(.system(size: compact ? 12 : 16, weight: .semibold))
             Spacer(minLength: 0)
-            Text(L10n.s.mediaLocalNote)
+            Text("Local. No network.")
                 .font(.system(size: compact ? 9.5 : 11, weight: .medium))
                 .foregroundStyle(.secondary)
             if let onClose {
@@ -332,7 +332,7 @@ struct MediaWorkspaceView: View {
                             .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(L10n.s.mediaDropHint)
+                        Text("Drop a file here or click to choose one.")
                             .font(.system(size: compact ? 9.5 : 10.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -379,7 +379,7 @@ struct MediaWorkspaceView: View {
             inputDropTarget
 
             HStack(spacing: 7) {
-                Text(L10n.s.mediaOutput)
+                Text("Output")
                     .font(.system(size: compact ? 9.5 : 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Text(outputURL?.lastPathComponent ?? L10n.s.mediaOutputAutomatic)
@@ -390,13 +390,13 @@ struct MediaWorkspaceView: View {
                 Button {
                     chooseOutput()
                 } label: {
-                    Label(L10n.s.mediaChooseOutput, systemImage: "folder")
+                    Label("Destination", systemImage: "folder")
                 }
                 .controlSize(.small)
                 .disabled(inputURLs.isEmpty || isRunning)
             }
             if selectedTool == .imageCompressor, inputURLs.count > 1 {
-                Toggle(imageText.saveInSubfolder, isOn: $imageSaveInSubfolder)
+                Toggle("Save in “Converted” subfolder", isOn: $imageSaveInSubfolder)
                     .toggleStyle(.checkbox)
                     .disabled(isRunning)
             }
@@ -431,7 +431,7 @@ struct MediaWorkspaceView: View {
                 } else {
                     targetSizeRow(value: $gifTargetMegabytes)
                 }
-                Toggle(L10n.s.mediaLoopGIF, isOn: $gifLoops)
+                Toggle("Loop GIF", isOn: $gifLoops)
                     .toggleStyle(.checkbox)
             }
             .panelCard()
@@ -439,7 +439,7 @@ struct MediaWorkspaceView: View {
             VStack(alignment: .leading, spacing: 10) {
                 imageQuickPresetsRow
                 imagePreviewSection
-                Picker(L10n.s.mediaFormat, selection: $imageFormatRaw) {
+                Picker("Format", selection: $imageFormatRaw) {
                     Text("JPEG").tag(MediaImageFormat.jpeg.rawValue)
                     Text("PNG").tag(MediaImageFormat.png.rawValue)
                     Text("HEIC").tag(MediaImageFormat.heic.rawValue)
@@ -458,13 +458,13 @@ struct MediaWorkspaceView: View {
                         // PDF output never carries EXIF (the image is re-encoded
                         // into the document), so the toggle would be a dead control.
                         if MediaImageFormat.sanitized(imageFormatRaw) != .pdf {
-                            Toggle(L10n.s.mediaStripMetadata, isOn: $imageStripMetadata)
+                            Toggle("Remove metadata", isOn: $imageStripMetadata)
                                 .toggleStyle(.checkbox)
                         }
                         imageBackgroundSection
                         imageWatermarkSection
                         imageRenameSection
-                        Toggle(imageText.preserveDate, isOn: $imagePreserveModificationDate)
+                        Toggle("Keep original modified date", isOn: $imagePreserveModificationDate)
                             .toggleStyle(.checkbox)
                     }
                     .padding(.top, 6)
@@ -474,9 +474,9 @@ struct MediaWorkspaceView: View {
             .panelCard()
         case .textExtractor:
             VStack(alignment: .leading, spacing: 10) {
-                Picker(L10n.s.mediaOCRMode, selection: $textAccurate) {
-                    Text(L10n.s.mediaOCRAccurate).tag(true)
-                    Text(L10n.s.mediaOCRFast).tag(false)
+                Picker("OCR", selection: $textAccurate) {
+                    Text("Accurate").tag(true)
+                    Text("Fast").tag(false)
                 }
                 .pickerStyle(.segmented)
             }
@@ -551,7 +551,7 @@ struct MediaWorkspaceView: View {
 
     private func resultCard(_ result: MediaResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(L10n.s.mediaCompleted, systemImage: "checkmark.circle.fill")
+            Label("Done", systemImage: "checkmark.circle.fill")
                 .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold))
                 .foregroundStyle(.green)
             if let outputURL = result.outputURL {
@@ -571,7 +571,7 @@ struct MediaWorkspaceView: View {
                 }
                 if MediaSupport.outputGrew(originalBytes: result.originalBytes,
                                            outputBytes: result.outputBytes) {
-                    Text(L10n.s.mediaResultGrewCaption)
+                    Text("The converted file came out larger than the original.")
                         .font(.system(size: compact ? 9.5 : 10.5))
                         .foregroundStyle(.secondary)
                 }
@@ -585,7 +585,7 @@ struct MediaWorkspaceView: View {
                 }
             }
             if let text = result.text {
-                Text(text.isEmpty ? L10n.s.mediaEmptyText : text)
+                Text(text.isEmpty ? "No text found." : text)
                     .font(.system(size: compact ? 10 : 11, design: .monospaced))
                     .lineLimit(compact ? 5 : 8)
                     .textSelection(.enabled)
@@ -605,20 +605,20 @@ struct MediaWorkspaceView: View {
                     Button {
                         copy(text)
                     } label: {
-                        Label(L10n.s.mediaCopyText, systemImage: "doc.on.doc")
+                        Label("Copy text", systemImage: "doc.on.doc")
                     }
                 }
                 if result.imageBatchItems.count > 1 {
                     Button {
                         copy(batchSummaryText(result))
                     } label: {
-                        Label(imageText.copySummary, systemImage: "doc.on.doc")
+                        Label("Copy summary", systemImage: "doc.on.doc")
                     }
                 }
                 Button {
                     run()
                 } label: {
-                    Label(L10n.s.mediaRunAgain, systemImage: "arrow.clockwise")
+                    Label("Run again", systemImage: "arrow.clockwise")
                 }
             }
             .controlSize(.small)
@@ -672,7 +672,7 @@ struct MediaWorkspaceView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Picker(imageText.profile, selection: $imageSelectedProfileID) {
-                    Text(imageText.noProfile).tag("")
+                    Text("No profile").tag("")
                     ForEach(imageProfiles) { profile in
                         Text(profile.name).tag(profile.id)
                     }
@@ -692,7 +692,7 @@ struct MediaWorkspaceView: View {
                 .help(imageText.deleteProfile)
             }
             if selectedImageProfile != nil, imageProfileIsModified {
-                Label(imageText.profileModified, systemImage: "pencil")
+                Label("Modified", systemImage: "pencil")
                     .font(.system(size: compact ? 9 : 10, weight: .medium))
                     .foregroundStyle(.secondary)
             }
@@ -702,14 +702,14 @@ struct MediaWorkspaceView: View {
                 Button {
                     updateSelectedProfile()
                 } label: {
-                    Label(imageText.updateProfile, systemImage: "checkmark")
+                    Label("Update", systemImage: "checkmark")
                 }
                 .controlSize(.small)
                 .disabled(imageSelectedProfileID.isEmpty)
                 Button {
                     saveNewProfile()
                 } label: {
-                    Label(imageText.saveAsNew, systemImage: "plus")
+                    Label("Save new", systemImage: "plus")
                 }
                 .controlSize(.small)
             }
@@ -718,7 +718,7 @@ struct MediaWorkspaceView: View {
 
     private var imageQuickPresetsRow: some View {
         HStack(spacing: 6) {
-            Button(imageText.presetWeb) {
+            Button("Web") {
                 applyImageOptions(MediaImageOptions(quality: 0.72,
                                                     maxDimension: 1600,
                                                     format: .jpeg,
@@ -726,7 +726,7 @@ struct MediaWorkspaceView: View {
                                                     resizeMode: .maxDimension(1600),
                                                     renamePattern: MediaImageRenamePattern("{name}-web")))
             }
-            Button(imageText.presetSocial) {
+            Button("Social") {
                 applyImageOptions(MediaImageOptions(quality: 0.82,
                                                     maxDimension: 2048,
                                                     format: .png,
@@ -734,7 +734,7 @@ struct MediaWorkspaceView: View {
                                                     resizeMode: .maxDimension(2048),
                                                     renamePattern: MediaImageRenamePattern("{name}-social")))
             }
-            Button(imageText.presetDocs) {
+            Button("Docs") {
                 applyImageOptions(MediaImageOptions(quality: 0.7,
                                                     maxDimension: 1600,
                                                     format: .pdf,
@@ -790,7 +790,7 @@ struct MediaWorkspaceView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(imageText.preview)
                     .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                Text("\(imageText.outputName): \(previewOutputName)")
+                Text("Output: \(previewOutputName)")
                     .font(.system(size: compact ? 9.5 : 10.5))
                     .lineLimit(2)
                     .truncationMode(.middle)
@@ -843,11 +843,11 @@ struct MediaWorkspaceView: View {
     private var imageResizeSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             Picker(imageText.resize, selection: $imageResizeKindRaw) {
-                Text(imageText.resizeNone).tag(MediaImageResizeKind.none.rawValue)
-                Text(imageText.resizeMax).tag(MediaImageResizeKind.maxDimension.rawValue)
-                Text(imageText.resizeWidth).tag(MediaImageResizeKind.width.rawValue)
-                Text(imageText.resizeHeight).tag(MediaImageResizeKind.height.rawValue)
-                Text(imageText.resizeExact).tag(MediaImageResizeKind.exact.rawValue)
+                Text("No change").tag(MediaImageResizeKind.none.rawValue)
+                Text("Max side").tag(MediaImageResizeKind.maxDimension.rawValue)
+                Text("Width").tag(MediaImageResizeKind.width.rawValue)
+                Text("Height").tag(MediaImageResizeKind.height.rawValue)
+                Text("Custom").tag(MediaImageResizeKind.exact.rawValue)
             }
             .pickerStyle(.menu)
             switch MediaImageResizeKind.sanitized(imageResizeKindRaw) {
@@ -865,8 +865,8 @@ struct MediaWorkspaceView: View {
                     stepperInt(imageText.height, value: $imageResizeHeight, range: 1...20_000, step: 64, suffix: "px")
                 }
                 Picker("", selection: $imageExactResizeModeRaw) {
-                    Text(imageText.exactStretch).tag(MediaImageExactResizeMode.stretch.rawValue)
-                    Text(imageText.exactFit).tag(MediaImageExactResizeMode.fit.rawValue)
+                    Text("Stretch").tag(MediaImageExactResizeMode.stretch.rawValue)
+                    Text("Fit").tag(MediaImageExactResizeMode.fit.rawValue)
                     Text(imageText.exactFill).tag(MediaImageExactResizeMode.fill.rawValue)
                 }
                 .labelsHidden()
@@ -878,10 +878,10 @@ struct MediaWorkspaceView: View {
     private var imageWatermarkSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             Picker(imageText.watermark, selection: $imageWatermarkKindRaw) {
-                Text(imageText.watermarkOff).tag(MediaImageWatermarkKind.off.rawValue)
-                Text(imageText.watermarkText).tag(MediaImageWatermarkKind.text.rawValue)
+                Text("Off").tag(MediaImageWatermarkKind.off.rawValue)
+                Text("Text").tag(MediaImageWatermarkKind.text.rawValue)
                 Text(imageText.watermarkLogo).tag(MediaImageWatermarkKind.logo.rawValue)
-                Text(imageText.watermarkBoth).tag(MediaImageWatermarkKind.textAndLogo.rawValue)
+                Text("Text + logo").tag(MediaImageWatermarkKind.textAndLogo.rawValue)
             }
             .pickerStyle(.menu)
             if currentWatermarkKind == .text || currentWatermarkKind == .textAndLogo {
@@ -898,7 +898,7 @@ struct MediaWorkspaceView: View {
                     Button {
                         chooseWatermarkLogo()
                     } label: {
-                        Label(imageText.chooseLogo, systemImage: "photo")
+                        Label("Choose logo", systemImage: "photo")
                     }
                     .controlSize(.small)
                     if !imageWatermarkLogoPath.isEmpty {
@@ -933,9 +933,9 @@ struct MediaWorkspaceView: View {
 
     private var imageBackgroundSection: some View {
         Picker(imageText.background, selection: $imageBackgroundRaw) {
-            Text(imageText.backgroundTransparent).tag(MediaImageBackground.transparent.rawValue)
-            Text(imageText.backgroundWhite).tag(MediaImageBackground.white.rawValue)
-            Text(imageText.backgroundBlack).tag(MediaImageBackground.black.rawValue)
+            Text("Transparent").tag(MediaImageBackground.transparent.rawValue)
+            Text("White").tag(MediaImageBackground.white.rawValue)
+            Text("Black").tag(MediaImageBackground.black.rawValue)
         }
         .pickerStyle(.segmented)
     }
@@ -967,8 +967,8 @@ struct MediaWorkspaceView: View {
 
     private func timeRangeRow(start: Binding<Double>, end: Binding<Double>) -> some View {
         HStack(spacing: 10) {
-            numberField(L10n.s.mediaStartTime, value: start, suffix: "s")
-            numberField(L10n.s.mediaEndTime, value: end, suffix: "s")
+            numberField("Start", value: start, suffix: "s")
+            numberField("End", value: end, suffix: "s")
         }
     }
 
@@ -982,8 +982,8 @@ struct MediaWorkspaceView: View {
 
     private func sizingPicker(selection: Binding<String>) -> some View {
         Picker("", selection: selection) {
-            Text(L10n.s.mediaSizingResolution).tag(MediaSizingMode.resolution.rawValue)
-            Text(L10n.s.mediaSizingFileSize).tag(MediaSizingMode.targetSize.rawValue)
+            Text("Resolution").tag(MediaSizingMode.resolution.rawValue)
+            Text("File size").tag(MediaSizingMode.targetSize.rawValue)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -991,10 +991,10 @@ struct MediaWorkspaceView: View {
 
     private func targetSizeRow(value: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            integerField(L10n.s.mediaTargetSize,
+            integerField("Target size",
                          value: value,
-                         suffix: L10n.s.mediaMegabytesSuffix)
-            Text(L10n.s.mediaTargetSizeHint)
+                         suffix: " MB")
+            Text("Resolution adapts to stay under the limit.")
                 .font(.system(size: compact ? 9.5 : 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1003,7 +1003,7 @@ struct MediaWorkspaceView: View {
 
     private func compressionRow(value: Binding<Double>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(L10n.s.mediaQuality)
+            Text("Compression")
                 .font(.system(size: compact ? 10 : 11, weight: .semibold))
             HStack(spacing: 6) {
                 ForEach(MediaCompressionLevel.allCases) { level in
@@ -1048,7 +1048,7 @@ struct MediaWorkspaceView: View {
     private func fpsSliderRow(value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(L10n.s.mediaFPS)
+                Text("FPS")
                     .font(.system(size: compact ? 10 : 11, weight: .semibold))
                 Spacer()
                 Text("\(Int(value.wrappedValue.rounded()))")
@@ -1135,7 +1135,7 @@ struct MediaWorkspaceView: View {
     }
 
     private var inputTitle: String {
-        guard !inputURLs.isEmpty else { return L10n.s.mediaSelectFile }
+        guard !inputURLs.isEmpty else { return "Choose file" }
         if selectedTool == .imageCompressor, inputURLs.count > 1 {
             return String(format: imageText.filesSelectedFormat, inputURLs.count)
         }
@@ -1255,15 +1255,15 @@ struct MediaWorkspaceView: View {
 
     private var actionTitle: String {
         switch selectedTool {
-        case .videoCompressor: return L10n.s.mediaStartVideo
-        case .gifMaker: return L10n.s.mediaStartGIF
+        case .videoCompressor: return "Compress video"
+        case .gifMaker: return "Make GIF"
         case .imageCompressor:
             // Choosing PDF changes the file's kind, so the button says what
             // will actually happen instead of promising compression.
             return MediaImageFormat.sanitized(imageFormatRaw) == .pdf
                 ? L10n.s.mediaStartConvertPDF
-                : L10n.s.mediaStartImage
-        case .textExtractor: return L10n.s.mediaStartText
+                : "Process image"
+        case .textExtractor: return "Extract text"
         }
     }
 
@@ -1278,17 +1278,17 @@ struct MediaWorkspaceView: View {
 
     private func compressionDescription(for level: MediaCompressionLevel) -> String {
         switch level {
-        case .low: return L10n.s.mediaCompressionLowDescription
-        case .medium: return L10n.s.mediaCompressionMediumDescription
-        case .high: return L10n.s.mediaCompressionHighDescription
+        case .low: return "High quality, large file size"
+        case .medium: return "Balanced quality and file size"
+        case .high: return "Low quality, small file size"
         }
     }
 
     private func compressionTitle(for level: MediaCompressionLevel) -> String {
         switch level {
-        case .low: return L10n.s.mediaCompressionLow
-        case .medium: return L10n.s.mediaCompressionMedium
-        case .high: return L10n.s.mediaCompressionHigh
+        case .low: return "Low"
+        case .medium: return "Medium"
+        case .high: return "High"
         }
     }
 
@@ -1642,13 +1642,13 @@ struct MediaWorkspaceView: View {
         switch failure {
         case .noInput: return L10n.s.mediaErrorNoFile
         case .noVideoTrack: return L10n.s.mediaErrorNoVideo
-        case .sameOutput: return L10n.s.mediaErrorSameOutput
+        case .sameOutput: return "Choose a destination different from the original file."
         case .unsupported: return L10n.s.mediaErrorUnsupported
-        case .imageTooLarge: return imageText.tooLarge
+        case .imageTooLarge: return "These dimensions are too large to process safely. Choose a smaller size."
         case let .gifTooLong(maxSeconds):
             return String(format: FeatureStrings.recorder.gifTooLongFormat,
                           maxSeconds)
-        case .targetTooSmall: return L10n.s.mediaErrorTargetTooSmall
+        case .targetTooSmall: return "Target size too small for this clip. Trim it or raise the limit."
         case .watermarkUnavailable: return imageText.noLogo
         case .cancelled: return L10n.s.mediaCancelled
         case let .failed(message): return message.isEmpty ? L10n.s.mediaErrorUnsupported : message

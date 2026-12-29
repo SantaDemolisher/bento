@@ -46,9 +46,9 @@ struct CPUCoreMatrix: View {
 
     private func coreGroup(_ segment: CPUCoreSegment, strings: CPUCoreFeatureStrings) -> some View {
         let name = switch segment.group.name.lowercased() {
-        case "super": strings.superCores
-        case "performance": strings.performanceCores
-        case "efficiency": strings.efficiencyCores
+        case "super": "Super"
+        case "performance": "Performance"
+        case "efficiency": "Efficiency"
         default: segment.group.name
         }
         return VStack(alignment: .leading, spacing: 6) {

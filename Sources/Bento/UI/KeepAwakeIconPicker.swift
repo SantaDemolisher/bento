@@ -28,8 +28,8 @@ struct KeepAwakeIconPicker: View {
                 }
             }
 
-            choiceHeader(L10n.s.keepAwakeIconTintLabel,
-                         value: selectedTint.title(L10n.s))
+            choiceHeader("Active icon color",
+                         value: selectedTint.title)
 
             HStack(spacing: compact ? 6 : 8) {
                 ForEach(KeepAwakeIconTint.allCases) { tint in
@@ -101,7 +101,7 @@ struct KeepAwakeIconPicker: View {
     private func title(_ icon: KeepAwakeActiveIcon) -> String {
         guard icon == .bento,
               BlackHoleGlyph.customMark(named: Defaults.sanitizedMenuBarIconSymbol(menuBarSymbol)) != nil
-        else { return icon.title(L10n.s) }
+        else { return icon.title }
         return FeatureStrings.generalSettings.menuBarIconTitle
     }
 
@@ -138,8 +138,8 @@ struct KeepAwakeIconPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(tint.title(L10n.s))
-        .accessibilityLabel(tint.title(L10n.s))
+        .help(tint.title)
+        .accessibilityLabel(tint.title)
     }
 
     private func tintColor(_ tint: KeepAwakeIconTint) -> Color? {

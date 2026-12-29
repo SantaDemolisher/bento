@@ -220,7 +220,7 @@ final class WindowLayoutService: ObservableObject {
                                                  excluding: excluded,
                                                  actionShortcut: { actionsEnabled ? $0.savedShortcut : nil }) {
         case .directional:
-            return FeatureStrings.windowDirectional.title
+            return FeatureStrings.windowLayout.directional
         case .action(let action):
             return action.title
         case nil:

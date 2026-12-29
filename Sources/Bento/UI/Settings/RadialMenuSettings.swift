@@ -53,17 +53,17 @@ struct RadialMenuSettings: View {
                 if service.registrationFailed {
                     Caption(L10n.s.shortcutInvalid, .orange)
                 }
-                ChoicePicker(text.activationModeLabel, $activationModeRaw, [
-                    (text.activationModePressOrHold, RadialMenuActivationMode.pressOrHold.rawValue),
-                    (text.activationModePress, RadialMenuActivationMode.press.rawValue),
-                    (text.activationModeHold, RadialMenuActivationMode.hold.rawValue),
+                ChoicePicker("Opening behavior", $activationModeRaw, [
+                    ("Press or hold", RadialMenuActivationMode.pressOrHold.rawValue),
+                    ("Press to open", RadialMenuActivationMode.press.rawValue),
+                    ("Hold to select", RadialMenuActivationMode.hold.rawValue),
                 ])
                 .disabled(!enabled)
                 Caption(text.activationModeCaption)
-                ChoicePicker(text.positionLabel, $atPointer,
-                             [(text.positionPointer, true), (text.positionCenter, false)])
+                ChoicePicker("Opens", $atPointer,
+                             [("At the pointer", true), ("At the screen center", false)])
                 .pickerStyle(.segmented)
-                Button(text.tryButton) {
+                Button("Try it") {
                     RadialMenuService.shared.presentPreview(for: selectedProfile)
                 }
             } header: {
@@ -86,7 +86,7 @@ struct RadialMenuSettings: View {
                 }
                 profileConfigurationRows
             } header: {
-                Text(text.profilesHeader)
+                Text("Profiles")
             }
 
             Section {
@@ -105,13 +105,13 @@ struct RadialMenuSettings: View {
                 )
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
-                Caption(text.canvasHint)
+                Caption("Click a button to choose what it starts, or to remove it. Drag a button to move it.")
 
                 if level.count < RadialMenuSupport.maxItemsPerWheel {
                     Button(text.addButton, systemImage: "plus") { editing = RadialMenuItem(kind: .app) }
                 }
 
-                DisclosureGroup(showList ? text.hideListButton : text.showListButton, isExpanded: $showList) {
+                DisclosureGroup(showList ? "Hide list" : "Show as list", isExpanded: $showList) {
                     if let openSubmenu {
                         Button(action: showRoot) {
                             Label("\(text.backButton)  \(openSubmenu.displayName(text))",
@@ -134,7 +134,7 @@ struct RadialMenuSettings: View {
                     }
                 }
             } header: {
-                Text(text.actionsHeader)
+                Text("Actions")
             } footer: {
                 Caption(level.count >= RadialMenuSupport.maxItemsPerWheel ? text.limitCaption : text.hubDescription)
             }
@@ -171,21 +171,21 @@ struct RadialMenuSettings: View {
 
     private var profileManagementRow: some View {
         HStack(spacing: 8) {
-            Picker(text.profilePickerLabel, selection: Binding(get: { selectedProfile.id }, set: show)) {
+            Picker("Profile", selection: Binding(get: { selectedProfile.id }, set: show)) {
                 ForEach(profiles) { Text($0.displayName(text)).tag($0.id) }
             }
             .disabled(!enabled)
 
             Menu {
                 ForEach(RadialMenuProfilePreset.allCases) { preset in
-                    Button(preset.title(text)) { addProfile(preset: preset) }
+                    Button(preset.title) { addProfile(preset: preset) }
                 }
             } label: {
                 Image(systemName: "plus")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help(text.addProfileButton)
+            .help("Add profile")
             .disabled(!enabled)
 
             Button {
@@ -194,7 +194,7 @@ struct RadialMenuSettings: View {
                 Image(systemName: "plus.square.on.square")
             }
             .buttonStyle(.borderless)
-            .help(text.duplicateProfileButton)
+            .help("Duplicate profile")
             .disabled(!enabled)
 
             Button { confirmingDeletion = selectedProfile } label: { Image(systemName: "trash") }
@@ -212,7 +212,7 @@ struct RadialMenuSettings: View {
                 }
                 Button(L10n.s.uninstallerCancel, role: .cancel) {}
             } message: { _ in
-                Text(text.deleteProfileConfirmMessage)
+                Text("Its actions, shortcut, mouse button and four-finger tap will be removed. This can’t be undone.")
             }
         }
     }
@@ -221,11 +221,11 @@ struct RadialMenuSettings: View {
     private var profileConfigurationRows: some View {
         let profile = selectedProfile
 
-        TextField(text.profileNameLabel, text: binding(\.name), prompt: Text(text.presetGeneral))
+        TextField("Profile name", text: binding(\.name), prompt: Text(text.presetGeneral))
             .disabled(!enabled)
 
         HStack {
-            Text(text.profileColorLabel)
+            Text("Color")
             Spacer()
             RadialMenuColorPicker(selection: binding(\.color), strings: text)
         }
@@ -249,11 +249,11 @@ struct RadialMenuSettings: View {
         }
 
         // One wheel owns each button: claiming it here releases the others.
-        Picker(text.profileMouseTriggerLabel, selection: binding(
+        Picker("Mouse button", selection: binding(
             \.mouseButton, needsAccessibility: { RadialMenuMouseTrigger.sanitized($0) != .off }) { index, trigger in
                 profiles = RadialMenuSupport.assigning(mouseButton: trigger, to: profiles[index].id, in: profiles)
             }) {
-            Text(text.mouseTriggerOff).tag(RadialMenuMouseTrigger.off.rawValue)
+            Text("Off").tag(RadialMenuMouseTrigger.off.rawValue)
             ForEach(Array(MouseButtonShortcutSupport.buttonRange), id: \.self) { button in
                 Text(mouseTriggerName(for: button))
                     .tag(RadialMenuMouseTrigger.button(button).rawValue)
@@ -272,7 +272,7 @@ struct RadialMenuSettings: View {
             buttonTestRow(for: profile.mouseButton)
         }
 
-        Toggle(text.trackpadTapLabel, isOn: binding(\.trackpadTap, needsAccessibility: { $0 }) { index, on in
+        Toggle("Open with a four-finger tap", isOn: binding(\.trackpadTap, needsAccessibility: { $0 }) { index, on in
             for other in profiles.indices where profiles[other].applicationID == profiles[index].applicationID {
                 profiles[other].trackpadTap = on && other == index
             }
@@ -283,7 +283,7 @@ struct RadialMenuSettings: View {
             radialMenuWantsTap: true,
             middleClickTapFingers: AppFeature.middleClick.isAvailable && middleClickEnabled
                 ? middleClickTapFingers : 0) == 0 {
-            Caption(text.trackpadTapConflict, .orange)
+            Caption("Middle click already uses the four-finger tap, so the tap does not open this wheel.", .orange)
         }
     }
 
@@ -316,7 +316,7 @@ struct RadialMenuSettings: View {
 
     private func addProfile(preset: RadialMenuProfilePreset) {
         add(preset.createProfile(name: preset == .general ? "\(text.presetGeneral) \(profiles.count + 1)"
-                                 : preset.title(text)))
+                                 : preset.title))
     }
 
     private func add(_ profile: RadialMenuProfile) {
@@ -348,7 +348,7 @@ struct RadialMenuSettings: View {
             return preset
         }
         return RadialMenuProfilePreset.allCases.first { preset in
-            preset.title(text).caseInsensitiveCompare(current.name) == .orderedSame
+            preset.title.caseInsensitiveCompare(current.name) == .orderedSame
                 || preset.id.caseInsensitiveCompare(current.name) == .orderedSame
         }
     }
@@ -426,8 +426,8 @@ struct RadialMenuSettings: View {
 
     private func mouseTriggerName(for button: Int64) -> String {
         switch button {
-        case MouseButtonShortcutSupport.backButtonNumber: return text.mouseTriggerBack
-        case MouseButtonShortcutSupport.forwardButtonNumber: return text.mouseTriggerForward
+        case MouseButtonShortcutSupport.backButtonNumber: return "Back side button"
+        case MouseButtonShortcutSupport.forwardButtonNumber: return "Forward side button"
         default:
             return MouseButtonShortcutSupport.buttonName(
                 for: button, strings: FeatureStrings.mouseButtons)
@@ -439,21 +439,21 @@ struct RadialMenuSettings: View {
         let expected = RadialMenuMouseTrigger.sanitized(triggerRaw).buttonNumber
         let state: (icon: String, tint: Color, message: String) = {
             if !service.isWatchingMouseButton {
-                return ("exclamationmark.circle.fill", .orange, text.buttonTestBlind)
+                return ("exclamationmark.circle.fill", .orange, "Bento cannot watch the mouse right now")
             }
             guard let seen else {
-                return ("circle.dashed", .secondary, text.buttonTestWaiting)
+                return ("circle.dashed", .secondary, "Press the button now")
             }
             if let expected, Int64(seen) == expected {
-                return ("checkmark.circle.fill", .green, text.buttonTestSeen)
+                return ("checkmark.circle.fill", .green, "Bento sees this button")
             }
-            return ("exclamationmark.circle.fill", .orange, text.buttonTestOther)
+            return ("exclamationmark.circle.fill", .orange, "That was a different button")
         }()
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: state.icon)
                     .foregroundStyle(state.tint)
-                Text(text.buttonTestLabel)
+                Text("Button test")
                 Spacer()
                 Text(state.message)
                     .foregroundStyle(.secondary)
@@ -495,8 +495,8 @@ private struct RadialMenuColorPicker: View {
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help(color.title(strings))
-                .accessibilityLabel(color.title(strings))
+                .help(color.title)
+                .accessibilityLabel(color.title)
             }
         }
     }
@@ -516,7 +516,7 @@ private struct ProfileShortcutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(text.profileShortcutLabel)
+                Text("Shortcut")
                 Spacer()
                 ShortcutRecorderButton(
                     shortcut: GlobalShortcut(storageValue: shortcutValue) ?? .radialMenuDefault,
@@ -547,19 +547,19 @@ private struct ProfileShortcutRow: View {
 // MARK: - Row
 
 private extension RadialMenuItem.Kind {
-    func title(_ text: RadialMenuFeatureStrings) -> String {
+    var title: String {
         switch self {
-        case .app: return text.kindApp
-        case .file: return text.kindFile
-        case .url: return text.kindURL
-        case .shortcut: return text.kindShortcut
+        case .app: return FeatureStrings.radialMenu.kindApp
+        case .file: return FeatureStrings.radialMenu.kindFile
+        case .url: return FeatureStrings.radialMenu.kindURL
+        case .shortcut: return FeatureStrings.radialMenu.kindShortcut
         case .appleScript: return "AppleScript"
         case .delay: return "Delay"
-        case .tool: return text.kindTool
+        case .tool: return FeatureStrings.radialMenu.kindTool
         case .quickToggle: return FeatureStrings.quickToggles.pageTitle
         case .windowLayout: return FeatureStrings.windowLayout.title
-        case .media: return text.kindMedia
-        case .submenu: return text.kindSubmenu
+        case .media: return FeatureStrings.radialMenu.kindMedia
+        case .submenu: return FeatureStrings.radialMenu.kindSubmenu
         }
     }
 }
@@ -582,7 +582,7 @@ private struct RadialItemRow: View {
                     badge
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.displayName(text))
-                        Caption(item.kind.title(text))
+                        Caption(item.kind.title)
                     }
                     Spacer()
                 }
@@ -725,8 +725,8 @@ private struct RadialItemEditor: View {
                 .font(.headline)
 
             Form {
-                Picker(text.actionLabel, selection: kindBinding) {
-                    ForEach(offeredKinds, id: \.self) { Text($0.title(text)).tag($0) }
+                Picker("Action", selection: kindBinding) {
+                    ForEach(offeredKinds, id: \.self) { Text($0.title).tag($0) }
                 }
 
                 payloadEditor
@@ -738,13 +738,13 @@ private struct RadialItemEditor: View {
             .formStyle(.columns)
 
             if urlIsInvalid, !item.payload.isEmpty {
-                Caption(text.urlInvalid, .orange)
+                Caption("Enter a valid link.", .orange)
             }
             if item.kind == .shortcut, let shortcutMessage {
                 Caption(shortcutMessage.text, shortcutMessage.isProblem ? Color.orange : .secondary)
             }
             if item.kind == .submenu {
-                Caption(text.submenuCaption)
+                Caption("Opens a second wheel with its own actions.")
                 if let openChildren {
                     Button {
                         dismiss()
@@ -816,7 +816,7 @@ private struct RadialItemEditor: View {
             }
         case .url:
             VStack(alignment: .leading, spacing: 6) {
-                TextField(text.kindURL, text: $item.payload, prompt: Text(text.urlPlaceholder))
+                TextField(text.kindURL, text: $item.payload, prompt: Text(verbatim: "example.com"))
                     .onChange(of: item.payload) { _, _ in faviconFetched = nil }
 
                 HStack(spacing: 8) {
@@ -824,10 +824,10 @@ private struct RadialItemEditor: View {
                         if isFetchingFavicon {
                             HStack(spacing: 4) {
                                 ProgressView().controlSize(.small)
-                                Text(text.fetchFaviconLoading)
+                                Text("Fetching icon…")
                             }
                         } else {
-                            Text(text.fetchFaviconButton)
+                            Text("Fetch Website Icon")
                         }
                     }
                     .disabled(isFetchingFavicon || item.payload.trimmingCharacters(in: .whitespaces).isEmpty || urlIsInvalid)
@@ -836,13 +836,13 @@ private struct RadialItemEditor: View {
                         HStack(spacing: 4) {
                             Image(systemName: faviconFetched ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundStyle(faviconFetched ? .green : .orange)
-                            Caption(faviconFetched ? text.fetchFaviconSuccess : text.fetchFaviconError,
+                            Caption(faviconFetched ? "Icon downloaded" : "Could not find a website icon",
                                     faviconFetched ? Color.secondary : .orange)
                         }
                     }
                 }
 
-                Caption(text.fetchFaviconDisclaimer)
+                Caption("Connects to the website once to download its icon. Saved locally.")
             }
         case .appleScript:
             RadialAppleScriptEditor(source: $item.payload)
@@ -873,7 +873,7 @@ private struct RadialItemEditor: View {
                     .frame(width: 108)
             }
         case .tool:
-            Picker(text.toolLabel, selection: $item.payload) {
+            Picker("Tool", selection: $item.payload) {
                 ForEach(availableTools) { tool in
                     Text(tool.feature.name)
                         .tag(tool.rawValue)
@@ -896,7 +896,7 @@ private struct RadialItemEditor: View {
                 }
             }
         case .media:
-            ChoicePicker(text.mediaLabel, $item.payload, [
+            ChoicePicker("Control", $item.payload, [
                 (text.mediaPlayPause, RadialMenuMediaKey.playPause.rawValue),
                 (text.mediaPrevious, RadialMenuMediaKey.previousTrack.rawValue),
                 (text.mediaNext, RadialMenuMediaKey.nextTrack.rawValue),
@@ -978,7 +978,7 @@ private struct RadialSymbolPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(text.iconLabel)
+            Text("Icon")
             LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                 iconButton(symbol: nil)
                 ForEach(Self.symbols, id: \.self) { symbol in

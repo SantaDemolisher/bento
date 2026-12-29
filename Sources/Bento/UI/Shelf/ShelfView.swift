@@ -256,7 +256,7 @@ struct ShelfView: View {
                     Image(systemName: "arrow.down.to.line")
                         .font(.system(size: 21))
                         .foregroundStyle(.secondary)
-                    Text(L10n.s.shelfEmpty)
+                    Text("Drag items here")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

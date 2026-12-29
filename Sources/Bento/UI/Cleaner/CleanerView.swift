@@ -198,31 +198,31 @@ struct CleanerView: View {
 
     private func title(for group: DisplayGroup) -> String {
         switch group {
-        case .loginItems: return L10n.s.cleanerCatLoginItems
-        case .safeCaches: return L10n.s.cleanerCatCaches
-        case .logs: return L10n.s.cleanerCatLogs
-        case .developer: return L10n.s.cleanerCatDeveloper
-        case .leftovers: return L10n.s.cleanerCatLeftovers
-        case .otherCaches: return L10n.s.cleanerCatOtherCaches
-        case .deviceBackups: return L10n.s.cleanerCatDeviceBackups
+        case .loginItems: return "Orphaned startup items"
+        case .safeCaches: return "Caches"
+        case .logs: return "Logs"
+        case .developer: return "Developer junk"
+        case .leftovers: return "Leftovers from uninstalled apps"
+        case .otherCaches: return "Other caches"
+        case .deviceBackups: return "iPhone backups"
         case .screenshots: return L10n.s.cleanerCatScreenshots
-        case .trash: return L10n.s.cleanerCatTrash
+        case .trash: return "Trash"
         }
     }
 
     private func caption(for group: DisplayGroup) -> String {
         switch group {
-        case .loginItems: return L10n.s.cleanerLoginItemsCaption
-        case .safeCaches: return L10n.s.cleanerCachesCaption
-        case .logs: return L10n.s.cleanerLogsCaption
-        case .developer: return L10n.s.cleanerDeveloperCaption
-        case .leftovers: return L10n.s.cleanerLeftoversCaption
+        case .loginItems: return "Startup entries left by apps that no longer exist."
+        case .safeCaches: return "Temporary files apps rebuild on their own."
+        case .logs: return "Old diagnostic logs."
+        case .developer: return "Xcode build and simulator leftovers."
+        case .leftovers: return "Files left behind by apps you uninstalled."
         case .otherCaches: return L10n.s.cleanerOtherCachesCaption
         case .deviceBackups: return L10n.s.cleanerDeviceBackupsCaption
         case .screenshots:
             return String(format: L10n.s.cleanerScreenshotsCaptionFormat,
                           CleanerPolicy.sanitizedScreenshotAgeDays(screenshotAgeDays))
-        case .trash: return L10n.s.cleanerTrashNote
+        case .trash: return "Emptying the Trash is permanent."
         }
     }
 
@@ -232,7 +232,7 @@ struct CleanerView: View {
         VStack(spacing: compact ? 12 : 18) {
             if !compact { Spacer() }
             SparkleGlyph(size: compact ? 34 : 46)
-            Text(L10n.s.cleanerIntroTitle)
+            Text("Clean up your Mac")
                 .font(.system(size: compact ? 15 : 17, weight: .semibold))
             Text(L10n.s.cleanerIntroCaption)
                 .font(.system(size: 12))
@@ -800,7 +800,7 @@ struct CleanerView: View {
         let group_items = items(for: group)
         return DisclosureGroup {
             if group == .leftovers {
-                Text(L10n.s.cleanerLeftoversNote)
+                Text("Found by analysis and left unchecked. Check the path before ticking.")
                     .font(.caption2)
                     .foregroundStyle(.orange)
             }
@@ -890,7 +890,7 @@ struct CleanerView: View {
             Text(L10n.s.uninstallerDoneTitle).font(.system(size: compact ? 17 : 20, weight: .bold))
             Text(String(format: L10n.s.uninstallerFreedFormat, freed.fileSize))
                 .font(.system(size: 13)).foregroundStyle(.secondary)
-            Text(L10n.s.cleanerDoneNote)
+            Text("Items went to the Trash and can be recovered from there.")
                 .font(.caption).foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
@@ -900,7 +900,7 @@ struct CleanerView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
-            Button(L10n.s.cleanerAgain) { cleaner.reset() }
+            Button("Scan again") { cleaner.reset() }
                 .controlSize(.large)
                 .padding(.top, 6)
             Spacer(minLength: compact ? 20 : 0)

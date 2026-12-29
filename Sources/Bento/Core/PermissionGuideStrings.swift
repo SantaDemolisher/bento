@@ -7,12 +7,8 @@ import Foundation
 /// person through System Settings and notices the grant by itself.
 struct PermissionGuideStrings {
     let title = "One step left"
-    let stepOpen = "macOS opened System Settings on the right list."
-    let stepToggle = "Turn Bento on in that list."
-    let stepReturn = "Come back. This card notices by itself."
     let waiting = "Waiting for the permission…"
     let granted = "Permission granted!"
-    let closeHelp = "Close"
     /// Shown once the wait has gone on a while: the usual cause is an entry
     /// left by an earlier copy of the app, which macOS shows as on but no
     /// longer honours.

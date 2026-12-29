@@ -159,7 +159,7 @@ struct WindowEdgeSnapZonePicker: View {
         let actions = layout.actions(for: zone)
         let current = actions[part]
         // A split edge turns on and off as a whole.
-        let useTitle = zone.maximumParts > 1 ? text.edgeSnapUseEdge : text.edgeSnapUseCorner
+        let useTitle = zone.maximumParts > 1 ? "Use this edge" : "Use this corner"
         var entries: [WindowEdgeSnapMenuEntry] = [
             .item(useTitle, checked: isOn) { setZone(zone, on: !isOn) },
             .separator,
@@ -173,7 +173,7 @@ struct WindowEdgeSnapZonePicker: View {
             if group == .other {
                 entries += items
             } else {
-                entries.append(.submenu(group.title(text), checked: group.actions.contains(current), items))
+                entries.append(.submenu(group.title, checked: group.actions.contains(current), items))
             }
         }
         if zone.maximumParts > 1 {
@@ -183,7 +183,7 @@ struct WindowEdgeSnapZonePicker: View {
                     split(zone, into: count)
                 }
             }
-            entries.append(.submenu(text.edgeSnapAreasOnEdge, checked: false, counts))
+            entries.append(.submenu("Areas on this edge", checked: false, counts))
         }
         return entries
     }

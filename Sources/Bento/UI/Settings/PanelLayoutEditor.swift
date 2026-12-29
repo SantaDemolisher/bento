@@ -52,7 +52,7 @@ struct PanelLayoutEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             MenuBarPanelMiniature(sections: tabs, active: open) { selected = $0 }
                 .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: tabs)
-            Caption(FeatureStrings.generalSettings.panelReorderHint)
+            Caption("Drag to reorder. Switch off anything you don’t need.")
         }
         .frame(width: MenuBarPanelMiniature.width)
     }

@@ -46,7 +46,7 @@ struct ScreenshotWatermarkPopover: View {
         Picker("", selection: kindBinding) {
             Text(strings.backdropNone).tag(ScreenshotSupport.WatermarkStyle.Kind.none)
             Text(strings.toolText).tag(ScreenshotSupport.WatermarkStyle.Kind.text)
-            Text(strings.watermarkImageLabel).tag(ScreenshotSupport.WatermarkStyle.Kind.image)
+            Text("Image").tag(ScreenshotSupport.WatermarkStyle.Kind.image)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -218,7 +218,7 @@ struct ScreenshotWatermarkPopover: View {
     private var placementSection: some View {
         VStack(spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                sliderLabel(strings.watermarkPositionLabel)
+                sliderLabel("Position")
                 anchorGrid
                 Spacer(minLength: 0)
             }

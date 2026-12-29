@@ -13,7 +13,7 @@ struct PanelSpeedTest<Accessory: View>: View {
             HStack(spacing: 8) {
                 if speed.isRunning {
                     ProgressView().controlSize(.small)
-                    Text(L10n.s.speedTestTesting)
+                    Text("Testing…")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Button("Stop", action: speed.cancel)
@@ -23,7 +23,7 @@ struct PanelSpeedTest<Accessory: View>: View {
                     Button {
                         speed.start()
                     } label: {
-                        Label(speed.downloadMbps == nil ? L10n.s.speedTestRun : L10n.s.speedTestAgain,
+                        Label(speed.downloadMbps == nil ? L10n.s.speedTestRun : "Test again",
                               systemImage: "gauge.with.dots.needle.67percent")
                             .font(.system(size: 11))
                     }
@@ -40,11 +40,11 @@ struct PanelSpeedTest<Accessory: View>: View {
                 accessory
             }
             if case .failed = speed.phase {
-                Text(L10n.s.speedTestFailed)
+                Text("Test failed")
                     .font(.system(size: 10))
                     .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
             } else if let latency = speed.latencyMs {
-                Text("\(L10n.s.speedTestLatency): \(Int(latency.rounded())) ms")
+                Text("Latency: \(Int(latency.rounded())) ms")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }

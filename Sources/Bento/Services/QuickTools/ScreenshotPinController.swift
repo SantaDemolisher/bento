@@ -226,7 +226,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
                          action: #selector(menuSave), keyEquivalent: "").target = self
             menu.addItem(.separator())
 
-            let opacityItem = NSMenuItem(title: strings.pinOpacity, action: nil, keyEquivalent: "")
+            let opacityItem = NSMenuItem(title: "Opacity", action: nil, keyEquivalent: "")
             let opacityMenu = NSMenu()
             for percent in [100, 85, 70, 50] {
                 let item = NSMenuItem(title: "\(percent)%",
@@ -240,7 +240,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
             opacityItem.submenu = opacityMenu
             menu.addItem(opacityItem)
 
-            let clickThrough = NSMenuItem(title: strings.pinClickThrough,
+            let clickThrough = NSMenuItem(title: "Ignore clicks",
                                           action: #selector(menuClickThrough),
                                           keyEquivalent: "")
             clickThrough.target = self
@@ -250,7 +250,7 @@ private final class ScreenshotPinWindow: OverlayPanel {
 
             menu.addItem(withTitle: L10n.s.menuClose,
                          action: #selector(menuClose), keyEquivalent: "").target = self
-            menu.addItem(withTitle: strings.pinCloseAll,
+            menu.addItem(withTitle: "Close all pins",
                          action: #selector(menuCloseAll), keyEquivalent: "").target = self
             return menu
         }

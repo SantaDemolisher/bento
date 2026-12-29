@@ -185,7 +185,7 @@ enum Sudoers {
     static func remove(completion: @escaping (Bool) -> Void) {
         let paths = SudoersSupport.removableRulePaths(vorssaintInstalled: vorssaintIsInstalled)
         AdminShell.run("rm -f \(paths.joined(separator: " "))",
-                       prompt: L10n.s.adminPromptSudoersRemove) { ok in
+                       prompt: "Bento will remove the password-free closed-lid rule.") { ok in
             completion(ok)
         }
     }

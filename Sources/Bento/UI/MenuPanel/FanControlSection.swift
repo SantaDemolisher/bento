@@ -136,7 +136,7 @@ struct FanControlCardContent: View {
                                           temperatureUnit: temperatureUnit,
                                           disabled: isWorking)
                     if !curveCanRun {
-                        Text(strings.curveUnavailable)
+                        Text("A selected temperature sensor is not available on this Mac.")
                             .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -185,7 +185,7 @@ struct FanControlCardContent: View {
         let formatted: [String] = targets.compactMap { target -> String? in
             let (source, name) = target
             guard let reading = readings.first(where: { $0.source == source }) else {
-                return source == .hottestGPU && snapshot.gpuPoweredDown == true ? strings.gpuIdle : nil
+                return source == .hottestGPU && snapshot.gpuPoweredDown == true ? "GPU idle" : nil
             }
             return "\(name) \(MetricFormat.temperature(reading.celsius, unit: temperatureUnit))"
         }
@@ -219,7 +219,7 @@ struct FanControlCardContent: View {
     private var manualControl: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(strings.coolingIntensity)
+                Text("Fan speed")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -312,7 +312,7 @@ struct FanControlCardContent: View {
         if externalController != nil || error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
             EmptyView()
         } else if accessState == .notRegistered, !snapshot.fans.isEmpty {
-            Button(strings.allowControl, action: authorize)
+            Button("Allow fan control", action: authorize)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .frame(maxWidth: .infinity)

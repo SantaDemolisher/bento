@@ -138,9 +138,9 @@ private struct MenuBarIconNameField: View {
                     .disabled(draft.isEmpty)
                     .accessibilityHidden(draft.isEmpty)
             }
-            Caption(text.menuBarIconOtherCaption)
+            Caption("Type the name of any SF Symbol. Leave it empty to use the Bento icon.")
             if !name.isEmpty, BlackHoleGlyph.customMark(named: name) == nil {
-                Caption(text.menuBarIconUnknown, .orange)
+                Caption("This Mac has no symbol with that name.", .orange)
             }
         }
         .padding(16)
@@ -181,10 +181,10 @@ private struct MusicBlockingSettings: View {
         NeededPermission(.accessibility, in: .row)
         if permissions.accessibility, !musicBlocker.isMonitoring { Caption(s.musicBlockUnavailable, .orange) }
         HStack(spacing: 8) {
-            Text(s.musicBlockReplacementLabel)
+            Text("Open instead")
             Spacer()
             Text(replacementName).foregroundStyle(.secondary)
-            Button(s.musicBlockChooseApp, action: chooseReplacement)
+            Button("Choose app…", action: chooseReplacement)
             if !replacementPath.isEmpty {
                 ClearButton(label: s.actionRemove) {
                     replacementPath = ""
@@ -199,7 +199,7 @@ private struct MusicBlockingSettings: View {
     }
 
     private var replacementName: String {
-        guard !replacementPath.isEmpty else { return s.musicBlockReplacementNone }
+        guard !replacementPath.isEmpty else { return "None" }
         return (FileManager.default.displayName(atPath: replacementPath) as NSString).deletingPathExtension
     }
 

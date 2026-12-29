@@ -290,11 +290,11 @@ final class ScreenshotService: ObservableObject {
             case .partial(let capture):
                 self.route(capture)
                 QuickToolHUD.show(icon: "rectangle.stack",
-                                  message: self.strings.scrollingCapturePartialHUD)
+                                  message: "The page changed. The completed part was kept.")
             case .limited(let capture):
                 self.route(capture)
                 QuickToolHUD.show(icon: "rectangle.stack",
-                                  message: self.strings.scrollingCaptureTooLongHUD)
+                                  message: "Capture stopped at the safe limit")
             case .cancelled:
                 QuickToolHUD.show(icon: "xmark", message: L10n.s.mediaCancelled)
             case .failed:
@@ -487,7 +487,7 @@ final class ScreenshotService: ObservableObject {
 
     private func openLastCapture() {
         guard let capture = ScreenshotLastCaptureStore.load() else {
-            QuickToolHUD.show(icon: "camera.viewfinder", message: strings.lastCaptureMissing)
+            QuickToolHUD.show(icon: "camera.viewfinder", message: "Take a screenshot first")
             return
         }
         preview?.close()
@@ -537,8 +537,8 @@ final class ScreenshotService: ObservableObject {
                 let strings = self.strings
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = strings.largeImageTitle
-                alert.informativeText = strings.largeImageMessageFormat
+                alert.messageText = "Large image"
+                alert.informativeText = "The image’s longest side exceeds 6,000 pixels. Resize it to edit."
                 alert.addButton(withTitle: strings.editReducedImage)
                 alert.addButton(withTitle: strings.cancel).keyEquivalent = "\u{1b}"
                 WindowActivationPolicy.retain()

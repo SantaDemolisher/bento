@@ -21,7 +21,7 @@ struct FanControlCurveEditor: View {
                 Button {
                     curves.append(candidate)
                 } label: {
-                    Label(strings.addSensor, systemImage: "plus.circle")
+                    Label("Add sensor", systemImage: "plus.circle")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
@@ -91,7 +91,7 @@ struct FanControlCurveEditor: View {
             }
 
             FanControlCurveGraph(points: curve.points,
-                                 accessibilityLabel: strings.curveGraph,
+                                 accessibilityLabel: "Temperature and fan speed curve",
                                  disabled: disabled)
                 .frame(height: 92)
 
@@ -126,7 +126,7 @@ struct FanControlCurveEditor: View {
                     guard let updated = FanControlPolicy.addingCurvePoint(to: curves[curveIndex].points) else { return }
                     curves[curveIndex].points = updated
                 } label: {
-                    Label(strings.addPoint, systemImage: "plus")
+                    Label("Add point", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.mini)

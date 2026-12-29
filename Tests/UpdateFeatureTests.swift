@@ -619,7 +619,7 @@ enum UpdateFeatureTests {
             title: "Window Layout", icon: "rectangle.3.group",
             terms: [.init(["Snap to edges"], feature: .windowLayout),
                     .init(["Keep full screen in these apps"], feature: .windowMaximizer),
-                    .init([FeatureStrings.windowStageManager.title])])
+                    .init([FeatureStrings.windowLayout.reserveStageManager])])
         let windowLayoutItems = SettingsSearchSupport.combinedItems(
             pageItems: [windowLayoutPage],
             featureItems: SettingsSearchSupport.featureItems() { $0.rawValue })

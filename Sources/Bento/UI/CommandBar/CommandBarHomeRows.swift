@@ -221,7 +221,7 @@ struct CommandBarSearchFooter: View, Equatable {
                 Text("⇥")
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
-                Text(text.reuseHint)
+                Text("Continue")
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }

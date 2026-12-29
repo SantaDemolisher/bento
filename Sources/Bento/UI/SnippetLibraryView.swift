@@ -38,7 +38,7 @@ struct SnippetLibraryView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField(text.librarySearchPlaceholder, text: $library.query)
+            TextField("Search snippets", text: $library.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .focused($searchFocused)
@@ -62,7 +62,7 @@ struct SnippetLibraryView: View {
             emptyState
         } else if library.rows.isEmpty {
             VStack {
-                Text(text.libraryNoResults)
+                Text("No snippet matches the search.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -78,7 +78,7 @@ struct SnippetLibraryView: View {
             Image(systemName: "text.badge.plus")
                 .font(.system(size: 28))
                 .foregroundStyle(.secondary)
-            Text(text.libraryEmpty)
+            Text("Nothing to show yet. Add snippets, or turn on “Show in the quick menu” for the ones you use most.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -185,7 +185,7 @@ struct SnippetLibraryView: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
-            Text(text.libraryFooterHint)
+            Text("↩ inserts · esc closes")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
             Spacer()

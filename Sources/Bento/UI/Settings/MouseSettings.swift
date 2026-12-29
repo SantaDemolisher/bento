@@ -34,7 +34,7 @@ struct MouseSettings: View {
 
     var body: some View {
         SettingsPageScroll {
-            PageHeader(s.tabMouse, FeatureStrings.settingsPages.mouseDescription)
+            PageHeader(s.tabMouse, "Give the wheel, the side buttons and the trackpad new jobs.")
             if !Self.legendFeatures.isEmpty { legendCard }
             if AppFeature.scrollInverter.isAvailable || AppFeature.scrollHorizontal.isAvailable {
                 scrollCard.settingsSectionAnchor(.scrollDirection, cornerRadius: 16)
@@ -141,7 +141,7 @@ struct MouseSettings: View {
                 }
             }
             if switchedOn.contains(.scrollInverter), inverter.isRunning { activeBadge(s.scrollActiveNow) }
-            Caption(s.scrollTrackpadNote)
+            Caption("The trackpad is untouched: it keeps macOS natural scrolling.")
             if scrollDirectionEnabled { MouseExceptionsList(scope: .scrollDirection) }
         }
     }
@@ -166,7 +166,7 @@ struct MouseSettings: View {
                     .labelsHidden()
                     .frame(width: 52, alignment: .trailing)
             }
-            Caption(s.zoomControlNote)
+            Caption("Control + scroll performs app zoom instead of macOS screen zoom.")
             if !AppFeature.scrollInverter.isAvailable, !AppFeature.scrollHorizontal.isAvailable,
                scrollDirectionEnabled {
                 MouseExceptionsList(scope: .scrollDirection)
@@ -240,14 +240,14 @@ struct MouseSettings: View {
                            key: DefaultsKey.smoothScrollEnabled, needsAccessibility: true,
                            changed: SmoothScrollService.shared.syncWithPreferences) {
                 options {
-                    SliderRow(s.smoothScrollStepLabel, $smoothStep.sanitized(SmoothScrollSupport.sanitizedStep),
+                    SliderRow("Scrolling speed", $smoothStep.sanitized(SmoothScrollSupport.sanitizedStep),
                               in: SmoothScrollSupport.stepRange, step: 10)
                     DisclosureGroup(isExpanded: $showsSmoothScrollOptions) {
-                        SliderRow(s.smoothScrollResponseLabel,
+                        SliderRow("Response",
                                   $smoothResponse.sanitized(SmoothScrollSupport.sanitizedResponse),
                                   in: SmoothScrollSupport.responseRange, step: 5, unit: "%")
                             .padding(.top, 6)
-                        SliderRow(s.smoothScrollCoastLabel, $smoothCoast.sanitized(SmoothScrollSupport.sanitizedCoast),
+                        SliderRow("Coast", $smoothCoast.sanitized(SmoothScrollSupport.sanitizedCoast),
                                   in: SmoothScrollSupport.coastRange, step: 5, unit: "%")
                             .padding(.top, 6)
                     } label: {
@@ -302,7 +302,7 @@ struct MouseSettings: View {
             SettingsSwitch(symbol: "arrowshape.turn.up.left", title: s.mouseNavigationEnable,
                            caption: s.mouseNavigationCaption, key: DefaultsKey.mouseNavigationEnabled,
                            needsAccessibility: true, changed: mouseNavigation.syncWithPreferences) {
-                if mouseNavigation.isRunning { activeBadge(s.mouseNavigationActiveNow) }
+                if mouseNavigation.isRunning { activeBadge("Side buttons active right now") }
                 MouseExceptionsList(scope: .navigation)
             }
         }
@@ -324,7 +324,7 @@ struct MouseSettings: View {
                         }
                     }
                     .onChange(of: debounceWindow) { _, _ in service.syncWithPreferences() }
-                    Caption(debounceText.windowCaption)
+                    Caption("A repeated click inside this interval is treated as an accidental duplicate.")
                 }
                 .underRowText()
             }
@@ -339,9 +339,9 @@ struct MouseSettings: View {
                 VStack(alignment: .leading, spacing: 8) {
                     MinorHeading(s.middleClickTapPicker)
                     HStack(spacing: 8) {
-                        tapChip(0, title: s.middleClickTapOff, symbol: "hand.raised.slash")
-                        tapChip(3, title: s.middleClickTapThreeFingers, symbol: "hand.tap")
-                        tapChip(4, title: s.middleClickTapFourFingers, symbol: "hand.tap")
+                        tapChip(0, title: "Off", symbol: "hand.raised.slash")
+                        tapChip(3, title: "3 fingers", symbol: "hand.tap")
+                        tapChip(4, title: "4 fingers", symbol: "hand.tap")
                     }
                     Caption(s.middleClickTapCaption)
                     if middleClick.systemDragGestureConflict { Caption(s.middleClickDragConflict) }

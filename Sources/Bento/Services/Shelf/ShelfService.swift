@@ -1534,7 +1534,7 @@ final class ShelfService: ObservableObject {
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = body
-        alert.addButton(withTitle: FeatureStrings.shelfPromiseDelivery.okButton)
+        alert.addButton(withTitle: "OK")
         // A failed background delivery must not steal focus from another app.
         if let window = panel, window.isVisible {
             alert.beginSheetModal(for: window)
@@ -1694,7 +1694,7 @@ final class ShelfService: ObservableObject {
                   let rep = NSBitmapImageRep(data: tiff) else { return nil }
             return rep.representation(using: .png, properties: [:])
         }), let url = storePayloadData(png, fileExtension: "png") {
-            return Item(payload: .file(url), title: L10n.s.shelfItemImage, icon: icon,
+            return Item(payload: .file(url), title: "Image", icon: icon,
                        isImage: true, hasContentThumbnail: true)
         }
         return nil

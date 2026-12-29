@@ -50,7 +50,7 @@ struct NotchAgentsSettingsControls: View {
             if codex { CodexAccountsSettings() }
 
             Divider()
-            MinorHeading(text.cardsTitle)
+            MinorHeading("Cards")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                 ForEach($cardOrder.order(of: NotchAgentCard.self).wrappedValue) { card in
                     PanelReorderableItem(item: card, order: $cardOrder.order(), dragging: $dragging) {
@@ -63,7 +63,7 @@ struct NotchAgentsSettingsControls: View {
                     }
                 }
             }
-            Caption(text.cardsHint)
+            Caption("Drag to reorder. Charts take the full width of the island.")
             // The card that makes Codex ask the default account, said where it is chosen.
             if codex, $hiddenCards.shows(NotchAgentCard.resets).wrappedValue {
                 Caption(text.resetsHelp)
@@ -81,7 +81,7 @@ struct NotchAgentsSettingsControls: View {
             }
 
             Divider()
-            MinorHeading(text.liveTitle)
+            MinorHeading("While an agent works")
             SettingsSwitch(symbol: "waveform.path.ecg", title: text.liveActivity,
                            key: DefaultsKey.notchAgentsLiveActivity)
             if liveActivity {
@@ -104,7 +104,7 @@ struct NotchAgentsSettingsControls: View {
             if finishAlert {
                 SettingsMenuRow(symbol: "timer", title: text.finishAfter, selection: $finishMinimum) {
                     ForEach(NotchAgentSupport.finishMinimums, id: \.self) { seconds in
-                        Text(seconds == 0 ? text.anyLength : AgentFormat.duration(seconds, locale: locale, style: .short))
+                        Text(seconds == 0 ? "Any length" : AgentFormat.duration(seconds, locale: locale, style: .short))
                             .tag(seconds)
                     }
                 }
@@ -134,7 +134,7 @@ struct NotchAgentsSettingsControls: View {
 
             if claude {
                 Divider()
-                MinorHeading(text.claudeLimitsTitle)
+                MinorHeading("Claude plan limits")
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     claudeLimitsStatus(now: context.date)
                 }
@@ -200,7 +200,7 @@ struct NotchAgentsSettingsControls: View {
                 Spacer(minLength: 0)
             } else if !claudeProfile.isEmpty {
                 Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
-                Text(failure ?? FeatureStrings.claudeAccount.noLimits)
+                Text(failure ?? "Claude Code has not returned limits for this account yet.")
                 Spacer(minLength: 0)
             } else if let checked, now.timeIntervalSince(checked) < AgentClaudeAppUsage.freshness {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -210,7 +210,7 @@ struct NotchAgentsSettingsControls: View {
                 Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
                 explained(failure) { Text(text.claudeLimitsNoApp) }
                 Spacer(minLength: 8)
-                Button(text.getClaude) { NSWorkspace.shared.open(AgentClaudeAppUsage.downloadURL) }
+                Button("Get the Claude app") { NSWorkspace.shared.open(AgentClaudeAppUsage.downloadURL) }
             } else {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
                 explained(failure) {
@@ -219,7 +219,7 @@ struct NotchAgentsSettingsControls: View {
                 }
                 Spacer(minLength: 8)
                 if let claudeApp {
-                    Button(text.openClaude) {
+                    Button("Open Claude") {
                         NSWorkspace.shared.openApplication(at: claudeApp, configuration: NSWorkspace.OpenConfiguration())
                     }
                 }

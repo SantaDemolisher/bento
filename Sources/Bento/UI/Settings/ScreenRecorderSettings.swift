@@ -32,8 +32,8 @@ struct ScreenRecordingCaptureSettings: View {
         .settingsFormSectionAnchor(.screenRecorder)
 
         Section {
-            ChoicePicker(text.countdownLabel, $countdown, ScreenshotSupport.allowedDelays.map {
-                ($0 == 0 ? text.countdownOff : String(format: text.countdownSecondsFormat, $0), $0)
+            ChoicePicker("Countdown", $countdown, ScreenshotSupport.allowedDelays.map {
+                ($0 == 0 ? "Off" : String(format: text.countdownSecondsFormat, $0), $0)
             })
             .pickerStyle(.segmented)
             SettingsToggle(text.systemAudioToggle, DefaultsKey.recorderSystemAudio,
@@ -50,7 +50,7 @@ struct ScreenRecordingCaptureSettings: View {
             }
             SettingsToggle(text.openEditorToggle, DefaultsKey.recorderOpenEditor,
                            caption: text.openEditorCaption, together: true)
-            SettingsToggle(text.automaticZoomToggle, DefaultsKey.recorderAutomaticZoom,
+            SettingsToggle("Add zooms automatically", DefaultsKey.recorderAutomaticZoom,
                            caption: text.automaticZoomCaption, together: true)
         }
 
@@ -68,11 +68,11 @@ struct ScreenRecordingCaptureSettings: View {
                             (text.qualityBalanced, RecorderSupport.Quality.balanced.rawValue),
                             (text.qualityHigh, RecorderSupport.Quality.high.rawValue),
                         ])
-                        Caption(text.qualityCaption)
+                        Caption("Balanced fits most uses. High keeps every detail and makes bigger files.")
                     }
                     ChoicePicker(text.frameRateLabel, $frameRate, rates(RecorderSupport.frameRates))
                         .pickerStyle(.segmented)
-                    ChoicePicker(text.gifFrameRateLabel, $gifFrameRate, rates(RecorderSupport.gifFrameRates))
+                    ChoicePicker("GIF smoothness", $gifFrameRate, rates(RecorderSupport.gifFrameRates))
                         .pickerStyle(.segmented)
                 }
                 .disclosureIndent()

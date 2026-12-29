@@ -170,7 +170,7 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
     }
 
     private func savedSwatch(_ preset: ScreenshotSupport.BackdropStyle, index: Int) -> some View {
-        swatch(for: preset, accessibility: strings.backdropCustomLabel) {
+        swatch(for: preset, accessibility: "Custom") {
             Group {
                 if preset.kind == .image, let path = preset.imagePath,
                    let thumbnail = BackdropPickerAssets.thumbnail(for: URL(fileURLWithPath: path)) {

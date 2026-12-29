@@ -47,11 +47,11 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
             "Overview", "square.grid.2x2", .teal, DefaultsKey.panelShowOverview, [],
             about: "Everything at a glance: next event, weather, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake.")
         case .today: PanelSectionEntry(
-            FeatureStrings.menuBar.todayTitle, short: "Today", "calendar", .orange, DefaultsKey.panelShowToday,
-            [.menuBarClock], about: FeatureStrings.menuBar.todayPanelDescription)
+            "Today", short: "Today", "calendar", .orange, DefaultsKey.panelShowToday,
+            [.menuBarClock], about: "Date, calendar, agenda and world clocks")
         // The clock feature's third part, as in Settings.
         case .weather: PanelSectionEntry(
-            FeatureStrings.menuBar.weatherTitle, short: "Weather", "cloud.sun.fill", PanelPalette.sky,
+            "Weather", short: "Weather", "cloud.sun.fill", PanelPalette.sky,
             DefaultsKey.panelShowWeather, [.menuBarClock], about: FeatureStrings.menuBar.weatherPanelDescription)
         case .focus: PanelSectionEntry(
             "Focus", AppFeature.focus.symbolName, .purple, DefaultsKey.panelShowFocus, [.focus],
@@ -420,7 +420,7 @@ struct PanelDragHandle: View {
             .foregroundStyle(.tertiary)
             .frame(width: PanelRowMetrics.dragHandleWidth, height: 22)
             .contentShape(Rectangle())
-            .help(L10n.s.monitorOrderHint)
+            .help("Drag to reorder the panel sections and use the eye to show or hide each one.")
     }
 }
 

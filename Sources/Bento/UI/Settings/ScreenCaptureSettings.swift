@@ -67,7 +67,7 @@ private struct RecentCapturesShortcut: View {
     @ObservedObject private var service = RecentCaptureService.shared
 
     var body: some View {
-        ShortcutToggle(GlobalShortcutRole.recentCaptures.title(L10n.s),
+        ShortcutToggle(GlobalShortcutRole.recentCaptures.title,
                        DefaultsKey.recentCapturesShortcutEnabled, role: .recentCaptures,
                        failed: service.shortcutRegistrationFailed, sync: service.syncWithPreferences)
     }
@@ -87,9 +87,9 @@ private struct ToolShortcutRows: View {
 
     var body: some View {
         let shortcut = tool.dedicatedShortcut
-        SettingsToggle(shortcut.role.title(L10n.s), shortcut.enabledKey, changed: service.syncWithPreferences)
+        SettingsToggle(shortcut.role.title, shortcut.enabledKey, changed: service.syncWithPreferences)
         ShortcutPreferenceRow(role: shortcut.role, isEnabled: enabled, onChange: service.syncWithPreferences)
-        SettingsToggle(FeatureStrings.screenshot.showCaptureMenuOnShortcut,
+        SettingsToggle("Show capture menu when using keyboard shortcut",
                        tool.showCaptureMenuOnShortcutKey)
             .disabled(!enabled)
         if enabled, service.toolShortcutRegistrationFailures.contains(tool) { ShortcutUnavailable() }
@@ -107,7 +107,7 @@ struct ScreenTextCaptureSettings: View {
             }
             Caption(s.ocrCaption)
             SettingsToggle(s.ocrRemoveLineBreaksToggle, DefaultsKey.screenOCRRemoveLineBreaks).disabled(tableMode)
-            Caption(s.ocrRemoveLineBreaksCaption)
+            Caption("Removes line breaks so copied text pastes as one paragraph.")
             SettingsToggle(s.ocrQRToggle, DefaultsKey.screenOCRDetectQRCodes, caption: s.ocrQRCaption)
             SettingsToggle("Copy Tables as Tab-Separated Text", DefaultsKey.screenOCRTableMode,
                            caption: "Select just the table. Paste the result into a spreadsheet or text editor.")
@@ -124,7 +124,7 @@ private struct ColorCaptureSettings: View {
     var body: some View {
         Section(s.colorPickerName) {
             Button { ColorSamplerService.shared.pick() } label: {
-                Label(s.colorPickerPickNow, systemImage: "eyedropper")
+                Label("Pick color", systemImage: "eyedropper")
             }
             Caption(s.colorPickerCaption)
             ChoicePicker(s.colorPickerFormatLabel, $format, ColorCopyFormat.allCases.map { ($0.label, $0.rawValue) })

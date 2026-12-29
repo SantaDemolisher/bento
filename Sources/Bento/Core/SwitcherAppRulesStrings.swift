@@ -7,7 +7,6 @@ struct SwitcherAppRulesStrings {
     let listTitle = "Rules by app"
     let addButton = "Add an app…"
     let removeButton = "Remove"
-    let behaviorLabel = "Switcher behavior"
     let showWithoutWindows = "Show without windows"
     let windowsOnly = "Windows only"
     let hidden = "Never show"

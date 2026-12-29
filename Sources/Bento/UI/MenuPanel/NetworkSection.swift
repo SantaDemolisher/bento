@@ -245,7 +245,7 @@ private struct NetworkAddressBlock: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
-            Text(L10n.s.networkLocalIP)
+            Text("Local IPv4")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
             Spacer()

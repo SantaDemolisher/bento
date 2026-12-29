@@ -306,8 +306,8 @@ struct HomebrewSettings: View {
             }
         }
         if !homebrew.isLoadingInstalled && !folded.orphans.isEmpty {
-            packageSection(L10n.s.homebrewOrphans, count: folded.orphans.count) {
-                packageMessage(L10n.s.homebrewOrphansNote)
+            packageSection("No longer needed", count: folded.orphans.count) {
+                packageMessage("Installed as dependencies, but no installed package needs them any more.")
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(folded.orphans) { package in
                         packageRow(package)
@@ -505,16 +505,16 @@ struct HomebrewSettings: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                detailRow(L10n.s.homebrewVersion,
+                detailRow("Version",
                           package.update?.installedText.isEmpty == false
                             ? package.update?.installedText ?? "-"
                             : package.versionText ?? "-")
                 if let update = package.update {
-                    detailRow(L10n.s.homebrewLatestVersion, update.currentVersion)
+                    detailRow("Latest", update.currentVersion)
                 }
-                detailRow(L10n.s.homebrewDescription, packageKindLabel(package.kind))
+                detailRow("Type", packageKindLabel(package.kind))
                 if let popularity = package.popularity {
-                    detailRow(L10n.s.homebrewPopularity, popularity.explanation)
+                    detailRow("Popularity", popularity.explanation)
                 }
                 if let homepage = package.homepage,
                    let url = URL(string: homepage) {
@@ -635,7 +635,7 @@ struct HomebrewTrustCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-            Label(L10n.s.homebrewTrustTitle, systemImage: "checkmark.shield")
+            Label("Tap not trusted yet", systemImage: "checkmark.shield")
                 .font(compact ? .system(size: 11, weight: .semibold) : .headline)
             Text(String(format: L10n.s.homebrewTrustCaption, tap))
                 .font(compact ? .system(size: 9.5) : .caption)
@@ -647,7 +647,7 @@ struct HomebrewTrustCard: View {
                         ProgressView()
                             .controlSize(.mini)
                     }
-                    Text(L10n.s.homebrewTrustButton)
+                    Text("Trust and continue")
                 }
             }
             .buttonStyle(.borderedProminent)

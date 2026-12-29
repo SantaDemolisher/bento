@@ -6,8 +6,6 @@ import Foundation
 struct DiskExclusionStrings {
     let listTitle = "Excluded drives"
     let addButton = "Add drive…"
-    let otherDrive = "Other drive name…"
     let removeButton = "Remove"
-    let customPlaceholder = "Drive or volume name"
     let caption = "Drives in this list are never unmounted when using Eject all disks."
 }

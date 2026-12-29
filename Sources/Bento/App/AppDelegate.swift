@@ -485,12 +485,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             let strings = L10n.s
             switch reason {
             case .timer:
-                Notifier.post(title: strings.notifySessionEndedTitle, body: strings.notifySessionEndedBody)
+                Notifier.post(title: "Session ended", body: "Time is up. The Mac will sleep normally again.")
             case .battery:
-                Notifier.post(title: strings.notifyBatteryTitle, body: strings.notifyBatteryBody)
+                Notifier.post(title: "Bento disabled", body: strings.notifyBatteryBody)
             case .heat:
                 let strings = FeatureStrings.keepAwakeAutomation
-                Notifier.post(title: strings.heatTitle, body: strings.heatBody)
+                Notifier.post(title: "Keep Awake ended: the Mac got too hot", body: strings.heatBody)
             default:
                 break
             }
@@ -1531,7 +1531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
 
         if AppFeature.keepAwake.isAvailable, !manager.isActive {
-            let durationsItem = NSMenuItem(title: strings.menuActivateFor, action: nil, keyEquivalent: "")
+            let durationsItem = NSMenuItem(title: "Activate for…", action: nil, keyEquivalent: "")
             let submenu = NSMenu()
             let options: [(String, Int)] = [(strings.minutes15, 15), (strings.minutes30, 30),
                                             (strings.hour1, 60), (strings.hours2, 120),
@@ -1582,7 +1582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         menu.addItem(aboutItem)
 
         if AppFeature.uninstaller.isAvailable {
-            let uninstallItem = NSMenuItem(title: strings.uninstallerMenuItem,
+            let uninstallItem = NSMenuItem(title: "Uninstall an app…",
                                            action: #selector(menuOpenUninstaller), keyEquivalent: "")
             uninstallItem.target = self
             menu.addItem(uninstallItem)
@@ -1697,9 +1697,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         appMenu.addItem(settings)
         appMenu.addItem(.separator())
 
-        appMenu.addItem(NSMenuItem(title: strings.menuHide,
+        appMenu.addItem(NSMenuItem(title: "Hide Bento",
                                    action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
-        let hideOthers = NSMenuItem(title: strings.menuHideOthers,
+        let hideOthers = NSMenuItem(title: "Hide Others",
                                     action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(hideOthers)
@@ -1716,14 +1716,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         editMenuItem.submenu = editMenu
 
         editMenu.addItem(NSMenuItem(title: strings.menuUndo, action: Selector(("undo:")), keyEquivalent: "z"))
-        let redo = NSMenuItem(title: strings.menuRedo, action: Selector(("redo:")), keyEquivalent: "z")
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(redo)
         editMenu.addItem(.separator())
-        editMenu.addItem(NSMenuItem(title: strings.menuCut, action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
         editMenu.addItem(NSMenuItem(title: strings.menuCopy, action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
         editMenu.addItem(NSMenuItem(title: strings.menuPaste, action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        editMenu.addItem(NSMenuItem(title: strings.menuSelectAll, action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
 
         // Drivers and other running copies of Bento may translate side buttons
         // into menu commands before this process ever receives a raw mouse event.
@@ -1735,12 +1735,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // Cmd+M actually minimizes; AppKit manages enabling once windowsMenu is set.
         let windowMenuItem = NSMenuItem()
         mainMenu.addItem(windowMenuItem)
-        let windowMenu = NSMenu(title: strings.menuWindow)
+        let windowMenu = NSMenu(title: "Window")
         windowMenuItem.submenu = windowMenu
 
-        windowMenu.addItem(NSMenuItem(title: strings.menuMinimize,
+        windowMenu.addItem(NSMenuItem(title: "Minimize",
                                       action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
-        windowMenu.addItem(NSMenuItem(title: strings.menuZoom,
+        windowMenu.addItem(NSMenuItem(title: "Zoom",
                                       action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""))
         windowMenu.addItem(.separator())
         windowMenu.addItem(NSMenuItem(title: strings.menuClose,
@@ -2053,7 +2053,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         host.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: host)
         let isFirstRun = !UserDefaults.standard.bool(forKey: DefaultsKey.hasOnboarded)
-        window.title = mode.title(L10n.s)
+        window.title = mode.title
         window.styleMask = isFirstRun
             ? [.titled, .fullSizeContentView]
             : [.titled, .closable, .fullSizeContentView]
@@ -2106,11 +2106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let strings = FeatureStrings.brightness
         let alert = NSAlert()
         alert.alertStyle = .informational
-        alert.messageText = strings.islandPromptTitle
+        alert.messageText = "Show brightness in the Dynamic Island?"
         alert.informativeText = strings.islandPromptMessage
         alert.addButton(withTitle: FeatureStrings.commandBar.actionOpenSettings)
         // The invitation is not repeated, so the other choice says what stays.
-        alert.addButton(withTitle: strings.islandPromptKeepOff)
+        alert.addButton(withTitle: "Keep Off")
         NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()
         defaults.set(BrightnessUpdatePromptInfo.handled, forKey: DefaultsKey.brightnessUpdatePromptState)

@@ -601,21 +601,21 @@ struct UpdatesView: View {
     @AppStorage(DefaultsKey.showReleaseNotesBeforeUpdate) private var showReleaseNotesFirst = true
 
     var body: some View {
-        Section(L10n.s.updatesSection) {
-            Toggle(L10n.s.autoCheckToggle, isOn: $autoCheck)
+        Section("Updates") {
+            Toggle("Check for updates automatically", isOn: $autoCheck)
                 .onChange(of: autoCheck) { _, value in
                     UpdateService.shared.autoCheckEnabled = value
                 }
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(L10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
+                Toggle("Receive beta updates", isOn: $includeBetas)
                     .onChange(of: includeBetas) { _, value in
                         UpdateService.shared.includeBetaUpdates = value
                     }
-                Caption(L10n.s.includeBetaUpdatesCaption)
+                Caption("Beta versions include features in development and may contain bugs or incomplete behavior.")
             }
 
-            Toggle(FeatureStrings.whatsNew.showPreviewToggle, isOn: $showReleaseNotesFirst)
+            Toggle("Show what’s new before updating", isOn: $showReleaseNotesFirst)
 
             statusRow
             if let error = updates.installError {
@@ -623,7 +623,7 @@ struct UpdatesView: View {
             }
 
             HStack {
-                Button(L10n.s.checkNowButton) {
+                Button("Check now") {
                     updates.check(manual: true)
                 }
                 .disabled(isBusy)
@@ -637,7 +637,7 @@ struct UpdatesView: View {
             }
 
             if let lastChecked = updates.lastChecked {
-                Text("\(L10n.s.updateLastChecked) \(Self.format(lastChecked))").captionStyle(.tertiary)
+                Text("Last checked: \(Self.format(lastChecked))").captionStyle(.tertiary)
             }
         }
     }
@@ -648,9 +648,9 @@ struct UpdatesView: View {
         case .idle:
             EmptyView()
         case .checking:
-            label(L10n.s.updateChecking, system: "arrow.triangle.2.circlepath", tint: .secondary)
+            label("Checking…", system: "arrow.triangle.2.circlepath", tint: .secondary)
         case .upToDate:
-            label(L10n.s.updateUpToDate, system: "checkmark.circle.fill", tint: .green)
+            label("You’re on the latest version.", system: "checkmark.circle.fill", tint: .green)
         case let .available(version):
             label("\(L10n.s.updateAvailablePrefix) \(version)", system: "arrow.down.circle.fill", tint: .accentColor)
         case let .downloading(progress):
@@ -663,7 +663,7 @@ struct UpdatesView: View {
         case .installing:
             label(L10n.s.updateInstalling, system: "gearshape.2.fill", tint: .secondary)
         case let .failed(reason):
-            label("\(L10n.s.updateFailedPrefix) \(reason)", system: "exclamationmark.triangle.fill", tint: .orange)
+            label("Couldn’t check: \(reason)", system: "exclamationmark.triangle.fill", tint: .orange)
         }
     }
 
@@ -761,7 +761,7 @@ struct ReleaseNotesSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.s.obWhatsNewTitle)
+                Text("What’s new in this version")
                     .font(.title2.bold())
                 Caption(versionLine)
             }
@@ -899,7 +899,7 @@ struct SecureInputRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .foregroundStyle(.orange)
-                Text(L10n.s.secureInputTitle)
+                Text("Secure input is on")
                 Spacer()
             }
             Caption(caption)

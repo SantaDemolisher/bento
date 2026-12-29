@@ -19,16 +19,16 @@ struct CutPasteSettings: View {
                     SettingsToggle(s.cutPasteEnable, DefaultsKey.finderCutPasteEnabled,
                                    caption: s.cutPasteEnableCaption, changed: service.syncWithPreferences)
                     if enabled {
-                        SettingsToggle(s.cutPasteShowHUD, DefaultsKey.finderCutPasteShowHUD,
+                        SettingsToggle("Show floating panel", DefaultsKey.finderCutPasteShowHUD,
                                        caption: s.cutPasteShowHUDCaption, changed: service.syncWithPreferences)
                     }
-                    if enabled, service.isRunning { ActiveNowLabel(s.cutPasteActiveNow) }
+                    if enabled, service.isRunning { ActiveNowLabel("Ready to cut in Finder") }
                 }
                 .settingsFormSectionAnchor(.finderCutPaste)
-                Section(s.cutPasteHowTitle) {
-                    howRow(keys: ["⌘", "X"], text: s.cutPasteStep1)
-                    howRow(keys: ["⌘", "V"], text: s.cutPasteStep2)
-                    Caption(s.cutPasteTextNote)
+                Section("How to use") {
+                    howRow(keys: ["⌘", "X"], text: "Select items in Finder and press ⌘X to cut them.")
+                    howRow(keys: ["⌘", "V"], text: "Open the destination folder and press ⌘V to move them there.")
+                    Caption("In text fields (like when renaming), ⌘X and ⌘V keep working as usual.")
                 }
             }
             if AppFeature.finderRename.isAvailable {

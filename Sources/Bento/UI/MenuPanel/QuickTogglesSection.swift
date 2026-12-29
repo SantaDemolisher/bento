@@ -120,7 +120,7 @@ struct QuickTogglesList: View {
         case .emptyTrash:
             // The confirmation alert opens centered and key; the panel stays
             // put behind it.
-            actionRow(item, strings.emptyTrashTitle, strings.emptyTrashCaption, symbol: "trash",
+            actionRow(item, strings.emptyTrashTitle, "Removes everything from the Trash.", symbol: "trash",
                       action: toggles.emptyTrash)
         case .quitAllApps:
             actionRow(item, strings.quitAllTitle, L10n.s.quitAppsCaption, symbol: "xmark.app", shortcut: .quitAll,
@@ -141,13 +141,13 @@ struct QuickTogglesList: View {
                       strings.finderRestartCaption, symbol: "desktopcomputer", warns: true,
                       action: toggles.toggleDesktopIcons)
         case .lockScreen:
-            actionRow(item, strings.lockScreenTitle, strings.lockScreenCaption, symbol: "lock.fill",
+            actionRow(item, strings.lockScreenTitle, "Asks for the password to come back.", symbol: "lock.fill",
                       action: afterDismissing(toggles.lockScreen))
         case .displayOff:
-            actionRow(item, strings.displayOffTitle, strings.displayOffCaption, symbol: "display",
+            actionRow(item, strings.displayOffTitle, "The Mac keeps running with the display off.", symbol: "display",
                       action: afterDismissing(toggles.turnDisplayOff))
         case .screenSaver:
-            actionRow(item, strings.screenSaverTitle, strings.screenSaverCaption, symbol: "sparkles.tv",
+            actionRow(item, strings.screenSaverTitle, "Starts right away, on every display.", symbol: "sparkles.tv",
                       action: afterDismissing(toggles.startScreenSaver))
         }
     }

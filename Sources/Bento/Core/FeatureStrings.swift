@@ -32,10 +32,8 @@ enum FeatureStrings {
     static let finderRename = FinderRenameFeatureStrings()
     static let focusSettings = FocusSettingsStrings()
     static let generalSettings = GeneralSettingsStrings()
-    static let graphScale = GraphScaleStrings()
     static let hub = FeatureHubStrings()
     static let keepAwakeAutomation = KeepAwakeAutomationStrings()
-    static let keepAwakeDisplaySleep = KeepAwakeDisplaySleepStrings()
     static let killProcess = KillProcessFeatureStrings()
     static let launcher = LauncherFeatureStrings()
     static let mediaImageConverter = MediaImageConverterStrings()
@@ -64,7 +62,6 @@ enum FeatureStrings {
     static let notchWatch = NotchWatchStrings()
     static let onboarding = OnboardingStrings()
     static let permissionGuide = PermissionGuideStrings()
-    static let pointerDisplay = PointerDisplayStrings()
     static let portManager = PortManagerFeatureStrings()
     static let quickToggles = QuickToggleFeatureStrings()
     static let quitProtection = QuitProtectionStrings()
@@ -80,25 +77,19 @@ enum FeatureStrings {
     static let screenshotNaming = ScreenshotNamingStrings()
     static let settingsCategories = SettingsCategoryStrings()
     static let settingsNavigation = SettingsNavigationStrings()
-    static let settingsPages = SettingsPageStrings()
     static let shelfPromiseDelivery = ShelfPromiseDeliveryStrings()
     static let shortcuts = ShortcutSettingsStrings()
     static let siteSearch = SiteSearchStrings()
     static let snippets = SnippetFeatureStrings()
     static let superKey = SuperKeyStrings()
     static let switcherAppRules = SwitcherAppRulesStrings()
-    static let switcherShortcuts = SwitcherShortcutStrings()
     static let wallpaper = WallpaperFeatureStrings()
     static let whatsAppDownloads = WhatsAppDownloadStrings()
     static let whatsAppOrganizer = WhatsAppOrganizerStrings()
-    static let whatsNew = WhatsNewStrings()
-    static let windowDirectional = WindowDirectionalStrings()
-    static let windowEdgeSnapRestore = WindowEdgeSnapRestoreStrings()
     static let windowLayout = WindowLayoutFeatureStrings()
     static let windowLayoutIgnoredApps = WindowLayoutIgnoredAppsStrings()
     static let windowMaximizerExclusions = WindowMaximizerExclusionStrings()
     static let windowPreviewExclusions = WindowPreviewExclusionStrings()
-    static let windowStageManager = WindowStageManagerStrings()
 }
 
 struct MixerFeatureStrings {
@@ -150,8 +141,6 @@ struct ClipboardFeatureStrings {
     let copy = "Copy"
     let copied = "Copied"
     let delete = "Delete item"
-    let selectMultiple = "Add to pile"
-    let unselectMultiple = "Remove from pile"
     let pasteSelectedFormat = "Paste %d"
     let copySelectedFormat = "Copy %d"
     let clearSelection = "Clear selection"
@@ -170,25 +159,24 @@ struct ClipboardFeatureStrings {
     let cancel = "Cancel"
     let save = "Save"
     let autoClearEnable = "Auto clear clipboard with a delay of"
-    let autoClearSecondsSuffix = "seconds"
     let autoClearOnSleep = "Clear clipboard on computer sleep"
     let autoClearOnDisplaySleep = "Clear clipboard on display sleep"
     let autoClearOnScreenLock = "Clear clipboard on screen lock"
-    let autoClearCaption = "Clears the system clipboard only. Items already saved stay in the history."
     let deleteSelectedFormat = "Delete %d"
     let menuBarPreview = "Show latest copy in the menu bar"
-    let menuBarPreviewCaption = "Shows a shortened preview of your last copy next to the icon. Click it to open the history."
     let menuBarPreviewLength = "Preview length"
-    let menuBarPreviewLengthSuffix = "characters"
     let clearRecentConfirmFormat = "Clear unpinned (%d)?"
     let clearRecentConfirmMessage = "Pinned items stay, and so does anything copied after this. This can’t be undone."
     let historyLayout = "History layout"
     let historyLayoutCards = "Cards"
     let historyLayoutList = "List"
-    let showSourceAppIconsInList = "Show source app icons in list view"
 }
 
 struct WindowLayoutFeatureStrings {
+    let pointerToNextDisplay = "Move pointer to next display"
+    let directional = "Shortcut + pointer layout"
+    let restoreOnDrag = "Restore size when dragging a snapped window away"
+    let reserveStageManager = "Reserve space for Stage Manager"
     let title = "Window layout"
     let caption = "Arrange windows into screen sections or move and resize them with a trackpad or mouse."
     let showInPanel = "Show in panel"
@@ -199,7 +187,6 @@ struct WindowLayoutFeatureStrings {
     let gestureMove = "Drag to move"
     let gestureResize = "Add Shift and drag to resize"
     let gestureResizeHint = "The starting point chooses the nearest edge or corner. On a mouse, right-button drag also resizes."
-    let gestureRaiseWindow = "Bring the dragged window to front"
     let shortcuts = "Shortcuts"
     let shortcutsCaption = "Use global shortcuts to arrange the active window without opening the panel."
     let permissionCaption = "Uses Accessibility only to move and resize windows."
@@ -222,22 +209,10 @@ struct WindowLayoutFeatureStrings {
     let edgeSnapSystemConflict = "macOS is using the same edges. Turn off window tiling in Desktop & Dock so Bento can take over."
     let edgeSnapOpenSystemSettings = "Open Desktop & Dock"
     let edgeSnapWaitingForSystem = "Enabled in Bento. It starts working as soon as macOS tiling is off."
-    let edgeSnapUseCorner = "Use this corner"
-    let edgeSnapUseEdge = "Use this edge"
-    let edgeSnapAreasOnEdge = "Areas on this edge"
-    let marginPerEdge = "Margin per edge"
-    let gapsSection = "Gaps"
-    let gapsCaption = "Space between snapped windows, and between windows and the screen edge."
     let windowGap = "Window gap"
     let screenGap = "Screen gap"
     let sideRepeatCycle = "Repeat Left or Right to cycle sizes"
     let sideRepeatCycleCaption = "Half, then two thirds, then one third on the same display. Off, with more than one display, the repeat moves the window to the next display on that side."
-    let gapNone = "None"
-    let gapTiny = "Tiny"
-    let gapSmall = "Small"
-    let gapMedium = "Medium"
-    let gapLarge = "Large"
-    let gapExtraLarge = "Extra large"
 }
 
 struct MonitorAlertFeatureStrings {
@@ -254,23 +229,11 @@ struct MonitorAlertFeatureStrings {
     let diskThreshold = "Free space below"
     let batteryThreshold = "Battery below"
     let cooldown = "Repeat the same alert after"
-    let cooldown2 = "2 minutes"
-    let cooldown5 = "5 minutes"
-    let cooldown15 = "15 minutes"
-    let cooldown30 = "30 minutes"
-    let cooldown60 = "1 hour"
-    let cpuTitle = "High CPU"
     let cpuBodyFormat = "CPU stayed above %d%% for a few seconds."
-    let cpuTemperatureTitle = "Hot CPU"
     let cpuTemperatureBodyFormat = "CPU reached %@."
-    let memoryTitle = "Critical memory"
-    let memoryBody = "Memory pressure reached the critical level."
-    let diskTitle = "Low disk space"
     let diskBodyFormat = "%@ has less than %@%% free."
-    let batteryTitle = "Low battery"
     let batteryBodyFormat = "Battery is at %d%%."
     let batteryTemperature = "High battery temperature"
     let batteryTemperatureThreshold = "Temperature above"
-    let batteryTemperatureTitle = "Hot battery"
     let batteryTemperatureBodyFormat = "Battery reached %@."
 }

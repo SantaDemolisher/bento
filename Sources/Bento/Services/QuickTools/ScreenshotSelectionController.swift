@@ -1967,7 +1967,7 @@ private struct CaptureGuideView: View {
             : strings.hintClick
         guard offersScrollingCapture else { return base }
         let scrolling = scrollingCaptureEnabled
-            ? strings.scrollingCaptureHintOn
+            ? "Scrolling on"
             : strings.scrollingCaptureHintOff
         return base + "  ·  " + scrolling
     }
@@ -2123,7 +2123,7 @@ private struct UnifiedCaptureGuideContent: View {
         case .scrolling:
             return strings.scrollingCaptureSelectionHint + "  ·  " + strings.hintClick
         case .recording:
-            return FeatureStrings.recorder.selectionPurpose
+            return "Choose what to record"
                 + "  ·  " + strings.hintDrag + "  ·  " + strings.hintClick
         case .text:
             return isFrozen ? L10n.s.ocrName + "  ·  " + strings.frozenSelectionHint : L10n.s.ocrCaption

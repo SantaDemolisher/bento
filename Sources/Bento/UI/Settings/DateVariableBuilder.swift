@@ -69,34 +69,34 @@ struct DateVariableBuilder: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker(text.dateTimeTypeLabel, selection: $kind) {
-                Text(text.dateTimeKindDate).tag(TextSnippetSupport.DateVariableKind.date)
-                Text(text.dateTimeKindTime).tag(TextSnippetSupport.DateVariableKind.time)
-                Text(text.dateTimeKindDateTime).tag(TextSnippetSupport.DateVariableKind.datetime)
+            Picker("Type", selection: $kind) {
+                Text("Date").tag(TextSnippetSupport.DateVariableKind.date)
+                Text("Time").tag(TextSnippetSupport.DateVariableKind.time)
+                Text("DateTime").tag(TextSnippetSupport.DateVariableKind.datetime)
             }
             .pickerStyle(.segmented)
 
-            Picker(text.dateTimeStyleLabel, selection: $style) {
-                Text(text.dateTimeStyleShort).tag(TextSnippetSupport.DateVariableStyle.short)
-                Text(text.dateTimeStyleMedium).tag(TextSnippetSupport.DateVariableStyle.medium)
-                Text(text.dateTimeStyleLong).tag(TextSnippetSupport.DateVariableStyle.long)
-                Text(text.dateTimeStyleFull).tag(TextSnippetSupport.DateVariableStyle.full)
-                Text(text.dateTimeStyleISO8601).tag(TextSnippetSupport.DateVariableStyle.iso8601)
-                Text(text.dateTimeStyleCustom).tag(TextSnippetSupport.DateVariableStyle.custom)
+            Picker("Style", selection: $style) {
+                Text("Short").tag(TextSnippetSupport.DateVariableStyle.short)
+                Text("Medium").tag(TextSnippetSupport.DateVariableStyle.medium)
+                Text("Long").tag(TextSnippetSupport.DateVariableStyle.long)
+                Text("Full").tag(TextSnippetSupport.DateVariableStyle.full)
+                Text("ISO 8601").tag(TextSnippetSupport.DateVariableStyle.iso8601)
+                Text("Custom").tag(TextSnippetSupport.DateVariableStyle.custom)
             }
 
             // The named styles resolve to the current locale's pattern and
             // that pattern is what gets saved, so say so: the labels on
             // their own read as if the token would follow the language.
             if TextSnippetSupport.DateVariableStyle.localeDependent.contains(style) {
-                Caption(text.dateTimeStyleLocaleNote)
+                Caption("A named style saves the format your Mac’s region uses right now.")
             }
 
             // Offered for every type, Date included: the calendar date
             // itself differs across zones, and the captions teach the
             // -tz(...) syntax with a date example.
             VStack(alignment: .leading, spacing: 4) {
-                Caption(text.dateTimeTimezoneLabel)
+                Caption("Timezone")
                 if let timeZoneIdentifier {
                     HStack {
                         Text(timeZoneIdentifier)
@@ -112,13 +112,13 @@ struct DateVariableBuilder: View {
                         .accessibilityLabel(text.dateTimeTimezoneClear)
                     }
                 } else {
-                    Text(text.dateTimeTimezoneDeviceDefault)
+                    Text("Device default")
                         .font(.body)
                         .foregroundStyle(.secondary)
                 }
                 let search = timeZoneSearch
                 HStack {
-                    TextField(text.dateTimeTimezoneSearchPlaceholder, text: $timeZoneQuery)
+                    TextField("Search timezones", text: $timeZoneQuery)
                         .onSubmit { confirmTypedTimeZone() }
                     // Marked only when the query has actually settled one
                     // way or the other. A query that still matches several
@@ -129,8 +129,8 @@ struct DateVariableBuilder: View {
                         Image(systemName: valid ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(valid ? .green : .red)
                             .accessibilityLabel(valid
-                                ? text.dateTimeTimezoneValid
-                                : text.dateTimeTimezoneInvalid)
+                                ? "Valid timezone"
+                                : "Unrecognized timezone")
                     }
                 }
                 if !search.matches.isEmpty {
@@ -167,7 +167,7 @@ struct DateVariableBuilder: View {
             }
 
             HStack(alignment: .firstTextBaseline) {
-                Caption(text.dateTimePreviewLabel)
+                Caption("Preview")
                 Spacer()
                 Text(previewText)
                     .font(.body.monospaced())
@@ -176,7 +176,7 @@ struct DateVariableBuilder: View {
             HStack {
                 Spacer()
                 Button(cancelLabel, action: cancel)
-                Button(initial == nil ? text.dateTimeConfirmInsert : text.dateTimeConfirmUpdate) {
+                Button(initial == nil ? "Insert" : "Update") {
                     confirm(TextSnippetSupport.dateVariableText(kind: kind, style: style,
                                                                 customPattern: customPattern,
                                                                 timeZoneIdentifier: timeZoneIdentifier,

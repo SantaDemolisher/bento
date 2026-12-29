@@ -30,20 +30,20 @@ enum RadialMenuColor: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    func title(_ strings: RadialMenuFeatureStrings) -> String {
+    var title: String {
         switch self {
-        case .accent: return strings.colorAccent
-        case .blue: return strings.colorBlue
-        case .purple: return strings.colorPurple
-        case .pink: return strings.colorPink
-        case .red: return strings.colorRed
-        case .orange: return strings.colorOrange
-        case .yellow: return strings.colorYellow
-        case .green: return strings.colorGreen
-        case .mint: return strings.colorMint
-        case .cyan: return strings.colorCyan
-        case .indigo: return strings.colorIndigo
-        case .graphite: return strings.colorGraphite
+        case .accent: return "Accent"
+        case .blue: return "Blue"
+        case .purple: return "Purple"
+        case .pink: return "Pink"
+        case .red: return "Red"
+        case .orange: return "Orange"
+        case .yellow: return "Yellow"
+        case .green: return "Green"
+        case .mint: return "Mint"
+        case .cyan: return "Cyan"
+        case .indigo: return "Indigo"
+        case .graphite: return "Graphite"
         }
     }
 }
@@ -154,14 +154,14 @@ enum RadialMenuProfilePreset: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    func title(_ strings: RadialMenuFeatureStrings) -> String {
+    var title: String {
         switch self {
-        case .general: return strings.presetGeneral
-        case .media: return strings.presetMedia
-        case .tools: return strings.presetTools
-        case .windowLayout: return strings.presetWindowLayout
-        case .quickToggles: return strings.presetQuickToggles
-        case .blank: return strings.presetBlank
+        case .general: return FeatureStrings.radialMenu.presetGeneral
+        case .media: return "Media"
+        case .tools: return "Tools"
+        case .windowLayout: return "Window layout"
+        case .quickToggles: return "Quick toggles"
+        case .blank: return "Blank"
         }
     }
 

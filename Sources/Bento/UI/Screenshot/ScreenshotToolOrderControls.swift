@@ -33,8 +33,8 @@ struct ScreenshotToolOrderControls: View {
                     .font(.headline)
             }
 
-            Toggle(strings.toolShortcutsToggle, isOn: $shortcutsEnabled)
-            Text(strings.toolShortcutsCaption)
+            Toggle("Use tool shortcuts", isOn: $shortcutsEnabled)
+            Text("Click a shortcut to record a key. Digits 1–9 move the tool. Delete clears its shortcut.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -184,11 +184,11 @@ struct ScreenshotToolOrderControls: View {
             let reason: String
             switch rejection {
             case .reserved:
-                reason = strings.toolShortcutReserved
+                reason = "This key belongs to the editor."
             case .tool(let other):
                 reason = String(format: L10n.s.shortcutConflictFormat, other.screenshotTitle(strings))
             case .role(let role):
-                reason = String(format: L10n.s.shortcutConflictFormat, role.title(L10n.s))
+                reason = String(format: L10n.s.shortcutConflictFormat, role.title)
             case .windowLayout(let title):
                 reason = String(format: L10n.s.shortcutConflictFormat, title)
             case .system:

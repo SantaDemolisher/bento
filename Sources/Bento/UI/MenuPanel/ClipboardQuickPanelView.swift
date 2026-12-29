@@ -508,7 +508,7 @@ private struct QuickEntryView: View, Equatable {
                           isHovered: isHovered)
         }
         .buttonStyle(.plain)
-        .help(isBatchSelected ? text.unselectMultiple : text.selectMultiple)
+        .help(isBatchSelected ? "Remove from pile" : "Add to pile")
     }
 
     private var cardHeader: some View {

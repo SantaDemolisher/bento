@@ -538,7 +538,7 @@ final class ShelfTileView: NSView, NSDraggingSource {
 
         let strings = L10n.s
         let menu = NSMenu()
-        let pin = NSMenuItem(title: isPinned ? strings.shelfActionUnpin : strings.shelfActionPin,
+        let pin = NSMenuItem(title: isPinned ? "Unpin" : "Pin",
                              action: #selector(togglePin),
                              keyEquivalent: "")
         pin.target = self

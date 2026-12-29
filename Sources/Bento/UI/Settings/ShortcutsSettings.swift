@@ -150,7 +150,7 @@ struct ShortcutsSettings: View {
             }
         case .wheels: WheelShortcutsRow()
         case .role(let role):
-            let title = role.title(s)
+            let title = role.title
             let feature = role.feature.name
             ShortcutRecorderRow(.role(role, additionalConflict: WindowLayoutService.shared.shortcutConflictTitle,
                                       sync: { FeatureRuntime.shared.sync(role.availabilityFeatures) }),
@@ -181,7 +181,7 @@ struct WheelShortcutsRow: View {
         let shortcuts = RadialMenuSupport.profileShortcuts().map(\.displayString)
         let feature = AppFeature.radialMenu
         HStack(alignment: .top, spacing: 8) {
-            ShortcutRowLabel(title: GlobalShortcutRole.radialMenu.title(s), symbolName: feature.symbolName,
+            ShortcutRowLabel(title: GlobalShortcutRole.radialMenu.title, symbolName: feature.symbolName,
                              isActive: ShortcutsSettings.Row.wheels.isActive)
             Spacer()
             HStack(alignment: .firstTextBaseline, spacing: 8) {

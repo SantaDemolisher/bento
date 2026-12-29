@@ -80,34 +80,34 @@ struct PanelConfigItem: Identifiable {
                       features: [.monitorCPU, .monitorGPU]),
                 .init(title: s.cpuLabel, symbol: MenuBarMetric.cpu.symbolName, key: DefaultsKey.monitorSysCPU,
                       features: [.monitorCPU], graphKey: DefaultsKey.monitorGraphCPU,
-                      otherOption: ("square.grid.3x2", FeatureStrings.cpuCores.perCore,
+                      otherOption: ("square.grid.3x2", "Per core",
                                     DefaultsKey.monitorSysCPUCores)),
                 .init(title: s.gpuLabel, symbol: MenuBarMetric.gpu.symbolName, key: DefaultsKey.monitorSysGPU,
                       features: [.monitorGPU], graphKey: DefaultsKey.monitorGraphGPU),
                 .init(title: s.memorySection, symbol: MenuBarMetric.memory.symbolName,
                       key: DefaultsKey.monitorSysMemory, features: [.monitorMemory],
                       graphKey: DefaultsKey.monitorGraphMemory),
-                .init(title: s.monitorItemUptime, symbol: "clock", key: DefaultsKey.monitorSysUptime),
+                .init(title: "Uptime", symbol: "clock", key: DefaultsKey.monitorSysUptime),
                 .init(title: FeatureStrings.connectedDevices.title, symbol: "cable.connector",
                       key: DefaultsKey.monitorSysConnectedDevices, features: [.connectedDevices]),
             ]
         case .network:
             return [
-                .init(title: s.monitorItemNetSpeed, symbol: "speedometer", key: DefaultsKey.monitorNetSpeed,
+                .init(title: "Live speed", symbol: "speedometer", key: DefaultsKey.monitorNetSpeed,
                       graphKey: DefaultsKey.monitorGraphNetwork),
                 .init(title: s.networkApps, symbol: "app.badge", key: DefaultsKey.monitorNetApps),
-                .init(title: s.monitorItemNetTotals, symbol: "sum", key: DefaultsKey.monitorNetTotals),
-                .init(title: s.networkIPAddresses, symbol: "network", key: DefaultsKey.monitorNetAddresses),
-                .init(title: s.monitorItemNetTest, symbol: "gauge.with.needle", key: DefaultsKey.monitorNetTest),
+                .init(title: "Session totals", symbol: "sum", key: DefaultsKey.monitorNetTotals),
+                .init(title: "IP addresses", symbol: "network", key: DefaultsKey.monitorNetAddresses),
+                .init(title: "Speed test", symbol: "gauge.with.needle", key: DefaultsKey.monitorNetTest),
             ]
         case .disk:
             return [
                 .init(title: s.monitorItemDiskUsage, symbol: "internaldrive", key: DefaultsKey.monitorDiskUsage),
                 .init(title: s.monitorItemDiskActivity, symbol: "arrow.up.arrow.down",
                       key: DefaultsKey.monitorDiskActivity, graphKey: DefaultsKey.monitorGraphDisk),
-                .init(title: s.monitorItemDiskSMART, symbol: "heart.text.square", key: DefaultsKey.monitorDiskSMART),
-                .init(title: s.monitorItemDiskProtection, symbol: "shield", key: DefaultsKey.monitorDiskProtection),
-                .init(title: s.monitorItemDiskTools, symbol: "wrench.and.screwdriver",
+                .init(title: "SMART", symbol: "heart.text.square", key: DefaultsKey.monitorDiskSMART),
+                .init(title: "External protection", symbol: "shield", key: DefaultsKey.monitorDiskProtection),
+                .init(title: "Tools", symbol: "wrench.and.screwdriver",
                       key: DefaultsKey.monitorDiskTools),
             ]
         case .power:
@@ -169,7 +169,7 @@ private struct PanelItemTile: View {
     }
 
     var body: some View {
-        let graph = L10n.s.monitorGraphsSection
+        let graph = "Graphs"
         // The names of the options that are on, or a plain "options" when none is.
         let on = [drawsGraph ? graph : nil, other ? item.otherOption?.title : nil].compactMap { $0 }
         MonitorToken(
@@ -200,7 +200,7 @@ private struct PanelBlockRows: View {
     var body: some View {
         let items = PanelConfigItem.shown(in: block)
         let extras = items.filter(\.isExtra)
-        Toggle(L10n.s.monitorShowInPanel, isOn: $shown)
+        Toggle("Show in panel", isOn: $shown)
         Group {
             ForEach(items) { item in
                 if item.id == extras.first?.id {

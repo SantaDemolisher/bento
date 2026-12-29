@@ -64,7 +64,7 @@ struct QuickLauncherView: View {
         }, trailing: {
             if notchSize != nil, launcher.activeUtility == nil {
                 NotchIconButton(symbol: launcher.isEditing ? "checkmark" : "slider.horizontal.3",
-                                title: FeatureStrings.notch.customizeTools, selected: launcher.isEditing) {
+                                title: "Customize tools", selected: launcher.isEditing) {
                     withAnimation(.easeOut(duration: 0.15)) { launcher.isEditing.toggle() }
                 }
             }
@@ -350,7 +350,7 @@ struct QuickLauncherView: View {
 
     private var hiddenTray: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.s.launcherAddSection.uppercased())
+            Text("Add back".uppercased())
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.secondary)
                 .tracking(0.5)
@@ -376,7 +376,7 @@ struct QuickLauncherView: View {
     }
 
     private var emptyState: some View {
-        Text(L10n.s.launcherEmptyState)
+        Text("All tools are hidden. Use the tune button to add them back.")
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)

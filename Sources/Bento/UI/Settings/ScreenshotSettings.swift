@@ -47,7 +47,7 @@ struct ScreenshotCaptureSettings: View {
     private var captureSection: some View {
         Section(tool.settingsTitle(s)) {
             Button { ScreenCaptureService.shared.capture(initial: tool) } label: {
-                Label(isScrolling ? text.scrollingCaptureButton : text.captureButton,
+                Label(isScrolling ? "Scrolling capture" : text.captureButton,
                       systemImage: tool.systemImageName)
                     .frame(maxWidth: .infinity)
             }
@@ -78,32 +78,32 @@ struct ScreenshotCaptureSettings: View {
             if !isScrolling {
                 SettingsToggle(text.freezeToggle, DefaultsKey.screenshotFreeze, caption: text.freezeCaption)
             }
-            SettingsToggle(text.hideBentoWindowsToggle, DefaultsKey.screenshotHideBentoWindows)
-            ChoicePicker(text.delayLabel, $delay, seconds(ScreenshotSupport.allowedDelays, zero: text.delayOff))
+            SettingsToggle("Hide Bento windows", DefaultsKey.screenshotHideBentoWindows)
+            ChoicePicker("Delay", $delay, seconds(ScreenshotSupport.allowedDelays, zero: "Off"))
                 .pickerStyle(.segmented)
-            if !isScrolling { SettingsToggle(text.pointerToggle, DefaultsKey.screenshotIncludePointer) }
-            SettingsToggle(text.lastRegionToggle, DefaultsKey.screenshotShowLastRegion)
+            if !isScrolling { SettingsToggle("Include the pointer", DefaultsKey.screenshotIncludePointer) }
+            SettingsToggle("Show the last capture outline", DefaultsKey.screenshotShowLastRegion)
             SettingsToggle(text.highlightWindowsToggle, DefaultsKey.screenshotHighlightWindows,
                            caption: text.highlightWindowsCaption)
             DisclosureGroup {
                 SettingsToggle(text.loupeStartsOnToggle, DefaultsKey.screenshotLoupeStartsOn)
-                SettingsToggle(text.loupeRememberZoomToggle, DefaultsKey.screenshotLoupeRememberZoom)
+                SettingsToggle("Remember the magnifier’s last zoom", DefaultsKey.screenshotLoupeRememberZoom)
                 if !rememberZoom {
-                    ChoicePicker(text.loupeDefaultZoomLabel, $defaultZoom,
+                    ChoicePicker("Default magnifier zoom", $defaultZoom,
                                  ScreenshotSupport.captureLoupeDefaultZooms.map {
                                      ($0.formatted(.number.precision(.fractionLength(0...1))) + "×", $0)
                                  })
                 }
-                ChoicePicker(text.loupeWheelZoomLabel, $steppedZoom,
-                             [(text.loupeZoomFast, false), (text.loupeZoomStepped, true)])
+                ChoicePicker("Wheel zoom", $steppedZoom,
+                             [("Fast", false), ("Step by step", true)])
                     .pickerStyle(.segmented)
-                Caption(text.loupeZoomOptionCaption)
+                Caption("Hold ⌥ to temporarily use the other mode.")
                 ChoicePicker(text.previewPositionLabel, $previewPosition, [
-                    (text.previewPositionAutomatic, ScreenshotSupport.QuickPreviewPosition.automatic.rawValue),
-                    (text.previewPositionTopLeft, ScreenshotSupport.QuickPreviewPosition.topLeft.rawValue),
-                    (text.previewPositionTopRight, ScreenshotSupport.QuickPreviewPosition.topRight.rawValue),
-                    (text.previewPositionBottomLeft, ScreenshotSupport.QuickPreviewPosition.bottomLeft.rawValue),
-                    (text.previewPositionBottomRight, ScreenshotSupport.QuickPreviewPosition.bottomRight.rawValue),
+                    ("Automatic", ScreenshotSupport.QuickPreviewPosition.automatic.rawValue),
+                    ("Top left", ScreenshotSupport.QuickPreviewPosition.topLeft.rawValue),
+                    ("Top right", ScreenshotSupport.QuickPreviewPosition.topRight.rawValue),
+                    ("Bottom left", ScreenshotSupport.QuickPreviewPosition.bottomLeft.rawValue),
+                    ("Bottom right", ScreenshotSupport.QuickPreviewPosition.bottomRight.rawValue),
                 ])
                 SettingsToggle(text.previewFocusToggle, DefaultsKey.screenshotPreviewTakesFocus,
                                caption: text.previewFocusCaption, together: true)
@@ -117,15 +117,15 @@ struct ScreenshotCaptureSettings: View {
     private var defaultActionRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             ScreenshotDefaultActionPicker(strings: text, selection: $actionRaw)
-            if action != .edit { Caption(text.defaultActionCaption) }
+            if action != .edit { Caption("Runs automatically right after capture.") }
             if [.save, .saveAndCopy, .copy].contains(action) {
                 SettingsToggle(text.confirmationPreviewToggle, DefaultsKey.screenshotPreviewEnabled)
                 if previewEnabled {
                     ChoicePicker(text.confirmationPreviewDurationLabel, $previewDuration,
                                  seconds(ScreenshotSupport.confirmationPreviewDurations,
-                                         zero: text.confirmationPreviewUntilDismissed))
+                                         zero: "Until dismissed"))
                 }
-                Caption(text.confirmationPreviewCaption)
+                Caption("After a successful automatic action, keep the preview available for editing or discarding.")
             }
         }
     }
@@ -136,7 +136,7 @@ struct ScreenshotCaptureSettings: View {
             // The after-capture action can copy too, so the toggle reads on
             // while either one copies. Turning it off clears both. Otherwise
             // captures keep reaching the clipboard while the switch shows off.
-            Toggle(text.autoCopyToggle, isOn: Binding {
+            Toggle("Copy to the clipboard automatically", isOn: Binding {
                 copies || action.copiesToClipboard
             } set: { isOn in
                 copies = isOn
@@ -152,16 +152,16 @@ struct ScreenshotCaptureSettings: View {
             Caption(text.addToShelfCaption)
             SaveFolderRow(text.folderLabel, choose: text.folderChoose, key: DefaultsKey.screenshotSaveFolder)
             VStack(alignment: .leading, spacing: 4) {
-                nameField(text.subfolderLabel, $subfolder, example: subfolder.isEmpty ? nil
+                nameField("Subfolder pattern", $subfolder, example: subfolder.isEmpty ? nil
                           : ScreenshotSupport.expandSaveSubfolder(subfolder, date: Date()))
                 Caption(text.subfolderCaption)
             }
             VStack(alignment: .leading, spacing: 4) {
-                nameField(text.fileNamePatternLabel, $namePattern, example: fileNameExample)
+                nameField("File name", $namePattern, example: fileNameExample)
                 Caption(text.fileNamePatternCaption)
                 if ScreenshotSupport.fileNamePatternUsesNumber(namePattern) { fileNumberRow }
             }
-            SettingsToggle(text.downscaleToggle, DefaultsKey.screenshotDownscale, caption: text.downscaleCaption)
+            SettingsToggle("Save at 1x size", DefaultsKey.screenshotDownscale, caption: text.downscaleCaption)
         }
     }
 
@@ -181,7 +181,7 @@ struct ScreenshotCaptureSettings: View {
             NumberField($numberStart, in: 0...999_999, width: 70)
                 .accessibilityLabel(text.fileNumberStartLabel)
             Stepper(text.fileNumberStartLabel, value: $numberStart, in: 0...999_999).labelsHidden()
-            Button(text.fileNumberResetButton) { nextNumber = numberStart }
+            Button("Reset") { nextNumber = numberStart }
             Spacer()
             Text(String(format: text.fileNumberNextFormat, nextNumber)).foregroundStyle(.secondary).lineLimit(1)
         }
@@ -205,10 +205,10 @@ struct ScreenshotDefaultActionPicker: View {
     @Binding var selection: String
 
     var body: some View {
-        ChoicePicker(strings.defaultActionLabel, $selection, [
-            (strings.defaultActionNone, ScreenshotDefaultAction.none.rawValue),
+        ChoicePicker("Default action", $selection, [
+            ("Ask each time", ScreenshotDefaultAction.none.rawValue),
             (strings.saveButton, ScreenshotDefaultAction.save.rawValue),
-            (strings.defaultActionSaveAndCopy, ScreenshotDefaultAction.saveAndCopy.rawValue),
+            ("Save & Copy", ScreenshotDefaultAction.saveAndCopy.rawValue),
             (strings.copyButton, ScreenshotDefaultAction.copy.rawValue),
             (strings.editButton, ScreenshotDefaultAction.edit.rawValue),
         ])

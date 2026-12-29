@@ -17,16 +17,16 @@ struct LauncherSettingsSections: View {
         AIModelSettings().settingsFormSectionAnchor(.aiModel) // Bento: built-in-ai
 
         Section {
-            Picker(text.settingsSearchEngine, selection: $searchEngine) {
+            Picker("Web search", selection: $searchEngine) {
                 ForEach(LauncherSearchEngine.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            Toggle(text.settingsRememberQuery, isOn: $rememberQuery)
+            Toggle("Reopen with the last search", isOn: $rememberQuery)
             Text(text.settingsCurrencyNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } header: {
-            Text(text.settingsSection)
+            Text("Launcher")
         }
 
         Section {
@@ -67,7 +67,7 @@ struct LauncherSettingsSections: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } header: {
-            Text(text.settingsScriptFolders)
+            Text("Script command folders")
         }
 
         Section {
@@ -89,7 +89,7 @@ struct LauncherSettingsSections: View {
             }
             .controlSize(.small)
         } header: {
-            Text(text.settingsBrowsers)
+            Text("Browsers")
         }
     }
 

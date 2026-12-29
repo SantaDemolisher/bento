@@ -48,13 +48,13 @@ struct TextSnippetsSettings: View {
                 Section { SecureInputRow() }
             }
             Section {
-                if snippets.isEmpty { Caption(text.emptyList) }
+                if snippets.isEmpty { Caption("No snippets yet. Add the first one.") }
                 ForEach(TextSnippetSupport.sortedForDisplay(snippets), content: row)
                 Button { editing = TextSnippet() } label: { Label(text.addButton, systemImage: "plus") }
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.variablesHint)
-                    Text(text.variablesCaption)
+                    Text("They become the date, the time and the copied text at the moment of expansion.")
                     Text(text.variablesFormatCaption)
                 }
                 .captionStyle()
@@ -83,7 +83,7 @@ struct TextSnippetsSettings: View {
             // so the row cannot call a name usable that an expansion would
             // substitute away from.
             if TextSnippetSupport.resolvedSoundName(stored: soundName) != soundName {
-                Text(text.soundUnavailable).tag(soundName)
+                Text("Sound unavailable").tag(soundName)
             }
         }
         .onChange(of: soundName) { _, _ in
@@ -207,17 +207,17 @@ private struct SnippetEditor: View {
     var body: some View {
         let triggerTooShort = trigger.count < 2
         VStack(alignment: .leading, spacing: 14) {
-            Text(isNew ? text.newTitle : text.editTitle).font(.headline)
+            Text(isNew ? "New snippet" : "Edit snippet").font(.headline)
             Form {
                 TextField(text.nameLabel, text: $snippet.name, prompt: Text(text.namePlaceholder))
-                TextField(text.triggerLabel, text: $snippet.trigger, prompt: Text(text.triggerPlaceholder))
+                TextField(text.triggerLabel, text: $snippet.trigger, prompt: Text(";email"))
                     .font(.body.monospaced())
-                ChoicePicker(text.expansionLabel, $snippet.expansion, [
+                ChoicePicker("Expand", $snippet.expansion, [
                     (text.expansionDelimiter, .afterDelimiter), (text.expansionImmediate, .immediate),
                 ])
-                Toggle(text.ignoreCaseLabel, isOn: $snippet.ignoresCase)
+                Toggle("Ignore capitalization", isOn: $snippet.ignoresCase)
                 HStack(spacing: 6) {
-                    TextField(text.folderLabel, text: $snippet.folder, prompt: Text(text.folderPlaceholder))
+                    TextField(text.folderLabel, text: $snippet.folder, prompt: Text("Work"))
                     let folders = TextSnippetSupport.folderSuggestions(others)
                     if !folders.isEmpty {
                         Menu {
@@ -229,7 +229,7 @@ private struct SnippetEditor: View {
                         .fixedSize()
                     }
                 }
-                Toggle(text.showInLibraryLabel, isOn: $snippet.showsInLibrary)
+                Toggle("Show in the quick menu", isOn: $snippet.showsInLibrary)
                 replacementField
             }
             .formStyle(.columns)
@@ -263,13 +263,13 @@ private struct SnippetEditor: View {
     private var replacementField: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(text.replacementLabel)
+                Text("Text")
                 Spacer()
                 Button {
                     dateBuilderInitial = detectedTokenAtCursor
                     showingDateBuilder = true
                 } label: {
-                    Label(detectedTokenAtCursor == nil ? text.dateTimeInsertButton : text.dateTimeEditButton,
+                    Label(detectedTokenAtCursor == nil ? "Insert date/time" : "Edit date/time",
                           systemImage: "calendar.badge.plus")
                 }
                 .popover(isPresented: $showingDateBuilder) {

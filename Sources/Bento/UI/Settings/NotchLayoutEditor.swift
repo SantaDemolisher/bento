@@ -371,7 +371,7 @@ struct NotchActionChooser: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !title.isEmpty { Text(title).font(.headline) }
-            TextField(editor.findAction, text: $query).textFieldStyle(.roundedBorder).focused($searching)
+            TextField("Find an action", text: $query).textFieldStyle(.roundedBorder).focused($searching)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if !NotchQuickAction.optionalActions.contains(where: { matchesQuery($0) }) {
@@ -414,10 +414,9 @@ struct NotchActionChooser: View {
 
 extension NotchQuickAccessSide {
     var title: String {
-        let text = FeatureStrings.notch
         switch self {
-        case .left: return text.quickAccessLeft
-        case .right: return text.quickAccessRight
+        case .left: return "Left"
+        case .right: return "Right"
         case .bottom: return FeatureStrings.notchEditor.bottom
         }
     }

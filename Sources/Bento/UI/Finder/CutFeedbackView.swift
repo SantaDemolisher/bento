@@ -41,7 +41,7 @@ struct CutFeedbackView: View {
                 Image(systemName: "scissors")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.orange)
-                Text(L10n.s.cutReadyTitle)
+                Text("Cut")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text("\(service.marked.count)")
@@ -84,7 +84,7 @@ struct CutFeedbackView: View {
 
             HStack(spacing: 6) {
                 ShortcutCaps(keys: ["⌘", "V"])
-                Text(L10n.s.cutReadyHint)
+                Text("in the destination folder to move")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -100,7 +100,7 @@ struct CutFeedbackView: View {
                 Image(systemName: "arrow.forward.circle")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.blue)
-                Text(L10n.s.cutMovingTitle)
+                Text("Moving…")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if progress.total > 1 {
@@ -134,13 +134,13 @@ struct CutFeedbackView: View {
                 .font(.system(size: 20))
                 .foregroundStyle(result.failed == 0 ? .green : .orange)
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.s.cutDoneTitle)
+                Text("Moved!")
                     .font(.system(size: 13, weight: .semibold))
                 Text(movedText(result.moved))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 if result.failed > 0 {
-                    Text(L10n.s.cutSomeFailed)
+                    Text("Some items couldn’t be moved")
                         .font(.system(size: 11))
                         .foregroundStyle(.orange)
                 }
@@ -150,6 +150,6 @@ struct CutFeedbackView: View {
     }
 
     private func movedText(_ count: Int) -> String {
-        count == 1 ? L10n.s.cutMovedSingular : String(format: L10n.s.cutMovedPluralFormat, count)
+        count == 1 ? "1 item moved" : String(format: L10n.s.cutMovedPluralFormat, count)
     }
 }

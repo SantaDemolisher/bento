@@ -15,10 +15,10 @@ struct SystemShortcutTakeOverOffer: View {
                 .font(.caption)
             HStack {
                 Spacer()
-                Button(L10n.s.shortcutTakeOverDismiss, action: onDismiss)
-                Button(L10n.s.shortcutTakeOverAction, action: onAccept)
+                Button("Don’t take over", action: onDismiss)
+                Button("Take over while Bento runs", action: onAccept)
             }
-            Text(L10n.s.shortcutTakeOverCaption)
+            Text("macOS gets the key back whenever Bento is not running or this feature is off.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

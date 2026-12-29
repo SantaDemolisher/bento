@@ -8,5 +8,4 @@ struct MouseClickDebounceStrings {
     let caption = "Ignores rapid extra clicks from worn mouse buttons without slowing normal clicks."
     let moreOptions = "More options"
     let windowLabel = "Filter window"
-    let windowCaption = "A repeated click inside this interval is treated as an accidental duplicate."
 }

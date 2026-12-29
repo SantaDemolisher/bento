@@ -125,7 +125,7 @@ struct EventAlertMenuItem: View {
 
     var body: some View {
         if let marked = service.mark(of: event, now: now) {
-            Button(marked ? EventAlertStrings.current.unmark : EventAlertStrings.current.mark) {
+            Button(marked ? "Don’t Alert Me Full Screen" : EventAlertStrings.current.mark) {
                 service.setMarked(!marked, event)
             }
         }

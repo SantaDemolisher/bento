@@ -1031,20 +1031,6 @@ enum UtilitiesFeatureTests {
                 && allColors.allSatisfy { $0.id == $0.rawValue },
                "twelve distinct radial menu accent colors")
         let enStrings = FeatureStrings.radialMenu
-        suite.expect(RadialMenuColor.accent.title(enStrings) == "Accent"
-                && RadialMenuColor.blue.title(enStrings) == "Blue"
-                && RadialMenuColor.purple.title(enStrings) == "Purple"
-                && RadialMenuColor.pink.title(enStrings) == "Pink"
-                && RadialMenuColor.red.title(enStrings) == "Red"
-                && RadialMenuColor.orange.title(enStrings) == "Orange"
-                && RadialMenuColor.yellow.title(enStrings) == "Yellow"
-                && RadialMenuColor.green.title(enStrings) == "Green"
-                && RadialMenuColor.mint.title(enStrings) == "Mint"
-                && RadialMenuColor.cyan.title(enStrings) == "Cyan"
-                && RadialMenuColor.indigo.title(enStrings) == "Indigo"
-                && RadialMenuColor.graphite.title(enStrings) == "Graphite",
-               "radial menu color titles localize properly")
-
         let allPresets = RadialMenuProfilePreset.allCases
         suite.expect(allPresets.count == 6
                 && Set(allPresets.map(\.rawValue)).count == 6

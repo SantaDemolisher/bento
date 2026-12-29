@@ -103,7 +103,7 @@ struct AppUpdatesListView: View {
     }
 
     private var lastCheckLine: String {
-        guard let last = updates.lastCheck else { return text.neverChecked }
+        guard let last = updates.lastCheck else { return "Not checked yet" }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         // Named style reads "now", not "in 0 seconds".
@@ -119,7 +119,7 @@ struct AppUpdatesListView: View {
         VStack(alignment: .leading, spacing: 6) {
             if updates.hasCheckedThisSession, !updates.isChecking {
                 Label(coveragePartial ? text.partialUpToDate
-                      : (updates.rules.isEmpty ? text.upToDate : text.noVisibleUpdates),
+                      : (updates.rules.isEmpty ? text.upToDate : "No updates outside your rules"),
                       systemImage: coveragePartial || !updates.rules.isEmpty
                           ? "info.circle" : "checkmark.circle.fill")
                     .font(.system(size: compact ? 11 : 12, weight: .medium))
@@ -131,7 +131,7 @@ struct AppUpdatesListView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if updates.hasCheckedThisSession, !updates.packageManagerAvailable {
-                Text(text.packageMissing)
+                Text("Homebrew is not installed, so apps cannot be updated from here yet.")
                     .font(.system(size: compact ? 9.5 : 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -153,12 +153,12 @@ struct AppUpdatesListView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .help(updates.uncheckedAppNames.joined(separator: ", "))
             }
-            Text(text.onlineUnavailable)
+            Text("The online check could not be completed. Other results are still shown.")
                 .font(.system(size: compact ? 9.5 : 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if storeCoverageIncomplete {
-                Button(text.openAppStore) { updates.openAppStoreUpdates() }
+                Button("Open the App Store") { updates.openAppStoreUpdates() }
                     .buttonStyle(.link)
                     .font(.system(size: compact ? 10 : 11))
             }
@@ -187,7 +187,7 @@ struct AppUpdatesListView: View {
     // MARK: - Rules
 
     private var rulesSection: some View {
-        DisclosureGroup(text.rulesTitle) {
+        DisclosureGroup("Update exceptions") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
                     Text(text.rulesHint)
@@ -245,7 +245,7 @@ struct AppUpdatesListView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(rule.name).fontWeight(.medium).lineLimit(1)
                         Text(rule.version.map { String(format: text.skippedVersionFormat, $0) }
-                             ?? text.excludedApp)
+                             ?? "Not checked until this rule is removed")
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -402,9 +402,9 @@ struct AppUpdatesListView: View {
 
     private func sourceBadge(for item: AppUpdatesSupport.Item) -> String {
         switch item.source {
-        case .packageManager: return text.homebrewBadge
+        case .packageManager: return "Homebrew"
         case .appStore: return text.appStoreBadge
-        case .onlineCatalog: return text.onlineBadge
+        case .onlineCatalog: return "Online"
         }
     }
 
@@ -419,8 +419,8 @@ struct AppUpdatesListView: View {
     private func actionHint(for item: AppUpdatesSupport.Item) -> String {
         switch item.source {
         case .packageManager: return text.updateOne
-        case .appStore: return text.storeHint
-        case .onlineCatalog: return text.openAppHint
+        case .appStore: return "Opens the App Store, where this update is installed"
+        case .onlineCatalog: return "Opens the app so its own updater can finish"
         }
     }
 

@@ -116,8 +116,8 @@ struct HomebrewBadge: View {
         let (text, tint): (String, Color) =
             if let active = HomebrewManager.shared.activeStatus(for: package) { (active.action.running, .accentColor) }
             else if package.update != nil { (s.homebrewUpdateAvailableBadge, .orange) }
-            else if package.isInstalled { (s.homebrewInstalledBadge, .green) }
-            else { (s.homebrewNotInstalledBadge, .secondary) }
+            else if package.isInstalled { ("Installed", .green) }
+            else { ("Not installed", .secondary) }
         self.init(text, tint: tint, size: size, padding: padding)
     }
 }

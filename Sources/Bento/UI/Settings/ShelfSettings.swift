@@ -23,13 +23,13 @@ struct ShelfSettings: View {
                 // Adding the Finder selection asks to control Finder, so the
                 // promise only holds while that option is off.
                 if !(shortcutEnabled && shortcutAddsFinderSelection) {
-                    Label(s.shelfNoPermission, systemImage: "checkmark.shield").captionStyle()
+                    Label("Requires no permissions.", systemImage: "checkmark.shield").captionStyle()
                 }
             }
-            Section(s.shelfHowTitle) {
-                HowToRow("1", s.shelfStep1)
-                HowToRow("2", s.shelfStep2)
-                HowToRow("3", s.shelfStep3)
+            Section("How to use") {
+                HowToRow("1", "Open it with the shortcut, or by shaking the mouse during a drag.")
+                HowToRow("2", "Drop files, images, links or text onto it to hold them.")
+                HowToRow("3", "Drag each item back out to any app when you need it.")
             }
             if enabled { options }
         }
@@ -53,7 +53,7 @@ struct ShelfSettings: View {
             }
         }
         Section {
-            ShortcutToggle(s.shelfShortcutToggle, DefaultsKey.shelfShortcutEnabled, role: .shelf,
+            ShortcutToggle("Shelf shortcut", DefaultsKey.shelfShortcutEnabled, role: .shelf,
                            failed: shelf.hotkeyRegistrationFailed, sync: shelf.syncHotkey)
             if shortcutEnabled {
                 VStack(alignment: .leading, spacing: 3) {
@@ -71,17 +71,17 @@ struct ShelfSettings: View {
             if dropZone {
                 VStack(alignment: .leading, spacing: 3) {
                     ChoicePicker(s.shelfDockPlacement, $dockPlacement,
-                                 [(s.shelfDockMenuBar, .menuBar), (s.shelfDockTopCenter, .topCenter)])
+                                 [("Below the menu bar icon", .menuBar), ("Top center of the screen", .topCenter)])
                         .disabled(islandOn)
                         .onChange(of: dockPlacement) { _, _ in shelf.syncDockedShelf() }
-                    if islandOn { Caption(s.shelfDockIslandNote) }
+                    if islandOn { Caption("The Dynamic Island keeps the top center while it is on.") }
                 }
             }
             SettingsToggle(s.shelfEdgeToggle, DefaultsKey.shelfEdgeDragEnabled, caption: s.shelfEdgeCaption,
                            together: true, changed: shelf.syncDragMonitor)
             Button { shelf.summon() } label: { Label(s.shelfOpenNow, systemImage: "tray.and.arrow.down") }
         }
-        Section(s.shelfBehaviorTitle) {
+        Section("After use") {
             SettingsToggle(s.shelfCloseAfterDrop, DefaultsKey.shelfCloseAfterDrop,
                            caption: s.shelfCloseAfterDropCaption, together: true)
             SettingsToggle(s.shelfRemoveAfterDrop, DefaultsKey.shelfRemoveAfterDrop,
@@ -89,9 +89,9 @@ struct ShelfSettings: View {
             SettingsToggle(s.shelfClearOnClose, DefaultsKey.shelfClearOnClose,
                            caption: s.shelfClearOnCloseCaption, together: true)
         }
-        Section(s.shelfExclusionsTitle) {
+        Section("Automatic exceptions") {
             if shelf.automaticExclusions.isEmpty {
-                Text(s.shelfExclusionsEmpty).font(.callout).foregroundStyle(.secondary)
+                Text("No apps added.").font(.callout).foregroundStyle(.secondary)
             }
             AppRows(bundleIDs: InstalledApps.sortedByName(Array(shelf.automaticExclusions)), iconSize: 20,
                     removeLabel: s.actionRemove, onRemove: shelf.removeAutomaticExclusion)

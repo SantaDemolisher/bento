@@ -46,10 +46,10 @@ struct WindowLayoutSettings: View {
             // when it is the only one of the two still switched on in the hub.
             if hasMaximizer { maximizerSection }
             if hasLayout || hasMaximizer {
-                let stageManager = FeatureStrings.windowStageManager
                 Section {
-                    SettingsToggle(stageManager.title, DefaultsKey.windowReserveStageManagerSpace,
-                                   caption: stageManager.caption)
+                    SettingsToggle(text.reserveStageManager, DefaultsKey.windowReserveStageManagerSpace,
+                                   caption: "Keep recent apps visible when maximizing or arranging windows, while Stage Manager and "
+                                    + "Show recent apps are on.")
                 }
             }
             if hasLayout {
@@ -63,10 +63,10 @@ struct WindowLayoutSettings: View {
                 }
                 // The gaps take effect on the next placement, since the engine
                 // reads them per apply, so the pickers need no service sync.
-                Section(text.gapsSection) {
+                Section("Gaps") {
                     ChoicePicker(text.windowGap, $windowGap, gapChoices).pickerStyle(.menu)
                     ChoicePicker(text.screenGap, $screenGap, gapChoices).pickerStyle(.menu)
-                    Caption(text.gapsCaption)
+                    Caption("Space between snapped windows, and between windows and the screen edge.")
                 }
                 shortcutsSection
                 pointerSection
@@ -92,7 +92,7 @@ struct WindowLayoutSettings: View {
         Section {
             SettingsToggle(s.windowMaximizeName, DefaultsKey.windowMaximizeEnabled, caption: s.windowMaximizeCaption,
                            changed: maximizer.syncWithPreferences)
-            if maximizeEnabled, maximizer.isRunning { ActiveNowLabel(s.windowMaximizeActiveNow) }
+            if maximizeEnabled, maximizer.isRunning { ActiveNowLabel("Green button override active") }
             StoredAppList(FeatureStrings.windowMaximizerExclusions,
                           key: DefaultsKey.windowMaximizeExcludedApps)
         }
@@ -100,8 +100,7 @@ struct WindowLayoutSettings: View {
     }
 
     private var gestureSection: some View {
-        let restore = FeatureStrings.windowEdgeSnapRestore
-        return Section(text.gestureSection) {
+        Section(text.gestureSection) {
             SettingsToggle(text.edgeSnapEnable, DefaultsKey.windowEdgeSnapEnabled, caption: text.edgeSnapCaption,
                            changed: service.syncWithPreferences)
             WindowEdgeSnapZonePicker(disabledZonesStorage: $edgeSnapDisabledZones,
@@ -110,8 +109,9 @@ struct WindowLayoutSettings: View {
                 .disabled(!edgeSnapEnabled)
                 .opacity(edgeSnapEnabled ? 1 : 0.45)
                 .onChange(of: edgeSnapDisabledZones) { _, _ in service.syncWithPreferences() }
-            SettingsToggle(restore.title, DefaultsKey.windowEdgeSnapRestoreOnDrag).disabled(!edgeSnapEnabled)
-            Caption(restore.caption)
+            SettingsToggle(text.restoreOnDrag, DefaultsKey.windowEdgeSnapRestoreOnDrag).disabled(!edgeSnapEnabled)
+            Caption("Drag a snapped window out of its place and it returns to the size it had before snapping, with the "
+                + "pointer kept at the same spot on its title bar. Apps listed under Ignore apps are skipped.")
             if systemTilingEnabled {
                 Label(text.edgeSnapSystemConflict, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                 if edgeSnapEnabled { Caption(text.edgeSnapWaitingForSystem) }
@@ -128,29 +128,30 @@ struct WindowLayoutSettings: View {
                 WindowGestureHints(modifierStorage: gestureModifiers, moveText: text.gestureMove,
                                    resizeText: text.gestureResize)
                 Caption(text.gestureResizeHint)
-                SettingsToggle(text.gestureRaiseWindow, DefaultsKey.windowGestureRaiseWindow)
+                SettingsToggle("Bring the dragged window to front", DefaultsKey.windowGestureRaiseWindow)
             }
         }
     }
 
     private var gapChoices: [(label: String, value: Int)] {
-        let names = [8: text.gapTiny, 16: text.gapSmall, 32: text.gapMedium, 64: text.gapLarge,
-                     128: text.gapExtraLarge]
+        let names = [8: "Tiny", 16: "Small", 32: "Medium", 64: "Large",
+                     128: "Extra large"]
         return WindowLayoutGaps.presets.map { gap in
-            (gap == 0 ? text.gapNone : names[gap].map { "\($0) (\(gap) px)" } ?? "\(gap) px", gap)
+            (gap == 0 ? "None" : names[gap].map { "\($0) (\(gap) px)" } ?? "\(gap) px", gap)
         }
     }
 
     // MARK: - Shortcuts
 
     private var shortcutsSection: some View {
-        let directional = FeatureStrings.windowDirectional
         let trigger = WindowDirectionalTrigger(storageValue: directionalShortcut) ?? .key(.windowDirectionalDefault)
         return Section(text.shortcuts) {
             SettingsToggle(text.shortcuts, DefaultsKey.windowLayoutShortcutsEnabled, caption: text.shortcutsCaption,
                            changed: service.syncWithPreferences)
             if !service.failedShortcutActions.isEmpty { ShortcutUnavailable() }
-            SettingsToggle(directional.title, DefaultsKey.windowDirectionalEnabled, caption: directional.caption,
+            SettingsToggle(text.directional, DefaultsKey.windowDirectionalEnabled,
+                           caption: "Hold the shortcut, move the pointer toward an edge or corner, then release to "
+                               + "place the active window.",
                            changed: service.syncWithPreferences)
             if directionalEnabled {
                 ShortcutRecorderButton(shortcut: trigger.key ?? .windowDirectionalDefault,
@@ -188,11 +189,11 @@ struct WindowLayoutSettings: View {
     /// The pointer moves without Accessibility, so this sits outside the
     /// window shortcuts toggle and works before that grant.
     private var pointerSection: some View {
-        let pointer = FeatureStrings.pointerDisplay
-        return Section {
+        Section {
             // Also syncs the pointer key, and starts or stops watching app
             // switches for Ignore apps.
-            SettingsToggle(pointer.title, DefaultsKey.pointerDisplayEnabled, caption: pointer.caption,
+            SettingsToggle(text.pointerToNextDisplay, DefaultsKey.pointerDisplayEnabled,
+                           caption: "Puts the pointer in the center of the next display.",
                            changed: service.syncWithPreferences)
             ShortcutPreferenceRow(role: .pointerNextDisplay, isEnabled: pointerDisplayEnabled,
                                   additionalConflict: service.shortcutConflictTitle,
@@ -206,7 +207,7 @@ struct WindowLayoutSettings: View {
     @ViewBuilder
     private var placementSections: some View {
         ForEach(WindowEdgeSnapPlacementGroup.allCases, id: \.self) { group in
-            Section(group.title(text)) {
+            Section(group.title) {
                 if group == .other {
                     actionRow(.maximize)
                     actionRow(.marginMaximize)
@@ -239,7 +240,7 @@ struct WindowLayoutSettings: View {
     private var marginSlider: some View {
         let percent = $marginPercent.sanitized(WindowLayoutMargin.sanitizedPercent)
         return HStack(spacing: 12) {
-            Slider(value: percent, in: WindowLayoutMargin.percentRange, step: 1) { Text(text.marginPerEdge) }
+            Slider(value: percent, in: WindowLayoutMargin.percentRange, step: 1) { Text("Margin per edge") }
             Text(percent.wrappedValue / 100, format: .percent.precision(.fractionLength(0)))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)

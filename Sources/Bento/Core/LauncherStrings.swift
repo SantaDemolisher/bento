@@ -6,28 +6,14 @@ import Foundation
 /// The launcher's new words.
 struct LauncherFeatureStrings {
     // Sources
-    let sourceBrowserTabs = "Browser Tabs"
-    let sourceBookmarks = "Bookmarks"
-    let sourceHistory = "Browser History"
     let sourceContacts = "Contacts"
-    let sourceCalendar = "Calendar"
-    let sourceRecentDocuments = "Recent Documents"
-    let sourceScriptCommands = "Script Commands"
     let sourceAI = "AI"
-    let sourceScreenHistory = "Screen History"
-    let sourceRecentSearches = "Recent Searches"
-    let clearRecentSearches = "Clear Recent Searches"
 
     // Row captions
     let tabCaptionFormat = "Open tab · %@"
     let bookmarkCaptionFormat = "Bookmark · %@"
     let historyCaptionFormat = "History · %@"
-    let contactCaption = "Contact"
-    let recentCaption = "Recent document"
-    let scriptChanged = "Script command changed. Reopen the launcher."
-    let scriptCaption = "Script command"
     let allowTabsFormat = "Allow Bento to Search %@ Tabs"
-    let allowTabsCaption = "Asks macOS once for Automation access"
 
     // Fallbacks
     let fallbackHeadingFormat = "Use “%@” with…"
@@ -38,7 +24,6 @@ struct LauncherFeatureStrings {
     // AI
     let askAITitle = "Ask AI"
     let aiChatPlaceholder = "Ask a follow-up…"
-    let aiThinking = "Thinking…"
     let aiStopped = "Stopped"
     let aiNoModel = "Ollama has no local model yet. Run `ollama pull llama3.2` in Terminal, or choose another AI model in Bento’s settings."
     let aiOllamaUnreachable = "Ollama isn’t running on this Mac. Install or start it, or choose another AI model in Bento’s settings."
@@ -53,7 +38,6 @@ struct LauncherFeatureStrings {
     let aiContextClipboard = "on the clipboard"
     let aiNoText = "Select some text or copy it first."
     let aiHiddenClipboard = "The clipboard looks like it holds a password or key. Select the text to use it."
-    let aiYou = "You"
     // Bento: built-in-ai
     let aiNoAnswer = "The model returned nothing. Try again or use another model."
     let aiRetryFormat = "Try Again with %@"
@@ -61,25 +45,18 @@ struct LauncherFeatureStrings {
     let aiOpenAppleSettings = "Open Apple Intelligence Settings…"
 
     // Pages
-    let pageBack = "Back"
     let pageLoading = "Loading…"
     let pageEmpty = "Nothing here"
     let actionCopy = "Copy"
     let actionPaste = "Paste"
     let actionOpen = "Open"
-    let actionCopyURL = "Copy URL"
-    let actionQuickLook = "Quick Look"
     let primaryRun = "Run"
     let primaryOpen = "Open"
-    let primarySwitch = "Switch to Tab"
     let primaryCopy = "Copy"
-    let primarySend = "Send"
-    let primarySubmit = "Run"
     let formStepFormat = "%d of %d"
 
     // Answers
     let currencyCaption = "Currency · rates from the European Central Bank"
-    let currencyStale = "Currency · offline rates"
     let currencyRetry = "Rates unavailable. Press Return to retry."
     let timeZoneCaptionFormat = "%@ · %@"
 
@@ -87,16 +64,12 @@ struct LauncherFeatureStrings {
     let restartFinder = "Restart Finder"
     let restartDock = "Restart Dock"
     let mySchedule = "My Schedule"
-    let myScheduleEmpty = "Nothing on your calendar today or tomorrow"
     let calendarNeedsAccess = "Calendar access is off. Allow it in System Settings › Privacy & Security › Calendars."
-    let searchScreenHistory = "Search Screen History"
-    let screenHistoryUnavailable = "Screen history (screenpipe) is not running on localhost:3030."
     let startTimerFormat = "Start a %@ Timer"
     let timerCaption = "Timer"
     let systemCaption = "System"
 
     // Settings
-    let settingsSection = "Launcher"
     let settingsAIProvider = "AI model"
     let settingsAIAutomaticNote = "Uses Apple Intelligence, or Ollama where that isn’t available. Your text stays on this Mac."
     let settingsAILocalNote = "Your text stays on this Mac."
@@ -110,12 +83,8 @@ struct LauncherFeatureStrings {
     let settingsAPIKey = "Anthropic API key"
     let settingsAPIKeySaved = "Saved in your Keychain"
     let settingsAPIKeyRemove = "Remove Key"
-    let settingsScriptFolders = "Script command folders"
     let settingsScriptFoldersNote = "Raycast-compatible script commands (@raycast.title, mode, arguments) in these folders show up in the launcher."
     let settingsAddFolder = "Add Folder…"
-    let settingsSearchEngine = "Web search"
-    let settingsRememberQuery = "Reopen with the last search"
-    let settingsBrowsers = "Browsers"
     let settingsBrowsersNote = "Bookmarks and history are read from the browsers’ own files on this Mac. Open tabs need Automation access per browser; Safari also needs Full Disk Access."
     let settingsCurrencyNote = "Currency rates are fetched from frankfurter.app at most twice a day, only after you type a conversion."
 }

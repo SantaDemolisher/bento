@@ -19,7 +19,7 @@ struct KeyboardDebounceSettings: View {
                     debounce.syncWithPreferences()
                     if enabled { Permissions.shared.guideToAccessibility() }
                 }
-                if enabled, debounce.isRunning { ActiveNowLabel(s.keyDebounceActiveNow) }
+                if enabled, debounce.isRunning { ActiveNowLabel("Filter active") }
                 stepper($globalWindow) {
                     HStack {
                         Text(s.keyDebounceGlobalWindow)
@@ -29,8 +29,8 @@ struct KeyboardDebounceSettings: View {
                 }
                 .disabled(!enabled)
             }
-            Section(s.keyDebouncePerKeySection) {
-                Caption(s.keyDebouncePerKeyCaption)
+            Section("Specific keys") {
+                Caption("Per-key values override the global window. Use 0 ms to stop filtering a key.")
                 HStack(spacing: 8) {
                     Picker(s.keyDebounceKeyLabel, selection: $selectedKeyCode) {
                         Text(s.keyDebounceKeyLabel).tag(Int64?.none)
@@ -38,13 +38,13 @@ struct KeyboardDebounceSettings: View {
                     }
                     .frame(minWidth: 160)
                     stepper($selectedWindow) { Text("\(selectedWindow) ms").monospacedDigit() }
-                    Button(s.keyDebounceAddKey) {
+                    Button("Add key") {
                         if let selectedKeyCode { setWindow(selectedWindow, for: selectedKeyCode) }
                     }
                     .disabled(!enabled || selectedKeyCode == nil)
                 }
                 if keyWindows.isEmpty {
-                    Text(s.keyDebounceNoOverrides).captionStyle(.tertiary)
+                    Text("No specific keys configured.").captionStyle(.tertiary)
                 }
                 ForEach(keyWindows.sorted { label($0.key) < label($1.key) }, id: \.key) { keyCode, window in
                     HStack(spacing: 8) {
@@ -56,7 +56,7 @@ struct KeyboardDebounceSettings: View {
                         }
                         Button { setWindow(nil, for: keyCode) } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
-                            .help(s.keyDebounceRemoveKey)
+                            .help("Remove key")
                     }
                 }
             }

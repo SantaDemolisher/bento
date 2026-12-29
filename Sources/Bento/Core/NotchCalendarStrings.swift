@@ -19,21 +19,14 @@ struct NotchCalendarStrings {
     let week = "Next 7 days"
     let today = "Today"
     let requestFailed = "Could not request calendar access. Please try again."
-    let previousMonth = "Previous month"
-    let nextMonth = "Next month"
-    let previousWeek = "Previous week"
     let nextWeek = "Next week"
     /// The month grid, offered from the week strip of a short island.
     let month = "Month"
-    let emptyDay = "No appointments on this day"
     let hasEvents = "Has appointments"
     let countdown = "Event countdown"
     let countdownHint = "Show every timed event in the closed island before it starts. To count down to only some, turn this off and right-click them on the island’s Calendar page. Titles may appear in screen captures."
     /// How long before a start the countdown appears, chosen events included.
     let countdownLead = "Time before event"
-    /// An event's menu in the island, to count down to that event alone.
-    let addCountdown = "Add Countdown"
-    let removeCountdown = "Remove Countdown"
     /// Counts the event under way down to its end.
     let timeLeft = "Time left in current event"
     let timeLeftHint = "Show a timed event in progress in the closed island during the hour before it ends. Its title may appear in screen captures."

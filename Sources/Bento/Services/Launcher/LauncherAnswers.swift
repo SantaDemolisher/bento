@@ -56,7 +56,7 @@ enum LauncherAnswers {
             let source = format(query.amount, code: query.from)
             var row = CommandBarEntry(
                 id: "math.currency.\(target)", title: formatted,
-                subtitle: "\(source) · \(rates.isFresh ? text.currencyCaption : text.currencyStale)",
+                subtitle: "\(source) · \(rates.isFresh ? text.currencyCaption : "Currency · offline rates")",
                 icon: .symbol("dollarsign.arrow.circlepath"),
                 isAnswer: true, countsUsage: false,
                 run: { _ in LauncherActions.copyText(plain(value, code: target)) })

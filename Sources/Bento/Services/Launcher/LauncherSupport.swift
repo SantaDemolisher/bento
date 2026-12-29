@@ -51,16 +51,16 @@ enum LauncherSources {
     static func title(_ source: CommandBarSource) -> String {
         let text = FeatureStrings.launcher
         switch source {
-        case .browserTabs: return text.sourceBrowserTabs
-        case .bookmarks: return text.sourceBookmarks
-        case .history: return text.sourceHistory
+        case .browserTabs: return "Browser Tabs"
+        case .bookmarks: return "Bookmarks"
+        case .history: return "Browser History"
         case .contacts: return text.sourceContacts
-        case .calendar: return text.sourceCalendar
-        case .recentDocuments: return text.sourceRecentDocuments
-        case .scriptCommands: return text.sourceScriptCommands
+        case .calendar: return "Calendar"
+        case .recentDocuments: return "Recent Documents"
+        case .scriptCommands: return "Script Commands"
         case .ai: return text.sourceAI
-        case .screenHistory: return text.sourceScreenHistory
-        case .recentSearches: return text.sourceRecentSearches
+        case .screenHistory: return "Screen History"
+        case .recentSearches: return "Recent Searches"
         default: return source.rawValue
         }
     }

@@ -67,15 +67,15 @@ enum MetricDetailKind: String, Equatable, Identifiable {
         }
     }
 
-    func title(_ s: Strings) -> String {
+    var title: String {
         switch self {
-        case .cpu: return s.cpuLabel
-        case .gpu: return s.gpuLabel
-        case .memory: return s.memorySection
-        case .network: return s.networkSection
-        case .disk: return s.diskSection
-        case .battery: return s.batteryLabel
-        case .power: return s.powerSection
+        case .cpu: return L10n.s.cpuLabel
+        case .gpu: return L10n.s.gpuLabel
+        case .memory: return L10n.s.memorySection
+        case .network: return L10n.s.networkSection
+        case .disk: return L10n.s.diskSection
+        case .battery: return L10n.s.batteryLabel
+        case .power: return L10n.s.powerSection
         case .fan: return FeatureStrings.fanControl.menuBarTitle
         case .connectedDevices: return FeatureStrings.connectedDevices.title
         }
@@ -393,13 +393,12 @@ struct MetricDetailView: View {
                     String(format: strings.rpmFormat, Int(rpm.rounded())))
             }
         case .connectedDevices:
-            let strings = FeatureStrings.connectedDevices
             guard !snapshot.connectedDevices.isEmpty else {
-                return [row(strings.noDevices, "")]
+                return [row("No external devices connected", "")]
             }
             return snapshot.connectedDevices.map { device in
                 row(id: device.id,
-                    device.name.isEmpty ? strings.unnamedDevice : device.name,
+                    device.name.isEmpty ? "USB Device" : device.name,
                     device.vendorName ?? "",
                     symbolName: "cable.connector")
             }

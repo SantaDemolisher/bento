@@ -10,8 +10,6 @@ struct CameraPreviewFeatureStrings {
     let panelCaption = "Check how you look before a call"
     let openButton = "Open preview"
     let cameraMenuLabel = "Camera"
-    let deniedMessage = "Camera access for Bento is turned off in System Settings."
-    let noCameraMessage = "No camera detected"
     let permName = "Camera"
     let permExplain = "Shows your camera only in the preview window, so you can check how you look before a call. Nothing is recorded or leaves your Mac."
 }

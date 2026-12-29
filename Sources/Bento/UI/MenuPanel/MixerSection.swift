@@ -661,12 +661,12 @@ struct MixerOptionsControls: View {
 
     private var headphoneDisconnectProtectionToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Toggle(L10n.s.mixerLowerOnHeadphonesDisconnect,
+            Toggle("Lower volume when headphones disconnect",
                    isOn: $lowerOnHeadphonesDisconnect)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
 
-            Text(L10n.s.mixerLowerOnHeadphonesDisconnectCaption)
+            Text("Adjusts output when wired or Bluetooth headphones disconnect.")
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -676,7 +676,7 @@ struct MixerOptionsControls: View {
                     Stepper(value: headphonesDisconnectVolumeBinding,
                             in: Defaults.minimumMixerHeadphonesDisconnectVolumePercent...100,
                             step: 5) {
-                        Text(L10n.s.mixerHeadphonesDisconnectVolume)
+                        Text("Volume after disconnect")
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .controlSize(.small)
@@ -704,7 +704,7 @@ struct MixerOptionsControls: View {
 
     private var preciseVolumeRollerToggle: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Toggle(L10n.s.preciseVolumeRollerEnable, isOn: $preciseVolumeRollerEnabled)
+            Toggle("Use finer volume steps", isOn: $preciseVolumeRollerEnabled)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
                 .onChange(of: preciseVolumeRollerEnabled) { _, enabled in
@@ -712,7 +712,7 @@ struct MixerOptionsControls: View {
                     PreciseVolumeRollerService.shared.syncWithPreferences()
                 }
 
-            Text(L10n.s.preciseVolumeRollerCaption)
+            Text("Turns volume wheels and keys into smaller system volume steps.")
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -726,7 +726,7 @@ struct MixerOptionsControls: View {
                 .buttonStyle(.link)
                 .font(.system(size: 10.5, weight: .medium))
             } else if preciseVolumeRoller.tapFailed {
-                MixerMessage(text: L10n.s.preciseVolumeRollerTapFailed,
+                MixerMessage(text: "Could not listen for volume keys.",
                              systemImage: "exclamationmark.triangle")
             }
         }
@@ -854,7 +854,7 @@ struct SoundOutputSwitcherControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Toggle(L10n.s.soundOutputSwitcherEnable, isOn: $enabled)
+            Toggle("Switch outputs with shortcut", isOn: $enabled)
                 .toggleStyle(.checkbox)
                 .font(.system(size: 11.5, weight: .medium))
                 .onChange(of: enabled) { _, isEnabled in
@@ -866,7 +866,7 @@ struct SoundOutputSwitcherControls: View {
                     outputSwitcher.syncWithPreferences()
                 }
 
-            Text(L10n.s.soundOutputSwitcherCaption)
+            Text("Choose outputs and use the shortcut to move to the next available one.")
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -881,12 +881,12 @@ struct SoundOutputSwitcherControls: View {
                     MixerMessage(text: L10n.s.shortcutUnavailable, systemImage: "keyboard.badge.ellipsis")
                 }
                 if outputSwitcher.lastSwitchFailed {
-                    MixerMessage(text: L10n.s.soundOutputSwitcherNoAvailableSelection,
+                    MixerMessage(text: "Select at least one available output.",
                                  systemImage: "speaker.badge.exclamationmark")
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.s.soundOutputSwitcherDevices)
+                    Text("Outputs in cycle")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
 

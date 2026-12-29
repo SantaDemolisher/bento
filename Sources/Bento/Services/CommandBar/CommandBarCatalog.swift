@@ -579,7 +579,7 @@ enum CommandBarCatalog {
             let awakeStrings = FeatureStrings.keepAwakeAutomation
             entries.append(CommandBarEntry(
                 id: "action.keepAwake.agents",
-                title: agentRule ? awakeStrings.agentsCommandOff : awakeStrings.agentsCommand,
+                title: agentRule ? "Stop keeping awake while agents work" : awakeStrings.agentsCommand,
                 subtitle: area(.keepAwake),
                 keywords: s.keepAwakeTitle + " claude codex ai lid sleep",
                 icon: .symbol(KeepAwakeAgents.symbol),
@@ -710,7 +710,7 @@ enum CommandBarCatalog {
         if AppFeature.mixer.isAvailable, let muted = AppVolumeMixer.systemOutputIsMuted() {
             entries.append(CommandBarEntry(
                 id: "action.soundMute",
-                title: muted ? bar.soundUnmute : bar.soundMute,
+                title: muted ? "Turn the sound back on" : bar.soundMute,
                 subtitle: bar.volumeTitle,
                 icon: .symbol(muted ? "speaker.slash.fill" : "speaker.wave.2"),
                 isActive: muted,
@@ -725,7 +725,7 @@ enum CommandBarCatalog {
                 entries.append(CommandBarEntry(
                     id: "action.soundOutput.\(device.uid)",
                     title: device.name,
-                    subtitle: device.isDefault ? bar.soundOutputCurrent : bar.soundOutputSubtitle,
+                    subtitle: device.isDefault ? "Current output" : bar.soundOutputSubtitle,
                     keywords: bar.soundOutputSubtitle,
                     icon: .symbol(device.isHeadphones ? "headphones" : "hifispeaker"),
                     isActive: device.isDefault,
@@ -874,7 +874,7 @@ enum CommandBarCatalog {
         if AppFeature.appUpdates.isAvailable {
             entries.append(CommandBarEntry(
                 id: "action.appUpdates",
-                title: bar.actionCheckAppUpdates,
+                title: "Check for app updates",
                 subtitle: area(.appUpdates),
                 keywords: FeatureStrings.appUpdates.pageTitle,
                 icon: .symbol("arrow.down.app"),
@@ -901,7 +901,7 @@ enum CommandBarCatalog {
             if UserDefaults.standard.bool(forKey: DefaultsKey.uninstallerCommandBarEnabled) {
                 entries.append(CommandBarEntry(
                     id: "uninstall.browse",
-                    title: s.uninstallerCommandBarBrowseTitle,
+                    title: "Uninstall Application",
                     subtitle: s.uninstallerName,
                     icon: .symbol("trash"),
                     // A habit boost on this row could otherwise outweigh the
@@ -917,7 +917,7 @@ enum CommandBarCatalog {
                     }))
                 entries.append(CommandBarEntry(
                     id: "uninstall.finder",
-                    title: s.uninstallerCommandBarFinderTitle,
+                    title: "Uninstall app selected in Finder",
                     subtitle: s.uninstallerName,
                     icon: .symbol("app.badge"),
                     countsUsage: false,
@@ -948,7 +948,7 @@ enum CommandBarCatalog {
             entries.append(CommandBarEntry(
                 id: CommandBarPreferences.killProcessBrowserRowID,
                 title: killStrings.pageTitle,
-                subtitle: killStrings.browseSubtitle,
+                subtitle: "Browse & Kill",
                 icon: .symbol("xmark.octagon"),
                 keepsBarOpen: true,
                 run: { _ in
@@ -981,10 +981,10 @@ enum CommandBarCatalog {
             let title: String
             let confirmation: String?
             switch action {
-            case .sleep: title = bar.powerSleep; confirmation = nil
-            case .restart: title = bar.powerRestart; confirmation = bar.powerRestartConfirm
-            case .shutDown: title = bar.powerShutDown; confirmation = bar.powerShutDownConfirm
-            case .logOut: title = bar.powerLogOut; confirmation = bar.powerLogOutConfirm
+            case .sleep: title = "Sleep"; confirmation = nil
+            case .restart: title = "Restart"; confirmation = "Restart the Mac?"
+            case .shutDown: title = "Shut down"; confirmation = "Shut down the Mac?"
+            case .logOut: title = "Log out"; confirmation = "Log out?"
             }
             entries.append(CommandBarEntry(
                 id: "action.power.\(action.rawValue)",
@@ -1058,7 +1058,7 @@ enum CommandBarCatalog {
         if let wifiOn = CommandBarExtras.cachedWiFiPower {
             entries.append(CommandBarEntry(
                 id: "action.wifi",
-                title: wifiOn ? bar.wifiOff : bar.wifiOn,
+                title: wifiOn ? "Turn Wi-Fi off" : bar.wifiOn,
                 subtitle: s.tabGeneral,
                 keywords: "wifi wi-fi",
                 icon: .symbol(wifiOn ? "wifi.slash" : "wifi"),
@@ -1456,8 +1456,8 @@ enum CommandBarCatalog {
                                                   hasBattery: true)
             let detail: String
             switch state {
-            case .charging: detail = bar.answerBatteryCharging
-            case .externalPower: detail = bar.answerBatteryPlugged
+            case .charging: detail = "charging"
+            case .externalPower: detail = "on power"
             case .onBattery, .unavailable: detail = bar.answerBatteryLabel
             }
             entries.append(CommandBarEntry(
@@ -1476,7 +1476,7 @@ enum CommandBarCatalog {
                 UserDefaults.standard.string(forKey: DefaultsKey.monitorMemoryMetric) ?? "")
             entries.append(CommandBarEntry(
                 id: "answer.memory",
-                title: metric == "app" ? s.memoryMetricApp : bar.answerMemoryLabel,
+                title: metric == "app" ? s.memoryMetricApp : "Memory",
                 subtitle: String(format: bar.answerMemoryFormat, used, total),
                 icon: .symbol("memorychip"),
                 answerValue: percent,
@@ -1635,8 +1635,8 @@ enum CommandBarCatalog {
                 id: "link.\(link.id.uuidString)",
                 title: link.name,
                 subtitle: link.kind == .script
-                    ? (link.runsWithoutArgument ? bar.scriptBareSearchHint : bar.scriptSearchHint)
-                    : (link.takesArgument ? bar.linkSearchHint : bar.kindLink),
+                    ? (link.runsWithoutArgument ? bar.scriptBareSearchHint : "Type what to send after the name")
+                    : (link.takesArgument ? "Type what to look for after the name" : bar.kindLink),
                 keywords: bar.kindLink,
                 icon: .symbol(link.kind.symbolName),
                 // A saved search, or a script, may still need to be told what
@@ -1779,7 +1779,7 @@ enum CommandBarCatalog {
                                  bar: CommandBarFeatureStrings,
                                  useInSearch: @escaping (String) -> Void) -> [CommandBarEntry] {
         guard !text.isEmpty else { return [] }
-        let kind = bar.kindSelection
+        let kind = "Selection"
         var entries: [CommandBarEntry] = []
 
         entries.append(CommandBarEntry(
@@ -1842,7 +1842,7 @@ enum CommandBarCatalog {
            UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled) {
             entries.append(CommandBarEntry(
                 id: "selection.shelf",
-                title: bar.selectionShelf,
+                title: "Keep it on the shelf",
                 subtitle: kind,
                 keywords: L10n.s.shelfName,
                 icon: .symbol("tray.full"),

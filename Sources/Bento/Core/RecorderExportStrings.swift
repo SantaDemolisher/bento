@@ -7,5 +7,4 @@ struct RecorderExportStrings {
     let speed = "Export speed"
     let custom = "Custom speed"
     let duration = "Export duration"
-    let previewNote = "Applies to video and GIF. The editing preview stays at 1×; the original recording is unchanged."
 }

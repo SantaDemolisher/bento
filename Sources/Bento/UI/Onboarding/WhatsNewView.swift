@@ -46,7 +46,7 @@ struct UpdatePreviewView: View {
             Divider()
 
             HStack(spacing: 12) {
-                Toggle(FeatureStrings.whatsNew.skipPreviewCheckbox, isOn: $skipNextTime)
+                Toggle("Don’t show what’s new before updating", isOn: $skipNextTime)
                     .toggleStyle(.checkbox)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -127,7 +127,7 @@ struct ReleaseNoteSections: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 18, alignment: .center)
-            Text(L10n.s.obWhatsNewFallback)
+            Text("This update includes the latest fixes and improvements.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -22,7 +22,6 @@ struct NotchActivityStrings {
     let soundEnabled = "Play sound when time is up"
     let hideTimerCountdown = "Hide timer countdown"
     let camera = "Camera mirror"
-    let cameraUnavailable = "The camera could not start. Try opening it again."
     let cameraHint = "Open a live mirror here. The camera stops when you leave this view."
     let startCamera = "Open camera"
     let stopCamera = "Stop camera"

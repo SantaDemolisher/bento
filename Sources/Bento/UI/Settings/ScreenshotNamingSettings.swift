@@ -22,10 +22,10 @@ struct ScreenshotNamingSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if isOn {
-                Toggle(text.includeApp, isOn: $includesApp)
-                Toggle(text.includeDate, isOn: $includesDate)
-                LabeledContent(text.exampleTitle) {
-                    Text(ScreenshotTitle.fileName(title: text.exampleName, app: includesApp ? "Safari" : nil,
+                Toggle("Include the app’s name", isOn: $includesApp)
+                Toggle("Put the date at the end", isOn: $includesDate)
+                LabeledContent("Example") {
+                    Text(ScreenshotTitle.fileName(title: "Chem lab grading rubric", app: includesApp ? "Safari" : nil,
                                                   date: includesDate ? Date() : nil, fileExtension: "png"))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -33,10 +33,10 @@ struct ScreenshotNamingSettings: View {
                 if !pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Toggle(text.overPattern, isOn: $overPattern)
                 }
-                AppBundleList(title: text.excludedTitle,
+                AppBundleList(title: "Never name screenshots of these apps",
                               caption: text.excludedCaption,
                               addTitle: text.addApp,
-                              removeLabel: text.removeApp,
+                              removeLabel: "Remove",
                               bundleIDs: excluded,
                               reachesEveryApp: true,
                               onAdd: { save(excluded + [$0]) },

@@ -95,7 +95,7 @@ final class MenuBarPins: ObservableObject {
 
     func title(_ pin: MenuBarPin) -> String {
         switch pin {
-        case .metric(let raw): return MenuBarMetric(rawValue: raw)?.title(L10n.s) ?? raw
+        case .metric(let raw): return MenuBarMetric(rawValue: raw)?.title ?? raw
         case .clock: return "Clock"
         case .section(let raw): return PanelSectionID(rawValue: raw)?.navigationTitle ?? raw
         case .aiUsage(let provider):

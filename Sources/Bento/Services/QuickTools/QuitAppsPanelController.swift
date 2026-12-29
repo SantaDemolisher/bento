@@ -332,7 +332,7 @@ private struct QuitAppsView: View {
         VStack(spacing: 0) {
             header
             if model.rows.isEmpty {
-                Text(strings.quitAppsEmpty)
+                Text("No other apps are open.")
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 56)
@@ -350,7 +350,7 @@ private struct QuitAppsView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Text(strings.quitAppsHeader)
+            Text("Open apps")
                 .font(.system(size: 13, weight: .semibold))
             Text("\(model.rows.count)")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
@@ -395,7 +395,7 @@ private struct QuitAppsView: View {
                           .allExceptFront)
             }
             if model.buttons.contains(.all) {
-                barButton(strings.quitAppsQuitAll, keys: "⌘↩", .all)
+                barButton("Quit all", keys: "⌘↩", .all)
             }
         }
         .padding(.horizontal, 16)
@@ -446,9 +446,9 @@ private struct QuitAppsRowView: View {
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
-            if row.isFrontmost { badge(strings.quitAppsFrontBadge) }
+            if row.isFrontmost { badge("Front") }
             if row.isKept {
-                badge(strings.quitAppsKeptBadge)
+                badge("Kept")
                     .help(strings.exceptionsCaption)
             }
             Spacer(minLength: 12)

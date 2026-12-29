@@ -14,10 +14,8 @@ struct NotchFilesStrings {
     let folderUnavailable = "This folder is unavailable. Choose it again to restore access."
     let waiting = "No files in this folder"
     let inProgress = "Downloading"
-    let totalUnknown = "Total size unavailable"
     let completed = "Download complete"
     let clearFolder = "Forget Folder"
     let optimizeMedia = "Optimize media"
     let optimizeDropHint = "Drag images or one video onto the island, then drop on Optimize media to choose how to save a copy."
-    let resumeMedia = "Return to media"
 }

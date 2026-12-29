@@ -159,7 +159,7 @@ struct RecorderEditorView: View {
             Divider()
             Button(strings.savePreset, action: controller.saveCurrentPreset)
         } label: {
-            Label(strings.presetsButton, systemImage: "slider.horizontal.3")
+            Label("Presets", systemImage: "slider.horizontal.3")
                 .font(.system(size: 12, weight: .medium))
                 .padding(.horizontal, 9)
                 .frame(height: 30)
@@ -290,23 +290,23 @@ struct RecorderEditorView: View {
             // The text lane only exists once there is text, so an editor
             // nobody typed in stays as simple as it was.
             if !model.document.texts.isEmpty {
-                timelineRow(strings.textContentLabel) {
+                timelineRow("Text") {
                     RecorderZoomLane(model: model, kind: .text,
-                                     emptyHint: strings.textLaneEmptyHint)
+                                     emptyHint: "Click here to add text")
                         .frame(height: 30)
                 }
             }
             if !model.document.images.isEmpty {
-                timelineRow(strings.imageLaneLabel) {
+                timelineRow("Image") {
                     RecorderZoomLane(model: model, kind: .image,
-                                     emptyHint: strings.imageLaneEmptyHint)
+                                     emptyHint: "Click here to add an image")
                         .frame(height: 30)
                 }
             }
             if !model.document.blurs.isEmpty {
                 timelineRow(strings.blurLaneLabel) {
                     RecorderZoomLane(model: model, kind: .blur,
-                                     emptyHint: strings.blurLaneEmptyHint)
+                                     emptyHint: "Click here to add a blur")
                         .frame(height: 30)
                 }
             }
@@ -403,7 +403,7 @@ struct RecorderEditorView: View {
                 Button {
                     model.cutSelectedRange()
                 } label: {
-                    Label(strings.cutOutButton + "  "
+                    Label("Cut out" + "  "
                           + RecorderSupport.elapsedLabel(
                             seconds: Int((selection.upperBound - selection.lowerBound).rounded())),
                           systemImage: "scissors")

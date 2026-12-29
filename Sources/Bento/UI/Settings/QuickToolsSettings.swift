@@ -46,7 +46,7 @@ struct QuickToolsSettings: View {
 
     private var quickPanel: some View {
         Section(s.launcherName) {
-            action(s.launcherOpenNow, "square.grid.2x2") { launcher.show() }
+            action("Open quick panel", "square.grid.2x2") { launcher.show() }
             Caption(s.launcherCaption)
             Text(s.launcherEditHint).captionStyle(.tertiary)
             ShortcutToggle(s.quickToolShortcutToggle, DefaultsKey.quickLauncherShortcutEnabled, role: .quickLauncher,
@@ -163,9 +163,9 @@ struct QuickToolsSettings: View {
             // Bento: notes
             SettingsToggle("Show in the menu bar", DefaultsKey.scratchpadMenuBarIcon,
                            caption: "Click the icon to drop the pad down under it, and click again to put it away.")
-            ChoicePicker(padText.retentionTitle, $scratchpadRetention, [
-                (padText.retentionNever, .never), (padText.retentionDay, .day),
-                (padText.retentionWeek, .week), (padText.retentionMonth, .month),
+            ChoicePicker("Clear on its own", $scratchpadRetention, [
+                ("Never", .never), ("After a day unused", .day),
+                ("After a week unused", .week), ("After a month unused", .month),
             ])
             Caption(padText.retentionCaption)
             SettingsToggle(padText.closeOnClickOutside, DefaultsKey.scratchpadCloseOnClickOutside,
@@ -186,9 +186,9 @@ struct QuickToolsSettings: View {
                 Slider(value: $scratchpadBackgroundOpacity.sanitized(ScratchpadSupport.sanitizedBackgroundOpacity),
                        in: ScratchpadSupport.backgroundOpacityRange, step: 0.05)
                 HStack {
-                    Text(padText.backgroundTranslucent)
+                    Text("Translucent")
                     Spacer()
-                    Text(padText.backgroundOpaque)
+                    Text("Opaque")
                 }
                 .captionStyle()
             }
@@ -199,7 +199,7 @@ struct QuickToolsSettings: View {
 
     private var cleaningMode: some View {
         Section(s.cleaningMenuItem) {
-            action(s.cleaningStartNow, "bubbles.and.sparkles") { CleaningModeManager.shared.activate() }
+            action("Lock keyboard now", "bubbles.and.sparkles") { CleaningModeManager.shared.activate() }
             Caption(s.cleaningPanelCaption)
             SettingsToggle(s.cleaningKeepScreenVisibleToggle, DefaultsKey.cleaningModeKeepScreenVisible,
                            caption: s.cleaningKeepScreenVisibleCaption)

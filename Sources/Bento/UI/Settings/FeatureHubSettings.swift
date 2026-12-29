@@ -68,7 +68,7 @@ struct FeatureHubSettings: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Picker(hub.pageTitle, selection: $tab) {
-                        Text(hub.tabFeatures).tag(Tab.features)
+                        Text("Features").tag(Tab.features)
                         Text(hub.tabPermissions).tag(Tab.permissions)
                     }
                     .pickerStyle(.segmented)
@@ -94,7 +94,7 @@ struct FeatureHubSettings: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(hub.footerNote)
-                        Text(hub.energyHelp)
+                        Text("What the feature keeps alive while it is on. Uninstalled features load nothing at all.")
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -118,7 +118,7 @@ struct FeatureHubSettings: View {
         .alert(confirmingPreset.map { presetName($0) } ?? "",
                isPresented: $confirmingPreset.isPresent(),
                presenting: confirmingPreset) { preset in
-            Button(hub.presetConfirmApply) {
+            Button("Apply bundle") {
                 withAnimation(.easeOut(duration: 0.22)) {
                     FeatureRuntime.shared.apply(preset)
                 }
@@ -211,11 +211,11 @@ struct FeatureHubSettings: View {
                             features.availableCount, features.installableCount))
                     .font(.headline)
                 Spacer(minLength: 12)
-                Button(hub.installAllButton) {
+                Button("Install all") {
                     FeatureRuntime.shared.setAllAvailable(true)
                 }
                 .disabled(features.availableCount == features.installableCount)
-                Button(hub.uninstallAllButton) {
+                Button("Uninstall all") {
                     FeatureRuntime.shared.setAllAvailable(false)
                 }
                 .disabled(features.availableCount == 0)
@@ -253,8 +253,8 @@ struct FeatureHubSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
-                    Button(hub.neverUsedKeep, action: keepNeverUsed)
-                    Button(hub.neverUsedUninstall, action: uninstallNeverUsed)
+                    Button("Keep them", action: keepNeverUsed)
+                    Button("Uninstall these", action: uninstallNeverUsed)
                 }
             }
         }
@@ -303,19 +303,19 @@ struct FeatureHubSettings: View {
     /// click away in the list below.
     private var presetsCard: some View {
         SettingsCard {
-            DisclosureGroup(hub.presetsTitle, isExpanded: $presetsExpanded) {
+            DisclosureGroup("Start with a bundle", isExpanded: $presetsExpanded) {
                 if presetsExpanded {
                     HStack(alignment: .top, spacing: 10) {
                         ForEach(FeaturePreset.allCases) { preset in
                             PresetCard(preset: preset,
                                        name: presetName(preset),
                                        caption: presetDescription(preset),
-                                       applyTitle: hub.presetApplyButton) {
+                                       applyTitle: "Apply") {
                                 confirmingPreset = preset
                             }
                         }
                     }
-                    Caption(hub.presetsCaption)
+                    Caption("One click sets the app up for how you use your Mac. Everything else stays one click away.")
                 }
             }
         }
@@ -323,17 +323,17 @@ struct FeatureHubSettings: View {
 
     private func presetName(_ preset: FeaturePreset) -> String {
         switch preset {
-        case .essential: return hub.presetEssentialName
-        case .windows: return hub.presetWindowsName
-        case .battery: return hub.presetBatteryName
+        case .essential: return "Essentials"
+        case .windows: return "Windows"
+        case .battery: return "Battery and quiet"
         }
     }
 
     private func presetDescription(_ preset: FeaturePreset) -> String {
         switch preset {
-        case .essential: return hub.presetEssentialDesc
-        case .windows: return hub.presetWindowsDesc
-        case .battery: return hub.presetBatteryDesc
+        case .essential: return "Volume mixer, system monitor and keep awake."
+        case .windows: return "Window switcher, window layout and the Dock features."
+        case .battery: return "A lean monitor with battery, memory and processor. Nothing listens to input."
         }
     }
 
@@ -397,7 +397,7 @@ struct FeatureHubSettings: View {
                     }
                     if group == .monitor,
                        !FeatureVisibilitySupport.monitorFeatures.contains(where: \.isAvailable) {
-                        Caption(hub.monitorAllOffNote)
+                        Caption("With everything off, the Monitor leaves the panel and the menu bar.")
                     }
                 }
             } label: {
@@ -673,12 +673,12 @@ private struct FeatureHubRow: View {
 
     private var energyLabel: String {
         switch feature.energyProfile {
-        case .idle: return hub.energyIdle
-        case .mouse: return hub.energyMouse
-        case .pointer: return hub.energyPointer
-        case .keyboard: return hub.energyKeyboard
-        case .inputs: return hub.energyInputs
-        case .periodic: return hub.energyPeriodic
+        case .idle: return "Nothing at rest"
+        case .mouse: return "Listens to the mouse"
+        case .pointer: return "Listens to pointer input"
+        case .keyboard: return "Listens to the keyboard"
+        case .inputs: return "Listens to mouse and keyboard"
+        case .periodic: return "Checks on an interval"
         }
     }
 
@@ -721,9 +721,9 @@ private struct FeatureHubRow: View {
         .padding(.horizontal, 8)
         .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
-        .alert(hub.notchUninstallTitle, isPresented: $confirmingExtensions) {
-            Button(hub.notchUninstallWithExtensions) { flip(to: false, alongside: installedExtensions) }
-            Button(hub.notchUninstallKeepExtensions) { flip(to: false) }
+        .alert("Uninstall Dynamic Island", isPresented: $confirmingExtensions) {
+            Button("Uninstall extensions too") { flip(to: false, alongside: installedExtensions) }
+            Button("Keep extensions") { flip(to: false) }
             Button(hub.presetConfirmCancel, role: .cancel) {}
         } message: {
             Text(String(format: hub.notchUninstallMessageFormat,
@@ -989,7 +989,7 @@ private struct PermissionPortalRow: View {
                 }
                 HStack(spacing: 8) {
                     if status != .granted, hasRequestFlow {
-                        Button(hub.requestButton) { request() }
+                        Button("Request") { request() }
                     }
                     Button(hub.openSystemSettings) { openSystemSettings() }
                 }
@@ -1008,7 +1008,7 @@ private struct PermissionPortalRow: View {
 
     private var usedByLine: String {
         let names = activeFeatures.map { $0.name }
-        guard !names.isEmpty else { return hub.usedByNone }
+        guard !names.isEmpty else { return "Nothing that is on uses this permission right now." }
         return String(format: hub.usedByFormat, names.joined(separator: ", "))
     }
 
@@ -1031,9 +1031,9 @@ private struct PermissionPortalRow: View {
 
     private var chipText: String {
         switch status {
-        case .granted: return hub.statusGranted
-        case .missing: return hub.statusMissing
-        case .unknown: return hub.statusUnknown
+        case .granted: return "Granted"
+        case .missing: return "Not granted"
+        case .unknown: return "The app can’t check this one"
         }
     }
 
@@ -1116,14 +1116,14 @@ extension AppFeature {
 extension AppPermission {
     func name(_ hub: FeatureHubStrings) -> String {
         switch self {
-        case .accessibility: return hub.permAccessibility
-        case .screenRecording: return hub.permScreenRecording
-        case .fullDiskAccess: return hub.permFullDisk
+        case .accessibility: return "Accessibility"
+        case .screenRecording: return "Screen Recording"
+        case .fullDiskAccess: return "Full Disk Access"
         case .filesAndFolders: return hub.permFilesAndFolders
-        case .notifications: return hub.permNotifications
+        case .notifications: return "Notifications"
         case .automationFinder: return hub.permAutomationFinder
-        case .automationPlayback: return FeatureStrings.notchMusicExtras.automationPermission
-        case .audioCapture: return hub.permAudioCapture
+        case .automationPlayback: return "Playback automation"
+        case .audioCapture: return "App audio"
         case .microphone: return FeatureStrings.recorder.microphonePermissionName
         case .calendar: return FeatureStrings.notchCalendar.title
         case .reminders: return FeatureStrings.reminders.commandSubtitle // Bento: reminders
@@ -1134,20 +1134,20 @@ extension AppPermission {
 
     func explainer(_ hub: FeatureHubStrings) -> String {
         switch self {
-        case .accessibility: return hub.explainAccessibility
-        case .screenRecording: return hub.explainScreenRecording
-        case .fullDiskAccess: return hub.explainFullDisk
+        case .accessibility: return "Lets features react to clicks and keys, and move windows."
+        case .screenRecording: return "Lets features show window thumbnails and read text on screen."
+        case .fullDiskAccess: return "Lets the cleaner and the uninstaller find leftover files everywhere."
         case .filesAndFolders: return hub.explainFilesAndFolders
-        case .notifications: return hub.explainNotifications
-        case .automationFinder: return hub.explainAutomationFinder
+        case .notifications: return "Lets the app notify you about alerts you turned on."
+        case .automationFinder: return "Lets the app ask Finder to move files for you."
         case .automationPlayback: return FeatureStrings.notchMusicExtras.automationExplanation
         case .audioCapture: return hub.explainAudioCapture
         case .microphone:
-            return FeatureStrings.recorder.microphonePermissionExplain
+            return "Lets screen recordings include your voice when you turn it on."
         case .calendar: return FeatureStrings.notchCalendar.permission
         case .reminders: return FeatureStrings.reminders.permissionExplain // Bento: reminders
         case .camera: return FeatureStrings.cameraPreview.permExplain
-        case .appManagement: return hub.explainAppManagement
+        case .appManagement: return "Lets updates replace or remove apps installed by the package manager."
         }
     }
 }

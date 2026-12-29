@@ -898,7 +898,7 @@ struct ScreenshotEditorView: View {
                     controller.saveAs()
                 }
                 if shelfEnabled, shelfAvailable {
-                    Button(strings.addToShelfButton) {
+                    Button("Add to Shelf") {
                         commitEditingTextIfNeeded()
                         controller.addToShelf()
                     }
@@ -1062,8 +1062,8 @@ struct ScreenshotEditorView: View {
     private var expansionControls: some View {
         HStack(spacing: 10) {
             Picker(strings.colorLabel, selection: $expansionFillChoice) {
-                Text(strings.canvasFillWhite).tag(0)
-                Text(strings.canvasFillTransparent).tag(1)
+                Text("White").tag(0)
+                Text("Transparent").tag(1)
                 Text(strings.canvasFillCustom).tag(2)
             }
             // The choices name themselves; the label stays for VoiceOver.
@@ -1140,7 +1140,7 @@ struct ScreenshotEditorView: View {
             }
             if showsLayerControls {
                 layerButton(.backward, symbol: "square.2.layers.3d.bottom.filled",
-                            label: strings.sendBackward)
+                            label: "Send backward")
                 layerButton(.forward, symbol: "square.2.layers.3d.top.filled",
                             label: strings.bringForward)
                 Divider().frame(height: 16)
@@ -1231,7 +1231,7 @@ struct ScreenshotEditorView: View {
             Button(strings.cancel) {
                 model.tool = .select
             }
-            Button(strings.cropApply) {
+            Button("Crop") {
                 model.applyCrop()
             }
             .buttonStyle(.borderedProminent)
@@ -1702,22 +1702,22 @@ extension ScreenshotSupport.Tool {
 
     func screenshotTitle(_ strings: ScreenshotFeatureStrings) -> String {
         switch self {
-        case .select: return strings.toolSelect
+        case .select: return "Select"
         case .arrow: return strings.toolArrow
-        case .line: return strings.toolLine
-        case .rect: return strings.toolRect
-        case .ellipse: return strings.toolEllipse
-        case .freehand: return strings.toolFreehand
-        case .highlight: return strings.toolHighlight
+        case .line: return "Line"
+        case .rect: return "Rectangle"
+        case .ellipse: return "Ellipse"
+        case .freehand: return "Pen"
+        case .highlight: return "Highlighter"
         case .text: return strings.toolText
         case .sticker: return strings.toolSticker
-        case .counter: return strings.toolCounter
+        case .counter: return "Number"
         case .pixelate: return strings.toolBlur
-        case .redact: return strings.toolRedact
-        case .crop: return strings.toolCrop
-        case .spotlight: return strings.toolSpotlight
-        case .image: return strings.pastedImage
-        case .expandCanvas: return strings.toolExpandCanvas
+        case .redact: return "Solid block"
+        case .crop: return "Crop"
+        case .spotlight: return "Spotlight"
+        case .image: return "Image"
+        case .expandCanvas: return "Expand canvas"
         }
     }
 }

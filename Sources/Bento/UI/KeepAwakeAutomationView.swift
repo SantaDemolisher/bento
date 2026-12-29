@@ -35,14 +35,14 @@ struct KeepAwakeAutomationEditor: View {
                     awake.automationPreferencesDidChange()
                 }
                 conditionTile(
-                    title: strings.runningAppsToggle,
+                    title: "Applications",
                     icon: "app.fill",
                     selected: runningApps
                 ) {
                     runningApps.toggle()
                     awake.automationPreferencesDidChange()
                 }
-                conditionTile(title: strings.agentsToggle, icon: KeepAwakeAgents.symbol, selected: agents) {
+                conditionTile(title: "AI agents", icon: KeepAwakeAgents.symbol, selected: agents) {
                     awake.setAgentRule(!agents)
                 }
             }
@@ -81,10 +81,10 @@ struct KeepAwakeAutomationEditor: View {
             }
             if agents { KeepAwakeAgentsOptions(compact: compact) }
             if runningApps {
-                AppBundleList(title: strings.runningAppsListTitle,
-                              caption: strings.runningAppsListCaption,
-                              addTitle: strings.runningAppsAddButton,
-                              removeLabel: strings.runningAppsRemoveButton,
+                AppBundleList(title: "Selected apps",
+                              caption: "Keep Awake starts while any of these apps is open, even in the background.",
+                              addTitle: "Add an app…",
+                              removeLabel: "Remove",
                               bundleIDs: awake.runningAppBundleIDs,
                               reachesEveryApp: true,
                               onAdd: { saveRunningApps(awake.runningAppBundleIDs + [$0]) },

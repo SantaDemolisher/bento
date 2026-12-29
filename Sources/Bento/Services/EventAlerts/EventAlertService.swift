@@ -205,8 +205,8 @@ final class EventAlertService: ObservableObject {
     func showPreview() {
         let text = EventAlertStrings.current
         let start = outside.now().addingTimeInterval(60)
-        preview = TodayEvent(id: "preview", title: text.sampleTitle, start: start, end: start.addingTimeInterval(60),
-                             allDay: false, location: text.samplePlace, calendarTitle: text.preview, color: .systemBlue,
+        preview = TodayEvent(id: "preview", title: "Physics", start: start, end: start.addingTimeInterval(60),
+                             allDay: false, location: "Room 204", calendarTitle: text.preview, color: .systemBlue,
                              meeting: URL(string: "https://zoom.us").map { .init(service: .zoom, url: $0) },
                              calendarItemIdentifier: "")
         update()

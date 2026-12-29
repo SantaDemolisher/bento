@@ -194,7 +194,7 @@ struct PanelHomebrewView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            Text(L10n.s.homebrewKeyboardHint)
+            Text("Space or Return closes the macOS panel. Use the search button.")
                 .font(.system(size: 9))
                 .foregroundStyle(.tertiary)
                 .lineLimit(2)

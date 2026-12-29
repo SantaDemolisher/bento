@@ -335,13 +335,12 @@ final class LauncherNavigator: ObservableObject {
 
     var primaryActionTitle: String? {
         guard let top else { return nil }
-        let text = FeatureStrings.launcher
         switch top.content {
         case .list(let model): return model.selectedEntry == nil ? nil : model.primaryActionTitle
         case .detail(let model): return model.actions.first?.title
-        case .chat(let session): return pasteOnReturn(session)?.title ?? text.primarySend
+        case .chat(let session): return pasteOnReturn(session)?.title ?? "Send"
         case .form(let model):
-            return model.index + 1 < model.fields.count ? "Next" : text.primarySubmit
+            return model.index + 1 < model.fields.count ? "Next" : "Run"
         }
     }
 

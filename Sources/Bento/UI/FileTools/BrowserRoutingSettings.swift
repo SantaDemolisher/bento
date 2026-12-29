@@ -79,7 +79,7 @@ struct BrowserRoutingSettings: View {
                 }
                 .labelStyle(.iconOnly)
             }
-            TextField("Domain", text: field(\.domain, rule: rule), prompt: Text("example.com"))
+            TextField("Domain", text: field(\.domain, rule: rule), prompt: Text(verbatim: "example.com"))
             HStack {
                 TextField("Source Bundle ID", text: field(\.source, rule: rule), prompt: Text("Any app"))
                 Button("Choose App…") { chooseSource(rule) }

@@ -194,7 +194,7 @@ enum LauncherBrowserRows {
                     }
                 }
             })
-        row.launcher = LauncherRowDetail(url: URL(string: tab.url), primaryActionTitle: text.primarySwitch,
+        row.launcher = LauncherRowDetail(url: URL(string: tab.url), primaryActionTitle: "Switch to Tab",
                                          accessory: tab.browser, copyText: tab.url,
                                          browserBundleID: tab.bundleID)
         return row
@@ -205,7 +205,7 @@ enum LauncherBrowserRows {
         return CommandBarEntry(
             id: "tab.allow.\(browser.bundleID)",
             title: String(format: text.allowTabsFormat, browser.name),
-            subtitle: text.allowTabsCaption,
+            subtitle: "Asks macOS once for Automation access",
             keywords: "tabs permission automation " + browser.name.lowercased(),
             icon: icon(browser.bundleID),
             trouble: .needsPermission,

@@ -266,14 +266,13 @@ struct LauncherChatPageView: View {
     @ObservedObject var session: LauncherChatSession
 
     var body: some View {
-        let text = FeatureStrings.launcher
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(session.messages.enumerated()), id: \.offset) { index, message in
                         if message.role == .user {
                             HStack(alignment: .top, spacing: 8) {
-                                Text(text.aiYou.uppercased())
+                                Text("You".uppercased())
                                     .font(.system(size: 9, weight: .bold))
                                     .tracking(0.5)
                                     .foregroundStyle(.tertiary)
@@ -300,7 +299,7 @@ struct LauncherChatPageView: View {
                     if session.streaming && (session.messages.last?.text.isEmpty ?? true) {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text(text.aiThinking)
+                            Text("Thinking…")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }

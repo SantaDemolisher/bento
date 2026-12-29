@@ -23,7 +23,7 @@ struct SiteSearchSettingsSections: View {
 
     var body: some View {
         Section {
-            Toggle(text.settingsEnabled, isOn: $enabled)
+            Toggle("Search sites with a keyword", isOn: $enabled)
             Text(text.settingsNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -33,7 +33,7 @@ struct SiteSearchSettingsSections: View {
                     builtInRow(site)
                 }
                 if settings != LauncherSiteSearchSettings(custom: settings.custom) {
-                    Button(text.settingsRestore) {
+                    Button("Restore Defaults") {
                         settings = LauncherSiteSearchSettings(custom: settings.custom)
                     }
                     .controlSize(.small)
@@ -51,7 +51,7 @@ struct SiteSearchSettingsSections: View {
                 Button {
                     settings.custom.append(.init())
                 } label: {
-                    Label(text.settingsAdd, systemImage: "plus")
+                    Label("Add Site", systemImage: "plus")
                 }
                 .disabled(settings.custom.count >= 30)
                 Text(text.settingsCustomNote)
@@ -59,7 +59,7 @@ struct SiteSearchSettingsSections: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } header: {
-                Text(text.settingsCustomTitle)
+                Text("Your Sites")
             }
         }
     }
@@ -135,7 +135,7 @@ struct SiteSearchSettingsSections: View {
             HStack(spacing: 8) {
                 PanelIconChip(symbol: "globe", tint: LauncherSiteSearches.customColor.swiftUIColor, size: 24,
                               filled: site != nil)
-                TextField(text.settingsName, text: customBinding(custom.id, \.name))
+                TextField("Name", text: customBinding(custom.id, \.name))
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
                 TextField(text.settingsKeyword, text: customBinding(custom.id, \.keyword))

@@ -45,14 +45,14 @@ enum KeepAwakeIconTint: String, CaseIterable, Identifiable {
         )
     }
 
-    func title(_ strings: Strings) -> String {
+    var title: String {
         switch self {
-        case .orange: return strings.keepAwakeIconTintOrange
-        case .green: return strings.keepAwakeIconTintGreen
-        case .blue: return strings.keepAwakeIconTintBlue
-        case .purple: return strings.keepAwakeIconTintPurple
-        case .pink: return strings.keepAwakeIconTintPink
-        case .none: return strings.keepAwakeIconTintNone
+        case .orange: return "Orange"
+        case .green: return "Green"
+        case .blue: return "Blue"
+        case .purple: return "Purple"
+        case .pink: return "Pink"
+        case .none: return "No color"
         }
     }
 }
@@ -92,13 +92,13 @@ enum KeepAwakeActiveIcon: String, CaseIterable, Identifiable {
         }
     }
 
-    func title(_ strings: Strings) -> String {
+    var title: String {
         switch self {
-        case .bento: return strings.keepAwakeActiveIconBento
-        case .coffee: return strings.keepAwakeActiveIconCoffee
-        case .eye: return strings.keepAwakeActiveIconEye
-        case .moon: return strings.keepAwakeActiveIconMoon
-        case .light: return strings.keepAwakeActiveIconLight
+        case .bento: return "Bento"
+        case .coffee: return L10n.s.keepAwakeActiveIconCoffee
+        case .eye: return L10n.s.keepAwakeActiveIconEye
+        case .moon: return "Moon"
+        case .light: return "Lightbulb"
         }
     }
 }

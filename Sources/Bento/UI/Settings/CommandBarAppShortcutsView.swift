@@ -55,7 +55,7 @@ struct CommandBarAppShortcutsView: View {
                 Picker(text.sourceApps, selection: $filter) {
                     Text(text.categoryAll).tag(AppFilter.all)
                     Text(text.pinnedTitle).tag(AppFilter.pinned)
-                    Text(text.appShortcutsFilter).tag(AppFilter.shortcuts)
+                    Text("With shortcuts").tag(AppFilter.shortcuts)
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
@@ -111,7 +111,7 @@ struct CommandBarAppShortcutsView: View {
                     VStack(spacing: 10) {
                         if service.appsLoading {
                             ProgressView().controlSize(.small)
-                            Text(text.stillLooking)
+                            Text("Still looking")
                         } else {
                             Image(systemName: "magnifyingglass")
                                 .font(.largeTitle)
@@ -181,7 +181,7 @@ struct CommandBarAppShortcutsView: View {
                 shortcut: shortcut ?? .commandBarDefault,
                 isEnabled: AppFeature.commandBar.isAvailable,
                 waitingTitle: L10n.s.shortcutPressKeys,
-                emptyTitle: shortcut == nil ? text.appShortcutRecord : nil,
+                emptyTitle: shortcut == nil ? "Record…" : nil,
                 clearAction: { report(service.setRowShortcut(nil, for: entry), for: entry) },
                 notCapturedAction: { report(L10n.s.shortcutNotCaptured, for: entry) },
                 recordingChanged: { if $0 { message = nil; pendingTakeOver = nil } },

@@ -28,20 +28,20 @@ struct KeepAwakeAgentsOptions: View {
                 .fixedSize()
             }
             if KeepAwakeAgents.tracked().isEmpty {
-                note(strings.agentsHidden)
+                note("Claude and Codex are both off in the AI settings, so there is nothing to follow.")
             } else if usage.snapshot.loaded, awake.workingAgents.isEmpty,
                       usage.snapshot.seen.isDisjoint(with: KeepAwakeAgents.agents) {
-                note(strings.agentsNone)
+                note("No Claude or Codex sessions on this Mac yet.")
             }
             if PowerSampler.hasInternalBattery {
                 note(awake.clamshellPreferred ? strings.agentsLid : strings.agentsLidOff)
                 if !awake.clamshellPreferred {
-                    Button(strings.agentsLidSetUp) { awake.clamshellPreferred = true }
+                    Button("Allow Closed Lid…") { awake.clamshellPreferred = true }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     if awake.clamshellSetupFailed { note(L10n.s.sudoersFailed, color: .red) }
                 } else if pausesWhenLocked {
-                    note(strings.agentsLocked)
+                    note("Pause while the Mac is locked is on, so this stops when closing the lid locks the Mac.")
                 }
             }
             if !compact { note(strings.agentsLimits) }

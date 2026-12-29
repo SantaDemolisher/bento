@@ -54,7 +54,7 @@ struct CleaningOverlayView: View {
             .buttonStyle(.plain)
             .padding(.top, 6)
 
-            Text(L10n.s.cleaningOverlayMouseHint)
+            Text("Your mouse and trackpad still work")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.5))
         }

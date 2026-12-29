@@ -71,7 +71,7 @@ struct AppPickerView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(L10n.s.uninstallerPickerTitle)
+            Text("Choose app")
                 .font(.system(size: compact ? 12 : 16, weight: .semibold))
             Spacer()
             if canBrowseApplications {
@@ -105,7 +105,7 @@ struct AppPickerView: View {
                 Image(systemName: "app.dashed")
                     .font(.system(size: compact ? 24 : 34, weight: .light))
                     .foregroundStyle(.secondary)
-                Text(L10n.s.uninstallerPickerEmpty)
+                Text("No apps found")
                     .font(.system(size: compact ? 11 : 13))
                     .foregroundStyle(.secondary)
                 if let emptyNote {

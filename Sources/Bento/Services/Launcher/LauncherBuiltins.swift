@@ -186,7 +186,7 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
             var row = CommandBarEntry(
                 id: "recent.\(path)", title: name,
                 subtitle: folder,
-                keywords: (path as NSString).pathExtension + " " + text.recentCaption.lowercased(),
+                keywords: (path as NSString).pathExtension + " " + "Recent document".lowercased(),
                 icon: .filePath(path),
                 revealPath: path,
                 run: { _ in NSWorkspace.shared.open(URL(fileURLWithPath: path)) })
@@ -339,7 +339,7 @@ enum LauncherSchedule {
         model.loadRows {
             events(store: EKEventStore(), days: 2).map(row(for:))
         }
-        model.emptyMessage = text.myScheduleEmpty
+        model.emptyMessage = "Nothing on your calendar today or tomorrow"
         LauncherNavigator.shared.push(.list(text.mySchedule, icon: .symbol("calendar.day.timeline.left"),
                                             model: model))
     }

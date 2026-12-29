@@ -63,7 +63,7 @@ struct SwitcherView: View {
     @ViewBuilder
     private var emptyState: some View {
         if switcher.searchQuery.isEmpty {
-            Text(L10n.s.switcherNoWindows)
+            Text("No open windows")
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -159,7 +159,7 @@ struct SwitcherView: View {
     private var shortcutHintBar: some View {
         HStack(spacing: 12) {
             if switcher.sessionScope == .allWindows {
-                shortcutHint(FeatureStrings.switcherShortcuts.allWindows,
+                shortcutHint(L10n.s.switcherAllWindows,
                              switcher.sessionShortcut ?? GlobalShortcutRole.switcherAllWindows.savedShortcut)
             } else if usesWindowRow {
                 shortcutHint(L10n.s.switcherShortcutHintWindows, GlobalShortcutRole.switcher.savedShortcut)

@@ -26,16 +26,16 @@ struct AppUpdatesSettings: View {
 
             Section(text.frequencyLabel) {
                 Picker(text.frequencyLabel, selection: frequencyBinding) {
-                    Text(text.frequencyOff).tag(AppUpdatesSupport.CheckFrequency.off)
-                    Text(text.frequencyDaily).tag(AppUpdatesSupport.CheckFrequency.daily)
-                    Text(text.frequencyWeekly).tag(AppUpdatesSupport.CheckFrequency.weekly)
+                    Text("Off").tag(AppUpdatesSupport.CheckFrequency.off)
+                    Text("Every day").tag(AppUpdatesSupport.CheckFrequency.daily)
+                    Text("Every week").tag(AppUpdatesSupport.CheckFrequency.weekly)
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 if let next = updates.nextCheck {
                     Caption(String(format: text.nextCheckFormat, nextCheckText(next)))
                 }
-                Toggle(text.notifyToggle, isOn: $notify)
+                Toggle("Tell me when an app has an update", isOn: $notify)
                     .disabled(AppUpdatesSupport.CheckFrequency.sanitized(frequencyRaw) == .off)
                     .onChange(of: notify) { _, value in
                         guard value else { return }
@@ -44,18 +44,18 @@ struct AppUpdatesSettings: View {
             }
 
             Section(text.sourcesTitle) {
-                Toggle(text.includeHomebrewToggle, isOn: $includeHomebrewApps)
+                Toggle("Include Homebrew apps", isOn: $includeHomebrewApps)
                     .disabled(includeHomebrewApps && enabledSourceCount == 1)
                     .onChange(of: includeHomebrewApps) { _, _ in
                         updates.sourceSelectionDidChange()
                     }
-                Toggle(text.includeStoreToggle, isOn: $includeAppStore)
+                Toggle("Include apps from the App Store", isOn: $includeAppStore)
                     .disabled(includeAppStore && enabledSourceCount == 1)
                     .onChange(of: includeAppStore) { _, _ in
                         updates.sourceSelectionDidChange()
                     }
-                Caption(text.includeStoreCaption)
-                Toggle(text.includeOnlineToggle, isOn: $includeOnlineCatalog)
+                Caption("Checks store versions using this Mac’s region. Apple installs these updates.")
+                Toggle("Include other installed apps", isOn: $includeOnlineCatalog)
                     .disabled(includeOnlineCatalog && enabledSourceCount == 1)
                     .onChange(of: includeOnlineCatalog) { _, _ in
                         updates.sourceSelectionDidChange()

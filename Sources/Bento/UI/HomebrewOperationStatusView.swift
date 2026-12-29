@@ -21,7 +21,7 @@ struct HomebrewOperationOutputView: View {
                     showingLastLog.toggle()
                 } label: {
                     HStack {
-                        Label(showingLastLog ? L10n.s.homebrewLastLogHide : L10n.s.homebrewLastLogView,
+                        Label(showingLastLog ? "Hide last log" : "View last log",
                               systemImage: "doc.text")
                         if let package = status.package {
                             Text(package.displayName).lineLimit(1)
@@ -119,12 +119,12 @@ private struct HomebrewOperationStatusView: View {
             }
             Spacer(minLength: 0)
             if status.isActive {
-                Button(L10n.s.homebrewCancelOperation) {
+                Button("Cancel") {
                     onCancel()
                 }
                 .controlSize(.mini)
             } else {
-                Button(L10n.s.homebrewClearLog) {
+                Button("Clear log") {
                     onClear()
                 }
                 .controlSize(.mini)
@@ -140,7 +140,7 @@ private struct HomebrewOperationStatusView: View {
                     .progressViewStyle(.linear)
             } else {
                 HomebrewIndeterminateProgressBar()
-                Text(L10n.s.homebrewOperationProgressUnknown)
+                Text("Homebrew has not reported a percentage yet.")
                     .font(.system(size: compact ? 9 : 10))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -159,7 +159,7 @@ private struct HomebrewOperationStatusView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if terminalFallbackCommand != nil {
                 HStack(spacing: 8) {
-                    Button(L10n.s.homebrewOpenTerminal) {
+                    Button("Open terminal") {
                         onOpenTerminal()
                     }
                     Button {
@@ -177,7 +177,7 @@ private struct HomebrewOperationStatusView: View {
         Button {
             showDetails.toggle()
         } label: {
-            Label(showDetails ? L10n.s.homebrewOperationHideDetails : L10n.s.homebrewOperationShowDetails,
+            Label(showDetails ? "Hide details" : "Show details",
                   systemImage: showDetails ? "chevron.up" : "chevron.down")
                 .font(.system(size: compact ? 10 : 11, weight: .medium))
         }
@@ -189,7 +189,7 @@ private struct HomebrewOperationStatusView: View {
     private var technicalLog: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(L10n.s.homebrewOperationTechnicalLog)
+                Text("Technical details")
                     .font(.system(size: compact ? 9.5 : 11, weight: .semibold))
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
@@ -253,8 +253,8 @@ private struct HomebrewOperationStatusView: View {
         case .install: return L10n.s.homebrewOperationInstallFormat
         case .uninstall: return L10n.s.homebrewOperationUninstallFormat
         case .upgrade: return L10n.s.homebrewOperationUpgradeFormat
-        case .upgradeAll: return L10n.s.homebrewOperationUpgradeAll
-        case .updateHomebrew: return L10n.s.homebrewOperationUpdateHomebrew
+        case .upgradeAll: return "Updating packages"
+        case .updateHomebrew: return "Updating Homebrew"
         }
     }
 
@@ -263,13 +263,13 @@ private struct HomebrewOperationStatusView: View {
         case .install: return L10n.s.homebrewOperationInstalledFormat
         case .uninstall: return L10n.s.homebrewOperationUninstalledFormat
         case .upgrade: return L10n.s.homebrewOperationUpgradedFormat
-        case .upgradeAll: return L10n.s.homebrewOperationUpgradedAll
-        case .updateHomebrew: return L10n.s.homebrewOperationUpdatedHomebrew
+        case .upgradeAll: return "Packages updated."
+        case .updateHomebrew: return "Homebrew updated."
         }
     }
 
     private var packageDisplayName: String {
-        status.package?.displayName ?? L10n.s.homebrewAllPackages
+        status.package?.displayName ?? "packages"
     }
 
     private var iconName: String {

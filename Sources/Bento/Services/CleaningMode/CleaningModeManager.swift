@@ -309,7 +309,7 @@ final class CleaningModeManager: ObservableObject {
     private func promptForAccessibility() {
         let strings = L10n.s
         let alert = NSAlert()
-        alert.messageText = strings.cleaningNeedsAxTitle
+        alert.messageText = "Accessibility needed"
         alert.informativeText = strings.cleaningNeedsAxBody
         alert.addButton(withTitle: strings.permissionOpenSettings)
         alert.addButton(withTitle: strings.uninstallerCancel)

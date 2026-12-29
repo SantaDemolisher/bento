@@ -295,7 +295,7 @@ struct SwitcherAppRulesList: View {
     var body: some View {
         AppBundleList(text, bundleIDs: Array(rules.keys), reachesEveryApp: true,
                       onAdd: { set(.showWithoutWindows, for: $0) }, onRemove: { set(nil, for: $0) }) { bundleID in
-            Picker(text.behaviorLabel, selection: Binding(get: { rules[bundleID] ?? .windowsOnly },
+            Picker("Switcher behavior", selection: Binding(get: { rules[bundleID] ?? .windowsOnly },
                                                           set: { set($0, for: bundleID) })) {
                 Text(text.showWithoutWindows).tag(SwitcherAppRule.showWithoutWindows)
                 Text(text.windowsOnly).tag(SwitcherAppRule.windowsOnly)

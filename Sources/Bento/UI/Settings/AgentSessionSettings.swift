@@ -29,7 +29,7 @@ struct AgentSessionSettings: View {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Caption(text.settingsPrivacy + " " + text.backupNote)
+            Caption(text.settingsPrivacy + " " + "Bento saves a copy of the file next to it before each change.")
             if let backup {
                 Button(backup.lastPathComponent) { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
                     .buttonStyle(.link)
@@ -38,7 +38,7 @@ struct AgentSessionSettings: View {
 
             if status != .notInstalled {
                 // Bento: answer-agents
-                Text(text.answerTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
+                Text("Questions").font(.subheadline.weight(.medium)).padding(.top, 4)
                 SettingsSwitch(symbol: "text.bubble", title: text.answer, key: DefaultsKey.agentSessionsAnswer)
                 Caption(text.answerNote)
                 if answer, status == .outdated {
@@ -46,7 +46,7 @@ struct AgentSessionSettings: View {
                         .captionStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(text.alertsTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
+                Text("Alert When a Session").font(.subheadline.weight(.medium)).padding(.top, 4)
                 SettingsSwitch(symbol: "hand.raised", title: text.alertPermission,
                                key: DefaultsKey.agentSessionsAlertPermission)
                 SettingsSwitch(symbol: "questionmark.bubble", title: text.alertInput,
@@ -54,7 +54,7 @@ struct AgentSessionSettings: View {
                 SettingsSwitch(symbol: "xmark.octagon", title: text.alertFailed,
                                key: DefaultsKey.agentSessionsAlertFailed)
                 SettingsSwitch(symbol: "speaker.wave.2", title: text.sound, key: DefaultsKey.agentSessionsSound)
-                Caption(text.alertFinished)
+                Caption("Finished sessions alert as set in “When a task finishes” above.")
                 mutedSection
             }
         }
@@ -98,7 +98,7 @@ struct AgentSessionSettings: View {
     private var look: (symbol: String, tint: Color, text: String) {
         switch status {
         case .installed: return ("checkmark.circle.fill", .green, text.installed)
-        case .outdated: return ("arrow.triangle.2.circlepath.circle.fill", .orange, text.needsUpdate)
+        case .outdated: return ("arrow.triangle.2.circlepath.circle.fill", .orange, "Installed, needs an update")
         case .notInstalled: return ("terminal", .secondary, text.notInstalled)
         case .unreadable: return ("exclamationmark.triangle.fill", .orange, text.settingsInvalid)
         }
@@ -132,12 +132,12 @@ struct AgentSessionSettings: View {
     @ViewBuilder private var mutedSection: some View {
         Text(text.mutedTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
         if muted.isEmpty {
-            Caption(text.mutedNone)
+            Caption("None. Right-click a session on the island to mute its project.")
         } else {
             ForEach(muted, id: \.self) { entry in
                 SettingsProjectRow(symbol: "bell.slash", project: entry, button: text.unmute) { unmute(entry) }
             }
-            Caption(text.mutedHint)
+            Caption("Muted projects still show on the island, without alerts or sounds.")
         }
     }
 

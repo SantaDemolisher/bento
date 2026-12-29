@@ -226,7 +226,7 @@ final class ScreenshotNamer {
                 $0.originalName = nil
                 $0.savedPath = Self.isEnabled() ? saved.url.path : nil
             }
-            QuickToolHUD.show(icon: "arrow.uturn.backward", message: strings.nameRestored)
+            QuickToolHUD.show(icon: "arrow.uturn.backward", message: "Name put back")
         }
     }
 

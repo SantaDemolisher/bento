@@ -8,5 +8,4 @@ struct ShelfPromiseDeliveryStrings {
     let failedBody = "The file never finished saving to the shelf."
     let fullTitle = "Shelf is full"
     let fullBody = "The attachment finished saving but there is no room left on the shelf."
-    let okButton = "OK"
 }

@@ -64,14 +64,14 @@ struct UninstallerView: View {
         Form {
             Section {
                 Toggle(L10n.s.uninstallerCommandBarToggle, isOn: $commandBarEnabled)
-                Text(L10n.s.uninstallerCommandBarCaption)
+                Text("Choose and uninstall apps in the Command Bar.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section {
                 Toggle(L10n.s.uninstallerWatchTrashToggle, isOn: $watchesTrash)
                     .onChange(of: watchesTrash) { _, _ in TrashAppWatcher.shared.syncWithPreferences() }
-                Text(L10n.s.uninstallerWatchTrashCaption)
+                Text("Opens the Uninstaller when you delete an app in Finder. Needs Full Disk Access.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

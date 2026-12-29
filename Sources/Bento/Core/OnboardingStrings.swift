@@ -8,35 +8,18 @@ struct OnboardingStrings {
         let detail: String
     }
 
-    let welcomeBody = "The small Mac utilities you’d otherwise install one by one, in one menu bar app."
-    let welcomeLauncherTitle = "A launcher for everything"
-    let welcomeLauncherBody = "Open apps and files, do quick math and reach every Bento tool from one shortcut."
-    let welcomePanelTitle = "Your Mac at a glance"
-    let welcomePanelBody = "Today’s calendar and weather, Wi-Fi, Bluetooth, sound and battery in one panel."
-    let welcomeChoiceTitle = "Only what you pick"
-    let welcomeChoiceBody = "Next, choose what you want. Everything else stays off until you turn it on."
 
-    let purposeTitle = "What do you want Bento for?"
     let purposeBody = "Pick as many as you like. Only these get turned on, and you can change them any time in Settings › Features."
-    let helperNote = "Needs a small helper you approve the first time you use it."
-    let unavailableOnThisMac = "Not available on this Mac."
     let launcherShortcutLabel = "Open with"
     let optionSpace = "⌥ Space"
     let commandSpace = "⌘ Space"
     let keepShortcutFormat = "Keep %@"
-    let optionSpaceNote = "Spotlight keeps ⌘ Space."
     let commandSpaceNote = "Bento uses ⌘ Space instead of Spotlight while it’s running. Spotlight gets it back when Bento quits, and you can change it in Settings › Launcher."
     let launcherAINote = "AI in the launcher is optional. It uses Apple Intelligence or Ollama on this Mac, or your own Anthropic key. Bento never downloads a model."
-    let extrasTitle = "Optional extras"
-    let extrasCaption = "Off unless you pick them. They rely on other software or downloads."
     let exactTitle = "Choose exact features"
-    let exactCaption = "Fine-tune the list one feature at a time."
-    let changeLater = "Everything else stays off. Turn features on or off later in Settings › Features."
 
     let permissionsLater = "Anything else can wait. Settings › Set Up Bento walks you through the rest whenever you like."
 
-    let doneTitle = "You’re all set"
-    let doneBody = "Bento is in your menu bar."
     let doneLauncherFormat = "Press %@ to open the launcher."
     let doneHint = "Click the Bento icon at the top right of the screen. Settings › Set Up Bento finishes any permissions you skipped."
 

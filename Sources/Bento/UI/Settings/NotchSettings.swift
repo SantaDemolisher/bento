@@ -138,7 +138,7 @@ struct NotchSettings: View {
             }
             if enabled, AppFeature.notch.isAvailable, !(hover && hideUntilHover && !hiddenShowsActivity), !notch.geometry.isNotched, !permissions.accessibility {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(text.menuBarAccessHint)
+                    Text("Allow Accessibility so Dynamic Island can appear on this display without covering the menus.")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     PermissionRow(kind: .accessibility)
@@ -222,7 +222,7 @@ struct NotchSettings: View {
                         dimensionSlider(text.width, value: $customWidth, range: NotchSize.widthRange, fallback: NotchSize.defaultWidth)
                         dimensionSlider(text.maximumHeight, value: $customHeight, range: NotchSize.heightRange, fallback: NotchSize.defaultHeight)
                     }
-                    Caption(text.sizeHint)
+                    Caption("Controls stay compact. Longer lists use up to this height.")
                 }
                 // Liquid Glass takes the open island's background when it is
                 // on and is already see-through, so the switch reads on and
@@ -236,8 +236,8 @@ struct NotchSettings: View {
             if NotchSupport.hasDisplayWithoutNotch {
                 SettingsCard(title: text.withoutNotch) {
                     HStack(spacing: 10) {
-                        silhouetteChoice(.capsule, title: text.capsuleShape)
-                        silhouetteChoice(.notch, title: text.notchShape)
+                        silhouetteChoice(.capsule, title: "Capsule")
+                        silhouetteChoice(.notch, title: "Notch")
                     }
                     // An island kept on a camera, or away with the lid closed,
                     // shows neither shape, so the card says where to change that.
@@ -316,7 +316,7 @@ struct NotchSettings: View {
                     if available, hasOptions(module) {
                         SettingsCard { moduleOptions(module) }
                     } else if available {
-                        Text(editor.noOptions).font(.callout).foregroundStyle(.secondary)
+                        Text("This section has no options.").font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.bottom, 22)
@@ -340,7 +340,7 @@ struct NotchSettings: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(editor.sections).font(.headline)
-                Caption(editor.sectionsHint)
+                Caption("Drag to reorder. Uncheck a section to hide it from the island.")
             }
             .padding(.horizontal, 6)
             ScrollViewReader { reader in
@@ -388,7 +388,7 @@ struct NotchSettings: View {
                                unavailableAction: controlUnavailableAction(item))
                 }
             }
-            MinorHeading(text.controlShortcuts)
+            MinorHeading("Controls and shortcuts")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 8)], spacing: 8) {
                 ForEach(orderedShortcuts.wrappedValue) { item in
                     PanelReorderableItem(item: item, order: orderedShortcuts, dragging: $draggingControl) {
@@ -534,7 +534,7 @@ struct NotchSettings: View {
                     // With the companion on, the island rests with it when it
                     // has nothing else to show, so that choice is the companion,
                     // unless it hides in the island when idle.
-                    idleChoice(.none, title: restsWithMascot ? FeatureStrings.notchMascot.title : text.idleNone,
+                    idleChoice(.none, title: restsWithMascot ? FeatureStrings.notchMascot.title : "Nothing",
                                symbol: "minus")
                     if PowerSampler.hasInternalBattery {
                         idleChoice(.battery, title: text.battery, symbol: "battery.75percent",
@@ -545,7 +545,7 @@ struct NotchSettings: View {
                     // Offered once the section is on, and kept while it is the
                     // saved choice, waiting like the others.
                     if NotchSupport.canRest(with: .agents) || idle == NotchIdleContent.agents.rawValue {
-                        idleChoice(.agents, title: FeatureStrings.notchAgents.restingTitle, symbol: "sparkles",
+                        idleChoice(.agents, title: "AI limits", symbol: "sparkles",
                                    reason: pageReason(.agents, feature: .notchAgents), fix: pageAction(.agents, feature: .notchAgents))
                     }
                 }
@@ -681,7 +681,7 @@ struct NotchSettings: View {
                         returnHome = !value.isEmpty
                         if returnHome { homeModule = value }
                     })) {
-                        Text(editor.lastPage).tag("")
+                        Text("Last page").tag("")
                         Text(text.panel).tag(NotchReopeningDestination.appPanel.rawValue)
                         Text(text.sectionsTitle).tag(NotchReopeningDestination.explore.rawValue)
                         ForEach(NotchSupport.modules()) { module in
@@ -706,9 +706,9 @@ struct NotchSettings: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     // A mode this version no longer offers is treated as automatic, as the island does.
                     ForEach([(NotchDisplay.automatic, editor.centerDisplay, "display.2"),
-                             (.builtIn, text.builtIn, "laptopcomputer"), (.main, text.mainDisplay, "display"),
+                             (.builtIn, text.builtIn, "laptopcomputer"), (.main, "Main display", "display"),
                              (.pointer, text.followPointer, "cursorarrow.motionlines"),
-                             (.all, text.allDisplays, "rectangle.on.rectangle")], id: \.0) { item, title, symbol in
+                             (.all, "All displays", "rectangle.on.rectangle")], id: \.0) { item, title, symbol in
                         choice(title, symbol: symbol,
                                selected: (NotchDisplay(rawValue: display) ?? .automatic) == item) {
                             display = item.rawValue
@@ -718,7 +718,7 @@ struct NotchSettings: View {
             }
             SettingsCard(title: editor.destinations) {
                 destination(text.panel, symbol: "bubble.middle.top", value: $appPanel)
-                Caption(editor.appPanelHint)
+                Caption("Choose where clicking the Bento menu bar icon opens the app panel, on any display.")
                 switchRow("menubar.rectangle", editor.hideMenuBarIcon, caption: editor.hideMenuBarIconHint,
                           isOn: $hidesMenuBarIcon)
                 if hidesMenuBarIcon { MenuBarReadingsKeepItemRow() }

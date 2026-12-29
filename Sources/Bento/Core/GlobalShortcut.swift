@@ -783,24 +783,24 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         }
     }
 
-    func title(_ strings: Strings) -> String {
+    var title: String {
         switch self {
-        case .keepAwake: return strings.keepAwakeTitle
-        case .shelf: return strings.shelfName
-        case .switcher: return strings.switcherShortcutHintApps
-        case .switcherWindow: return strings.switcherShortcutHintWindows
-        case .switcherAllWindows: return FeatureStrings.switcherShortcuts.allWindows
+        case .keepAwake: return L10n.s.keepAwakeTitle
+        case .shelf: return L10n.s.shelfName
+        case .switcher: return L10n.s.switcherShortcutHintApps
+        case .switcherWindow: return L10n.s.switcherShortcutHintWindows
+        case .switcherAllWindows: return L10n.s.switcherAllWindows
         case .clipboard: return FeatureStrings.clipboard.title
-        case .soundOutputSwitcher: return strings.soundOutputSwitcherTitle
-        case .pastePlain: return strings.pastePlainName
+        case .soundOutputSwitcher: return L10n.s.soundOutputSwitcherTitle
+        case .pastePlain: return L10n.s.pastePlainName
         case .finderRename: return FeatureStrings.finderRename.hubTitle
-        case .colorPicker: return strings.colorPickerName
-        case .screenOCR: return strings.ocrName
-        case .micMute: return strings.micMuteName
+        case .colorPicker: return L10n.s.colorPickerName
+        case .screenOCR: return L10n.s.ocrName
+        case .micMute: return L10n.s.micMuteName
         case .quitAll: return FeatureStrings.quickToggles.quitAllTitle
         case .quitAllExceptFront:
             return FeatureStrings.quickToggles.quitOthersTitle
-        case .quickLauncher: return strings.launcherName
+        case .quickLauncher: return L10n.s.launcherName
         case .screenshot:
             return FeatureStrings.screenshot.pageTitle
         case .screenshotScrolling:
@@ -828,7 +828,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
             return FeatureStrings.brightness.keyboardBrightnessDecrease
         case .keyboardBrightnessIncrease:
             return FeatureStrings.brightness.keyboardBrightnessIncrease
-        case .pointerNextDisplay: return FeatureStrings.pointerDisplay.title
+        case .pointerNextDisplay: return FeatureStrings.windowLayout.pointerToNextDisplay
         case .notch: return FeatureStrings.notch.title
         case .menuBarReveal: return "Show Hidden Menu Bar Items" // Bento: menubar
         case .dictation: return DictationStrings.current.title // Bento: dictation

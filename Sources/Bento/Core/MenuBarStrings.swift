@@ -9,9 +9,6 @@ struct MenuBarFeatureStrings {
     let managerHubDescription = "Hide menu bar icons behind a chevron, keep items under the notch reachable and search every item."
     let managerHubDescriptionWithoutHiding = "Search and open every menu bar icon, change their spacing, and jump to macOS’s own list to remove them."
     let pageTitle = "Menu Bar"
-    let todayTitle = "Today"
-    let todayPanelDescription = "Date, calendar, agenda and world clocks"
-    let weatherTitle = "Weather"
     let weatherPanelDescription = "Current conditions, the next hours and the days ahead"
 }
 

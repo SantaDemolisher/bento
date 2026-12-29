@@ -79,7 +79,7 @@ struct RecorderExportSpeedControl: View {
                             .outputTime(forSourceTime: model.outputDuration).rounded())))
                         .monospacedDigit()
                 }
-                Text(strings.previewNote)
+                Text("Applies to video and GIF. The editing preview stays at 1×; the original recording is unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

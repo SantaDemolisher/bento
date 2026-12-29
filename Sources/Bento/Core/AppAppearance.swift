@@ -21,11 +21,11 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         return value
     }
 
-    func title(_ strings: AppearanceStrings) -> String {
+    var title: String {
         switch self {
-        case .system: return strings.system
-        case .light: return strings.light
-        case .dark: return strings.dark
+        case .system: return FeatureStrings.appearance.system
+        case .light: return FeatureStrings.appearance.light
+        case .dark: return FeatureStrings.appearance.dark
         }
     }
 }

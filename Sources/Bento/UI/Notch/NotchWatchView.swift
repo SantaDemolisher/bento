@@ -204,7 +204,7 @@ private struct NotchWatchRuleRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text(text.tellMe).font(.caption).foregroundStyle(.secondary)
+                Text("Tell me").font(.caption).foregroundStyle(.secondary)
                 Menu {
                     ForEach(NotchWatchCondition.allCases) { condition in
                         Button { watch.setCondition(condition) } label: {
@@ -237,7 +237,7 @@ private struct NotchWatchRuleRow: View {
 
     private var field: some View {
         let number = watch.condition == .reaches
-        return TextField(number ? text.numberPlaceholder : text.textPlaceholder,
+        return TextField(number ? "Number, like 100" : text.textPlaceholder,
                          text: number ? $draftNumber : $draftText)
             .textFieldStyle(.plain)
             .font(.system(size: 12))
@@ -291,7 +291,7 @@ private struct NotchWatchSetupView: View {
                     .onChange(of: enabled) { NotchService.shared.syncWithPreferences() }
             }
         } else if !permissions.screenRecording {
-            NotchPillButton(title: text.allowAccess, prominent: true) {
+            NotchPillButton(title: "Allow Screen Recording", prominent: true) {
                 Permissions.shared.requestScreenRecording()
             }
         } else {

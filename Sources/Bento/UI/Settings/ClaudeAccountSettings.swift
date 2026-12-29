@@ -44,7 +44,7 @@ struct ClaudeAccountSettings: View {
                 if !entry.available {
                     Text(text.invalidFolder).captionStyle(.orange)
                 } else if entry.identity == nil {
-                    Caption(text.unknownAccount)
+                    Caption("No account identified in this profile.")
                 }
                 if !selected.isEmpty {
                     Text(selected).font(.caption2).foregroundStyle(.secondary)

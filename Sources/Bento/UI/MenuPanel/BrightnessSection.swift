@@ -206,7 +206,7 @@ struct MonitorSpeakerVolumeRow: View {
                                                          target: audio.target, sliderFeedback: request)
             }), in: 0...1, onEditingChanged: feedback.editingChanged)
                 .controlSize(compact ? .small : .regular)
-                .accessibilityLabel("\(displayName) \(strings.volumeLabel)")
+                .accessibilityLabel("\(displayName) Volume")
             Text("\(Int((audio.volume * 100).rounded()))%")
                 .font(compact ? .system(size: 10, weight: .semibold).monospacedDigit() : .body.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -325,7 +325,7 @@ struct DisplayPowerButton: View {
     private var label: String {
         if !service.displaySwitchingAvailable { return strings.switchUnavailable }
         if display.isActive, !enabled { return strings.lastDisplayCaption }
-        return display.isActive ? strings.turnOffDisplay : strings.turnOnDisplay
+        return display.isActive ? "Turn off display" : "Turn on display"
     }
 
     var body: some View {
@@ -359,7 +359,7 @@ func displayControlFailureText(_ failure: BrightnessService.DisplayControlFailur
     switch failure {
     case .unavailable: return strings.switchUnavailable
     case .lastActive: return strings.lastDisplayCaption
-    case .failed: return strings.switchFailed
-    case .closedLid: return strings.openLidToEnable
+    case .failed: return "Could not change this display."
+    case .closedLid: return "Open the lid to turn on the built-in display."
     }
 }

@@ -182,16 +182,16 @@ final class DiskImageInstallerService {
 
         let strings = FeatureStrings.diskImageInstaller
         let alert = NSAlert()
-        alert.messageText = strings.promptTitle
+        alert.messageText = "Install this app?"
         alert.icon = NSWorkspace.shared.icon(forFile: candidate.appURL.path)
         alert.addButton(withTitle: strings.installButton)
         alert.addButton(withTitle: L10n.s.uninstallerCancel)
 
         let defaults = UserDefaults.standard
-        let trashDownload = NSButton(checkboxWithTitle: strings.trashDownloadOption, target: nil, action: nil)
+        let trashDownload = NSButton(checkboxWithTitle: "Move the download to Trash", target: nil, action: nil)
         let savedTrash = defaults.bool(forKey: DefaultsKey.diskImageInstallerTrashesDownload)
         trashDownload.state = candidate.downloadTrashPreference(savedTrash) == true ? .on : .off
-        let revealApp = NSButton(checkboxWithTitle: strings.revealAppOption, target: nil, action: nil)
+        let revealApp = NSButton(checkboxWithTitle: "Show the installed app in Finder", target: nil, action: nil)
         revealApp.state = defaults.bool(forKey: DefaultsKey.diskImageInstallerRevealsApp) ? .on : .off
         let destinationPrompt = DiskImageInstallDestinationPrompt(alert: alert, strings: strings,
                                                                   displayName: candidate.displayName)
@@ -432,7 +432,7 @@ final class DiskImageInstallerService {
                 alert.informativeText = String(format: strings.alreadyInstalledBodyFormat,
                                                candidate.displayName)
             case .verification:
-                alert.informativeText = strings.verificationFailedBody
+                alert.informativeText = "This Mac could not verify the app, so nothing was installed."
             case .copy:
                 alert.informativeText = strings.failedBody
             }

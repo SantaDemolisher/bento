@@ -397,15 +397,15 @@ enum WindowEdgeSnapPlacementGroup: CaseIterable {
         }
     }
 
-    func title(_ text: WindowLayoutFeatureStrings) -> String {
+    var title: String {
         switch self {
-        case .halves: return text.halves
-        case .thirds: return text.thirds
-        case .quarterRows: return text.quarterRows
-        case .quarterColumns: return text.quarterColumns
-        case .sixths: return text.sixths
-        case .corners: return text.corners
-        case .other: return text.other
+        case .halves: return FeatureStrings.windowLayout.halves
+        case .thirds: return FeatureStrings.windowLayout.thirds
+        case .quarterRows: return FeatureStrings.windowLayout.quarterRows
+        case .quarterColumns: return FeatureStrings.windowLayout.quarterColumns
+        case .sixths: return FeatureStrings.windowLayout.sixths
+        case .corners: return FeatureStrings.windowLayout.corners
+        case .other: return FeatureStrings.windowLayout.other
         }
     }
 

@@ -235,7 +235,7 @@ struct CommandBarView: View {
                     .overlay(
                         DragHandle()
                             .frame(width: 42, height: 44)
-                            .help(text.dragHint)
+                            .help("Drag to move temporarily · Option-drag to save · Double-click to recenter")
                     )
             } else {
                 // Out of the island, the companion is the bar's face, and the
@@ -328,7 +328,7 @@ struct CommandBarView: View {
     /// shape as the results so there is nothing new to learn.
     private var actionsList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(text.actionsTitle.uppercased())
+            Text("Actions".uppercased())
                 .font(.system(size: 9, weight: .bold))
                 .tracking(0.5)
                 .foregroundStyle(.tertiary)
@@ -555,7 +555,7 @@ struct CommandBarView: View {
             Button {
                 service.goHome()
             } label: {
-                Text(text.noResultsAction)
+                Text("See suggestions")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
                     .padding(.horizontal, 10)
@@ -597,7 +597,7 @@ struct CommandBarView: View {
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(entry.confirmationPrompt ?? entry.title)
                             .font(.system(size: 13, weight: .semibold))
-                        Text(text.confirmHint)
+                        Text("Return confirms · Esc cancels")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
@@ -607,7 +607,7 @@ struct CommandBarView: View {
                     Button(L10n.s.uninstallerCancel) { service.stepBack() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                    Button(text.confirmButton) {
+                    Button("Confirm") {
                         service.runSelected()
                     }
                     .buttonStyle(.borderedProminent)
@@ -688,10 +688,9 @@ struct CommandBarView: View {
     /// Bento: launcher — on a page the footer names Esc, the actions and
     /// what Return does there.
     private var pageFooter: some View {
-        let launcher = FeatureStrings.launcher
         return HStack(spacing: 6) {
             LauncherKeyCap("Esc")
-            Text(launcher.pageBack)
+            Text("Back")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
             Spacer()

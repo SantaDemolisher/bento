@@ -109,7 +109,7 @@ struct DiskSection: View {
     @ViewBuilder
     private var diskSelector: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.s.diskSelect)
+            Text("Select disk")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.tertiary)
             LazyVGrid(columns: diskSelectorColumns, alignment: .leading, spacing: 6) {
@@ -229,7 +229,7 @@ struct DiskSection: View {
             if let smart = disk.smart {
                 smartRows(smart)
             } else {
-                Text(L10n.s.diskSMARTUnavailable)
+                Text("SMART unavailable for this disk")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             }
@@ -239,25 +239,25 @@ struct DiskSection: View {
     @ViewBuilder
     private func smartRows(_ smart: DiskSMARTReading) -> some View {
         if let status = smart.status {
-            smartRow(L10n.s.diskSMARTStatus, status)
+            smartRow("Status", status)
         }
         if let written = smart.totalWrittenBytes {
-            smartRow(L10n.s.diskTotalWritten, MetricFormat.diskBytesPrecise(written))
+            smartRow("Total written", MetricFormat.diskBytesPrecise(written))
         }
         if let read = smart.totalReadBytes {
-            smartRow(L10n.s.diskTotalRead, MetricFormat.diskBytesPrecise(read))
+            smartRow("Total read", MetricFormat.diskBytesPrecise(read))
         }
         if let temp = smart.temperatureCelsius {
-            smartRow(L10n.s.diskTemperature, MetricFormat.temperature(temp, unit: temperatureUnit))
+            smartRow("Temperature", MetricFormat.temperature(temp, unit: temperatureUnit))
         }
         if let health = smart.healthPercent {
-            smartRow(L10n.s.diskHealth, "\(health)%")
+            smartRow("Health", "\(health)%")
         }
         if let cycles = smart.powerCycles {
-            smartRow(L10n.s.diskPowerCycles, "\(cycles)")
+            smartRow("Power cycles", "\(cycles)")
         }
         if let hours = smart.powerOnHours {
-            smartRow(L10n.s.diskPowerOnHours, "\(hours)")
+            smartRow("Power on hours", "\(hours)")
         }
     }
 
@@ -290,7 +290,7 @@ struct DiskSection: View {
             Button {
                 protection.ejectAll(disks)
             } label: {
-                Label(L10n.s.diskEjectAll, systemImage: "eject.fill")
+                Label("Eject all", systemImage: "eject.fill")
                     .font(.system(size: 10.5, weight: .medium))
             }
             .buttonStyle(.bordered)
@@ -308,7 +308,7 @@ struct DiskSection: View {
         case .ejecting: return L10n.s.diskEjecting
         case .ready: return L10n.s.diskReadyToRemove
         case .failed: return L10n.s.diskEjectFailed
-        case .none: return L10n.s.diskProtectionCaption
+        case .none: return "Eject before unplugging."
         }
     }
 
@@ -331,7 +331,7 @@ struct DiskSection: View {
             Button {
                 NSWorkspace.shared.open(URL(fileURLWithPath: disk.mountPath))
             } label: {
-                Label(L10n.s.diskOpenInFinder, systemImage: "folder")
+                Label("Open", systemImage: "folder")
                     .font(.system(size: 10.5))
             }
             .buttonStyle(.bordered)
@@ -342,7 +342,7 @@ struct DiskSection: View {
                 NSWorkspace.shared.open(url)
             }
         } label: {
-            Label(L10n.s.diskStorageSettings, systemImage: "gearshape")
+            Label("Storage", systemImage: "gearshape")
                 .font(.system(size: 10.5, weight: .medium))
         }
         .buttonStyle(.bordered)
@@ -363,7 +363,7 @@ struct DiskSection: View {
                 if let fileSystem = disk.fileSystem {
                     titleTag(fileSystem)
                 }
-                titleTag(disk.isInternal ? L10n.s.diskInternal : L10n.s.diskExternal)
+                titleTag(disk.isInternal ? "Internal" : "External")
             }
         }
     }

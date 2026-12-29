@@ -65,7 +65,7 @@ struct NotchSectionsView: View {
             indicator(positions: positions, current: first)
                 .frame(width: NotchLayout.sectionIndicatorWidth, alignment: .trailing)
         }
-        .accessibilityHint(text.sectionKeyboardHint)
+        .accessibilityHint("Use the arrow keys, then press Return")
     }
 
     /// One dot per resting position, the current one lit.
@@ -191,7 +191,7 @@ struct NotchSectionSearch: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.s.actionClear)
+                .accessibilityLabel("Clear")
             }
         }
         .padding(.trailing, expanded ? 8 : 0)

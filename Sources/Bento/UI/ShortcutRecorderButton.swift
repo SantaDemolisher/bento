@@ -495,7 +495,7 @@ struct ShortcutPreferenceRow: View {
                 if let symbolName {
                     Image(systemName: symbolName).foregroundStyle(Color.accentColor).frame(width: 18)
                 }
-                Text(label ?? L10n.s.shelfHotkeyLabel)
+                Text(label ?? "Shortcut")
             }
         }
     }

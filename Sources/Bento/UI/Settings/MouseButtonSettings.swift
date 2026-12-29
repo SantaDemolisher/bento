@@ -49,7 +49,7 @@ struct MouseButtonShortcutsSection: View {
                     }
                     if let pendingButton { mappingRow(pendingButton, shortcut: nil) }
                     if capture == .shortcut {
-                        captureRow(text.captureWaiting, hint: text.captureHint)
+                        captureRow("Now press an extra button or move the side wheel.", hint: text.captureHint)
                     } else {
                         captureButton(text.addButton, for: .shortcut)
                     }
@@ -93,7 +93,7 @@ struct MouseButtonShortcutsSection: View {
                 ShortcutRecorderButton(shortcut: shortcut ?? .keepAwakeDefault,
                                        isEnabled: true,
                                        waitingTitle: s.shortcutPressKeys,
-                                       emptyTitle: shortcut == nil ? text.setShortcutButton : nil,
+                                       emptyTitle: shortcut == nil ? "Set shortcut" : nil,
                                        notCapturedAction: { recordError = (button, s.shortcutNotCaptured) },
                                        recordingChanged: { recording in
                                            recordingButton = recording ? button : nil
@@ -110,7 +110,7 @@ struct MouseButtonShortcutsSection: View {
                 Text(ShortcutRecordingCaption.text(s, canClear: false)).captionStyle()
             }
             if shortcut != nil, RadialMenuSupport.claimsMouseButton(button) {
-                Text(text.rowWheelNote).captionStyle(.orange)
+                Text("This button opens the radial menu now, so the shortcut waits.").captionStyle(.orange)
             }
         }
     }
@@ -132,10 +132,10 @@ struct MouseButtonShortcutsSection: View {
                     Text(waiting)
                 } else {
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-                    Text(text.captureBlind)
+                    Text("Bento cannot watch the mouse right now.")
                 }
                 Spacer()
-                Button(text.captureCancel) { stopCapture() }
+                Button("Cancel") { stopCapture() }
             }
             if let captureFeedback { Text(captureFeedback).captionStyle(.orange) }
             if let hint { Text(hint).captionStyle() }
@@ -153,7 +153,7 @@ struct MouseButtonShortcutsSection: View {
     @ViewBuilder
     private var spacesRow: some View {
         if capture == .spaces {
-            captureRow(text.spacesCaptureWaiting)
+            captureRow("Now press the middle button or an extra button.")
         } else if spacesButton != 0 {
             HStack(spacing: 8) {
                 Text(MouseButtonShortcutSupport.buttonName(for: Int64(spacesButton), strings: text))
@@ -164,7 +164,7 @@ struct MouseButtonShortcutsSection: View {
                 }
             }
         } else {
-            captureButton(text.spacesPickButton, for: .spaces)
+            captureButton("Choose a button", for: .spaces)
         }
     }
 
@@ -214,11 +214,11 @@ struct MouseButtonShortcutsSection: View {
         switch capture {
         case .shortcut:
             if !MouseButtonShortcutSupport.canMap(button) {
-                captureFeedback = text.captureUnsupported
+                captureFeedback = "That input cannot take a shortcut. Use an extra button or a side-wheel direction."
             } else if RadialMenuSupport.claimsMouseButton(button) {
                 captureFeedback = text.captureWheel
             } else if mapped || (spacesEnabled && Int64(spacesButton) == button) {
-                captureFeedback = text.captureExists
+                captureFeedback = "That button or direction is already on the list below."
             } else {
                 pendingButton = button
                 recordError = nil
@@ -226,11 +226,11 @@ struct MouseButtonShortcutsSection: View {
             }
         case .spaces:
             if !MouseSpacesGestureSupport.canBind(button) {
-                captureFeedback = text.spacesCaptureUnsupported
+                captureFeedback = "That input cannot be held for a drag. Use the middle button or an extra button."
             } else if RadialMenuSupport.claimsMouseButton(button) {
                 captureFeedback = text.captureWheel
             } else if mapped {
-                captureFeedback = text.spacesCaptureExists
+                captureFeedback = "That button already has a shortcut. Pick another one."
             } else {
                 // Set before the capture ends, so the sync that ends it
                 // already sees the new button.

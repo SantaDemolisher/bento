@@ -34,7 +34,7 @@ struct DiskExclusionsList: View {
             }
             if showingCustomField {
                 HStack(spacing: 8) {
-                    TextField(strings.customPlaceholder, text: $customDraft)
+                    TextField("Drive or volume name", text: $customDraft)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(addCustom)
                     Button(strings.addButton, action: addCustom)
@@ -67,7 +67,7 @@ struct DiskExclusionsList: View {
                     Button(drive) { protection.addExcludedVolume(drive) }
                 }
                 Divider()
-                Button(strings.otherDrive) { showingCustomField = true }
+                Button("Other drive name…") { showingCustomField = true }
             } label: {
                 label
             }

@@ -58,7 +58,7 @@ enum UninstallerSupport {
 
         func message(_ strings: Strings) -> String {
             switch refusal {
-            case .notAnApp: return strings.uninstallerRefusedNotApp
+            case .notAnApp: return "Only apps can be uninstalled."
             case .systemApp: return String(format: strings.uninstallerRefusedSystemFormat, name)
             case .sharedIdentifier: return String(format: strings.uninstallerRefusedSharedFormat, name)
             case .insideAnotherApp: return String(format: strings.uninstallerRefusedNestedFormat, name)

@@ -138,7 +138,7 @@ struct UninstallerProgress: View {
         case .settings:
             List {
                 ForEach(groups, id: \.category) { group in
-                    Section(group.category.title(L10n.s)) { ForEach(group.items, content: row) }
+                    Section(group.category.title) { ForEach(group.items, content: row) }
                 }
             }
             .listStyle(.inset)
@@ -156,7 +156,7 @@ struct UninstallerProgress: View {
     private var compactGroups: some View {
         ForEach(groups, id: \.category) { group in
             VStack(alignment: .leading, spacing: 4) {
-                Text(group.category.title(L10n.s).uppercased())
+                Text(group.category.title.uppercased())
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
                 ForEach(group.items, content: row)
@@ -318,7 +318,7 @@ struct UninstallerProgress: View {
 
     private var selectAll: some View {
         MixedStateCheckbox(
-            title: L10n.s.uninstallerSelectAll,
+            title: "Select all",
             isOn: uninstaller.bulkSelection == .all,
             isMixed: uninstaller.bulkSelection == .some,
             isEnabled: !uninstaller.isRemoving && !uninstaller.items.isEmpty,
@@ -394,7 +394,7 @@ struct UninstallerProgress: View {
                     .frame(maxWidth: place.pick(360, compact: .infinity))
                     .padding(.horizontal, place.pick(0, 0, 17))
             }
-            Button(L10n.s.uninstallerAnother, action: onAnother)
+            Button("Uninstall another", action: onAnother)
                 .buttonStyle(.borderedProminent)
                 .controlSize(place.pick(.large, compact: .small))
                 .padding(.top, place.pick(6, compact: 0))
@@ -424,9 +424,9 @@ struct UninstallerDropZone: View {
                     Image(systemName: place.pick("trash.square", compact: "arrow.down.app"))
                         .font(.system(size: place.pick(44, compact: 28), weight: .light))
                         .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
-                    Text(L10n.s.uninstallerDropTitle)
+                    Text("Drag an app here")
                         .font(.system(size: place.pick(16, compact: 12), weight: .semibold))
-                    Text(L10n.s.uninstallerDropSubtitle)
+                    Text("or choose one to scan")
                         .font(.system(size: place.pick(12, compact: 10)))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -457,16 +457,16 @@ extension View {
 }
 
 private extension AppUninstaller.Category {
-    func title(_ strings: Strings) -> String {
+    var title: String {
         switch self {
-        case .app: return strings.uninstallerCatApp
-        case .support: return strings.uninstallerCatSupport
-        case .caches: return strings.uninstallerCatCaches
-        case .preferences: return strings.uninstallerCatPreferences
-        case .containers: return strings.uninstallerCatContainers
-        case .logs: return strings.uninstallerCatLogs
-        case .state: return strings.uninstallerCatState
-        case .other: return strings.uninstallerCatOther
+        case .app: return "Application"
+        case .support: return "Support"
+        case .caches: return "Caches"
+        case .preferences: return "Preferences"
+        case .containers: return "Containers"
+        case .logs: return "Logs"
+        case .state: return "Saved state"
+        case .other: return "Other"
         }
     }
 }

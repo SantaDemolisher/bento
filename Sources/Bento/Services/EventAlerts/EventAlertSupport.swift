@@ -122,18 +122,13 @@ struct EventAlertStrings {
     let openPrivacy = "Open Privacy Settings"
     let unmute = "Unmute"
     let mark = "Alert Me Full Screen"
-    let unmark = "Don’t Alert Me Full Screen"
     let willAlert = "Fills the screen before it starts"
-    let previewCommand = "Preview Full-Screen Alert"
     let muteCommand = "Mute Alerts for 1 Hour"
-    let unmuteCommand = "Unmute Alerts"
     let mutedNotice = "Alerts muted for 1 hour"
     let unmutedNotice = "Alerts are back on"
     let join = "Join"
     let snooze = "Snooze 1 Minute"
     let dismiss = "Dismiss"
-    let sampleTitle = "Physics"
-    let samplePlace = "Room 204"
 
     func leadName(_ minutes: Int) -> String {
         minutes == 0 ? "At the start" : minutes == 1 ? "1 minute before" : "\(minutes) minutes before"
@@ -154,10 +149,10 @@ enum EventAlertCommands {
                             icon: .symbol(icon),
                             run: { _ in DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work) })
         }
-        let preview = entry("preview", text.previewCommand, "rectangle.inset.filled") { service.showPreview() }
+        let preview = entry("preview", "Preview Full-Screen Alert", "rectangle.inset.filled") { service.showPreview() }
         guard service.isOn else { return [preview] }
         let muted = service.mutedUntil.map { $0 > Date() } ?? false
-        return [preview, entry("mute", muted ? text.unmuteCommand : text.muteCommand, muted ? "bell" : "bell.slash") {
+        return [preview, entry("mute", muted ? "Unmute Alerts" : text.muteCommand, muted ? "bell" : "bell.slash") {
             service.setMuted(!muted)
             QuickToolHUD.show(icon: muted ? "bell" : "bell.slash", message: muted ? text.unmutedNotice : text.mutedNotice)
         }]

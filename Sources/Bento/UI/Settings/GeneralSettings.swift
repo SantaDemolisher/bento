@@ -111,13 +111,13 @@ struct GeneralSettings: View {
     private var appearanceCard: some View {
         SettingsCard(title: appearanceText.label) {
             HStack(spacing: 10) { ForEach(AppAppearance.allCases, content: appearanceChoice) }
-            Caption(text.appearanceCaption)
+            Caption("Applies to Bento’s own windows and panels, not to the whole Mac.")
             #if compiler(>=6.2)
             if #available(macOS 26.0, *) {
                 let island = FeatureStrings.notch.title
                 Divider()
                 SettingsRow(symbol: "sparkles", title: appearanceText.liquidGlass,
-                            caption: text.liquidGlassCaption) { EmptyView() }
+                            caption: "See-through, glass-like panels.") { EmptyView() }
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle(text.liquidGlassOtherWindows, isOn: $appearance.liquidGlassEnabled)
                         .accessibilityLabel("\(appearanceText.liquidGlass), \(text.liquidGlassOtherWindows)")
@@ -145,7 +145,7 @@ struct GeneralSettings: View {
     /// Settings uses, so the choice needs no reading.
     private func appearanceChoice(_ option: AppAppearance) -> some View {
         let selected = appearance.appearance == option
-        let title = option.title(appearanceText)
+        let title = option.title
         let card = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let frame = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return Button { appearance.appearance = option } label: {

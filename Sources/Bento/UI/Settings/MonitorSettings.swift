@@ -29,7 +29,7 @@ struct MonitorSettings: View {
         // also stays in view for the shared units further down that change it.
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Caption(s.monitorMenuBarPreview)
+                Caption("Menu bar preview")
                 MenuBarMetricsPreview()
             }
             .frame(maxWidth: 760)
@@ -38,23 +38,23 @@ struct MonitorSettings: View {
             .padding(.vertical, 10)
             Divider()
             SettingsPageScroll {
-                PageHeader(s.tabMonitor, FeatureStrings.settingsPages.monitorDescription)
-                groupHeading(s.monitorMenuBarSection, symbol: "menubar.rectangle")
+                PageHeader(s.tabMonitor, "What the menu bar and the panel show about your Mac, and when to warn you.")
+                groupHeading("In the menu bar", symbol: "menubar.rectangle")
                 SettingsCard {
-                    Text(s.monitorMenuBarCaption)
+                    Text("Choose what appears next to the icon in the menu bar.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     MenuBarMetricTiles()
-                    Caption(FeatureStrings.notchEditor.reorderHint)
+                    Caption("Drag to reorder. Click the checkmark to show or hide.")
                 }
                 menuBarStyleCard
-                groupHeading(s.monitorPanelSection, symbol: "macwindow")
+                groupHeading("In the panel", symbol: "macwindow")
                 SettingsCard {
                     MonitorPanelConfig(tiles: true)
-                    Caption(s.monitorPanelConfigHint)
+                    Caption("Open a block to choose what it shows.")
                     SettingsSwitch(symbol: "arrow.up.to.line",
-                                   title: FeatureStrings.graphScale.title,
+                                   title: L10n.s.graphScale,
                                    key: DefaultsKey.monitorGraphScale)
                 }
                 if AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery {
@@ -124,7 +124,7 @@ struct MonitorSettings: View {
             }
             Divider()
             SettingsChoiceRow(symbol: "arrow.left.and.right", title: s.menuBarSpacingLabel, selection: $metricSpacing,
-                              choices: [(s.menuBarSpacingStandard, "standard"), (s.menuBarSpacingCompact, "compact")])
+                              choices: [("Standard", "standard"), ("Compact", "compact")])
             SettingsSwitch(symbol: "eye.slash", title: s.menuBarHideIconToggle, caption: s.menuBarHideIconCaption,
                            key: DefaultsKey.menuBarHideIconWithMetrics)
             SettingsSwitch(symbol: "rectangle.split.3x1", title: s.monitorSeparateMenuBarMetrics,
@@ -137,7 +137,7 @@ struct MonitorSettings: View {
         SettingsCard {
             SettingsRow(symbol: "timer", title: s.monitorIntervalLabel) {
                 HStack(spacing: 6) {
-                    ForEach([(1, s.monitorInterval1), (2, s.monitorInterval2), (5, s.monitorInterval5)], id: \.0) {
+                    ForEach([(1, "1 second"), (2, "2 seconds"), (5, "5 seconds")], id: \.0) {
                         seconds, title in
                         ChoiceButton(isSelected: interval == seconds, action: { interval = seconds }) {
                             Text(title)
@@ -261,7 +261,7 @@ private struct MenuBarMetricTile: View {
 
     var body: some View {
         let (options, summary) = options
-        MonitorToken(symbol: metric.symbolName, title: metric.title(L10n.s), included: $shown,
+        MonitorToken(symbol: metric.symbolName, title: metric.title, included: $shown,
                      options: options, optionsSummary: summary)
     }
 
@@ -278,7 +278,7 @@ private struct MenuBarMetricTile: View {
                     showsDot ? s.monitorMemoryPressureDot
                         : FeatureStrings.mouseClickDebounce.moreOptions)
         case .network:
-            return (AnyView(MonitorTokenOption(symbol: "arrow.up.arrow.down", title: s.monitorNetworkUploadFirst,
+            return (AnyView(MonitorTokenOption(symbol: "arrow.up.arrow.down", title: "Upload above download",
                                                isOn: $uploadFirst)),
                     uploadFirst ? "↑ ↓" : "↓ ↑")
         case .diskUsage:

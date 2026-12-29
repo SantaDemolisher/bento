@@ -225,7 +225,7 @@ final class UpdateService: ObservableObject {
             let s = L10n.s
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
-            alert.messageText = s.updateNeedsApplicationsTitle
+            alert.messageText = "Move Bento to Applications"
             alert.informativeText = s.updateNeedsApplicationsBody
             alert.runModal()
             return

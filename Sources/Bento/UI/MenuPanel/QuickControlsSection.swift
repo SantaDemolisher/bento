@@ -82,11 +82,11 @@ enum ControlCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    func title(_ s: Strings) -> String {
+    var title: String {
         switch self {
-        case .windows: s.panelCategoryWindows
-        case .inputDevices: s.panelCategoryInput
-        case .files: s.panelCategoryFiles
+        case .windows: "Windows"
+        case .inputDevices: "Mouse and keyboard"
+        case .files: "Files"
         }
     }
 }
@@ -179,7 +179,7 @@ struct QuickControlsSection: View {
     private func control(_ item: ControlPanelItem, isEngaged: Bool) -> Control {
         let s = L10n.s
         switch item {
-        case .mouseScroll: return Control(caption: s.invertMouseScrollCaption, symbol: "computermouse")
+        case .mouseScroll: return Control(caption: "Reverses the mouse wheel direction.", symbol: "computermouse")
         case .smoothScroll: return Control(caption: s.smoothScrollCaption)
         case .linearScroll: return Control(caption: s.linearScrollCaption)
         case .focusFollowsMouse: return Control(caption: s.focusFollowsMouseCaption)
@@ -338,7 +338,7 @@ private struct ControlCategoryView<Row: View>: View {
                 .font(.system(size: 8.5, weight: .bold))
                 .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(editing || isExpanded ? 90 : 0))
-            Text(category.title(L10n.s).uppercased())
+            Text(category.title.uppercased())
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(.secondary)
                 .tracking(0.5)

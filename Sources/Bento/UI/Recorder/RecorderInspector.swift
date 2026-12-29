@@ -197,11 +197,11 @@ struct RecorderInspector: View {
                 ScreenshotBackdropPopover(model: model, showsAdjustments: false)
             }
 
-            Picker(strings.shapeLabel, selection: aspectBinding) {
-                Text(strings.shapeOriginal).tag(RecorderSupport.Aspect.original.rawValue)
-                Text(strings.shapeWide).tag(RecorderSupport.Aspect.wide.rawValue)
-                Text(strings.shapeSquare).tag(RecorderSupport.Aspect.square.rawValue)
-                Text(strings.shapeVertical).tag(RecorderSupport.Aspect.vertical.rawValue)
+            Picker("Shape", selection: aspectBinding) {
+                Text("Original").tag(RecorderSupport.Aspect.original.rawValue)
+                Text("Wide").tag(RecorderSupport.Aspect.wide.rawValue)
+                Text("Square").tag(RecorderSupport.Aspect.square.rawValue)
+                Text("Tall").tag(RecorderSupport.Aspect.vertical.rawValue)
             }
             .pickerStyle(.menu)
 
@@ -265,7 +265,7 @@ struct RecorderInspector: View {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 10, weight: .semibold))
-                Text(strings.backToOptions)
+                Text("All options")
                     .font(.system(size: 11, weight: .medium))
                 Spacer()
             }
@@ -283,7 +283,7 @@ struct RecorderInspector: View {
             // The way back has to be a labelled thing, not a bare glyph:
             // otherwise selecting a zoom feels like a door that locks.
             backButton { model.selectZoom(nil) }
-            sectionTitle(strings.thisZoomLabel)
+            sectionTitle("This zoom")
             valueSlider(title: strings.zoomAmountLabel,
                         value: segment.amount,
                         range: RecorderSupport.zoomAmountRange,
@@ -295,7 +295,7 @@ struct RecorderInspector: View {
                             model.commitZoomEdit()
                         })
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.zoomWhereLabel)
+                Text("Where it looks")
                     .font(.system(size: 11))
                     .foregroundStyle(Color(white: 0.72))
                 Picker("", selection: Binding(
@@ -307,8 +307,8 @@ struct RecorderInspector: View {
                             model.beginAiming()
                         }
                     })) {
-                        Text(strings.zoomFollowsPointer).tag(true)
-                        Text(strings.zoomPickSpot).tag(false)
+                        Text("Follows the pointer").tag(true)
+                        Text("Pick a spot").tag(false)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -331,7 +331,7 @@ struct RecorderInspector: View {
     private func selectedTextSection(_ overlay: RecorderTextOverlay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             backButton { model.selectLaneItem(.text, id: nil) }
-            sectionTitle(strings.thisTextLabel)
+            sectionTitle("This text")
 
             TextField(strings.textPlaceholder, text: Binding(
                 get: { overlay.text },
@@ -346,7 +346,7 @@ struct RecorderInspector: View {
                 }
                 .onDisappear { model.commitZoomEdit() }
 
-            valueSlider(title: strings.textSizeLabel,
+            valueSlider(title: "Size",
                         value: overlay.size,
                         range: RecorderTextOverlay.sizeRange,
                         format: "%.0f%%",
@@ -359,7 +359,7 @@ struct RecorderInspector: View {
                         })
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.textPositionLabel)
+                Text("Position")
                     .font(.system(size: 11))
                     .foregroundStyle(Color(white: 0.72))
                 anchorGrid(selected: overlay.anchor) { anchor in
@@ -368,7 +368,7 @@ struct RecorderInspector: View {
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.textColorLabel)
+                Text("Colour")
                     .font(.system(size: 11))
                     .foregroundStyle(Color(white: 0.72))
                 HStack(spacing: 6) {
@@ -412,7 +412,7 @@ struct RecorderInspector: View {
     private func selectedImageSection(_ overlay: RecorderImageOverlay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             backButton { model.selectLaneItem(.image, id: nil) }
-            sectionTitle(strings.thisImageLabel)
+            sectionTitle("This image")
 
             Text(URL(fileURLWithPath: overlay.path).lastPathComponent)
                 .font(.system(size: 11))
@@ -420,7 +420,7 @@ struct RecorderInspector: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            valueSlider(title: strings.imageSizeLabel,
+            valueSlider(title: "Size",
                         value: overlay.size,
                         range: RecorderImageOverlay.sizeRange,
                         format: "%.0f%%",
@@ -432,7 +432,7 @@ struct RecorderInspector: View {
                             model.commitZoomEdit()
                         })
 
-            valueSlider(title: strings.imageOpacityLabel,
+            valueSlider(title: "Opacity",
                         value: overlay.opacity,
                         range: RecorderImageOverlay.opacityRange,
                         format: "%.0f%%",
@@ -445,7 +445,7 @@ struct RecorderInspector: View {
                         })
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.imagePositionLabel)
+                Text("Position")
                     .font(.system(size: 11))
                     .foregroundStyle(Color(white: 0.72))
                 anchorGrid(selected: overlay.anchor) { anchor in
@@ -467,12 +467,12 @@ struct RecorderInspector: View {
     private var selectedBlurSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             backButton { model.selectLaneItem(.blur, id: nil) }
-            sectionTitle(strings.thisBlurLabel)
+            sectionTitle("This blur")
 
             Button {
                 model.beginPickingBlurArea()
             } label: {
-                Label(strings.blurPickArea, systemImage: "aqi.medium")
+                Label("Choose the area", systemImage: "aqi.medium")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -583,28 +583,28 @@ struct RecorderInspector: View {
     private var pointerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle(strings.pointerSectionLabel)
-            Toggle(strings.pointerShowToggle, isOn: boolBinding(\.showsPointer))
+            Toggle("Draw the pointer", isOn: boolBinding(\.showsPointer))
                 .toggleStyle(.switch)
                 .controlSize(.mini)
             if model.document.showsPointer {
-                Picker(strings.pointerSmoothingLabel, selection: smoothingBinding) {
-                    Text(strings.pointerSmoothingOff)
+                Picker("Smoothing", selection: smoothingBinding) {
+                    Text("None")
                         .tag(RecorderMotion.Smoothing.off.rawValue)
-                    Text(strings.pointerSmoothingLight)
+                    Text("Light")
                         .tag(RecorderMotion.Smoothing.light.rawValue)
-                    Text(strings.pointerSmoothingSmooth)
+                    Text("Smooth")
                         .tag(RecorderMotion.Smoothing.smooth.rawValue)
-                    Text(strings.pointerSmoothingCinematic)
+                    Text("Cinematic")
                         .tag(RecorderMotion.Smoothing.cinematic.rawValue)
                 }
                 .pickerStyle(.menu)
-                valueSlider(title: strings.pointerSizeLabel,
+                valueSlider(title: "Size",
                             value: model.document.pointerSize,
                             range: RecorderSupport.pointerSizeRange,
                             format: "%.2f×",
                             onChange: { doubleBinding(\.pointerSize).wrappedValue = $0 },
                             onReset: { doubleBinding(\.pointerSize).wrappedValue = 1 })
-                Toggle(strings.clickRingToggle, isOn: boolBinding(\.showsClickRing))
+                Toggle("Mark where you click", isOn: boolBinding(\.showsClickRing))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
             }
@@ -617,7 +617,7 @@ struct RecorderInspector: View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle(strings.zoomSectionLabel)
             if model.hasPointerTrack {
-                Toggle(strings.zoomToggle, isOn: Binding(
+                Toggle("Zoom in on every click", isOn: Binding(
                     get: { model.document.zoomEnabled },
                     set: model.setAutomaticZoomEnabled))
                     .toggleStyle(.switch)
@@ -625,12 +625,12 @@ struct RecorderInspector: View {
             }
             if model.document.zoomEnabled {
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle(strings.typingZoomToggle, isOn: Binding(
+                    Toggle("Keep zoomed in while typing", isOn: Binding(
                         get: { model.document.zoomsOnTyping },
                         set: model.setTypingZoomEnabled))
                         .toggleStyle(.switch)
                         .controlSize(.mini)
-                    Text(strings.typingZoomCaption)
+                    Text("After a click, typing keeps the automatic zoom on that spot.")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -671,16 +671,16 @@ struct RecorderInspector: View {
                     .foregroundStyle(Color.accentColor)
             }
             VStack(spacing: 3) {
-                Text(strings.zoomEmptyTitle)
+                Text("No zooms yet")
                     .font(.system(size: 12, weight: .semibold))
-                Text(strings.zoomEmptyCaption)
+                Text("Create them from your clicks or add one on the timeline.")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button(model.canCreateAutomaticZooms
-                   ? strings.createAutomaticZooms : strings.addZoomButton) {
+                   ? "Create automatic zooms" : strings.addZoomButton) {
                 if model.canCreateAutomaticZooms {
                     model.regenerateZooms()
                 } else {

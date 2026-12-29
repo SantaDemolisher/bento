@@ -94,9 +94,9 @@ struct WallpaperSection: View {
                     }
                 }
             )) {
-                Text(text.filterAll).tag(WallpaperSupport.Filter.all)
-                Text(text.filterOwn).tag(WallpaperSupport.Filter.own)
-                Text(text.filterApple).tag(WallpaperSupport.Filter.apple)
+                Text("All").tag(WallpaperSupport.Filter.all)
+                Text("Your pictures").tag(WallpaperSupport.Filter.own)
+                Text("Apple").tag(WallpaperSupport.Filter.apple)
             }
             .labelsHidden()
             .pickerStyle(.menu)
@@ -118,7 +118,7 @@ struct WallpaperSection: View {
                     .controlSize(.small)
                     .disabled(isRemovingSources)
                 if canManageSources || isRemovingSources {
-                    Button(isRemovingSources ? text.doneRemoving : text.removeAdded) {
+                    Button(isRemovingSources ? "Done" : text.removeAdded) {
                         isRemovingSources.toggle()
                     }
                     .buttonStyle(.bordered)
@@ -278,9 +278,9 @@ struct WallpaperSection: View {
 
     private var emptyMessage: String {
         switch service.filter {
-        case .all: return text.emptyAll
-        case .own: return text.emptyOwn
-        case .apple: return text.emptyApple
+        case .all: return "No wallpapers found"
+        case .own: return "No pictures added yet"
+        case .apple: return "No Apple stills found"
         }
     }
 }

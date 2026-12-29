@@ -48,7 +48,7 @@ struct CommandBarSettings: View {
                 // reads as the shortcut that opens it, which it is not.
                 HStack(spacing: 10) {
                     Button(text.openButton) { service.show() }
-                    Button(text.resetPositionButton) { service.resetPanelPosition() }
+                    Button("Recenter the bar") { service.resetPanelPosition() }
                         .disabled(!service.hasCustomPosition)
                 }
                 // One row for the whole explanation. As separate rows the form
@@ -75,10 +75,10 @@ struct CommandBarSettings: View {
                 // No callback: the bar reads this on every open, and opening
                 // Settings has already hidden it, so the two can never be on
                 // screen with a stale value between them.
-                Toggle(text.compactModeToggle, isOn: $compactMode)
-                Caption(text.compactModeCaption)
+                Toggle("Compact mode", isOn: $compactMode)
+                Caption("Bar opens without suggestions. Results appear as you type.")
                 if CommandBarPreferences.isEnabled(.emoji, disabledRaw: disabledSources) {
-                    Picker(text.emojiSkinToneLabel, selection: $emojiSkinTone) {
+                    Picker("Skin tone", selection: $emojiSkinTone) {
                         ForEach(CommandBarEmoji.SkinTone.allCases) { tone in
                             Text(tone.swatch).tag(tone.rawValue)
                         }
@@ -106,7 +106,7 @@ struct CommandBarSettings: View {
                     // Like compact mode this needs no callback: the bar reads
                     // the toggle on every open, so there is no live state to
                     // sync.
-                    Toggle(text.asciiLayoutToggle, isOn: $asciiLayoutEnabled)
+                    Toggle("Switch to an ABC layout while the bar is open", isOn: $asciiLayoutEnabled)
                     Caption(text.asciiLayoutCaption)
                 }
             } header: {
@@ -128,7 +128,7 @@ struct CommandBarSettings: View {
             } header: {
                 Text(text.sourcesTitle)
             } footer: {
-                Caption(text.sourcesCaption)
+                Caption("Turn off what you never want to see. Your own actions always stay.")
             }
 
             Section {
@@ -144,14 +144,14 @@ struct CommandBarSettings: View {
                     }
                 }
                 if fileScopes.isEmpty {
-                    Caption(text.filesEmpty)
+                    Caption("No folders yet, so the bar looks for no files.")
                 }
                 ForEach(fileScopes, id: \.self) { scope in
                     fileRow("folder", .accentColor, scope, truncation: .middle) {
                         writeFileScopes(fileScopes.filter { $0 != scope })
                     }
                 }
-                Button(text.filesAddFolder, systemImage: "plus") { addFileScope() }
+                Button("Add a folder", systemImage: "plus") { addFileScope() }
                 DisclosureHeaderRow(isExpanded: $showsFileOptions) {
                     Text(FeatureStrings.recorder.moreOptions)
                     Spacer()
@@ -165,10 +165,10 @@ struct CommandBarSettings: View {
                             }
                         }
                         HStack(spacing: 8) {
-                            TextField(text.filesIgnorePlaceholder, text: $ignoreDraft)
+                            TextField("A folder or file name", text: $ignoreDraft)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit { addFileIgnore() }
-                            Button(text.filesIgnoreAdd) { addFileIgnore() }
+                            Button("Add") { addFileIgnore() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .disabled(ignoreDraft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -177,12 +177,12 @@ struct CommandBarSettings: View {
                     .disclosureIndent()
                 }
             } header: {
-                Text(text.filesTitle)
+                Text("Search your files")
             }
 
             Section {
                 if links.isEmpty {
-                    Caption(text.linksEmpty)
+                    Caption("Nothing saved yet. Add a site, folder, search or script you use every day.")
                 }
                 ForEach(links) { link in
                     HStack(spacing: 8) {
@@ -206,7 +206,7 @@ struct CommandBarSettings: View {
                         }
                     }
                 }
-                Button(text.linkAddButton, systemImage: "plus") { editing = CommandBarLink() }
+                Button("Add shortcut", systemImage: "plus") { editing = CommandBarLink() }
             } header: {
                 Text(text.linksTitle)
             }
@@ -219,9 +219,9 @@ struct CommandBarSettings: View {
             // Bento: site-search
             SiteSearchSettingsSections()
 
-            keptSection(text.pinnedTitle, pinned, empty: text.pinnedEmpty, remove: removePin)
-            keptSection(text.hiddenTitle, hidden, empty: text.hiddenEmpty, remove: unhide) {
-                Button(text.forgetAllButton) { service.forgetLearnedRanking() }
+            keptSection(text.pinnedTitle, pinned, empty: "Nothing pinned yet.", remove: removePin)
+            keptSection("Never shown", hidden, empty: "Nothing hidden.", remove: unhide) {
+                Button("Forget what I use most") { service.forgetLearnedRanking() }
             }
         }
         .formStyle(.grouped)
@@ -360,7 +360,7 @@ struct CommandBarSettings: View {
         switch source {
         case .actions: return text.sourceActions
         case .apps: return text.sourceApps
-        case .menus: return text.sourceMenus
+        case .menus: return "Menu commands of the app in front"
         case .windows: return text.sourceWindows
         case .quitApps: return text.sourceQuitApps
         case .uninstallApps: return L10n.s.uninstallerName
@@ -464,9 +464,9 @@ private struct CommandBarLinkEditor: View {
                 .font(.system(size: 15, weight: .semibold))
 
             Picker("", selection: $draft.kind) {
-                Text(text.linkKindLink).tag(CommandBarLink.Kind.link)
-                Text(text.linkKindPlace).tag(CommandBarLink.Kind.place)
-                Text(text.linkKindScript).tag(CommandBarLink.Kind.script)
+                Text("Site or link").tag(CommandBarLink.Kind.link)
+                Text("Folder or file").tag(CommandBarLink.Kind.place)
+                Text("Script").tag(CommandBarLink.Kind.script)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -478,7 +478,7 @@ private struct CommandBarLinkEditor: View {
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                Caption(text.linkDestinationLabel)
+                Caption("Where it goes")
                 HStack(spacing: 6) {
                     TextField("", text: $draft.destination)
                         .textFieldStyle(.roundedBorder)
@@ -493,7 +493,7 @@ private struct CommandBarLinkEditor: View {
 
             if draft.kind != .script {
                 VStack(alignment: .leading, spacing: 6) {
-                    Caption(text.linkPlaceholdersHint)
+                    Caption("Drop one of these in and it gets filled in when it opens")
                     HStack(spacing: 6) {
                         ForEach(CommandBarLinkPlaceholder.allCases) { placeholder in
                             Button {
@@ -518,9 +518,9 @@ private struct CommandBarLinkEditor: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Caption(text.scriptHint)
-                    Toggle(text.scriptRunsWithoutArgument, isOn: $draft.runsWithoutArgument)
+                    Toggle("Also run when its name is typed on its own", isOn: $draft.runsWithoutArgument)
                         .font(.caption)
-                    Toggle(text.scriptRunsDirectly, isOn: $draft.runsDirectly)
+                    Toggle("Run from its global shortcut without opening the bar", isOn: $draft.runsDirectly)
                         .font(.caption)
                 }
             }
@@ -544,10 +544,10 @@ private struct CommandBarLinkEditor: View {
 
     private func meaning(of placeholder: CommandBarLinkPlaceholder) -> String {
         switch placeholder {
-        case .query: return text.placeholderQuery
-        case .clipboard: return text.placeholderClipboard
-        case .selection: return text.placeholderSelection
-        case .date: return text.placeholderDate
+        case .query: return "what you type"
+        case .clipboard: return "what you copied"
+        case .selection: return "what is selected"
+        case .date: return "today"
         }
     }
 

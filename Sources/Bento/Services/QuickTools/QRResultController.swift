@@ -87,7 +87,7 @@ final class QRResultController {
         pasteboard.declareBentoSource()
         pasteboard.setString(payload, forType: .string)
         close()
-        QuickToolHUD.show(icon: "qrcode", message: L10n.s.ocrQRCopied)
+        QuickToolHUD.show(icon: "qrcode", message: "QR code copied")
     }
 
     private func open(_ url: URL) {
@@ -162,7 +162,7 @@ private struct QRResultView: View {
                 if url != nil {
                     Button(strings.qrResultCopy, action: copy)
                         .buttonStyle(.bordered)
-                    Button(strings.qrResultOpen, action: open)
+                    Button("Open link", action: open)
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {

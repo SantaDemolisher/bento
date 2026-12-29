@@ -78,14 +78,14 @@ struct WhatsAppDownloadsSettings: View {
                 break
             }
         }
-        .alert(text.firstTitle, isPresented: $showingExistingChoice) {
-            Button(text.futureOnly) { enableAutomation(includeExisting: false) }
+        .alert("What about existing files?", isPresented: $showingExistingChoice) {
+            Button("Only future downloads") { enableAutomation(includeExisting: false) }
             Button(text.includeExisting) { enableAutomation(includeExisting: true) }
             Button(FeatureStrings.hub.presetConfirmCancel, role: .cancel) {}
         } message: {
             Text(String(format: text.firstMessageFormat, manager.eligibleCount))
         }
-        .alert(organizerText.invalidDestination, isPresented: $showingInvalidDestination) {
+        .alert("Choose a folder other than Downloads itself.", isPresented: $showingInvalidDestination) {
             Button("OK", role: .cancel) {}
         }
     }
@@ -119,7 +119,7 @@ struct WhatsAppDownloadsSettings: View {
     private var accessRow: some View {
         switch manager.accessStatus {
         case .available:
-            Label(text.accessReady, systemImage: "checkmark.circle.fill").captionStyle(.green)
+            Label("Downloads is accessible", systemImage: "checkmark.circle.fill").captionStyle(.green)
         case .denied:
             HStack(alignment: .firstTextBaseline) {
                 Label(text.accessDenied, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
@@ -137,7 +137,7 @@ struct WhatsAppDownloadsSettings: View {
     private var automationSection: some View {
         Section {
             Toggle(text.automatic, isOn: automaticBinding)
-            Caption(text.automaticCaption)
+            Caption("Checks once a day and sends matching files older than your limit to the Trash.")
             Picker(text.retention, selection: $retentionDays) {
                 ForEach(WhatsAppDownloadSupport.allowedRetentionDays, id: \.self) { days in
                     Text(String(format: text.daysFormat, days)).tag(days)
@@ -215,8 +215,8 @@ struct WhatsAppDownloadsSettings: View {
 
                 ChoicePicker(organizerText.organization, $organizerLayout, [
                     (organizerText.flat, WhatsAppOrganizerLayout.flat.rawValue),
-                    (organizerText.byType, WhatsAppOrganizerLayout.category.rawValue),
-                    (organizerText.byMonth, WhatsAppOrganizerLayout.month.rawValue),
+                    ("By file type", WhatsAppOrganizerLayout.category.rawValue),
+                    ("By year and month", WhatsAppOrganizerLayout.month.rawValue),
                 ])
                 .onChange(of: organizerLayout) { _, _ in organizer.syncWithPreferences() }
                 .disabled(organizer.isBusy)
@@ -233,7 +233,7 @@ struct WhatsAppDownloadsSettings: View {
                 .disabled(organizer.isBusy)
 
                 ChoicePicker(organizerText.duplicateAction, $duplicateAction, [
-                    (organizerText.trashDuplicate, WhatsAppDuplicateAction.trashNew.rawValue),
+                    ("Move the new copy to Trash", WhatsAppDuplicateAction.trashNew.rawValue),
                     (organizerText.keepBoth, WhatsAppDuplicateAction.keepBoth.rawValue),
                     (organizerText.replaceExisting, WhatsAppDuplicateAction.replaceExisting.rawValue),
                 ])
@@ -255,7 +255,7 @@ struct WhatsAppDownloadsSettings: View {
                 .disabled(organizer.isBusy)
 
                 HStack {
-                    Button(organizerText.organizeNow) { organizer.runNow() }
+                    Button("Organize eligible files now") { organizer.runNow() }
                         .buttonStyle(.borderedProminent)
                         .disabled(organizer.isBusy)
                     if organizer.isBusy { ProgressView().controlSize(.small) }
@@ -286,7 +286,7 @@ struct WhatsAppDownloadsSettings: View {
                     .controlSize(.small)
                     .disabled(organizer.isBusy)
                 if !organizerDestination.isEmpty {
-                    Button(organizerText.useDefault) { _ = organizer.setDestination(nil) }
+                    Button("Use Downloads/WhatsApp") { _ = organizer.setDestination(nil) }
                     .controlSize(.small)
                     .disabled(organizer.isBusy)
                 }
@@ -365,7 +365,7 @@ struct WhatsAppDownloadsSettings: View {
             case let .done(moved, bytes, failed):
                 cleanupResult(moved: moved, bytes: bytes, failed: failed)
             case .failed:
-                Caption(text.scanFailed, .orange)
+                Caption("Downloads could not be scanned. Check Files & Folders in System Settings.", .orange)
             }
         } header: {
             Text(L10n.s.urlCleanerManualTitle)
@@ -375,7 +375,7 @@ struct WhatsAppDownloadsSettings: View {
     @ViewBuilder
     private var resultsView: some View {
         if manager.candidates.isEmpty {
-            Label(text.noFiles, systemImage: "checkmark.circle")
+            Label("No confirmed WhatsApp files found in Downloads.", systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
         } else {
             HStack {
@@ -541,7 +541,7 @@ private struct CategoryToggles: View {
     let changed: () -> Void
 
     var body: some View {
-        Toggle(text.allTypes,
+        Toggle("All",
                isOn: Binding(get: { enabled.wrappedValue.count == WhatsAppDownloadCategory.allCases.count },
                                             set: { enabled.wrappedValue = $0 ? Set(WhatsAppDownloadCategory.allCases) : [] }))
             .toggleStyle(.checkbox)

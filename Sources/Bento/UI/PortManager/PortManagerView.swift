@@ -148,10 +148,9 @@ struct PortManagerRowActions: View {
     let entry: PortManagerEntry
 
     var body: some View {
-        let strings = FeatureStrings.portManager
-        Button(strings.copyPort) { copy(String(entry.port)) }
+        Button("Copy port") { copy(String(entry.port)) }
         Button(FeatureStrings.killProcess.copyPID) { copy(String(entry.pid)) }
-        Button(strings.copyAddress) { copy(entry.address) }
+        Button("Copy address:port") { copy(entry.address) }
         if let url = PortManagerSupport.browserURL(for: entry) {
             Divider()
             Button(FeatureStrings.commandBar.openInBrowser) {

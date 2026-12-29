@@ -14,8 +14,6 @@ struct PortManagerFeatureStrings {
     let forceKill = "Force Kill"
     let loadFailed = "Could not read listening ports. Try refreshing."
     let refresh = "Refresh"
-    let copyPort = "Copy port"
-    let copyAddress = "Copy address:port"
     let terminateFormat = "Terminate %@?"
     let terminateMessageFormat = "This closes port %d by terminating PID %d."
     let hubDescription = "View active listening ports and, with Kill Process installed, terminate the processes using them"

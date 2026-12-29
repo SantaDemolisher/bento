@@ -450,7 +450,7 @@ private struct DockPreviewCard: View {
         Button {
             onCommit()
         } label: {
-            Label(L10n.s.dockPreviewOpenWindow, systemImage: "macwindow")
+            Label("Open window", systemImage: "macwindow")
         }
         if !window.isFullscreen {
             Button {
@@ -464,7 +464,7 @@ private struct DockPreviewCard: View {
         Button {
             onTogglePinned()
         } label: {
-            Label(isPanelPinned ? L10n.s.dockPreviewUnpinPanel : L10n.s.dockPreviewPinPanel,
+            Label(isPanelPinned ? L10n.s.dockPreviewUnpinPanel : "Pin preview",
                   systemImage: isPanelPinned ? "pin.slash" : "pin")
         }
         Divider()

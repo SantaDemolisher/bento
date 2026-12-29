@@ -71,7 +71,7 @@ struct EnergySettings: View {
         case .brightness: return PageHeader(displayText.pageTitle, displayText.hubDescription)
         case .extraBrightness: return PageHeader(s.extraBrightnessName, AppFeature.extraBrightness.about)
         case .bluetoothSleep: return PageHeader(bluetoothText.pageTitle, bluetoothText.hubDescription)
-        default: return PageHeader(s.tabEnergy, FeatureStrings.settingsPages.energyDescription)
+        default: return PageHeader(s.tabEnergy, "Keep the Mac awake, control your displays and save battery.")
         }
     }
 
@@ -141,15 +141,15 @@ struct EnergySettings: View {
 
     /// Everything else Keep Awake can do, one row each.
     private var keepAwakeOptionsCard: some View {
-        let displaySleep = FeatureStrings.keepAwakeDisplaySleep
-        return SettingsCard(title: s.keepAwakeOptions) {
+        SettingsCard(title: s.keepAwakeOptions) {
             SettingsSwitch(symbol: "play.circle", title: s.keepAwakeAutoStart, caption: s.keepAwakeAutoStartCaption,
                            key: DefaultsKey.keepAwakeAutoStart)
             SettingsSwitch(symbol: "cursorarrow.click.2", title: s.keepAwakeRightClickToggle,
                            caption: s.keepAwakeRightClickToggleCaption, key: DefaultsKey.keepAwakeRightClickToggle)
             SettingsSwitch(symbol: "timer", title: s.showCountdown, key: DefaultsKey.showCountdown)
-            SettingsSwitch(symbol: "display", title: displaySleep.allowDisplaySleep,
-                           caption: displaySleep.allowDisplaySleepCaption, key: DefaultsKey.keepAwakeAllowDisplaySleep)
+            SettingsSwitch(symbol: "display", title: FeatureStrings.keepAwakeAutomation.allowDisplaySleep,
+                           caption: "Keeps the Mac awake while the display follows its normal sleep timer.",
+                           key: DefaultsKey.keepAwakeAllowDisplaySleep)
             SettingsSwitch(symbol: "cursorarrow.motionlines", title: s.keepAwakeMouseJiggle,
                            caption: s.keepAwakeMouseJiggleCaption, key: DefaultsKey.keepAwakeMouseJiggleEnabled) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -167,9 +167,9 @@ struct EnergySettings: View {
             if PowerSampler.hasInternalBattery {
                 Divider()
                 SettingsRow(symbol: "battery.25percent", title: s.batteryDisableBelow,
-                            caption: s.batteryProtectionCaption) {
+                            caption: "Keeps a forgotten session from draining the MacBook battery.") {
                     ChoicePicker(s.batteryDisableBelow, $batteryLimit,
-                                 [(s.batteryNever, 0)] + [5, 10, 15, 20].map { ("\($0)%", $0) })
+                                 [("Never", 0)] + [5, 10, 15, 20].map { ("\($0)%", $0) })
                         .pickerStyle(.menu)
                         .labelsHidden()
                 }
@@ -231,7 +231,7 @@ struct EnergySettings: View {
                        changed: brightness.syncWithPreferences)
         SettingsRow(symbol: "sun.min", title: displayText.keyStep, caption: displayText.keyStepCaption) {
             ChoicePicker(displayText.keyStep, $brightnessKeyStep, [
-                (displayText.keyStepStandard, .standard), (displayText.keyStepHalf, .half),
+                ("Standard", .standard), (displayText.keyStepHalf, .half),
                 (displayText.keyStepQuarter, .quarter),
             ])
             .pickerStyle(.menu)
@@ -307,7 +307,7 @@ struct EnergySettings: View {
                 SettingsSwitch(symbol: "sun.max.fill", title: s.extraBrightnessName, caption: s.extraBrightnessCaption,
                                key: DefaultsKey.extraBrightnessEnabled, changed: extraBrightness.syncWithPreferences) {
                     HStack(spacing: 12) {
-                        Text(s.extraBrightnessLevelLabel)
+                        Text("Intensity")
                         Slider(value: $extraBrightnessLevel.double, in: 10...100, step: 5)
                             .onChange(of: extraBrightnessLevel) { _, _ in extraBrightness.levelDidChange() }
                         percent(extraBrightnessLevel)

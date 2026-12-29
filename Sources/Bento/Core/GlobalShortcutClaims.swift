@@ -145,13 +145,13 @@ extension GlobalShortcutClaimant {
                rowTitle: (String) -> String? = { _ in nil }) -> String {
         switch self {
         case .role(let role):
-            return role.title(strings)
+            return role.title
         case .bluetoothDevice(let id):
             return deviceName(id) ?? "a Bluetooth device"
         case .commandBarRow(let key):
             return rowTitle(key) ?? FeatureStrings.commandBar.namedTitle
         case .windowLayout(.directional):
-            return FeatureStrings.windowDirectional.title
+            return FeatureStrings.windowLayout.directional
         case .windowLayout(.action(let action)):
             return action.title
         }

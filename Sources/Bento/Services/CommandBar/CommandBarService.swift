@@ -1430,7 +1430,6 @@ final class CommandBarService: ObservableObject {
 
     /// Numbered ids, so nothing typed can reach a saved preference.
     private func recentSearchRows() -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher
         let searches = recentSearches.searches
         guard !searches.isEmpty else { return [] }
         return searches.enumerated().map { index, search in
@@ -1440,7 +1439,7 @@ final class CommandBarService: ObservableObject {
                                 self?.setCategory(nil)
                                 self?.prefill(search)
                             })
-        } + [CommandBarEntry(id: Self.clearRecentSearchesID, title: text.clearRecentSearches, subtitle: "",
+        } + [CommandBarEntry(id: Self.clearRecentSearchesID, title: "Clear Recent Searches", subtitle: "",
                              icon: .symbol("trash"), countsUsage: false, keepsBarOpen: true,
                              run: { [weak self] _ in
                                  guard let self else { return }
@@ -2361,13 +2360,13 @@ final class CommandBarService: ObservableObject {
     private func browseGroup(for entry: CommandBarEntry,
                              bar: CommandBarFeatureStrings) -> String {
         switch CommandBarPreferences.source(ofRowID: entry.id) {
-        case .answers: return bar.kindAnswer
+        case .answers: return "Answer"
         case .links: return bar.kindLink
         case .snippets: return bar.kindSnippet
         case .folders: return bar.kindFolder
         case .actions, .apps, .menus, .windows, .quitApps, .uninstallApps, .settingsPages,
              .macSettings, .clipboard, .emoji, .calculator, .selection, .files, .killProcess:
-            return entry.subtitle.isEmpty ? bar.everythingTitle : entry.subtitle
+            return entry.subtitle.isEmpty ? "Everything it can do" : entry.subtitle
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
              .scriptCommands, .ai, .screenHistory, .recentSearches:
@@ -2773,7 +2772,7 @@ final class CommandBarService: ObservableObject {
             guard let text = pool[block].rows.text(row) else { return true }
             return foldedQuery.split(separator: " ").allSatisfy { text.title.contains($0) || text.keywords.contains($0) }
         }) {
-            intents = intentRows(for: trimmed, bar: bar, habits: habits)
+            intents = intentRows(for: trimmed, habits: habits)
         }
         let siteSearchIndex = result.count
         for index in ranked {
@@ -2848,7 +2847,7 @@ final class CommandBarService: ObservableObject {
     /// Bento: launcher — rows that mean what was asked in other words, best
     /// first. "open", "please" and the like are left out of the comparison,
     /// and "screen" also finds "display".
-    private func intentRows(for typed: String, bar: CommandBarFeatureStrings, habits: [String: Int]) -> [CommandBarEntry] {
+    private func intentRows(for typed: String, habits: [String: Int]) -> [CommandBarEntry] {
         guard let matcher = LauncherIntentMatcher(typed) else { return [] }
         var sections: [PoolSection] = [.catalog, .apps, .macSettings]
         if matcher.asksToQuit { sections.append(.quit) }
@@ -3080,7 +3079,7 @@ final class CommandBarService: ObservableObject {
         }
         if entry.canRevealInFinder {
             actions.append(RowAction(id: "reveal",
-                                     title: bar.actionRevealInFinder,
+                                     title: "Show in Finder",
                                      symbolName: "folder") { [weak self] in
                 self?.revealInFinder(entry)
             })
@@ -3128,7 +3127,7 @@ final class CommandBarService: ObservableObject {
         if CommandBarPreferences.acceptsAlias(rowID: entry.id) {
             let named = alias(for: entry) != nil
             actions.append(RowAction(id: "name",
-                                     title: named ? bar.actionRename : bar.actionName,
+                                     title: named ? "Change the name it answers to" : "Give it your own name",
                                      symbolName: "character.cursor.ibeam") { [weak self] in
                 self?.beginNaming(entry)
             })
@@ -3136,7 +3135,7 @@ final class CommandBarService: ObservableObject {
         if CommandBarPreferences.acceptsAlias(rowID: entry.id) {
             let bound = rowShortcut(for: entry) != nil
             actions.append(RowAction(id: "shortcut",
-                                     title: bound ? bar.actionShortcutChange : bar.actionShortcut,
+                                     title: bound ? "Change the shortcut" : bar.actionShortcut,
                                      symbolName: "keyboard") { [weak self] in
                 self?.beginCapturingShortcut(entry)
             })
@@ -3151,14 +3150,14 @@ final class CommandBarService: ObservableObject {
         }
         // Bento: ready-to-check. Its rows have Ignore This Folder instead.
         if !entry.id.hasPrefix(reviewRowPrefix) {
-            actions.append(RowAction(id: "hide", title: bar.actionHide, symbolName: "eye.slash") { [weak self] in
+            actions.append(RowAction(id: "hide", title: "Never show this", symbolName: "eye.slash") { [weak self] in
                 self?.toggleHidden(entry)
                 self?.leaveActions()
             })
         }
         if entry.countsUsage {
             actions.append(RowAction(id: "forget",
-                                     title: bar.actionForget,
+                                     title: "Forget how often I use this",
                                      symbolName: "arrow.counterclockwise") { [weak self] in
                 self?.resetRanking(entry)
                 self?.leaveActions()

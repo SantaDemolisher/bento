@@ -51,19 +51,12 @@ struct NotchMascotStrings {
     /// Whether it hides in the island once nothing happens for a while.
     let hidesWhenIdle = "Hide when idle"
     let hidesWhenIdleHint = "After half a minute with nothing going on, it hops into the island and the island goes back to its usual size. Visits and reactions still bring it out."
-    /// The Settings button that has it say hello in the island now.
-    let sayHi = "Say Hi"
-    let sayHiHint = "Plays a visit in the Dynamic Island now."
-    /// The moments the Settings preview can act out.
-    let momentsTitle = "See how it reacts"
     let visitMoment = "A visit"
     let timerStarted = "Timer started"
     let downloadFailed = "Download failed"
     let unlocked = "Mac unlocked"
     /// How to pet it, and that it dozes off.
     let petTip = "Rest the pointer on it to pet it. Left alone, it dozes off until you come back."
-    /// Said on its page while the Dynamic Island is off.
-    let livesInIsland = "The companion lives in the Dynamic Island."
     /// More words a search finds its page by.
     let keywords = "mascot pet buddy character"
 

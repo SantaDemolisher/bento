@@ -54,7 +54,7 @@ final class EventKitReminderStore: ReminderStoring {
     func add(_ draft: ReminderDraft) throws {
         let named = draft.list.flatMap { store.calendar(withIdentifier: $0.id) }
         guard let list = named ?? store.defaultCalendarForNewReminders() else {
-            throw ReminderError(errorDescription: FeatureStrings.reminders.noList)
+            throw ReminderError(errorDescription: "Reminders has no list to add to.")
         }
         let reminder = EKReminder(eventStore: store)
         reminder.title = draft.title

@@ -15,13 +15,10 @@ struct DeskStrings {
     let updateHelp = "Save the windows as they are now"
     let open = "Open"
     let delete = "Delete"
-    let nameTaken = "Another desk has that name."
     let saveDesk = "Save Desk"
     let saveDeskHint = "Type “save desk” and a name, such as School"
     let putBack = "Put Windows Back"
     let undo = "Undo Moving Windows"
-    let nothingRemembered = "Nothing is remembered for these displays yet."
-    let nothingToSave = "There are no windows to save here."
     let needsAccess = "Moving windows needs Accessibility, in System Settings."
 
     func windows(_ count: Int) -> String { count == 1 ? "1 window" : "\(count) windows" }

@@ -75,7 +75,7 @@ struct KeepAwakeEndTimePicker: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(L10n.s.keepAwakeUntilStart) {
+                Button("Start") {
                     isPresented = false
                     onStart()
                 }

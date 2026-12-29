@@ -90,7 +90,7 @@ struct ClipboardSettings: View {
             ChoicePicker(text.historyLayout, $historyLayout,
                          [(text.historyLayoutList, .list), (text.historyLayoutCards, .cards)])
                 .pickerStyle(.segmented)
-            SettingsToggle(text.showSourceAppIconsInList, DefaultsKey.clipboardHistoryShowSourceAppIcons)
+            SettingsToggle("Show source app icons in list view", DefaultsKey.clipboardHistoryShowSourceAppIcons)
             Button { history.showHistoryWindow() } label: {
                 Label(text.shortcut, systemImage: "doc.on.clipboard")
             }
@@ -106,10 +106,10 @@ struct ClipboardSettings: View {
                 Spacer()
                 NumberField($menuBarPreviewLength, in: Defaults.allowedClipboardMenuBarPreviewLengthRange, width: 50)
                     .multilineTextAlignment(.trailing)
-                Text(text.menuBarPreviewLengthSuffix).foregroundStyle(.secondary)
+                Text("characters").foregroundStyle(.secondary)
             }
             .disabled(!enabled || !menuBarPreview)
-            Caption(text.menuBarPreviewCaption)
+            Caption("Shows a shortened preview of your last copy next to the icon. Click it to open the history.")
         }
     }
 
@@ -148,13 +148,13 @@ struct ClipboardSettings: View {
                 SettingsToggle(text.autoClearEnable, DefaultsKey.clipboardAutoClearOnDelay, changed: sync)
                 NumberField($autoClearDelay, in: Defaults.allowedClipboardAutoClearDelayRange, width: 60)
                     .disabled(!autoClearOnDelay)
-                Text(text.autoClearSecondsSuffix).foregroundStyle(.secondary)
+                Text("seconds").foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
             SettingsToggle(text.autoClearOnSleep, DefaultsKey.clipboardAutoClearOnSleep, changed: sync)
             SettingsToggle(text.autoClearOnDisplaySleep, DefaultsKey.clipboardAutoClearOnDisplaySleep, changed: sync)
             SettingsToggle(text.autoClearOnScreenLock, DefaultsKey.clipboardAutoClearOnScreenLock, changed: sync)
-            Caption(text.autoClearCaption)
+            Caption("Clears the system clipboard only. Items already saved stay in the history.")
         }
     }
 

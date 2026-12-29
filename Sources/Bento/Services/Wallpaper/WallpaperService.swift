@@ -363,7 +363,7 @@ final class WallpaperService: ObservableObject {
         // match gallery extensions so a pick always gets a cell
         let types = WallpaperSupport.imageExtensions.compactMap { UTType(filenameExtension: $0) }
         panel.allowedContentTypes = types.isEmpty ? [.image] : types
-        panel.message = FeatureStrings.wallpaper.addImagePrompt
+        panel.message = "Choose images to keep in Bento’s wallpaper list"
         present(panel, inNotch: inNotch) { [weak self] urls in
             self?.remember(urls: urls)
         }
@@ -376,7 +376,7 @@ final class WallpaperService: ObservableObject {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = FeatureStrings.wallpaper.addFolderPrompt
+        panel.message = "Choose a folder of images to keep in Bento’s wallpaper list"
         present(panel, inNotch: inNotch) { [weak self] urls in
             self?.remember(urls: urls)
         }
@@ -522,7 +522,7 @@ final class WallpaperService: ObservableObject {
     }
 
     private func rebuildOwnSources(from resolved: [ResolvedBookmark]? = nil) {
-        let unavailable = FeatureStrings.wallpaper.sourceUnavailable
+        let unavailable = "Unavailable"
         var byData: [Data: URL] = [:]
         if let resolved {
             for item in resolved {

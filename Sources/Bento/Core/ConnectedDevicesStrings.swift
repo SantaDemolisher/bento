@@ -6,9 +6,6 @@ import Foundation
 struct ConnectedDevicesFeatureStrings {
     let title = "Connected Devices"
     let hubDescription = "Count connected external USB peripherals"
-    let noDevices = "No external devices connected"
-    let unnamedDevice = "USB Device"
-    let menuBarLabel = "USB"
     let oneConnected = "1 device connected"
     let devicesConnectedFormat = "%d devices connected"
 

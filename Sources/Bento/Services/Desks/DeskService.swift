@@ -280,7 +280,7 @@ final class DeskService: ObservableObject {
     func putBack() {
         let displays = outside.displays()
         guard let layout = DeskRules.pick(saved.remembered, for: displays, before: []) else {
-            return outside.notify(text.nothingRemembered, nil)
+            return outside.notify("Nothing is remembered for these displays yet.", nil)
         }
         put(layout, on: displays, byHand: true)
     }
@@ -401,7 +401,7 @@ final class DeskService: ObservableObject {
         outside.read { [weak self] live in
             guard let self, self.outside.isAvailable() else { return }
             guard !live.isEmpty, DeskRules.sameArrangement(displays, self.outside.displays()) else {
-                return self.outside.notify(self.text.nothingToSave, nil)
+                return self.outside.notify("There are no windows to save here.", nil)
             }
             var all = self.saved
             let desk = DeskLayout(id: self.desk(named: name)?.id ?? UUID(), name: name, displays: displays, windows: live)

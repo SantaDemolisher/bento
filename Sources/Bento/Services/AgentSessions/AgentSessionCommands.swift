@@ -13,13 +13,13 @@ enum AgentSessionCommands {
     static func entries() -> [CommandBarEntry] {
         guard NotchAgentSupport.sectionShows() else { return [] }
         let text = FeatureStrings.agentSessions
-        var rows = [CommandBarEntry(id: "action.agentSessions.show", title: text.commandShow, subtitle: "Agents",
+        var rows = [CommandBarEntry(id: "action.agentSessions.show", title: "Show Agent Sessions", subtitle: "Agents",
                                     keywords: "claude code codex sessions agents island notch waiting permission",
                                     icon: .symbol("sparkles.rectangle.stack")) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { NotchService.shared.open(.agents) }
         }]
         if let question = AgentSessionCenter.shared.questions.waiting.first {
-            rows.insert(CommandBarEntry(id: "action.agentSessions.answer", title: text.commandAnswer,
+            rows.insert(CommandBarEntry(id: "action.agentSessions.answer", title: "Answer Agent",
                                         subtitle: question.project + " · " + AgentRedaction.line(question.question.text, limit: 80),
                                         keywords: "claude code question reply waiting agent island",
                                         icon: .symbol("questionmark.bubble.fill")) { _ in

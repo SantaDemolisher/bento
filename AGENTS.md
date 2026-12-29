@@ -75,9 +75,12 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - New files start with:
   `// SPDX-License-Identifier: GPL-3.0-or-later` and
   `// Copyright (C) 2026 Bento contributors`.
-- Bento is English only. A feature's words are one `…Strings` struct of plain
-  `let name = "Text"` lines plus one line in the `FeatureStrings` table. A text
-  with placeholders also goes into the `formats` table in `LocalizationTests`.
+- Bento is English only. Write a text where it is read. Only texts read in
+  several places, long ones and ones with placeholders go into the feature's
+  `…Strings` struct (`let name = "Text"`, one line in the `FeatureStrings`
+  table); a placeholder text also goes into `formats` in `LocalizationTests`.
+- Declare a saved setting once, in `Core/SavedSettings.swift`: `portable` ones
+  take part in settings backup, `local` ones stay on this Mac.
 - No telemetry. Network only where a feature needs it (weather, currency rates,
   Hue bridge on the LAN, local Ollama), and say so in its settings.
 - Commit on your branch in small logical commits. Do not merge or rebase other
@@ -89,11 +92,11 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
   preferences (`Defaults.swift` holds every `DefaultsKey`), `Services` behaviour,
   `UI` views, `Support` diagnostics. Keep decisions out of views so they can be
   tested.
-- A feature is an `AppFeature` case in `Core/FeatureCatalog.swift` with group,
-  icon, strings, availability and permission checks on every entry point. Trace an
-  existing feature end to end before adding one, e.g.
-  `grep -rln "portManager\|PortManager" Sources` (Defaults, FeatureCatalog,
-  FeaturePresets, strings, service, panel view, settings page, SettingsDirectory,
+- A feature is an `AppFeature` case with one row in `Core/FeatureTable.swift`
+  (name, icon, group, availability, settings page) and permission checks on every
+  entry point. Trace an existing feature end to end before adding one, e.g.
+  `grep -rln "portManager\|PortManager" Sources` (SavedSettings, FeatureTable,
+  FeaturePresets, service, panel view, settings page, SettingsDirectory,
   FeatureHubSettings, FeatureVisibilitySupport, SettingsView).
 - Optional background work stops when its feature is disabled. Preferences take
   part in settings backup (`SettingsBackup.swift`); machine-specific or private

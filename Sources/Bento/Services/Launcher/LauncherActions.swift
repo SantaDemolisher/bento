@@ -75,7 +75,7 @@ enum LauncherRowActions {
         let text = FeatureStrings.launcher
         var actions: [CommandBarService.RowAction] = []
         if let url = detail.url {
-            actions.append(.init(id: "copyURL", title: text.actionCopyURL, symbolName: "link") {
+            actions.append(.init(id: "copyURL", title: "Copy URL", symbolName: "link") {
                 LauncherActions.copyText(url.absoluteString)
             })
             if detail.browserBundleID != nil {
@@ -86,7 +86,7 @@ enum LauncherRowActions {
             }
         }
         if let path = detail.filePath {
-            actions.append(.init(id: "quickLook", title: text.actionQuickLook, symbolName: "eye") {
+            actions.append(.init(id: "quickLook", title: "Quick Look", symbolName: "eye") {
                 LauncherActions.quickLook(path)
             })
         }
@@ -194,7 +194,7 @@ extension LauncherFallbacks {
             countsUsage: false,
             keepsBarOpen: true,
             run: { _ in CommandBarService.shared.enterSiteScope(site, keyword: keyword) })
-        row.launcher = LauncherRowDetail(primaryActionTitle: strings.searchAction)
+        row.launcher = LauncherRowDetail(primaryActionTitle: "Search")
         row.tint = site.color
         return row
     }

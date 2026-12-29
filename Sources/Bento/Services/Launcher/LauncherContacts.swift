@@ -71,7 +71,6 @@ final class LauncherContactsProvider: LauncherProvider {
     }
 
     private static func readRows() -> [CommandBarEntry] {
-        let text = FeatureStrings.launcher
         let keys: [CNKeyDescriptor] = [
             CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
             CNContactEmailAddressesKey as CNKeyDescriptor,
@@ -91,7 +90,7 @@ final class LauncherContactsProvider: LauncherProvider {
             let copy = email ?? phone ?? name
             var row = CommandBarEntry(
                 id: "contact.\(contact.identifier)", title: name,
-                subtitle: detail.first ?? text.contactCaption,
+                subtitle: detail.first ?? "Contact",
                 keywords: ([contact.nickname, contact.organizationName] + detail).joined(separator: " "),
                 icon: .symbol("person.crop.circle"),
                 run: { _ in

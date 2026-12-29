@@ -550,12 +550,12 @@ final class StatusItemController {
             if manager.sessionTrigger == .automation {
                 toolTip = manager.automationStatus
             } else if let end = manager.endDate {
-                toolTip = "\(strings.statusActiveUntil) \(Self.timeFormatter.string(from: end))"
+                toolTip = "Bento: awake until \(Self.timeFormatter.string(from: end))"
             } else {
-                toolTip = strings.statusActiveIndefinite
+                toolTip = "Bento: awake indefinitely"
             }
         } else {
-            toolTip = strings.statusIdleTooltip
+            toolTip = "Bento: normal sleep"
         }
         if UserDefaults.standard.bool(forKey: DefaultsKey.micMuteMenuBarIndicator), let warning = MicMuteService.shared.warning {
             toolTip += "\n" + warning.message
@@ -629,7 +629,7 @@ final class StatusItemController {
         guard MenuBarMetricAppearance.current.allowsCombinedTemperatures,
               UserDefaults.standard.bool(forKey: DefaultsKey.menuBarCombineTemperatures) else {
             return metrics.map {
-                MetricStatusGroup(id: $0.rawValue, metrics: [$0], focusMetric: $0, title: $0.title(strings))
+                MetricStatusGroup(id: $0.rawValue, metrics: [$0], focusMetric: $0, title: $0.title)
             }
         }
 
@@ -646,7 +646,7 @@ final class StatusItemController {
             if enabled.contains(primary) { groupedMetrics.append(primary) }
             if enabled.contains(temperature) { groupedMetrics.append(temperature) }
             guard let focusMetric = groupedMetrics.first else { return }
-            let title = groupedMetrics.count > 1 ? primaryTitle : focusMetric.title(strings)
+            let title = groupedMetrics.count > 1 ? primaryTitle : focusMetric.title
             groups.append(MetricStatusGroup(id: id,
                                             metrics: groupedMetrics,
                                             focusMetric: focusMetric,
@@ -677,7 +677,7 @@ final class StatusItemController {
                 groups.append(MetricStatusGroup(id: id,
                                                 metrics: [metric],
                                                 focusMetric: metric,
-                                                title: metric.title(strings)))
+                                                title: metric.title))
             }
         }
 

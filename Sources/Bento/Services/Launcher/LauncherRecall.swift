@@ -61,7 +61,7 @@ enum LauncherRecall {
             guard !term.isEmpty else { return done([], nil) }
             search(term) { hits in
                 guard let hits else {
-                    return done([], text.screenHistoryUnavailable)
+                    return done([], "Screen history (screenpipe) is not running on localhost:3030.")
                 }
                 done(hits.enumerated().map { index, hit in
                     let line = hit.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? hit.text
@@ -77,7 +77,7 @@ enum LauncherRecall {
                 }, nil)
             }
         }
-        let page = LauncherPage.list(text.searchScreenHistory, icon: .symbol("rectangle.dashed.and.paperclip"),
+        let page = LauncherPage.list("Search Screen History", icon: .symbol("rectangle.dashed.and.paperclip"),
                                      model: model)
         LauncherNavigator.shared.push(page, query: query)
     }

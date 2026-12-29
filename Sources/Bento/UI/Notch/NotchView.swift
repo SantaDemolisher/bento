@@ -850,7 +850,7 @@ struct NotchActivityPicker: View {
                         }
                     }
                 } label: {
-                    Label(combination?.title ?? FeatureStrings.notch.combineActivities,
+                    Label(combination?.title ?? "Combine",
                           systemImage: combination == nil ? "plus" : "checkmark")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(combination == nil ? 0.75 : 1))

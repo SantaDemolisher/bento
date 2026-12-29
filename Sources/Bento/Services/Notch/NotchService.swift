@@ -956,7 +956,7 @@ final class NotchService: ObservableObject {
         if showingAppPanel { return "Bento" }
         guard let metric = selectedMetric else { return FeatureStrings.notch.title }
         // The fan card opens Fan Control, so its page shares that title.
-        return metric == .fan ? FeatureStrings.fanControl.title : metric.title(L10n.s)
+        return metric == .fan ? FeatureStrings.fanControl.title : metric.title
     }
     var contentSize: CGSize { expandedGeometry.contentSize(for: expandedSize) }
     var usesGlassSurface: Bool {
@@ -4504,11 +4504,11 @@ final class NotchService: ObservableObject {
         case .limitReset(let provider, let limit):
             // Work can go on: the companion is glad of it.
             show(NotchNotice(event: .agents, title: "\(provider.displayName) · \(window(limit))",
-                             detail: text.limitRenewed, symbol: "arrow.clockwise", agent: provider, mascot: .celebrate))
+                             detail: "Limit renewed", symbol: "arrow.clockwise", agent: provider, mascot: .celebrate))
             reactMascot(.celebrate)
         case .budgetReached(let spent, _, let partial):
             let amount = AgentFormat.cost(spent, partial: partial)
-            show(NotchNotice(event: .agents, title: text.budgetTitle, detail: amount, symbol: "dollarsign.circle.fill",
+            show(NotchNotice(event: .agents, title: "Daily budget", detail: amount, symbol: "dollarsign.circle.fill",
                              accessibilityDetail: text.costDescription(amount, partial: partial)))
         // Bento: limit-forecast
         case .limitForecast(let provider, let limit, let forecast):

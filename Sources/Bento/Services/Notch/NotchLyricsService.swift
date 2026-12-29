@@ -283,7 +283,7 @@ final class NotchLyricsService: ObservableObject {
         panel.allowedContentTypes = [UTType(filenameExtension: "lrc") ?? .plainText, .plainText]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = FeatureStrings.notchMusicExtras.importHint
+        panel.message = "Choose timed lyrics for the current recording. They are kept only while this song is open."
         // An attached sheet moves/reskins a borderless island.
         panel.level = NSWindow.Level(rawValue: parent.level.rawValue + 1)
         // Like the sheet it replaces, it stays up while another app is active.

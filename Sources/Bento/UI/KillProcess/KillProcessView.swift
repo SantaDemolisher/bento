@@ -57,8 +57,8 @@ struct KillProcessView: View {
         VStack(alignment: .leading, spacing: 12) {
             Form {
                 Section {
-                    Toggle(strings.groupToggle, isOn: groupBinding)
-                    Text(strings.groupCaption)
+                    Toggle("Group related processes", isOn: groupBinding)
+                    Text("Groups helper processes under the app responsible for them.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
@@ -81,7 +81,7 @@ struct KillProcessView: View {
                     Image(systemName: "arrow.clockwise").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help(strings.refreshTooltip)
+                .help("Refresh")
             }
 
             HStack(spacing: 10) {
@@ -106,13 +106,13 @@ struct KillProcessView: View {
     private var columnHeader: some View {
         HStack(spacing: 10) {
             Spacer().frame(width: 22)
-            columnHeaderButton(strings.columnProcess, column: .name)
+            columnHeaderButton("Process", column: .name)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            columnHeaderButton(strings.columnCPU, column: .cpu)
+            columnHeaderButton("CPU", column: .cpu)
                 .frame(width: 52, alignment: .trailing)
-            columnHeaderButton(strings.columnMemory, column: .memory)
+            columnHeaderButton("Memory", column: .memory)
                 .frame(width: 72, alignment: .trailing)
-            columnHeaderButton(strings.columnPID, column: .pid)
+            columnHeaderButton("PID", column: .pid)
                 .frame(width: 56, alignment: .trailing)
             Spacer().frame(width: 98)
         }
@@ -158,7 +158,7 @@ struct KillProcessView: View {
     private var emptyState: some View {
         VStack {
             Spacer()
-            Text(strings.emptyStateTitle).foregroundStyle(.secondary)
+            Text("No Processes Found").foregroundStyle(.secondary)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

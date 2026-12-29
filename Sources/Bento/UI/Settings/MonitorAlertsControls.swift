@@ -67,8 +67,8 @@ struct MonitorAlertsControls: View {
 
     private var cooldownPicker: some View {
         ChoicePicker(text.cooldown, $cooldown, [
-            (text.cooldown2, 2), (text.cooldown5, 5), (text.cooldown15, 15), (text.cooldown30, 30),
-            (text.cooldown60, 60),
+            ("2 minutes", 2), ("5 minutes", 5), ("15 minutes", 15), ("30 minutes", 30),
+            ("1 hour", 60),
         ])
         .pickerStyle(.menu)
     }

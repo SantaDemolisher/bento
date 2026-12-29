@@ -58,7 +58,7 @@ struct CodexAccountsSettings: View {
                         .disabled(!service.isEnabled || service.states.allSatisfy(\.checking))
                 }
             }
-            Caption(profiles.isEmpty ? text.fallback : text.resetsNote)
+            Caption(profiles.isEmpty ? text.fallback : "The Resets card still belongs to the default Codex account.")
         }
         .onAppear {
             if standalone { service.dashboardSettingsVisibilityChanged(true) }

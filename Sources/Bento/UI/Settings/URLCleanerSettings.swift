@@ -111,7 +111,7 @@ struct URLCleanerSettings: View {
             Section {
                 SettingsToggle(s.urlCleanerEnable, DefaultsKey.urlCleanerEnabled, caption: s.urlCleanerEnableCaption,
                                changed: cleaner.syncWithPreferences)
-                Text(s.urlCleanerLocalNote).font(.caption2).foregroundStyle(.tertiary)
+                Text("Local. No network.").font(.caption2).foregroundStyle(.tertiary)
                 if enabled, cleaner.isRunning {
                     ActiveNowLabel(s.urlCleanerActiveNow)
                     // The automatic rewrite is silent by design. Naming what it
@@ -120,7 +120,7 @@ struct URLCleanerSettings: View {
                     if !cleaner.lastRemoved.isEmpty { Caption(removedSummary(cleaner.lastRemoved)) }
                 }
             }
-            Section(s.urlCleanerRulesTitle) {
+            Section("Cleaning rules") {
                 ForEach(URLCleaning.ruleGroups(rules: rules), content: ruleGroup)
                 DisclosureHeaderRow(isExpanded: $showingAddSite) {
                     Text(s.urlCleanerRulesAddSite)
@@ -144,9 +144,9 @@ struct URLCleanerSettings: View {
             addParameterRow(site: group.site)
         } label: {
             HStack {
-                Text(group.site == URLCleaning.allSites ? s.urlCleanerRulesAllSites : group.site)
+                Text(group.site == URLCleaning.allSites ? "All sites" : group.site)
                 Spacer()
-                Text(group.enabledCount == 1 ? s.urlCleanerRulesCountSingular
+                Text(group.enabledCount == 1 ? "1 parameter"
                      : String(format: s.urlCleanerRulesCountPluralFormat, group.enabledCount))
                     .foregroundStyle(.secondary)
                 siteSwitch(for: group)
@@ -158,7 +158,7 @@ struct URLCleanerSettings: View {
     /// site", or to take it back.
     private func siteSwitch(for group: URLCleaning.RuleGroup) -> some View {
         let isOff = group.enabledCount == 0
-        let label = isOff ? s.urlCleanerRulesRestoreSiteButton : s.urlCleanerRulesRemoveSiteButton
+        let label = isOff ? "Turn on every rule for this site" : "Turn off every rule for this site"
         return Button { edit { $0.switchSite(group, on: isOff) } } label: {
             Image(systemName: isOff ? "plus.circle" : "minus.circle").frame(width: 20, height: 20)
         }
@@ -186,7 +186,7 @@ struct URLCleanerSettings: View {
                             Image(systemName: "minus.circle").foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help(s.urlCleanerRulesRemoveButton)
+                        .help("Delete name")
                     }
                     Spacer(minLength: 0)
                 }

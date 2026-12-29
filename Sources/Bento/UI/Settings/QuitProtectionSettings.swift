@@ -68,7 +68,7 @@ private struct ProtectedShortcutSection: View {
                 milliseconds(text.holdDuration, $holdDuration, in: QuitProtectionSupport.holdDurationRange,
                              from: "250 ms", to: "2 s")
             case .doublePress:
-                milliseconds(text.doublePressInterval, $doubleInterval,
+                milliseconds("Double press interval", $doubleInterval,
                              in: QuitProtectionSupport.doublePressIntervalRange, from: "200 ms", to: "1.5 s")
             case .extraModifier:
                 ChoicePicker(text.modifier, $extraModifier, [("\(text.shiftKey) (⇧)", .shift),
@@ -77,7 +77,7 @@ private struct ProtectedShortcutSection: View {
                     .onChange(of: extraModifier) { _, _ in sync() }
                 Caption((extraModifier == .shift ? "⇧" : extraModifier == .option ? "⌥" : "⌃") + shortcut.symbol)
             }
-            ChoicePicker(text.appScope, $scope, [(text.allApps, .all), (text.selectedOnly, .selectedOnly),
+            ChoicePicker("Applications", $scope, [(text.allApps, .all), (text.selectedOnly, .selectedOnly),
                                                  (text.allExceptSelected, .allExceptSelected)])
                 .onChange(of: scope) { _, _ in sync() }
             if scope != .all { apps }
@@ -89,7 +89,7 @@ private struct ProtectedShortcutSection: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(text.exceptions).font(.subheadline.weight(.semibold))
             let listed = service.exceptions(for: shortcut)
-            if listed.isEmpty { Caption(text.noExceptions) }
+            if listed.isEmpty { Caption("No applications selected") }
             AppRows(bundleIDs: listed, iconSize: 20, removeLabel: L10n.s.actionRemove) {
                 service.removeException($0, for: shortcut)
             }

@@ -80,7 +80,7 @@ struct NotchMascotSettings: View {
         return HStack(spacing: 12) {
             RowIcon(AppFeature.notch.symbolName, size: 13)
             VStack(alignment: .leading, spacing: 2) {
-                Text(text.livesInIsland)
+                Text("The companion lives in the Dynamic Island.")
                 if !installed {
                     Caption(AppFeature.notch.enableReason)
                 }
@@ -291,15 +291,15 @@ private struct NotchMascotStageCard: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { playNext() }
             HStack(alignment: .firstTextBaseline) {
-                Text(text.momentsTitle).font(.headline)
+                Text("See how it reacts").font(.headline)
                 Spacer(minLength: 12)
-                Button(text.sayHi, systemImage: "hand.wave") {
+                Button("Say Hi", systemImage: "hand.wave") {
                     // Out of room in the island just now, it says hello here instead.
                     if !NotchService.shared.greetMascot() { play(.visit) }
                 }
                 .controlSize(.small)
                 .disabled(!canGreet)
-                .help(text.sayHiHint)
+                .help("Plays a visit in the Dynamic Island now.")
             }
             FlowLayoutLite(spacing: 6) {
                 ForEach(NotchMascotMoment.allCases) { moment in

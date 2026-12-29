@@ -27,22 +27,22 @@ struct SuperKeySettings: View {
                     Label(text.mappingFailure(failure), systemImage: "exclamationmark.triangle.fill")
                         .captionStyle(.orange)
                 } else if enabled, superKey.isPausedForApplication {
-                    Label(FeatureStrings.mouseExceptions.pausedSuperKey,
+                    Label("Paused while a selected app is open",
                           systemImage: "pause.circle")
                         .captionStyle()
                 } else if enabled, superKey.isRunning {
-                    ActiveNowLabel(text.activeNow)
+                    ActiveNowLabel("Working now")
                 }
             }
             Section(text.soloSection) {
                 ChoicePicker(text.soloSection, $soloAction, [
-                    (text.soloNothing, .none), (text.soloCapsLock, .capsLock),
-                    (text.soloInputSource, .inputSource), (text.soloEscape, .escape),
+                    ("Nothing", .none), ("Turn capitals on and off", .capsLock),
+                    ("Switch input source; hold for Caps Lock", .inputSource), ("Press Escape", .escape),
                 ])
                 .labelsHidden()
                 .pickerStyle(.radioGroup)
                 .onChange(of: soloAction) { _, _ in superKey.syncWithPreferences() }
-                Caption(text.soloCaption)
+                Caption("What a quick tap does when no other key is pressed.")
             }
             .disabled(!enabled)
             if enabled { MouseExceptionsList(scope: .superKey) }

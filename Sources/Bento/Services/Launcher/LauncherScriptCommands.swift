@@ -10,7 +10,7 @@ enum LauncherScriptRunner {
         DispatchQueue.global(qos: .userInitiated).async {
             guard LauncherScriptCommandsProvider.isCurrent(command) else {
                 DispatchQueue.main.async {
-                    completion(FeatureStrings.launcher.scriptChanged, -1)
+                    completion("Script command changed. Reopen the launcher.", -1)
                 }
                 return
             }
@@ -168,7 +168,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
                 id: "rscript.\(command.path)",
                 title: emoji.map { $0 + "  " + command.title } ?? command.title,
                 subtitle: inline.flatMap { $0.isEmpty ? nil : $0 }
-                    ?? command.packageName ?? command.description ?? text.scriptCaption,
+                    ?? command.packageName ?? command.description ?? "Script command",
                 keywords: [command.packageName ?? "", command.description ?? "", "script"].joined(separator: " "),
                 icon: Self.icon(command),
                 confirmationPrompt: command.needsConfirmation ? command.title + "?" : nil,

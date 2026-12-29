@@ -81,7 +81,7 @@ struct RadialMenuVisualCanvas: View {
             Spacer()
 
             if let onReset {
-                Button(text.resetActionsButton) {
+                Button("Reset") {
                     showingResetConfirm = true
                 }
                 .buttonStyle(.borderless)
@@ -96,7 +96,7 @@ struct RadialMenuVisualCanvas: View {
                         onReset()
                     }
                 } message: {
-                    Text(text.resetActionsConfirmMessage)
+                    Text("Restore the default actions for this profile? Custom actions will be replaced.")
                 }
             }
         }

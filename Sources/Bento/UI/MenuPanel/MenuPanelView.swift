@@ -530,7 +530,7 @@ struct MenuPanelView: View {
                     .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
             )
 
-            Label(kind.title(L10n.s), systemImage: kind.symbolName)
+            Label(kind.title, systemImage: kind.symbolName)
                 .font(.system(size: 12.5, weight: .semibold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -554,7 +554,7 @@ struct MenuPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            footerButton(L10n.s.panelSettings,
+            footerButton("Settings",
                          systemImage: "gearshape",
                          horizontalPadding: 7) {
                 // Bento: settingslinks — what is on screen, not General.
@@ -640,7 +640,7 @@ private struct MenuPanelHeader: View {
 
             if AppInfo.isBeta {
                 HStack {
-                    Text(L10n.s.betaBadgeLabel.uppercased())
+                    Text("Beta".uppercased())
                         .font(.system(size: 9, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -1046,7 +1046,7 @@ struct KeepAwakeCard: View {
                                 compact: true)
             compactOptionToggle(
                 icon: "display",
-                title: displaySleepStrings.allowDisplaySleep,
+                title: FeatureStrings.keepAwakeAutomation.allowDisplaySleep,
                 isOn: $keepAwakeAllowDisplaySleep
             )
             compactOptionToggle(
@@ -1119,7 +1119,7 @@ struct KeepAwakeCard: View {
            !keepAwakeRunningApps,
            !keepAwakeAgents,
            !keepAwakePauseWhenLocked {
-            Text(automationStrings.automationOff)
+            Text("Off")
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(.tertiary)
         } else {
@@ -1286,10 +1286,6 @@ struct KeepAwakeCard: View {
         FeatureStrings.keepAwakeAutomation
     }
 
-    private var displaySleepStrings: KeepAwakeDisplaySleepStrings {
-        FeatureStrings.keepAwakeDisplaySleep
-    }
-
     private var clamshellCaption: String {
         if awake.clamshellSetupInProgress {
             return L10n.s.configuring
@@ -1298,12 +1294,12 @@ struct KeepAwakeCard: View {
             return L10n.s.sudoersFailed
         }
         if awake.clamshellActive {
-            return L10n.s.clamshellOnCaption
+            return "Sleep fully disabled. Mind the power"
         }
         if awake.clamshellPreferred {
-            return L10n.s.clamshellNeedsSession
+            return "Applied whenever “Keep awake” is active"
         }
-        return awake.passwordlessClamshell ? L10n.s.clamshellReady : L10n.s.clamshellNeedsPassword
+        return awake.passwordlessClamshell ? "Ready. Toggles without a password" : L10n.s.clamshellNeedsPassword
     }
 
     private var activeBinding: Binding<Bool> {

@@ -26,7 +26,7 @@ struct TodayDueCard: View {
                     if access != .granted {
                         permission
                     } else if due.isEmpty {
-                        note("checkmark.circle", loaded ? text.nothingDue : " ")
+                        note("checkmark.circle", loaded ? "Nothing due today." : " ")
                     } else {
                         list(due)
                     }
@@ -163,7 +163,7 @@ struct ReminderSettingsRows: View {
     var body: some View {
         Toggle(isOn: $shows) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(text.settingsToggle)
+                Text("Show reminders that are due, and add them by typing")
                 Text(text.settingsHelp).font(.caption).foregroundStyle(.secondary)
             }
         }

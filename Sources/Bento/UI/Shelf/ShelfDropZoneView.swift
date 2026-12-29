@@ -13,7 +13,7 @@ struct DockedShelfView: View {
         Group {
             if shelf.dockedExpanded {
                 ShelfView(dismissSystemImage: "chevron.up",
-                          dismissHelp: L10n.s.shelfCollapse,
+                          dismissHelp: "Collapse",
                           onDismiss: { shelf.collapseDocked() },
                           brandWatermark: true)
             } else if shelf.dockedPlacement == .topCenter {

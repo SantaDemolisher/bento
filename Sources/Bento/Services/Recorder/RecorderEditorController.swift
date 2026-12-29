@@ -1553,7 +1553,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     func saveCurrentPreset() {
         guard let window else { return }
         let field = NSTextField(string: "")
-        field.placeholderString = strings.presetNamePlaceholder
+        field.placeholderString = "Preset name"
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         let alert = NSAlert()
         alert.messageText = strings.savePreset

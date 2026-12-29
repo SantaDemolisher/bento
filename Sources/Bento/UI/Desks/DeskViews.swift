@@ -48,7 +48,7 @@ private struct DeskRow: View {
                     .focused($editing)
                     .onSubmit(rename)
                     .onChange(of: editing) { _, isEditing in if !isEditing { rename() } }
-                if problem { Caption(text.nameTaken, .orange) } else { Caption(text.deskSummary(desk)) }
+                if problem { Caption("Another desk has that name.", .orange) } else { Caption(text.deskSummary(desk)) }
             }
             Button(text.open) { service.open(desk) }.disabled(!canMove)
             Button(text.update) { service.saveDesk(named: desk.name ?? "") }.disabled(!canMove).help(text.updateHelp)

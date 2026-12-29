@@ -30,7 +30,7 @@ struct DisplayBrightnessShortcutControls: View {
         .onChange(of: enabled) { _, _ in brightness.syncWithPreferences() }
         if showsShortcutRows, enabled {
             ForEach([GlobalShortcutRole.displayBrightnessDecrease, .displayBrightnessIncrease]) { role in
-                ShortcutPreferenceRow(role: role, label: role.title(s), additionalConflict: { shortcut in
+                ShortcutPreferenceRow(role: role, label: role.title, additionalConflict: { shortcut in
                     guard AppFeature.windowLayout.isAvailable else { return nil }
                     return WindowLayoutService.shared.shortcutConflictTitle(shortcut, excluding: nil)
                 }, onChange: brightness.syncWithPreferences)

@@ -161,8 +161,8 @@ struct NotchAgentsView: View {
         let failure = state.failure.map { failure -> String in
             switch failure {
             case .missingCLI: return text.resetsNeedCodex
-            case .invalidProfile: return strings.folderProblem
-            case .needsSignIn: return strings.signIn
+            case .invalidProfile: return "Choose this account’s folder again in Settings."
+            case .needsSignIn: return "Sign in with ChatGPT in this Codex folder."
             case .outdated: return strings.update
             case .unavailable, .cancelled: return strings.failed
             }
@@ -510,7 +510,7 @@ private struct NotchAgentLimitsCard: View {
         Button {
             NotchService.shared.openSettings(showing: .agents)
         } label: {
-            Label(text.claudeLimitsHint, systemImage: "arrow.up.forward")
+            Label("Set up plan limits…", systemImage: "arrow.up.forward")
                 .labelStyle(NotchAgentInlineLabel())
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(provider.tint)
@@ -810,7 +810,7 @@ private struct NotchAgentShareCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 NotchAgentCardHeader(title: title, symbol: symbol)
                 if shown.isEmpty {
-                    Text(text.noActivity).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Text("Nothing in this period").font(.system(size: 10.5)).foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: 5) {
                         ForEach(shown) { share in row(share, peak: peak) }
@@ -996,9 +996,9 @@ private struct NotchAgentResetsCard: View {
                 line(text.resetting)
             }
         } else if confirming, let summary = resets.summary, summary.available > 0 {
-            action(text.resetConfirm, emphasized: true) {
+            action("Reset the session and weekly limits now?", emphasized: true) {
                 pill(FeatureStrings.clipboard.cancel, prominent: false) { confirming = false }
-                pill(text.confirmReset) {
+                pill("Reset") {
                     confirming = false
                     resets.redeem()
                 }
@@ -1032,7 +1032,7 @@ private struct NotchAgentResetsCard: View {
     }
 
     private var useButton: some View {
-        pill(text.useReset, symbol: "arrow.counterclockwise") { confirming = true }
+        pill("Use a reset", symbol: "arrow.counterclockwise") { confirming = true }
     }
 
     /// A line above the card's buttons, which keep to its bottom edge.
@@ -1060,24 +1060,24 @@ private struct NotchAgentResetsCard: View {
     @ViewBuilder private func outcome(_ outcome: AgentCodexServer.Outcome?) -> some View {
         switch outcome {
         case .reset?:
-            line(text.resetDone, symbol: "checkmark.circle.fill", tint: .green)
+            line("Limits reset", symbol: "checkmark.circle.fill", tint: .green)
         case .nothingToReset?:
-            line(text.resetNotNeeded, symbol: "info.circle.fill", tint: .secondary)
+            line("Your usage doesn’t need a reset yet", symbol: "info.circle.fill", tint: .secondary)
         case .alreadyRedeemed?:
-            line(text.resetTaken, symbol: "info.circle.fill", tint: .secondary)
+            line("That reset was already used", symbol: "info.circle.fill", tint: .secondary)
         case .noCredit?:
             line(text.resetsNone)
         case nil:
-            line(text.resetFailed, symbol: "exclamationmark.circle.fill", tint: .orange)
+            line("Couldn’t use the reset", symbol: "exclamationmark.circle.fill", tint: .orange)
         }
     }
 
     private func message(_ failure: AgentCodexServer.Failure) -> String {
         switch failure {
         case .missing: return text.resetsNeedCodex
-        case .needsSignIn: return text.resetsSignIn
-        case .outdated: return text.resetsUpdate
-        case .unreachable, .refused: return text.resetsCheckFailed
+        case .needsSignIn: return "Sign in to Codex with a plan to see resets"
+        case .outdated: return "Update Codex to use resets here"
+        case .unreachable, .refused: return "Couldn’t check resets"
         }
     }
 

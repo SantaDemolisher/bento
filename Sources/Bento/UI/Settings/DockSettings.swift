@@ -24,9 +24,8 @@ struct DockSettings: View {
     private let s = L10n.s
 
     var body: some View {
-        let pages = FeatureStrings.settingsPages
         SettingsPageScroll {
-            PageHeader(pages.dockTitle, pages.dockDescription)
+            PageHeader(s.dockTitle, "See an app’s windows from its Dock icon, and choose what a click on it does.")
             if AppFeature.dockPreview.isAvailable {
                 previewCard.settingsSectionAnchor(.dock, cornerRadius: 16)
             }
@@ -89,7 +88,7 @@ struct DockSettings: View {
                     }
                     .padding(.top, 6)
                     SettingsSwitch(symbol: "clock.arrow.circlepath", title: s.dockPreviewOrderByCreation,
-                                   caption: s.dockPreviewOrderByCreationCaption,
+                                   caption: "Show older windows first instead of the ones you used most recently.",
                                    key: DefaultsKey.dockPreviewOrderByCreation)
                 } label: {
                     Text(FeatureStrings.recorder.moreOptions)

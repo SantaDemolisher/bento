@@ -13,16 +13,12 @@ struct CodexAccountStrings {
     let add = "Add folder…"
     let check = "Check limits"
     let fallback = "With no accounts added, Codex limits come from its local sessions."
-    let resetsNote = "The Resets card still belongs to the default Codex account."
     let chooseFolder = "Choose a Codex folder"
     let invalidFolder = "Choose a separate CODEX_HOME folder with config.toml or auth.json in it. The folder must be yours and not writable by others, and auth.json must be private and not a link. Codex may refresh its own sign-in and caches there."
-    /// On a card whose folder no longer passes the checks above.
-    let folderProblem = "Choose this account’s folder again in Settings."
     /// The name the usual `~/.codex` home gets.
     let defaultName = "Default"
     let defaultAccount = "Default account"
     let refreshHint = "Refresh to check this account’s limits."
-    let signIn = "Sign in with ChatGPT in this Codex folder."
     let update = "Update Codex to check limits."
     let failed = "Could not check limits. Try again."
 }

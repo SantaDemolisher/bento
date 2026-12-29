@@ -183,7 +183,7 @@ struct NotchDownloadsView: View {
                     if let bytes = item.receivedBytes, bytes > 0 {
                         Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
                     } else if item.fraction == nil {
-                        Text(text.totalUnknown)
+                        Text("Total size unavailable")
                     }
                 }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }

@@ -16,7 +16,6 @@ struct MouseExceptionStrings {
     let captionMiddleClick = "A three finger click stays a normal click in these apps."
     let captionFocusFollowsMouse = "Hovering does not change focus or raise a window in these apps."
     let captionSuperKey = "While any of these apps is open, even in the background, Super Key pauses and the chosen key works normally."
-    let pausedSuperKey = "Paused while a selected app is open"
 
     func caption(for scope: MouseExceptionScope) -> String {
         switch scope {

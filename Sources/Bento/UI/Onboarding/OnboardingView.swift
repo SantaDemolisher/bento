@@ -9,8 +9,8 @@ import SwiftUI
 enum OnboardingMode {
     case full, firstRun
 
-    func title(_ strings: Strings) -> String {
-        strings.obStepWelcomeTitle
+    var title: String {
+        "Welcome to Bento"
     }
 }
 
@@ -185,8 +185,8 @@ struct OnboardingView: View {
     }
 
     private var primaryButtonTitle: String {
-        if currentIndex >= steps.count - 1 { return L10n.s.obStart }
-        return L10n.s.obContinue
+        if currentIndex >= steps.count - 1 { return "Open Bento" }
+        return "Continue"
     }
 }
 
@@ -229,7 +229,7 @@ private struct WelcomeStep: View {
                     Text(AppInfo.name)
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(text.welcomeBody)
+                    Text("The small Mac utilities you’d otherwise install one by one, in one menu bar app.")
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.85))
                         .multilineTextAlignment(.center)
@@ -242,14 +242,14 @@ private struct WelcomeStep: View {
             VStack(alignment: .leading, spacing: 16) {
                 // Bento: onboarding — what Bento is for.
                 featureRow(icon: "command",
-                           title: text.welcomeLauncherTitle,
-                           text: text.welcomeLauncherBody)
+                           title: "A launcher for everything",
+                           text: "Open apps and files, do quick math and reach every Bento tool from one shortcut.")
                 featureRow(icon: "menubar.rectangle",
-                           title: text.welcomePanelTitle,
-                           text: text.welcomePanelBody)
+                           title: "Your Mac at a glance",
+                           text: "Today’s calendar and weather, Wi-Fi, Bluetooth, sound and battery in one panel.")
                 featureRow(icon: "checklist",
-                           title: text.welcomeChoiceTitle,
-                           text: text.welcomeChoiceBody)
+                           title: "Only what you pick",
+                           text: "Next, choose what you want. Everything else stays off until you turn it on.")
             }
             .padding(24)
         }
@@ -303,7 +303,7 @@ private struct PurposeStep: View {
     var body: some View {
         VStack(spacing: 18) {
             StepHeader(icon: "sparkles.rectangle.stack",
-                       title: text.purposeTitle,
+                       title: "What do you want Bento for?",
                        subtitle: text.purposeBody)
 
             VStack(spacing: 10) {
@@ -341,7 +341,7 @@ private struct PurposeStep: View {
                             Text(text.exactTitle)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.primary)
-                            Text(text.exactCaption)
+                            Text("Fine-tune the list one feature at a time.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -375,7 +375,7 @@ private struct PurposeStep: View {
             )
             .padding(.horizontal, 28)
 
-            Text(text.changeLater)
+            Text("Everything else stays off. Turn features on or off later in Settings › Features.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -462,7 +462,7 @@ private struct PurposeStep: View {
                         .fixedSize()
                         Spacer(minLength: 0)
                     }
-                    Text(launcherShortcut == .commandSpace ? text.commandSpaceNote : text.optionSpaceNote)
+                    Text(launcherShortcut == .commandSpace ? text.commandSpaceNote : "Spotlight keeps ⌘ Space.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -502,11 +502,11 @@ private struct PurposeStep: View {
                 }
                 Spacer(minLength: 0)
                 if unavailable {
-                    Text(text.unavailableOnThisMac)
+                    Text("Not available on this Mac.")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                 } else if point.needsHelperApproval {
-                    Label(text.helperNote, systemImage: "lock.shield")
+                    Label("Needs a small helper you approve the first time you use it.", systemImage: "lock.shield")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -546,11 +546,11 @@ private struct PurposeStep: View {
     private var extras: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(text.extrasTitle.uppercased())
+                Text("Optional extras".uppercased())
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.secondary)
                     .tracking(1)
-                Text(text.extrasCaption)
+                Text("Off unless you pick them. They rely on other software or downloads.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -718,11 +718,11 @@ private struct SelectedPermissionsStep: View {
                        subtitle: hub.permissionsIntro)
 
             VStack(alignment: .leading, spacing: 12) {
-                Text(hub.onboardingSelectedPermissionsTitle)
+                Text("Permissions for your choices")
                     .font(.headline)
 
                 if permissions.isEmpty {
-                    Label(hub.onboardingNoSelectedPermissions,
+                    Label("You do not need to grant any permission to finish setup.",
                           systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.secondary)
                 } else {
@@ -759,9 +759,9 @@ private struct SelectedPermissionsStep: View {
                 .padding(.top, 12)
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(hub.onboardingOtherPermissionsTitle)
+                    Text("Other permissions")
                         .font(.headline)
-                    Text(hub.onboardingOtherPermissionsCaption)
+                    Text("Optional. Grant these now or later, when a feature needs them.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -778,7 +778,7 @@ private struct SelectedPermissionsStep: View {
                 Text(FeatureStrings.onboarding.permissionsLater)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(L10n.s.permissionRestartNote)
+                Text("macOS may ask to reopen the app after granting.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -829,10 +829,10 @@ private struct DoneStep: View {
                 Theme.spaceGradient
                 VStack(spacing: 14) {
                     BrandMark(width: 150)
-                    Text(text.doneTitle)
+                    Text("You’re all set")
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(text.doneBody)
+                    Text("Bento is in your menu bar.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.white.opacity(0.85))
                 }

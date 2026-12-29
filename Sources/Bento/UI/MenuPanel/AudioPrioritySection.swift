@@ -65,10 +65,10 @@ struct AudioPriorityDisclosure: View {
 
     private var outputPrioritySubsection: some View {
         VStack(alignment: .leading, spacing: 5) {
-            priorityHeader(title: L10n.s.audioPriorityOutputList,
+            priorityHeader(title: "Output priority",
                            systemImage: "speaker.wave.2.fill",
                            enabled: outputPriorityEnabledBinding,
-                           help: L10n.s.audioPriorityOutputEnable)
+                           help: "Automatically switch to the highest-priority output")
             PriorityDeviceList(
                 priorityUIDs: priority.outputPriorityUIDs,
                 isAvailable: priority.isOutputAvailable,
@@ -102,10 +102,10 @@ struct AudioPriorityDisclosure: View {
 
     private var inputPrioritySubsection: some View {
         VStack(alignment: .leading, spacing: 5) {
-            priorityHeader(title: L10n.s.audioPriorityInputList,
+            priorityHeader(title: "Microphone priority",
                            systemImage: "mic.fill",
                            enabled: inputPriorityEnabledBinding,
-                           help: L10n.s.audioPriorityInputEnable)
+                           help: "Automatically switch to the highest-priority microphone")
             PriorityDeviceList(
                 priorityUIDs: priority.inputPriorityUIDs,
                 isAvailable: priority.isInputAvailable,
@@ -186,14 +186,14 @@ private struct PriorityDeviceList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(available ? .primary : .secondary)
                     if isCurrent {
-                        Text(L10n.s.audioPriorityCurrent)
+                        Text("Current")
                             .font(.system(size: 9))
                             .foregroundStyle(Color.accentColor)
                             .fixedSize()
                     }
                 }
                 if !available {
-                    Text(L10n.s.audioPriorityUnavailable)
+                    Text("Unavailable")
                         .font(.system(size: 9))
                         .foregroundStyle(.orange)
                         .lineLimit(1)
@@ -251,10 +251,10 @@ private struct PriorityDeviceList: View {
                 .background(.regularMaterial,
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .accessibilityAction(named: Text(L10n.s.audioPriorityMoveUp)) {
+        .accessibilityAction(named: Text("Move up")) {
             move(uid, by: -1)
         }
-        .accessibilityAction(named: Text(L10n.s.audioPriorityMoveDown)) {
+        .accessibilityAction(named: Text("Move down")) {
             move(uid, by: 1)
         }
         .contextMenu {

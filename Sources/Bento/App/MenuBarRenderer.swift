@@ -65,22 +65,22 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    func title(_ strings: Strings) -> String {
+    var title: String {
         switch self {
-        case .cpu: return strings.monitorShowCPU
-        case .gpu: return strings.monitorShowGPU
-        case .memory: return strings.monitorShowMemory
-        case .cpuTemperature: return strings.monitorShowCPUTemperature
-        case .gpuTemperature: return strings.monitorShowGPUTemperature
-        case .batteryTemperature: return strings.monitorShowBatteryTemperature
-        case .network: return strings.monitorShowNetwork
-        case .diskUsage: return strings.monitorItemDiskUsage
-        case .diskActivity: return strings.monitorItemDiskActivity
-        case .battery: return strings.batteryLabel
+        case .cpu: return L10n.s.monitorShowCPU
+        case .gpu: return L10n.s.monitorShowGPU
+        case .memory: return L10n.s.monitorShowMemory
+        case .cpuTemperature: return "CPU temperature"
+        case .gpuTemperature: return "GPU temperature"
+        case .batteryTemperature: return L10n.s.monitorShowBatteryTemperature
+        case .network: return L10n.s.monitorShowNetwork
+        case .diskUsage: return L10n.s.monitorItemDiskUsage
+        case .diskActivity: return L10n.s.monitorItemDiskActivity
+        case .battery: return L10n.s.batteryLabel
         case .batteryTime: return FeatureStrings.batteryTime.title
-        case .peripheralBattery: return strings.monitorShowPeripheralBattery
+        case .peripheralBattery: return L10n.s.monitorShowPeripheralBattery
         case .connectedDevices: return FeatureStrings.connectedDevices.title
-        case .power: return strings.monitorShowPowerLabel
+        case .power: return "Power"
         case .fanSpeed: return FeatureStrings.fanControl.menuBarTitle
         // Bento: refine
         case .wifi: return FeatureStrings.connectionPanels.wifi
@@ -566,7 +566,7 @@ enum MenuBarRenderer {
                 }
             case .connectedDevices:
                 let count = snapshot.connectedDevices.count
-                groups.append([.metricBlock(label: FeatureStrings.connectedDevices.menuBarLabel,
+                groups.append([.metricBlock(label: "USB",
                                             value: "\(count)",
                                             minimumValue: "99",
                                             style: style,

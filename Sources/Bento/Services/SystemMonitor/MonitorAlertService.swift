@@ -97,7 +97,7 @@ final class MonitorAlertService {
 
         if alertOn(DefaultsKey.monitorAlertMemory, .monitorMemory),
            snapshot.memoryPressure == .critical {
-            send(.memory, title: strings.memoryTitle, body: strings.memoryBody)
+            send(.memory, title: "Critical memory", body: "Memory pressure reached the critical level.")
         }
 
         if alertOn(DefaultsKey.monitorAlertDisk, .monitorDisk) {
@@ -107,7 +107,7 @@ final class MonitorAlertService {
         if alertOn(DefaultsKey.monitorAlertBattery, .monitorPower),
            let battery = lowBattery(from: snapshot, defaults: defaults) {
             let body = String(format: strings.batteryBodyFormat, battery)
-            send(.battery, title: strings.batteryTitle, body: body)
+            send(.battery, title: "Low battery", body: body)
         }
     }
 
@@ -121,7 +121,7 @@ final class MonitorAlertService {
                                        threshold: Double(threshold) / 100.0,
                                        readAt: snapshot.cpuUsageReadAt) else { return }
         send(.cpu,
-             title: strings.cpuTitle,
+             title: "High CPU",
              body: String(format: strings.cpuBodyFormat, threshold))
     }
 
@@ -132,7 +132,7 @@ final class MonitorAlertService {
         guard let alert = diskAlertGate.next(from: reading, threshold: threshold, now: Date()) else { return }
         let limit = alert.limitPercent.formatted(.number.precision(.fractionLength(0...1)).locale(MetricFormat.locale))
         let body = String(format: strings.diskBodyFormat, alert.name, limit)
-        Notifier.post(title: strings.diskTitle, body: body) { [weak self] accepted in
+        Notifier.post(title: "Low disk space", body: body) { [weak self] accepted in
             self?.diskAlertGate.finish(alert, accepted: accepted, now: Date())
         }
     }
@@ -148,7 +148,7 @@ final class MonitorAlertService {
                                              readAt: snapshot.cpuTemperatureReadAt),
               let temperature = snapshot.cpuTemperature else { return }
         send(.cpuTemperature,
-             title: strings.cpuTemperatureTitle,
+             title: "Hot CPU",
              body: String(format: strings.cpuTemperatureBodyFormat,
                           Self.formattedTemperature(temperature, defaults: defaults)))
     }
@@ -179,7 +179,7 @@ final class MonitorAlertService {
                                                  readAt: snapshot.batteryTemperatureReadAt),
               let temperature = snapshot.batteryTemperature else { return }
         send(.batteryTemperature,
-             title: strings.batteryTemperatureTitle,
+             title: "Hot battery",
              body: String(format: strings.batteryTemperatureBodyFormat,
                           Self.formattedTemperature(temperature, defaults: defaults)))
     }

@@ -48,7 +48,7 @@ struct FullDiskAccessNote: View {
             HStack(alignment: .top, spacing: compact ? 7 : 8) {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
-                Text(reason ?? L10n.s.uninstallerFDANote)
+                Text(reason ?? "Grant Full Disk Access for a more thorough scan.")
                     .font(compact ? .system(size: 10) : .caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -58,9 +58,9 @@ struct FullDiskAccessNote: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: compact ? 7 : 8) {
-                Button(L10n.s.uninstallerFDAGrant) { permissions.requestFullDiskAccess() }
+                Button("Grant access…") { permissions.requestFullDiskAccess() }
                 // Shown alongside because access only takes effect on relaunch.
-                Button(L10n.s.uninstallerFDARelaunch) { appDelegate()?.relaunchApp() }
+                Button("Relaunch now") { appDelegate()?.relaunchApp() }
             }
             .controlSize(.small)
             .font(compact ? .system(size: 10.5) : nil)

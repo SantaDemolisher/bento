@@ -130,7 +130,7 @@ struct UtilitiesSection: View {
     private func tool(_ item: UtilityPanelItem) -> Tool {
         let s = L10n.s
         switch item {
-        case .homebrew: return Tool(caption: s.homebrewEnableCaption)
+        case .homebrew: return Tool(caption: "Search, install and remove formulae and casks.")
         case .appUpdates: return Tool(caption: FeatureStrings.appUpdates.panelCaption)
         case .media: return Tool(caption: s.mediaEnableCaption)
         case .clipboard:
@@ -139,7 +139,7 @@ struct UtilitiesSection: View {
                         captionStaysVisible: !clipboardEnabled, shortcut: .clipboard)
         case .windowLayout: return Tool(caption: FeatureStrings.windowLayout.caption)
         case .uninstaller: return Tool(caption: s.uninstallerEnableCaption)
-        case .cleaner: return Tool(caption: s.cleanerPanelCaption, symbol: "sparkle")
+        case .cleaner: return Tool(caption: "App leftovers, caches and logs", symbol: "sparkle")
         case .cleanURL: return Tool(caption: s.urlCleanerEnableCaption)
         case .portManager: return Tool(caption: FeatureStrings.portManager.listeningCaption)
         case .cleaning:

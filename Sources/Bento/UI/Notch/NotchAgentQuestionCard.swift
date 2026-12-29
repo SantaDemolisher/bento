@@ -85,7 +85,7 @@ struct NotchAgentQuestionCard: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(NotchButtonStyle(cornerRadius: 8.5, lifts: false))
-                .help(text.nextQuestion)
+                .help("Show the next waiting question")
             }
             Button { center?.leave(for: request.sessionID) } label: {
                 Image(systemName: "arrow.up.forward.app")
@@ -104,7 +104,7 @@ struct NotchAgentQuestionCard: View {
         let answered = request.state == .answered
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: answered ? "checkmark.circle.fill" : "info.circle.fill").frame(width: 13)
-            Text(answered ? text.answered : request.state == .tooLate ? text.alreadyAnswered : text.unconfirmed)
+            Text(answered ? text.answered : request.state == .tooLate ? "Already answered" : text.unconfirmed)
         }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(answered ? Color.green : Color.white.opacity(0.75))

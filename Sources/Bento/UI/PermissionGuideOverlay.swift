@@ -138,13 +138,13 @@ private struct PermissionGuideCard: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
-                .help(guide.closeHelp)
+                .help("Close")
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                stepRow(1, guide.stepOpen)
-                stepRow(2, guide.stepToggle)
-                stepRow(3, guide.stepReturn)
+                stepRow(1, "macOS opened System Settings on the right list.")
+                stepRow(2, "Turn Bento on in that list.")
+                stepRow(3, "Come back. This card notices by itself.")
             }
 
             HStack(spacing: 7) {
