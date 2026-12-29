@@ -748,7 +748,8 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .menuBarReveal:
             return (.menuBarManager, Key.menuBarRevealShortcut, .menuBarRevealDefault,
                     [Key.menuBarManagerEnabled, Key.menuBarRevealShortcutEnabled])
-        case .dictation: return (.dictation, Key.dictationShortcut, .dictationDefault, []) // Bento: dictation
+        case .dictation: return (.dictation, Key.dictationShortcut, .dictationDefault,
+                                  [AppFeature.dictation.availabilityKey]) // Bento: dictation. On with the feature.
         }
     }
 

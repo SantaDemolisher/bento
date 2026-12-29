@@ -242,8 +242,17 @@ enum DictationTests {
         terminal.bundle = "com.apple.Terminal"; terminal.dictate()
         suite.expect(terminal.pasted == ["so, um, hello"], "a terminal gets the words as spoken")
         suite.expect(terminal.service.last == "so, um, hello", "the last result is kept")
+        let rows = { DictationCommands.entries(for: terminal.service).map(\.title) }
+        suite.expect(rows() == [text.start, text.copyLast], "the launcher starts a dictation and copies the last one")
+        terminal.service.startLocked(); terminal.settle()
+        suite.expect(rows().first == text.finish, "and finishes one that is running, got \(rows())")
+        terminal.service.finishLocked(); terminal.settle()
         terminal.on = false; terminal.service.syncWithPreferences()
         suite.expect(terminal.service.last == nil, "and forgotten when the feature goes off")
+        suite.expect(rows() == [text.start], "with nothing left to copy")
+        for (role, want) in [("AXTextField", true), ("AXTextArea", true), ("AXButton", false), ("AXOutline", false), ("AXWebArea", nil), (nil, nil)] as [(String?, Bool?)] {
+            suite.expect(DictationFocus.isText(role) == want, "\(role ?? "no role") takes text: \(String(describing: want))")
+        }
     }
 
     @MainActor private static func refusals(_ suite: TestSuite) {
