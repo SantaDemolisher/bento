@@ -197,6 +197,7 @@ struct GlobalShortcut: Equatable, Hashable {
     static let notchDefault = preset(kVK_ANSI_I)
     // Bento: menubar — ⌃⌥⌘B
     static let menuBarRevealDefault = preset(kVK_ANSI_B)
+    static let dictationDefault = preset(kVK_ANSI_R) // Bento: dictation
     // L for library (S already belongs to the sound output switcher), on the
     // same free control-option-command layer.
     static let snippetLibraryDefault = preset(kVK_ANSI_L)
@@ -638,6 +639,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     case notch
     // Bento: menubar
     case menuBarReveal
+    case dictation // Bento: dictation
 
     var id: String { storageKey }
 
@@ -746,6 +748,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .menuBarReveal:
             return (.menuBarManager, Key.menuBarRevealShortcut, .menuBarRevealDefault,
                     [Key.menuBarManagerEnabled, Key.menuBarRevealShortcutEnabled])
+        case .dictation: return (.dictation, Key.dictationShortcut, .dictationDefault, []) // Bento: dictation
         }
     }
 
@@ -829,6 +832,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .pointerNextDisplay: return PointerDisplayStrings.localized(L10n.shared.language).title
         case .notch: return FeatureStrings.notch(L10n.shared.language).title
         case .menuBarReveal: return "Show Hidden Menu Bar Items" // Bento: menubar
+        case .dictation: return DictationStrings.current.title // Bento: dictation
         }
     }
 

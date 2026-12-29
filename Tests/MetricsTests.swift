@@ -323,6 +323,7 @@ struct MetricsTests {
             ("reminders", { ReminderTests.run(suite) }),
             ("screenshot-names", { ScreenshotNamingTests.run(suite) }),
             ("desks", { DesksTests.run(suite) }), // Bento: desks
+            ("dictation", { DictationTests.run(suite) }), // Bento: dictation
             ("event-alerts", { EventAlertTests.run(suite) }), // Bento: event-alerts
         ]
         var selected = Set<String>()

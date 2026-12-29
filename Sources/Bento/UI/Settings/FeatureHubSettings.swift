@@ -1216,6 +1216,7 @@ extension AppFeature {
         // Bento: menubar
         case .menuBarManager: return FeatureStrings.menuBar(language).managerTitle
         case .menuBarClock: return FeatureStrings.menuBar(language).clockTitle
+        case .dictation: return DictationStrings.current.title // Bento: dictation
         }
     }
 
@@ -1322,6 +1323,7 @@ extension AppFeature {
         // Bento: menubar
         case .menuBarManager: return FeatureStrings.menuBar(L10n.shared.language).managerDescription()
         case .menuBarClock: return FeatureStrings.menuBar(L10n.shared.language).clockHubDescription
+        case .dictation: return DictationStrings.current.hub // Bento: dictation
         }
     }
 }
