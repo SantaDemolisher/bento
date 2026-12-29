@@ -524,7 +524,7 @@ enum ShortcutClearingTests {
                      && rename.recording.error == nil, "resetting Rename brings its default back")
 
         defaults.set(true, forKey: DefaultsKey.windowLayoutShortcutsEnabled)
-        let actions = WindowLayoutAction.shortcutActions
+        let actions = WindowLayoutAction.allCases
         for action in [actions.first { $0.defaultShortcut != nil }, actions.first { $0.defaultShortcut == nil }] {
             guard let action, let neighbour = actions.first(where: { $0 != action }) else {
                 suite.expect(false, "window layout has actions with and without a default shortcut")

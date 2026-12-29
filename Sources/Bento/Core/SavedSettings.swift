@@ -1005,88 +1005,6 @@ struct SavedSettings {
     let windowGestureEnabled = portable("windowGestureEnabled", false)
     let windowGestureModifiers = portable("windowGestureModifiers", WindowGestureSupport.defaultModifierStorageValue)
     let windowGestureRaiseWindow = portable("windowGestureRaiseWindow", false)
-    let windowLayoutShortcutLeft = portable(
-        "windowLayoutShortcutLeft", GlobalShortcut.windowLayoutLeftDefault.storageValue)
-    let windowLayoutShortcutRight = portable(
-        "windowLayoutShortcutRight", GlobalShortcut.windowLayoutRightDefault.storageValue)
-    let windowLayoutShortcutTop = portable(
-        "windowLayoutShortcutTop", GlobalShortcut.windowLayoutTopDefault.storageValue)
-    let windowLayoutShortcutBottom = portable(
-        "windowLayoutShortcutBottom", GlobalShortcut.windowLayoutBottomDefault.storageValue)
-    let windowLayoutShortcutCenterHalf = portable(
-        "windowLayoutShortcutCenterHalf", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopLeft = portable(
-        "windowLayoutShortcutTopLeft", GlobalShortcut.windowLayoutTopLeftDefault.storageValue)
-    let windowLayoutShortcutTopRight = portable(
-        "windowLayoutShortcutTopRight", GlobalShortcut.windowLayoutTopRightDefault.storageValue)
-    let windowLayoutShortcutBottomLeft = portable(
-        "windowLayoutShortcutBottomLeft", GlobalShortcut.windowLayoutBottomLeftDefault.storageValue)
-    let windowLayoutShortcutBottomRight = portable(
-        "windowLayoutShortcutBottomRight", GlobalShortcut.windowLayoutBottomRightDefault.storageValue)
-    let windowLayoutShortcutMaximize = portable(
-        "windowLayoutShortcutMaximize", GlobalShortcut.windowLayoutMaximizeDefault.storageValue)
-    let windowLayoutShortcutMarginMaximize = portable(
-        "windowLayoutShortcutMarginMaximize", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutCenter = portable(
-        "windowLayoutShortcutCenter", GlobalShortcut.windowLayoutCenterDefault.storageValue)
-    let windowLayoutShortcutRestore = portable(
-        "windowLayoutShortcutRestore", GlobalShortcut.windowLayoutRestoreDefault.storageValue)
-    let windowLayoutShortcutLeftThird = portable(
-        "windowLayoutShortcutLeftThird", GlobalShortcut.windowLayoutLeftThirdDefault.storageValue)
-    let windowLayoutShortcutCenterThird = portable(
-        "windowLayoutShortcutCenterThird", GlobalShortcut.windowLayoutCenterThirdDefault.storageValue)
-    let windowLayoutShortcutRightThird = portable(
-        "windowLayoutShortcutRightThird", GlobalShortcut.windowLayoutRightThirdDefault.storageValue)
-    let windowLayoutShortcutLeftTwoThirds = portable(
-        "windowLayoutShortcutLeftTwoThirds", GlobalShortcut.windowLayoutLeftTwoThirdsDefault.storageValue)
-    let windowLayoutShortcutRightTwoThirds = portable(
-        "windowLayoutShortcutRightTwoThirds", GlobalShortcut.windowLayoutRightTwoThirdsDefault.storageValue)
-    let windowLayoutShortcutCenterTwoThirds = portable(
-        "windowLayoutShortcutCenterTwoThirds", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopThird = portable(
-        "windowLayoutShortcutTopThird", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutMiddleThird = portable(
-        "windowLayoutShortcutMiddleThird", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutBottomThird = portable(
-        "windowLayoutShortcutBottomThird", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopTwoThirds = portable(
-        "windowLayoutShortcutTopTwoThirds", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutBottomTwoThirds = portable(
-        "windowLayoutShortcutBottomTwoThirds", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopQuarter = portable(
-        "windowLayoutShortcutTopQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutUpperMiddleQuarter = portable(
-        "windowLayoutShortcutUpperMiddleQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutLowerMiddleQuarter = portable(
-        "windowLayoutShortcutLowerMiddleQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutBottomQuarter = portable(
-        "windowLayoutShortcutBottomQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutLeftQuarter = portable(
-        "windowLayoutShortcutLeftQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutLeftMiddleQuarter = portable(
-        "windowLayoutShortcutLeftMiddleQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutRightMiddleQuarter = portable(
-        "windowLayoutShortcutRightMiddleQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutRightQuarter = portable(
-        "windowLayoutShortcutRightQuarter", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutPreviousDisplay = portable(
-        "windowLayoutShortcutPreviousDisplay", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutNextDisplay = portable(
-        "windowLayoutShortcutNextDisplay", GlobalShortcut.windowLayoutNextDisplayDefault.storageValue)
-    let windowLayoutShortcutFullScreen = portable(
-        "windowLayoutShortcutFullScreen", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopLeftSixth = portable(
-        "windowLayoutShortcutTopLeftSixth", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopCenterSixth = portable(
-        "windowLayoutShortcutTopCenterSixth", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutTopRightSixth = portable(
-        "windowLayoutShortcutTopRightSixth", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutBottomLeftSixth = portable(
-        "windowLayoutShortcutBottomLeftSixth", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutBottomCenterSixth = portable(
-        "windowLayoutShortcutBottomCenterSixth", WindowLayoutAction.clearedShortcutStorageValue)
-    let windowLayoutShortcutBottomRightSixth = portable(
-        "windowLayoutShortcutBottomRightSixth", WindowLayoutAction.clearedShortcutStorageValue)
 
     // Text snippets: type a trigger, get the expansion.
     let textSnippetsEnabled = portable("textSnippetsEnabled", false)
@@ -1383,9 +1301,11 @@ struct SavedSettings {
     let dictationWords = local("dictationWords", "") // one name or term per line
 
     /// What a new Mac starts with.
-    var startingValues: [String: Any] { declared.startingValues.mapValues { $0() } }
+    var startingValues: [String: Any] {
+        declared.startingValues.mapValues { $0() }.merging(WindowLayoutAction.startingShortcuts) { $1 }
+    }
     /// The settings a backup carries.
-    var portableNames: Set<String> { declared.portableNames }
+    var portableNames: Set<String> { declared.portableNames.union(WindowLayoutAction.startingShortcuts.keys) }
 }
 
 /// Filled while `DefaultsKey` is made and only read after that. The values

@@ -112,61 +112,11 @@ enum LocalizationFeatureContractTests {
         // read back on the next launch. One that does not survive the trip
         // would leave that feature with no shortcut at all, on a fresh install,
         // with nothing to show for it.
-        let defaultShortcuts: [(String, GlobalShortcut)] = [
-            ("cameraPreviewDefault", GlobalShortcut.cameraPreviewDefault),
-            ("clipboardDefault", GlobalShortcut.clipboardDefault),
-            ("colorPickerDefault", GlobalShortcut.colorPickerDefault),
-            ("commandBarDefault", GlobalShortcut.commandBarDefault),
-            ("finderRenameDefault", GlobalShortcut.finderRenameDefault),
-            ("keepAwakeDefault", GlobalShortcut.keepAwakeDefault),
-            ("micMuteDefault", GlobalShortcut.micMuteDefault),
-            ("notchDefault", GlobalShortcut.notchDefault),
-            ("pastePlainDefault", GlobalShortcut.pastePlainDefault),
-            ("pointerNextDisplayDefault", GlobalShortcut.pointerNextDisplayDefault),
-            ("quickLauncherDefault", GlobalShortcut.quickLauncherDefault),
-            ("radialMenuDefault", GlobalShortcut.radialMenuDefault),
-            ("scratchpadDefault", GlobalShortcut.scratchpadDefault),
-            ("screenOCRDefault", GlobalShortcut.screenOCRDefault),
-            ("screenRecorderDefault", GlobalShortcut.screenRecorderDefault),
-            ("screenshotClipboardDefault", GlobalShortcut.screenshotClipboardDefault),
-            ("screenshotDefault", GlobalShortcut.screenshotDefault),
-            ("screenshotFullScreenDefault", GlobalShortcut.screenshotFullScreenDefault),
-            ("screenshotLastCaptureDefault", GlobalShortcut.screenshotLastCaptureDefault),
-            ("shelfDefault", GlobalShortcut.shelfDefault),
-            ("snippetLibraryDefault", GlobalShortcut.snippetLibraryDefault),
-            ("soundOutputSwitcherDefault", GlobalShortcut.soundOutputSwitcherDefault),
-            ("switcherDefault", GlobalShortcut.switcherDefault),
-            ("switcherWindowDefault", GlobalShortcut.switcherWindowDefault),
-            ("windowDirectionalDefault", GlobalShortcut.windowDirectionalDefault),
-            ("windowLayoutBottomDefault", GlobalShortcut.windowLayoutBottomDefault),
-            ("windowLayoutBottomLeftDefault", GlobalShortcut.windowLayoutBottomLeftDefault),
-            ("windowLayoutBottomRightDefault", GlobalShortcut.windowLayoutBottomRightDefault),
-            ("windowLayoutCenterDefault", GlobalShortcut.windowLayoutCenterDefault),
-            ("windowLayoutCenterThirdDefault", GlobalShortcut.windowLayoutCenterThirdDefault),
-            ("windowLayoutLeftDefault", GlobalShortcut.windowLayoutLeftDefault),
-            ("windowLayoutLeftThirdDefault", GlobalShortcut.windowLayoutLeftThirdDefault),
-            ("windowLayoutLeftTwoThirdsDefault", GlobalShortcut.windowLayoutLeftTwoThirdsDefault),
-            ("windowLayoutMaximizeDefault", GlobalShortcut.windowLayoutMaximizeDefault),
-            ("windowLayoutNextDisplayDefault", GlobalShortcut.windowLayoutNextDisplayDefault),
-            ("windowLayoutRestoreDefault", GlobalShortcut.windowLayoutRestoreDefault),
-            ("windowLayoutRightDefault", GlobalShortcut.windowLayoutRightDefault),
-            ("windowLayoutRightThirdDefault", GlobalShortcut.windowLayoutRightThirdDefault),
-            ("windowLayoutRightTwoThirdsDefault", GlobalShortcut.windowLayoutRightTwoThirdsDefault),
-            ("windowLayoutTopDefault", GlobalShortcut.windowLayoutTopDefault),
-            ("windowLayoutTopLeftDefault", GlobalShortcut.windowLayoutTopLeftDefault),
-            ("windowLayoutTopRightDefault", GlobalShortcut.windowLayoutTopRightDefault),
-        ]
-        suite.expect(defaultShortcuts.count == 42, "every default shortcut is in the round trip")
-        var brokenShortcuts: [String] = []
-        for (name, shortcut) in defaultShortcuts {
-            guard let restored = GlobalShortcut(storageValue: shortcut.storageValue),
-                  restored.storageValue == shortcut.storageValue else {
-                brokenShortcuts.append(name)
-                continue
-            }
+        for shortcut in GlobalShortcutRole.allCases.map(\.defaultShortcut)
+            + WindowLayoutAction.allCases.compactMap(\.defaultShortcut) + [.windowDirectionalDefault] {
+            suite.expect(GlobalShortcut(storageValue: shortcut.storageValue) == shortcut,
+                         "\(shortcut.storageValue) survives being written and read back")
         }
-        suite.expect(brokenShortcuts.isEmpty,
-               "a default shortcut survives being written and read back (\(brokenShortcuts.joined(separator: ", ")))")
         // A restored backup is filtered by valueLooksRight, so a setting whose
         // own registered default fails that filter would be dropped on import
         // and come back at its factory value with nothing said. The app's own

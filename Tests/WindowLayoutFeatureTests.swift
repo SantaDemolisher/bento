@@ -240,42 +240,17 @@ enum WindowLayoutFeatureTests {
         }
         suite.expect(modifierWorkWasDeferred && modifierWorkRan,
             "modifier target lookup and placement begin only after the input callback returns")
-        // Actions added since the first set claim no system-wide key until
-        // someone asks for one.
-        let unclaimed: [(WindowLayoutAction, String)] = [
-            (.fullScreen, DefaultsKey.windowLayoutShortcutFullScreen),
-            (.marginMaximize, DefaultsKey.windowLayoutShortcutMarginMaximize),
-            (.centerHalf, DefaultsKey.windowLayoutShortcutCenterHalf),
-            (.centerTwoThirds, DefaultsKey.windowLayoutShortcutCenterTwoThirds),
-            (.topQuarter, DefaultsKey.windowLayoutShortcutTopQuarter),
-            (.upperMiddleQuarter, DefaultsKey.windowLayoutShortcutUpperMiddleQuarter),
-            (.lowerMiddleQuarter, DefaultsKey.windowLayoutShortcutLowerMiddleQuarter),
-            (.bottomQuarter, DefaultsKey.windowLayoutShortcutBottomQuarter),
-            (.leftQuarter, DefaultsKey.windowLayoutShortcutLeftQuarter),
-            (.leftMiddleQuarter, DefaultsKey.windowLayoutShortcutLeftMiddleQuarter),
-            (.rightMiddleQuarter, DefaultsKey.windowLayoutShortcutRightMiddleQuarter),
-            (.rightQuarter, DefaultsKey.windowLayoutShortcutRightQuarter),
-            (.topThird, DefaultsKey.windowLayoutShortcutTopThird),
-            (.middleThird, DefaultsKey.windowLayoutShortcutMiddleThird),
-            (.bottomThird, DefaultsKey.windowLayoutShortcutBottomThird),
-            (.topTwoThirds, DefaultsKey.windowLayoutShortcutTopTwoThirds),
-            (.bottomTwoThirds, DefaultsKey.windowLayoutShortcutBottomTwoThirds),
-        ]
-        for (action, defaultsKey) in unclaimed {
-            suite.expect(action.shortcutKey == defaultsKey && action.defaultShortcut == nil
-                    && Defaults.registeredDefaults[defaultsKey] as? String
-                        == WindowLayoutAction.clearedShortcutStorageValue,
-                   "\(action.rawValue) starts with no combination of its own")
-        }
-        suite.expect(WindowLayoutAction.previousDisplay.defaultShortcut == nil,
-               "previous display does not claim a new system-wide combination")
         suite.expect(Set(WindowLayoutAction.allCases.map(\.shortcutKey)).count
                 == WindowLayoutAction.allCases.count,
                "every layout action keeps its own saved shortcut")
         // A strip that borrowed another placement's glyph would show two
         // different places as the same picture wherever the actions are listed.
         // The centred ones share theirs.
-        let placements = unclaimed.map(\.0).filter { $0 != .centerHalf && $0 != .centerTwoThirds }
+        let placements: [WindowLayoutAction] = [
+            .fullScreen, .marginMaximize, .topQuarter, .upperMiddleQuarter, .lowerMiddleQuarter, .bottomQuarter,
+            .leftQuarter, .leftMiddleQuarter, .rightMiddleQuarter, .rightQuarter,
+            .topThird, .middleThird, .bottomThird, .topTwoThirds, .bottomTwoThirds,
+        ]
         for action in placements {
             suite.expect(WindowLayoutAction.allCases.allSatisfy { $0 == action || $0.symbolName != action.symbolName },
                    "\(action.rawValue) draws a glyph no other placement uses")
@@ -291,25 +266,18 @@ enum WindowLayoutFeatureTests {
 
         // MARK: Window layout shortcut resolution (issue #169)
 
-        suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: nil,
-                                                   defaultShortcut: .windowLayoutLeftDefault)
-               == .windowLayoutLeftDefault,
-               "window layout falls back to the default shortcut when nothing was saved")
-        suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: WindowLayoutAction.clearedShortcutStorageValue,
-                                                   defaultShortcut: .windowLayoutLeftDefault) == nil,
-               "a cleared window layout shortcut resolves to no shortcut at all")
-        suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: "garbage-value",
-                                                   defaultShortcut: .windowLayoutLeftDefault)
-               == .windowLayoutLeftDefault,
-               "a corrupt stored shortcut falls back to the default, never to cleared")
-        suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: GlobalShortcut.windowLayoutRightDefault.storageValue,
-                                                   defaultShortcut: .windowLayoutLeftDefault)
-               == .windowLayoutRightDefault,
-               "a saved window layout shortcut wins over the default")
-        suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: nil, defaultShortcut: nil) == nil,
-               "a window layout action without a default shortcut stays unassigned")
-        suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: "garbage-value", defaultShortcut: nil) == nil,
-               "a corrupt shortcut cannot assign an action that has no default")
+        let left = WindowLayoutAction.leftHalf.defaultShortcut, right = WindowLayoutAction.rightHalf.defaultShortcut
+        for (stored, start, expected, label) in [
+            (nil, left, left, "falls back to the default when nothing was saved"),
+            (WindowLayoutAction.clearedShortcutStorageValue, left, nil, "resolves to none once it was cleared"),
+            ("garbage-value", left, left, "falls back to the default when the saved one is corrupt, never to cleared"),
+            (right?.storageValue, left, right, "takes a saved one over the default"),
+            (nil, nil, nil, "stays unassigned without a default"),
+            ("garbage-value", nil, nil, "is not assigned by a corrupt one without a default"),
+        ] {
+            suite.expect(WindowLayoutAction.resolvedShortcut(storedValue: stored, defaultShortcut: start) == expected,
+                         "a window layout shortcut \(label)")
+        }
 
         // MARK: Window layout restore history (issue #414)
 
@@ -1202,20 +1170,6 @@ enum WindowLayoutFeatureTests {
                                                        destinationVisibleFrame: portraitFrame)
                     == portraitWindow,
                "display transfer keeps size and edge insets across rotated frames")
-        suite.expect(WindowLayoutAction.shortcutActions.count == WindowLayoutAction.allCases.count,
-               "every window layout action can register a global shortcut")
-        suite.expect(WindowLayoutAction.shortcutActions.contains(.previousDisplay)
-                && WindowLayoutAction.shortcutActions.contains(.nextDisplay),
-               "both display directions can register a global shortcut")
-        suite.expect(Set(WindowLayoutAction.shortcutActions.map(\.shortcutKey)).count
-               == WindowLayoutAction.shortcutActions.count,
-               "every window layout shortcut has its own defaults key")
-        suite.expect(WindowLayoutAction.shortcutActions.contains(.leftHalf),
-               "existing half actions keep global shortcuts")
-        suite.expect([WindowLayoutAction.topLeftSixth, .topCenterSixth, .topRightSixth,
-                .bottomLeftSixth, .bottomCenterSixth, .bottomRightSixth]
-               .allSatisfy { $0.supportsShortcut && $0.defaultShortcut == nil },
-               "sixth actions support optional shortcuts without claiming defaults")
         suite.expect(WindowLayoutGeometry.rect(for: .topLeft, current: currentWindow, visibleFrame: visibleFrame)
                == CGRect(x: 0, y: 470, width: 720, height: 430),
                "window layout top left targets the upper-left quadrant")

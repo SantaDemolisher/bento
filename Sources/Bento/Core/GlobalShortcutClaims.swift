@@ -153,7 +153,7 @@ extension GlobalShortcutClaimant {
         case .windowLayout(.directional):
             return FeatureStrings.windowDirectional.title
         case .windowLayout(.action(let action)):
-            return action.title(FeatureStrings.windowLayout)
+            return action.title
         }
     }
 }

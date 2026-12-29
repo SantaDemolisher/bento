@@ -231,7 +231,7 @@ struct WindowLayoutSettings: View {
     private func actionRow(_ action: WindowLayoutAction) -> some View {
         ShortcutRecorderRow(.windowLayout(action), isEnabled: shortcutsEnabled && permissions.accessibility,
                             alignment: .center) {
-            Button { service.apply(action) } label: { Label(action.title(text), systemImage: action.symbolName) }
+            Button { service.apply(action) } label: { Label(action.title, systemImage: action.symbolName) }
                 .disabled(!permissions.accessibility)
         }
     }

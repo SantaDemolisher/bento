@@ -91,7 +91,7 @@ struct ShortcutsSettings: View {
         }
         if GlobalShortcutRole.captureFeatures.contains(feature) { return [] }
         let actions = feature == .windowLayout && group == .windowsDock && feature.isAvailable
-            ? WindowLayoutAction.shortcutActions.map(Row.action) : []
+            ? WindowLayoutAction.allCases.map(Row.action) : []
         return actions + roles.filter { $0.feature == feature && $0.group == group }
             .map { $0 == .radialMenu ? .wheels : .role($0) }
     }
@@ -145,7 +145,7 @@ struct ShortcutsSettings: View {
         switch row {
         case .action(let action):
             ShortcutRecorderRow(.windowLayout(action), superKeyModifiers: superKeyModifiers) {
-                ShortcutRowLabel(title: action.title(FeatureStrings.windowLayout),
+                ShortcutRowLabel(title: action.title,
                                  symbolName: AppFeature.windowLayout.symbolName, isActive: row.isActive)
             }
         case .wheels: WheelShortcutsRow()

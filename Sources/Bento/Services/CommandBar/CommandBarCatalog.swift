@@ -851,11 +851,11 @@ enum CommandBarCatalog {
                 var keywords = layoutText.title + " " + action.rawValue.reduce(into: "") { words, character in
                     words += character.isUppercase ? " " + character.lowercased() : String(character)
                 }
-                if action == .maximize { keywords += " " + layoutText.fullScreen }
-                if action == .fullScreen { keywords += " " + layoutText.maximize }
+                if action == .maximize { keywords += " " + WindowLayoutAction.fullScreen.title }
+                if action == .fullScreen { keywords += " " + WindowLayoutAction.maximize.title }
                 entries.append(CommandBarEntry(
                     id: "action.layout.\(action.rawValue)",
-                    title: action.title(layoutText),
+                    title: action.title,
                     subtitle: layoutArea,
                     keywords: keywords,
                     icon: .symbol(action.symbolName),

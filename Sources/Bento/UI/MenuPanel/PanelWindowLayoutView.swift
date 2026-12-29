@@ -225,13 +225,13 @@ struct PanelWindowLayoutView: View {
                             }
                         } label: {
                             VStack(spacing: 2) {
-                                Label(title(for: action), systemImage: editingActions
+                                Label(action.title, systemImage: editingActions
                                         ? (hidden.contains(action) ? "eye.slash" : "eye")
                                         : action.symbolName)
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.82)
-                                if shortcutsEnabled, action.supportsShortcut,
+                                if shortcutsEnabled,
                                    let shortcut = action.savedShortcut {
                                     Text(shortcut.displayString)
                                         .font(.system(size: 9, weight: .medium, design: .rounded))
@@ -252,9 +252,6 @@ struct PanelWindowLayoutView: View {
         }
     }
 
-    private func title(for action: WindowLayoutAction) -> String {
-        action.title(text)
-    }
 
     private var resultMessage: String? {
         switch service.lastResult {

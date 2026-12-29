@@ -13,7 +13,7 @@ enum ShortcutClaimsTests {
 
     static func run(_ suite: TestSuite) {
         suite.expect(GlobalShortcutRole.allCases.allSatisfy { $0.defaultShortcut != free }
-                     && WindowLayoutAction.shortcutActions.allSatisfy { $0.defaultShortcut != free },
+                     && WindowLayoutAction.allCases.allSatisfy { $0.defaultShortcut != free },
                      "the fixture combination is nobody's default")
         rolesAndDevices(suite)
         commandBarRows(suite)

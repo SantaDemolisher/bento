@@ -222,7 +222,7 @@ final class WindowLayoutService: ObservableObject {
         case .directional:
             return FeatureStrings.windowDirectional.title
         case .action(let action):
-            return action.title(FeatureStrings.windowLayout)
+            return action.title
         case nil:
             return nil
         }
@@ -828,7 +828,7 @@ final class WindowLayoutService: ObservableObject {
     private func registerHotkeys() {
         // Cleared shortcuts are simply absent: their key combo stays free for
         // other apps, which is the whole point of clearing them (issue #169).
-        let shortcuts = Dictionary(uniqueKeysWithValues: WindowLayoutAction.shortcutActions.compactMap { action in
+        let shortcuts = Dictionary(uniqueKeysWithValues: WindowLayoutAction.allCases.compactMap { action in
             action.savedShortcut.map { (action, $0) }
         })
         if !hotkeys.isEmpty, shortcuts == registeredShortcuts { return }
@@ -836,7 +836,7 @@ final class WindowLayoutService: ObservableObject {
         unregisterHotkeys()
 
         var failures = Set<WindowLayoutAction>()
-        for (index, action) in WindowLayoutAction.shortcutActions.enumerated() {
+        for (index, action) in WindowLayoutAction.allCases.enumerated() {
             guard let shortcut = shortcuts[action] else { continue }
             let hotkey = QuickToolHotkey(id: 2900 + UInt32(index))
             hotkey.onPress = { [weak self] in self?.apply(action) }

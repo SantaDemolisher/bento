@@ -379,30 +379,3 @@ struct NotchSectionTile: View {
             .accessibilityHidden(true)
     }
 }
-
-extension NotchModule {
-    /// A color per section, like the icons of System Settings, so a long list
-    /// can be scanned by eye.
-    var settingsTint: Color {
-        switch self {
-        case .controls: return .blue
-        case .mixer: return .purple
-        case .music: return .pink
-        case .clipboard: return .brown
-        case .captures: return .indigo
-        case .files: return .cyan
-        case .system: return .green
-        case .tools: return .gray
-        case .calendar: return .red
-        case .notifications: return .orange
-        case .timer: return .mint
-        case .camera: return .teal
-        case .downloads: return .blue
-        case .scratchpad: return .yellow
-        case .agents: return Color(red: 0.85, green: 0.47, blue: 0.34)
-        case .watch: return .purple
-        }
-    }
-
-    var settingsGlyph: Color { self == .scratchpad ? .black.opacity(0.75) : .white }
-}

@@ -891,7 +891,7 @@ private struct RadialItemEditor: View {
             let windowText = FeatureStrings.windowLayout
             Picker(windowText.title, selection: $item.payload) {
                 ForEach(WindowLayoutAction.allCases) { action in
-                    Label(action.title(windowText), systemImage: action.symbolName)
+                    Label(action.title, systemImage: action.symbolName)
                         .tag(action.rawValue)
                 }
             }

@@ -413,7 +413,7 @@ extension RadialMenuItem {
             guard let windowLayoutAction else {
                 return FeatureStrings.windowLayout.title
             }
-            return windowLayoutAction.title(FeatureStrings.windowLayout)
+            return windowLayoutAction.title
         case .media:
             switch mediaKey {
             case .playPause: return text.mediaPlayPause

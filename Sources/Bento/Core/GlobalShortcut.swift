@@ -121,11 +121,14 @@ struct GlobalShortcut: Equatable, Hashable {
     }
 
     /// Most tools sit on the free Control-Option-Command layer.
-    private static func preset(_ code: Int,
+    static func preset(_ code: Int,
                                _ modifiers: GlobalShortcutModifiers = [.control, .option, .command])
         -> GlobalShortcut {
         GlobalShortcut(keyCode: Int64(code), modifiers: modifiers)
     }
+
+    /// Window layout sits on Control-Option.
+    static func arranging(_ code: Int) -> GlobalShortcut { preset(code, [.control, .option]) }
 
     static let keepAwakeDefault = preset(kVK_ANSI_K)
     static let shelfDefault = preset(kVK_ANSI_D)
@@ -139,23 +142,6 @@ struct GlobalShortcut: Equatable, Hashable {
     static let displayBrightnessIncreaseDefault = preset(kVK_ANSI_Equal, [.shift, .command])
     static let keyboardBrightnessDecreaseDefault = preset(kVK_ANSI_Minus, [.option, .command])
     static let keyboardBrightnessIncreaseDefault = preset(kVK_ANSI_Equal, [.option, .command])
-    static let windowLayoutLeftDefault = preset(kVK_LeftArrow, [.control, .option])
-    static let windowLayoutRightDefault = preset(kVK_RightArrow, [.control, .option])
-    static let windowLayoutTopDefault = preset(kVK_UpArrow, [.control, .option])
-    static let windowLayoutBottomDefault = preset(kVK_DownArrow, [.control, .option])
-    static let windowLayoutTopLeftDefault = preset(kVK_ANSI_U, [.control, .option])
-    static let windowLayoutTopRightDefault = preset(kVK_ANSI_I, [.control, .option])
-    static let windowLayoutBottomLeftDefault = preset(kVK_ANSI_J, [.control, .option])
-    static let windowLayoutBottomRightDefault = preset(kVK_ANSI_K, [.control, .option])
-    static let windowLayoutMaximizeDefault = preset(kVK_Return, [.control, .option])
-    static let windowLayoutCenterDefault = preset(kVK_ANSI_C, [.control, .option])
-    static let windowLayoutRestoreDefault = preset(kVK_ANSI_R, [.control, .option])
-    static let windowLayoutLeftThirdDefault = preset(kVK_ANSI_D, [.control, .option])
-    static let windowLayoutCenterThirdDefault = preset(kVK_ANSI_F, [.control, .option])
-    static let windowLayoutRightThirdDefault = preset(kVK_ANSI_G, [.control, .option])
-    static let windowLayoutLeftTwoThirdsDefault = preset(kVK_ANSI_E, [.control, .option])
-    static let windowLayoutRightTwoThirdsDefault = preset(kVK_ANSI_T, [.control, .option])
-    static let windowLayoutNextDisplayDefault = preset(kVK_RightArrow)
     static let windowDirectionalDefault = preset(kVK_Space, [.control, .option])
     // The key beside the modifiers, so one left hand presses it, on the
     // free control-option-command layer.

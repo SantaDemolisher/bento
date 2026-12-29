@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
@@ -18,7 +19,7 @@ enum WindowLayoutShortcutConflict: Equatable {
                      excluding excluded: WindowLayoutAction? = nil,
                      actionShortcut: (WindowLayoutAction) -> GlobalShortcut?) -> Self? {
         if directional == shortcut { return .directional }
-        guard let action = WindowLayoutAction.shortcutActions.first(where: {
+        guard let action = WindowLayoutAction.allCases.first(where: {
             $0 != excluded && actionShortcut($0) == shortcut
         }) else { return nil }
         return .action(action)
@@ -39,23 +40,6 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static let shortcutActions: [WindowLayoutAction] = [
-        .leftHalf, .rightHalf, .topHalf, .bottomHalf, .centerHalf,
-        .leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds, .centerTwoThirds,
-        .topThird, .middleThird, .bottomThird, .topTwoThirds, .bottomTwoThirds,
-        .topQuarter, .upperMiddleQuarter, .lowerMiddleQuarter, .bottomQuarter,
-        .leftQuarter, .leftMiddleQuarter, .rightMiddleQuarter, .rightQuarter,
-        .topLeftSixth, .topCenterSixth, .topRightSixth,
-        .bottomLeftSixth, .bottomCenterSixth, .bottomRightSixth,
-        .topLeft, .topRight, .bottomLeft, .bottomRight,
-        .maximize, .marginMaximize, .fullScreen, .center, .restore,
-        .previousDisplay, .nextDisplay,
-    ]
-
-    var supportsShortcut: Bool {
-        Self.shortcutActions.contains(self)
-    }
-
     var targetCapability: WindowLayoutTargetCapability {
         switch self {
         case .center, .restore:
@@ -67,80 +51,81 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         }
     }
 
+    private static let entries = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.written) })
+    private var entry: Entry { Self.entries[self]! }
+
+    var title: String { entry.title }
+    /// Shared by every place that presents an individual placement action.
+    var symbolName: String { entry.symbolName }
+    /// Existing actions keep their established shortcuts. New ones must never
+    /// claim a system-wide combination unasked.
+    var defaultShortcut: GlobalShortcut? { entry.shortcut }
+
+    /// The name its shortcut is saved under; the four halves came first and kept a shorter one.
     var shortcutKey: String {
-        switch self {
-        case .leftHalf: return DefaultsKey.windowLayoutShortcutLeft
-        case .rightHalf: return DefaultsKey.windowLayoutShortcutRight
-        case .topHalf: return DefaultsKey.windowLayoutShortcutTop
-        case .bottomHalf: return DefaultsKey.windowLayoutShortcutBottom
-        case .centerHalf: return DefaultsKey.windowLayoutShortcutCenterHalf
-        case .topLeft: return DefaultsKey.windowLayoutShortcutTopLeft
-        case .topRight: return DefaultsKey.windowLayoutShortcutTopRight
-        case .bottomLeft: return DefaultsKey.windowLayoutShortcutBottomLeft
-        case .bottomRight: return DefaultsKey.windowLayoutShortcutBottomRight
-        case .maximize: return DefaultsKey.windowLayoutShortcutMaximize
-        case .marginMaximize: return DefaultsKey.windowLayoutShortcutMarginMaximize
-        case .fullScreen: return DefaultsKey.windowLayoutShortcutFullScreen
-        case .center: return DefaultsKey.windowLayoutShortcutCenter
-        case .restore: return DefaultsKey.windowLayoutShortcutRestore
-        case .leftThird: return DefaultsKey.windowLayoutShortcutLeftThird
-        case .centerThird: return DefaultsKey.windowLayoutShortcutCenterThird
-        case .rightThird: return DefaultsKey.windowLayoutShortcutRightThird
-        case .leftTwoThirds: return DefaultsKey.windowLayoutShortcutLeftTwoThirds
-        case .rightTwoThirds: return DefaultsKey.windowLayoutShortcutRightTwoThirds
-        case .centerTwoThirds: return DefaultsKey.windowLayoutShortcutCenterTwoThirds
-        case .topThird: return DefaultsKey.windowLayoutShortcutTopThird
-        case .middleThird: return DefaultsKey.windowLayoutShortcutMiddleThird
-        case .bottomThird: return DefaultsKey.windowLayoutShortcutBottomThird
-        case .topTwoThirds: return DefaultsKey.windowLayoutShortcutTopTwoThirds
-        case .bottomTwoThirds: return DefaultsKey.windowLayoutShortcutBottomTwoThirds
-        case .topQuarter: return DefaultsKey.windowLayoutShortcutTopQuarter
-        case .upperMiddleQuarter: return DefaultsKey.windowLayoutShortcutUpperMiddleQuarter
-        case .lowerMiddleQuarter: return DefaultsKey.windowLayoutShortcutLowerMiddleQuarter
-        case .bottomQuarter: return DefaultsKey.windowLayoutShortcutBottomQuarter
-        case .leftQuarter: return DefaultsKey.windowLayoutShortcutLeftQuarter
-        case .leftMiddleQuarter: return DefaultsKey.windowLayoutShortcutLeftMiddleQuarter
-        case .rightMiddleQuarter: return DefaultsKey.windowLayoutShortcutRightMiddleQuarter
-        case .rightQuarter: return DefaultsKey.windowLayoutShortcutRightQuarter
-        case .previousDisplay: return DefaultsKey.windowLayoutShortcutPreviousDisplay
-        case .nextDisplay: return DefaultsKey.windowLayoutShortcutNextDisplay
-        case .topLeftSixth: return DefaultsKey.windowLayoutShortcutTopLeftSixth
-        case .topCenterSixth: return DefaultsKey.windowLayoutShortcutTopCenterSixth
-        case .topRightSixth: return DefaultsKey.windowLayoutShortcutTopRightSixth
-        case .bottomLeftSixth: return DefaultsKey.windowLayoutShortcutBottomLeftSixth
-        case .bottomCenterSixth: return DefaultsKey.windowLayoutShortcutBottomCenterSixth
-        case .bottomRightSixth: return DefaultsKey.windowLayoutShortcutBottomRightSixth
+        let halves: [WindowLayoutAction] = [.leftHalf, .rightHalf, .topHalf, .bottomHalf]
+        let name = halves.contains(self) ? String(rawValue.dropLast(4)) : rawValue
+        return "windowLayoutShortcut" + name.prefix(1).uppercased() + name.dropFirst()
+    }
+    /// What each shortcut is on a new Mac, by the name it is saved under.
+    static var startingShortcuts: [String: String] {
+        Dictionary(uniqueKeysWithValues: allCases.map {
+            ($0.shortcutKey, $0.defaultShortcut?.storageValue ?? clearedShortcutStorageValue)
+        })
+    }
+
+    private struct Entry {
+        let title, symbolName: String
+        let shortcut: GlobalShortcut?
+
+        init(_ title: String, _ symbolName: String, _ shortcut: GlobalShortcut? = nil) {
+            (self.title, self.symbolName, self.shortcut) = (title, symbolName, shortcut)
         }
     }
 
-    /// Existing actions keep their established shortcuts.
-    var defaultShortcut: GlobalShortcut? {
+    private var written: Entry {
         switch self {
-        case .leftHalf: return .windowLayoutLeftDefault
-        case .rightHalf: return .windowLayoutRightDefault
-        case .topHalf: return .windowLayoutTopDefault
-        case .bottomHalf: return .windowLayoutBottomDefault
-        case .topLeft: return .windowLayoutTopLeftDefault
-        case .topRight: return .windowLayoutTopRightDefault
-        case .bottomLeft: return .windowLayoutBottomLeftDefault
-        case .bottomRight: return .windowLayoutBottomRightDefault
-        case .maximize: return .windowLayoutMaximizeDefault
-        case .center: return .windowLayoutCenterDefault
-        case .restore: return .windowLayoutRestoreDefault
-        case .leftThird: return .windowLayoutLeftThirdDefault
-        case .centerThird: return .windowLayoutCenterThirdDefault
-        case .rightThird: return .windowLayoutRightThirdDefault
-        case .leftTwoThirds: return .windowLayoutLeftTwoThirdsDefault
-        case .rightTwoThirds: return .windowLayoutRightTwoThirdsDefault
-        case .nextDisplay: return .windowLayoutNextDisplayDefault
-        case .topLeftSixth, .topCenterSixth, .topRightSixth,
-                .bottomLeftSixth, .bottomCenterSixth, .bottomRightSixth,
-                .topThird, .middleThird, .bottomThird, .topTwoThirds, .bottomTwoThirds,
-                .topQuarter, .upperMiddleQuarter, .lowerMiddleQuarter, .bottomQuarter,
-                .leftQuarter, .leftMiddleQuarter, .rightMiddleQuarter, .rightQuarter,
-                .marginMaximize, .fullScreen, .previousDisplay, .centerHalf, .centerTwoThirds:
-            // New actions must never claim a system-wide combination unasked.
-            return nil
+        case .leftHalf: Entry("Left", "rectangle.lefthalf.inset.filled", .arranging(kVK_LeftArrow))
+        case .rightHalf: Entry("Right", "rectangle.righthalf.inset.filled", .arranging(kVK_RightArrow))
+        case .topHalf: Entry("Top", "rectangle.tophalf.filled", .arranging(kVK_UpArrow))
+        case .bottomHalf: Entry("Bottom", "rectangle.bottomhalf.filled", .arranging(kVK_DownArrow))
+        case .centerHalf: Entry("Center half", "rectangle.center.inset.filled")
+        case .leftThird: Entry("Left 1/3", "rectangle.leftthird.inset.filled", .arranging(kVK_ANSI_D))
+        case .centerThird: Entry("Center 1/3", "rectangle.center.inset.filled", .arranging(kVK_ANSI_F))
+        case .rightThird: Entry("Right 1/3", "rectangle.rightthird.inset.filled", .arranging(kVK_ANSI_G))
+        case .leftTwoThirds: Entry("Left 2/3", "rectangle.leadinghalf.filled", .arranging(kVK_ANSI_E))
+        case .rightTwoThirds: Entry("Right 2/3", "rectangle.trailinghalf.filled", .arranging(kVK_ANSI_T))
+        case .centerTwoThirds: Entry("Center 2/3", "rectangle.center.inset.filled")
+        case .topThird: Entry("Top 1/3", "rectangle.portrait.topthird.inset.filled")
+        case .middleThird: Entry("Middle 1/3", "rectangle.portrait.center.inset.filled")
+        case .bottomThird: Entry("Bottom 1/3", "rectangle.portrait.bottomthird.inset.filled")
+        case .topTwoThirds: Entry("Top 2/3", "rectangle.portrait.tophalf.inset.filled")
+        case .bottomTwoThirds: Entry("Bottom 2/3", "rectangle.portrait.bottomhalf.inset.filled")
+        case .topQuarter: Entry("Top 1/4", "rectangle.topthird.inset.filled")
+        case .upperMiddleQuarter: Entry("Upper middle 1/4", "rectangle.tophalf.inset.filled")
+        case .lowerMiddleQuarter: Entry("Lower middle 1/4", "rectangle.bottomhalf.inset.filled")
+        case .bottomQuarter: Entry("Bottom 1/4", "rectangle.bottomthird.inset.filled")
+        case .leftQuarter: Entry("Left 1/4", "rectangle.portrait.leftthird.inset.filled")
+        case .leftMiddleQuarter: Entry("Left middle 1/4", "rectangle.portrait.lefthalf.inset.filled")
+        case .rightMiddleQuarter: Entry("Right middle 1/4", "rectangle.portrait.righthalf.inset.filled")
+        case .rightQuarter: Entry("Right 1/4", "rectangle.portrait.rightthird.inset.filled")
+        case .topLeftSixth: Entry("Top left 1/6", "arrow.up.left")
+        case .topCenterSixth: Entry("Top center 1/6", "arrow.up")
+        case .topRightSixth: Entry("Top right 1/6", "arrow.up.right")
+        case .bottomLeftSixth: Entry("Bottom left 1/6", "arrow.down.left")
+        case .bottomCenterSixth: Entry("Bottom center 1/6", "arrow.down")
+        case .bottomRightSixth: Entry("Bottom right 1/6", "arrow.down.right")
+        case .topLeft: Entry("Top left", "arrow.up.left", .arranging(kVK_ANSI_U))
+        case .topRight: Entry("Top right", "arrow.up.right", .arranging(kVK_ANSI_I))
+        case .bottomLeft: Entry("Bottom left", "arrow.down.left", .arranging(kVK_ANSI_J))
+        case .bottomRight: Entry("Bottom right", "arrow.down.right", .arranging(kVK_ANSI_K))
+        case .maximize: Entry("Maximize", "arrow.up.left.and.arrow.down.right", .arranging(kVK_Return))
+        case .marginMaximize: Entry("Maximize with Margin", "rectangle.inset.filled")
+        case .fullScreen: Entry("Full Screen", "rectangle.fill")
+        case .center: Entry("Center", "scope", .arranging(kVK_ANSI_C))
+        case .restore: Entry("Restore", "arrow.uturn.backward", .arranging(kVK_ANSI_R))
+        case .previousDisplay: Entry("Previous display", "arrow.left.to.line")
+        case .nextDisplay: Entry("Next display", "arrow.right.to.line", .preset(kVK_RightArrow))
         }
     }
 
@@ -176,94 +161,6 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
     /// serialize identically.
     static func hiddenActionsStorageValue(_ actions: Set<WindowLayoutAction>) -> String {
         actions.map(\.rawValue).sorted().joined(separator: ",")
-    }
-
-    func title(_ text: WindowLayoutFeatureStrings) -> String {
-        switch self {
-        case .leftHalf: return text.leftHalf
-        case .rightHalf: return text.rightHalf
-        case .topHalf: return text.topHalf
-        case .bottomHalf: return text.bottomHalf
-        case .centerHalf: return text.centerHalf
-        case .topLeft: return text.topLeft
-        case .topRight: return text.topRight
-        case .bottomLeft: return text.bottomLeft
-        case .bottomRight: return text.bottomRight
-        case .maximize: return text.maximize
-        case .marginMaximize: return text.marginMaximize
-        case .fullScreen: return text.fullScreen
-        case .center: return text.center
-        case .restore: return text.restore
-        case .leftThird: return text.leftThird
-        case .centerThird: return text.centerThird
-        case .rightThird: return text.rightThird
-        case .leftTwoThirds: return text.leftTwoThirds
-        case .rightTwoThirds: return text.rightTwoThirds
-        case .centerTwoThirds: return text.centerTwoThirds
-        case .topThird: return text.topThird
-        case .middleThird: return text.middleThird
-        case .bottomThird: return text.bottomThird
-        case .topTwoThirds: return text.topTwoThirds
-        case .bottomTwoThirds: return text.bottomTwoThirds
-        case .topQuarter: return text.topQuarter
-        case .upperMiddleQuarter: return text.upperMiddleQuarter
-        case .lowerMiddleQuarter: return text.lowerMiddleQuarter
-        case .bottomQuarter: return text.bottomQuarter
-        case .leftQuarter: return text.leftQuarter
-        case .leftMiddleQuarter: return text.leftMiddleQuarter
-        case .rightMiddleQuarter: return text.rightMiddleQuarter
-        case .rightQuarter: return text.rightQuarter
-        case .topLeftSixth: return text.topLeftSixth
-        case .topCenterSixth: return text.topCenterSixth
-        case .topRightSixth: return text.topRightSixth
-        case .bottomLeftSixth: return text.bottomLeftSixth
-        case .bottomCenterSixth: return text.bottomCenterSixth
-        case .bottomRightSixth: return text.bottomRightSixth
-        case .previousDisplay: return text.previousDisplay
-        case .nextDisplay: return text.nextDisplay
-        }
-    }
-
-    /// Shared by every place that presents an individual placement action.
-    var symbolName: String {
-        switch self {
-        case .leftHalf: return "rectangle.lefthalf.inset.filled"
-        case .rightHalf: return "rectangle.righthalf.inset.filled"
-        case .leftThird: return "rectangle.leftthird.inset.filled"
-        case .rightThird: return "rectangle.rightthird.inset.filled"
-        case .topHalf: return "rectangle.tophalf.filled"
-        case .bottomHalf: return "rectangle.bottomhalf.filled"
-        case .centerHalf, .centerThird: return "rectangle.center.inset.filled"
-        case .leftTwoThirds: return "rectangle.leadinghalf.filled"
-        case .rightTwoThirds: return "rectangle.trailinghalf.filled"
-        case .leftQuarter: return "rectangle.portrait.leftthird.inset.filled"
-        case .leftMiddleQuarter: return "rectangle.portrait.lefthalf.inset.filled"
-        case .rightMiddleQuarter: return "rectangle.portrait.righthalf.inset.filled"
-        case .rightQuarter: return "rectangle.portrait.rightthird.inset.filled"
-        case .centerTwoThirds: return "rectangle.center.inset.filled"
-        case .topThird: return "rectangle.portrait.topthird.inset.filled"
-        case .middleThird: return "rectangle.portrait.center.inset.filled"
-        case .bottomThird: return "rectangle.portrait.bottomthird.inset.filled"
-        case .topTwoThirds: return "rectangle.portrait.tophalf.inset.filled"
-        case .bottomTwoThirds: return "rectangle.portrait.bottomhalf.inset.filled"
-        case .topQuarter: return "rectangle.topthird.inset.filled"
-        case .upperMiddleQuarter: return "rectangle.tophalf.inset.filled"
-        case .lowerMiddleQuarter: return "rectangle.bottomhalf.inset.filled"
-        case .bottomQuarter: return "rectangle.bottomthird.inset.filled"
-        case .topLeftSixth, .topLeft: return "arrow.up.left"
-        case .topCenterSixth: return "arrow.up"
-        case .topRightSixth, .topRight: return "arrow.up.right"
-        case .bottomLeftSixth, .bottomLeft: return "arrow.down.left"
-        case .bottomCenterSixth: return "arrow.down"
-        case .bottomRightSixth, .bottomRight: return "arrow.down.right"
-        case .maximize: return "arrow.up.left.and.arrow.down.right"
-        case .marginMaximize: return "rectangle.inset.filled"
-        case .fullScreen: return "rectangle.fill"
-        case .center: return "scope"
-        case .previousDisplay: return "arrow.left.to.line"
-        case .nextDisplay: return "arrow.right.to.line"
-        case .restore: return "arrow.uturn.backward"
-        }
     }
 }
 

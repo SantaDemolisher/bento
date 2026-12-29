@@ -807,29 +807,6 @@ struct NotchShape: Shape {
     }
 }
 
-extension NotchModule: PanelOrderItem {
-    var title: String {
-        switch self {
-        case .timer: return FeatureStrings.notchActivities.timer
-        case .camera: return FeatureStrings.notchActivities.camera
-        case .notifications: return FeatureStrings.notchNotifications.title
-        case .downloads: return FeatureStrings.notchFiles.downloadsTitle
-        case .calendar: return FeatureStrings.notchCalendar.title
-        case .controls: return FeatureStrings.notch.controls
-        case .mixer: return L10n.s.mixerSection
-        case .music: return FeatureStrings.radialMenu.mediaNowPlaying
-        case .clipboard: return FeatureStrings.clipboard.title
-        case .captures: return FeatureStrings.recentCaptures.title
-        case .files: return FeatureStrings.notch.files
-        case .system: return FeatureStrings.notch.system
-        case .tools: return FeatureStrings.notch.tools
-        case .scratchpad: return FeatureStrings.scratchpad.pageTitle
-        case .agents: return FeatureStrings.notchAgents.title
-        case .watch: return FeatureStrings.notchWatch.title
-        }
-    }
-}
-
 /// A page may draw into the island's own margins and behind its header, which
 /// the silhouette already bounds: the artwork's halo and hover growth fade out
 /// there instead of ending at a hard edge.

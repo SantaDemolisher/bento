@@ -115,7 +115,7 @@ struct WindowEdgeSnapZonePicker: View {
                                      isOn: isOn,
                                      // Areas of a split edge also say which one they are.
                                      place: actions.count > 1 ? "\(place) \(part + 1)/\(actions.count)" : place,
-                                     title: actions[part].title(text),
+                                     title: actions[part].title,
                                      compact: compact) {
                 menu(for: zone, part: part)
             }
@@ -166,7 +166,7 @@ struct WindowEdgeSnapZonePicker: View {
         ]
         for group in WindowEdgeSnapPlacementGroup.allCases {
             let items = group.actions.map { action in
-                WindowEdgeSnapMenuEntry.item(action.title(text), checked: action == current) {
+                WindowEdgeSnapMenuEntry.item(action.title, checked: action == current) {
                     choose(action, for: zone, part: part)
                 }
             }

@@ -143,7 +143,7 @@ static func run(_ suite: TestSuite) {
     }
 
     let directional = GlobalShortcut(keyCode: Int64(kVK_F18), modifiers: [.control, .option, .command])
-    let ordinary = GlobalShortcut.windowLayoutLeftDefault
+    let ordinary = GlobalShortcut.arranging(kVK_LeftArrow)
     suite.expect(WindowLayoutShortcutConflict.find(directional, directional: directional,
                                              actionShortcut: { _ in nil }) == .directional,
            "directional window shortcut is detected with ordinary shortcuts disabled")
