@@ -97,8 +97,7 @@ struct NotchSectionsView: View {
         return Button { service.select(module) } label: {
             VStack(spacing: 6) {
                 Image(systemName: module.symbol)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(tint(for: module))
+                    .typeset(22, .medium, tint(for: module))
                     .frame(width: 25, height: 25)
                 Text(module.title)
                     .font(.system(size: 11, weight: .medium))
@@ -117,8 +116,7 @@ struct NotchSectionsView: View {
             .overlay(alignment: .topTrailing) {
                 if current {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .typeset(10, .white.opacity(0.7))
                         .padding(7)
                 }
             }
@@ -173,8 +171,7 @@ struct NotchSectionSearch: View {
     var body: some View {
         HStack(spacing: expanded ? 4 : 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(expanded ? .white : .white.opacity(0.55))
+                .typeset(12, .medium, expanded ? .white : .white.opacity(0.55))
                 .frame(width: expanded ? 22 : 28, height: 28)
             // The field keeps its focus at a hair's width, so typing filters
             // the gallery before the field has even shown itself.

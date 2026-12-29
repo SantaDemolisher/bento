@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Shared by the green button and Window Layout.
 enum WindowStageManagerSupport {

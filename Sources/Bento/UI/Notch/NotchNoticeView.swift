@@ -84,8 +84,7 @@ struct NotchNoticeView: View {
                 }
                 .frame(width: 18)
                 Text(notice.level == nil ? notice.title : notice.detail)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(textTint)
+                    .typeset(11, .medium, textTint)
                     .monospacedDigit()
                     .lineLimit(1)
                     .truncationMode(notice.event == .track ? .tail : .middle)
@@ -114,9 +113,7 @@ struct NotchNoticeView: View {
                 .transaction { $0.disablesAnimations = false }
         } else {
             Text(notice.detail)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(textTint.opacity(0.8))
-                .lineLimit(1)
+                .typeset(11, .medium, textTint.opacity(0.8), lines: 1)
                 .truncationMode(notice.event == .accessory ? .middle : .tail)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -131,8 +128,7 @@ private struct NotchNoticeMark: View {
             NotchAgentMark(provider: agent, size: 13, app: notice.agentApp)
         } else {
             Image(systemName: notice.symbol)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(tint)
+                .typeset(14, .medium, tint)
         }
     }
 

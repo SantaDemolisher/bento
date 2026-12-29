@@ -290,12 +290,11 @@ struct NotchCalendarView: View {
     private var emptyAgenda: some View {
         HStack(spacing: 12) {
             Image(systemName: "calendar.badge.checkmark")
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.white.opacity(0.45))
+                .typeset(26, .light, .white.opacity(0.45))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 Text(selectedDay == nil ? text.empty : "No appointments on this day")
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                    .typeset(12, .white.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
                 // With no card to open it from and no room for it in the row.
                 if !rowOpensCalendar {
@@ -361,9 +360,7 @@ private struct NotchCalendarDayLabel: View {
             }
             Text(day, format: .dateTime.day().month(.abbreviated))
         }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.white.opacity(0.5))
-        .lineLimit(1)
+        .typeset(11, .medium, .white.opacity(0.5), lines: 1)
     }
 }
 
@@ -394,13 +391,10 @@ private struct NotchCalendarEventRow: View {
         VStack(alignment: .leading, spacing: 4) {
             if ongoing || isNext {
                 Text(ongoing ? text.ongoing : text.next)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(ongoing ? .mint : .white.opacity(0.7))
-                    .lineLimit(1)
+                    .typeset(9, .semibold, ongoing ? .mint : .white.opacity(0.7), lines: 1)
             }
             Text(event.title.isEmpty ? text.untitled : event.title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(ended ? 0.65 : 1))
+                .typeset(13, .semibold, .white.opacity(ended ? 0.65 : 1))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Group {
@@ -422,13 +416,12 @@ private struct NotchCalendarEventRow: View {
                         .accessibilityLabel(text.countdown)
                 }
             }
-            .font(.system(size: 11)).monospacedDigit()
-            .foregroundStyle(.white.opacity(0.75))
+            .typeset(11, .white.opacity(0.75)).monospacedDigit()
             Text(event.calendar)
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                .typeset(10, .white.opacity(0.5), lines: 1)
             if !event.location.isEmpty {
                 Label(event.location, systemImage: "mappin")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    .typeset(10, .white.opacity(0.6), lines: 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

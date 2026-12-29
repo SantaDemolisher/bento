@@ -123,19 +123,15 @@ private struct PermissionGuideCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(13, .semibold, Color.accentColor)
                 Text(guide.title)
                     .font(.system(size: 13, weight: .semibold))
                 Text(permissionName)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(11, .secondary, lines: 1)
                 Spacer(minLength: 12)
                 Button(action: onClose) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.tertiary)
+                        .typeset(14, .tertiary)
                 }
                 .buttonStyle(.plain)
                 .help("Close")
@@ -152,8 +148,7 @@ private struct PermissionGuideCard: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                     Text(guide.granted)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.green)
+                        .typeset(12, .semibold, .green)
                     if kind == .screenRecording {
                         Spacer(minLength: 8)
                         Button(guide.relaunch, action: onRelaunch)
@@ -164,8 +159,7 @@ private struct PermissionGuideCard: View {
                     ProgressView()
                         .controlSize(.small)
                     Text(guide.waiting)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .typeset(12, .secondary)
                 }
             }
             .padding(.top, 2)
@@ -173,8 +167,7 @@ private struct PermissionGuideCard: View {
             if model.stale, !model.granted {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(guide.staleHint)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(guide.startOver, action: onStartOver)
                         .controlSize(.small)
@@ -187,10 +180,7 @@ private struct PermissionGuideCard: View {
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(.regularMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                )
+                .outline(Color.primary.opacity(0.12), corner: 14)
         )
         .animation(.easeOut(duration: 0.2), value: model.granted)
         .animation(.easeOut(duration: 0.2), value: model.stale)

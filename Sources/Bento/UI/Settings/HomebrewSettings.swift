@@ -191,8 +191,7 @@ struct HomebrewSettings: View {
     private var shellSetupBanner: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "terminal")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(15, .semibold, .secondary)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.s.homebrewShellSetupTitle)
@@ -280,8 +279,7 @@ struct HomebrewSettings: View {
                                 }
                             } label: {
                                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.secondary)
+                                    .typeset(9, .semibold, .secondary)
                                     .frame(width: 12, height: 20)
                                     .contentShape(Rectangle())
                             }
@@ -323,8 +321,7 @@ struct HomebrewSettings: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .semibold, .secondary)
                 if let count {
                     countBadge(count)
                 }
@@ -371,24 +368,19 @@ struct HomebrewSettings: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: package.kind == .formula ? "terminal" : "app")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(12, .semibold, .secondary)
                         .frame(width: 16)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(package.displayName)
                             .font(.system(size: 12, weight: homebrew.selectedPackage?.id == package.id ? .semibold : .regular))
                             .lineLimit(1)
                         Text(package.versionText ?? package.name)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(10, .secondary, lines: 1)
                     }
                     Spacer(minLength: 0)
                     if dependencyUpdates > 0 {
                         Text(String(format: L10n.s.homebrewDependencyUpdatesFormat, dependencyUpdates))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.orange)
-                            .lineLimit(1)
+                            .typeset(10, .orange, lines: 1)
                     }
                     if let popularity = package.popularity {
                         HomebrewBadge(popularity.compactCount, tint: .accentColor, size: 10,
@@ -414,10 +406,7 @@ struct HomebrewSettings: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(homebrew.selectedPackage?.id == package.id ? Color.accentColor.opacity(0.12) : Color.clear)
-        )
+        .plate(homebrew.selectedPackage?.id == package.id ? Color.accentColor.opacity(0.12) : Color.clear, corner: 6)
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .contextMenu {
             packageContextMenu(package)
@@ -429,8 +418,7 @@ struct HomebrewSettings: View {
             pendingAction = HomebrewPendingAction(action: .upgrade, package: package)
         } label: {
             Image(systemName: "arrow.up.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.orange)
+                .typeset(13, .semibold, .orange)
                 .frame(width: 22, height: 20)
                 .contentShape(Rectangle())
         }
@@ -551,8 +539,7 @@ struct HomebrewSettings: View {
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "shippingbox")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(.secondary)
+                .typeset(44, .light, .secondary)
             Text(L10n.s.homebrewMissingTitle)
                 .font(.system(size: 16, weight: .semibold))
             Text(L10n.s.homebrewMissingBody)

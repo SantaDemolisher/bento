@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
 import UniformTypeIdentifiers
 
 /// Settings backup: writes the exportable preferences to a plist and brings

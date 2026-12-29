@@ -161,8 +161,7 @@ struct GeneralSettings: View {
                                        lineWidth: selected ? 2 : 1)
                 }
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(selected ? Color.accentColor : .primary)
+                    .typeset(11, .medium, selected ? Color.accentColor : .primary)
             }
             .frame(maxWidth: .infinity)
             .padding(8)

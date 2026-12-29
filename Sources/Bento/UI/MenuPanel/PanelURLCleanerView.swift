@@ -51,13 +51,11 @@ struct PanelURLCleanerView: View {
                     URLCleanerService.shared.syncWithPreferences()
                 }
             Text(L10n.s.urlCleanerEnableCaption)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .typeset(10, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if autoClean, cleaner.isRunning {
                 Label(L10n.s.urlCleanerActiveNow, systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.green)
+                    .typeset(10, .green)
             }
         }
         .panelCard()
@@ -66,8 +64,7 @@ struct PanelURLCleanerView: View {
     private var manualCleaner: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.s.urlCleanerManualTitle)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .semibold, .tertiary)
             HStack(spacing: 6) {
                 TextField(L10n.s.urlCleanerInputPlaceholder, text: $input)
                     .textFieldStyle(.roundedBorder)
@@ -76,8 +73,7 @@ struct PanelURLCleanerView: View {
                     clearInput()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.secondary.opacity(input.isEmpty ? 0.35 : 1))
+                        .typeset(13, Color.secondary.opacity(input.isEmpty ? 0.35 : 1))
                         .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
@@ -112,14 +108,11 @@ struct PanelURLCleanerView: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                 Text(message)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
             }
         } else {
             Text(input.isEmpty ? L10n.s.urlCleanerOutputPlaceholder : message)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .lineLimit(2)
+                .typeset(10, .tertiary, lines: 2)
         }
     }
 

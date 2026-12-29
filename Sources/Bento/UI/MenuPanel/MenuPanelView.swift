@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Combine
 import SwiftUI
 
 extension Notification.Name {
@@ -452,14 +451,8 @@ struct MenuPanelView: View {
             ForEach(grid.tabs) { id in navigationTab(id) }
         }
         .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-        )
+        .plate(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme), corner: 12)
+        .outline(PanelSurface.border(for: colorScheme), corner: 12, width: 0.7)
     }
 
     private func navigationTab(_ id: PanelSectionID) -> some View {
@@ -491,10 +484,7 @@ struct MenuPanelView: View {
                          ? (notchSize != nil ? Color.white
                             : PanelVibrance.headerTint(id, colorScheme: colorScheme, island: false))
                          : Color.primary.opacity(0.78))
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isActive ? navigationActiveFill(id) : Color.clear)
-        )
+        .plate(isActive ? navigationActiveFill(id) : Color.clear, corner: 7)
         .help(id.title)
         .accessibilityLabel(id.title)
         .accessibilityAddTraits(isActive ? .isSelected : [])
@@ -521,14 +511,8 @@ struct MenuPanelView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(PanelSurface.cardFill(for: colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-            )
+            .plate(PanelSurface.cardFill(for: colorScheme), corner: 7)
+            .outline(PanelSurface.border(for: colorScheme), corner: 7, width: 0.7)
 
             Label(kind.title, systemImage: kind.symbolName)
                 .font(.system(size: 12.5, weight: .semibold))
@@ -609,14 +593,8 @@ struct MenuPanelView: View {
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, horizontalPadding)
                 .frame(maxWidth: .infinity, minHeight: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.8)
-                )
+                .plate(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme), corner: 7)
+                .outline(PanelSurface.border(for: colorScheme), corner: 7, width: 0.8)
                 .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -655,8 +633,7 @@ private struct MenuPanelHeader: View {
                         IssueFormMenuItems(strings: feedback)
                     } label: {
                         Image(systemName: "bubble.left.and.text.bubble.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .typeset(11, .medium, .secondary)
                             .padding(4)
                             .contentShape(Rectangle())
                     }
@@ -846,33 +823,26 @@ struct UpdateBanner: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white)
+                        .typeset(16, .white)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(L10n.s.updateBannerTitle)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .typeset(12, .semibold, .white)
                         // The title above already says an update is waiting,
                         // so this line carries the version instead of saying
                         // the same words a second time.
                         Text("\(L10n.s.versionPrefix) \(version)")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .typeset(10.5, .white.opacity(0.85))
                     }
                     Spacer()
                     Text(L10n.s.updateBannerAction)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tintColor)
+                        .typeset(11, .semibold, tintColor)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(Capsule().fill(.white))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(tintColor)
-                )
+                .plate(tintColor, corner: 10)
             }
             .buttonStyle(.plain)
         case let .downloading(progress):
@@ -905,10 +875,7 @@ struct UpdateBanner: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
-        )
+        .plate(Color.primary.opacity(0.06), corner: 10)
     }
 }
 
@@ -1010,12 +977,10 @@ struct KeepAwakeCard: View {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     if let percent = awake.batteryProtectionPercent() {
                         Label(batteryNote(percent), systemImage: "battery.25percent")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.orange)
+                            .typeset(10, .orange)
                     } else {
                         Text(chipHint)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
+                            .typeset(10, .tertiary)
                     }
                 }
 
@@ -1081,18 +1046,14 @@ struct KeepAwakeCard: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "bolt.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .semibold, .secondary)
                         .frame(width: 15)
                     Text(automationStrings.automationSection)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .typeset(11, .medium, .primary, lines: 1)
                     Spacer(minLength: 6)
                     automationSummaryBadges
                     Image(systemName: automationExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(.tertiary)
+                        .typeset(8.5, .bold, .tertiary)
                 }
                 .contentShape(Rectangle())
             }
@@ -1120,8 +1081,7 @@ struct KeepAwakeCard: View {
            !keepAwakeAgents,
            !keepAwakePauseWhenLocked {
             Text("Off")
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .typeset(9.5, .medium, .tertiary)
         } else {
             HStack(spacing: 4) {
                 if keepAwakeExternalDisplay {
@@ -1145,8 +1105,7 @@ struct KeepAwakeCard: View {
 
     private func automationSystemBadge(_ icon: String) -> some View {
         Image(systemName: icon)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(Color.accentColor)
+            .typeset(9, .semibold, Color.accentColor)
             .frame(width: 17, height: 17)
             .background(Circle().fill(Color.accentColor.opacity(0.12)))
     }
@@ -1158,8 +1117,7 @@ struct KeepAwakeCard: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .medium, .secondary)
                     .frame(width: 15)
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
@@ -1173,8 +1131,7 @@ struct KeepAwakeCard: View {
             }
             if let errorText {
                 Text(errorText)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.red)
+                    .typeset(9.5, .red)
                     .padding(.leading, 22)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1184,8 +1141,7 @@ struct KeepAwakeCard: View {
     private var mouseJiggleIntervalRow: some View {
         HStack(spacing: 8) {
             Text(L10n.s.keepAwakeMouseJiggleInterval)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .typeset(11, .secondary)
             Spacer(minLength: 0)
             KeepAwakeMouseJiggleIntervalPicker(selection: $keepAwakeMouseJiggleInterval)
         }
@@ -1217,8 +1173,7 @@ struct KeepAwakeCard: View {
                 Text(L10n.s.keepAwakeNormalRules)
             }
         }
-        .font(.system(size: 11))
-        .foregroundStyle(.secondary)
+        .typeset(11, .secondary)
     }
 
     private func durationChip(_ minutes: Int) -> some View {
@@ -1331,8 +1286,7 @@ struct KeepAwakeCard: View {
                     .font(.system(size: 12))
                 if let caption {
                     Text(caption)
-                        .font(.system(size: 10))
-                        .foregroundStyle(captionIsError ? Color.red : Color.secondary)
+                        .typeset(10, captionIsError ? Color.red : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

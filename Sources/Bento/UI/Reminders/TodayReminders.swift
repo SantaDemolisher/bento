@@ -31,7 +31,7 @@ struct TodayDueCard: View {
                         list(due)
                     }
                     if let problem {
-                        Text(problem).font(.system(size: 10.5)).foregroundStyle(.red)
+                        Text(problem).typeset(10.5, .red)
                             .padding(.leading, 34).padding([.trailing, .bottom], 10)
                     }
                 }
@@ -52,8 +52,7 @@ struct TodayDueCard: View {
             Divider().padding(.leading, 34).opacity(0.5)
             Button(text.more(due.count - shown.count)) { showsAll = true }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(11, .medium, .secondary)
                 .padding(.leading, 34)
                 .padding(.vertical, 7)
         }
@@ -63,8 +62,7 @@ struct TodayDueCard: View {
         HStack(alignment: .top, spacing: 8) {
             Button { service.toggle(item) { problem = $0 } } label: {
                 Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color(nsColor: item.color))
+                    .typeset(14, Color(nsColor: item.color))
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle().inset(by: -5))
             }
@@ -83,8 +81,7 @@ struct TodayDueCard: View {
                         .foregroundStyle(item.isOverdue(at: now) ? Color.red : Color.secondary)
                     if !item.list.isEmpty { Text(item.list).lineLimit(1) }
                 }
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
             }
             Spacer(minLength: 0)
         }
@@ -105,7 +102,7 @@ struct TodayDueCard: View {
     private func note(_ symbol: String, _ line: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol).foregroundStyle(.tertiary)
-            Text(line).font(.system(size: 11.5)).foregroundStyle(.secondary)
+            Text(line).typeset(11.5, .secondary)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,8 +111,7 @@ struct TodayDueCard: View {
     private var permission: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(access == .denied ? text.deniedHelp : text.allowHelp, systemImage: "checklist")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .typeset(11.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(access == .denied ? text.openPrivacy : text.allow) { service.requestAccess() }
                 .controlSize(.small)
@@ -134,17 +130,15 @@ struct QuickKindSwitch: View {
             choice("calendar", "Event", false)
             choice("checklist", FeatureStrings.reminders.kind, true)
         }
-        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .plate(Color.primary.opacity(0.06), corner: 5)
     }
 
     private func choice(_ symbol: String, _ name: String, _ value: Bool) -> some View {
         Button { reminder = value } label: {
             Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(reminder == value ? Color.accentColor : Color.secondary)
+                .typeset(10.5, .medium, reminder == value ? Color.accentColor : Color.secondary)
                 .frame(width: 24, height: 18)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.accentColor.opacity(reminder == value ? 0.18 : 0)))
+                .plate(Color.accentColor.opacity(reminder == value ? 0.18 : 0), corner: 5)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

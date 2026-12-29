@@ -220,8 +220,8 @@ struct NotchTimerView: View {
         let progress = service.session.mode == .pomodoro
             ? String(format: text.sessionProgress, service.session.sessionNumber, service.session.configuration.totalSessions)
             : nil
-        let phase = Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.orange)
-        let place = progress.map { Text($0).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary) }
+        let phase = Text(title).typeset(13, .semibold, .orange)
+        let place = progress.map { Text($0).typeset(12, .secondary).monospacedDigit() }
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 phase
@@ -274,12 +274,11 @@ struct NotchTimerView: View {
         }) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail)
+                    .typeset(9.5, .medium, .secondary, lines: 1).truncationMode(.tail)
                 HStack(spacing: 3) {
                     Text(display(option, current))
-                        .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.orange)
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(.secondary)
+                        .typeset(12, .semibold, .orange).monospacedDigit()
+                    Image(systemName: "chevron.down").typeset(7, .semibold, .secondary)
                 }
             }
             .padding(.horizontal, 4)
@@ -327,16 +326,14 @@ struct NotchTimerView: View {
 
     private func clock(_ value: String, size: CGFloat) -> some View {
         Text(value)
-            .font(.system(size: size, weight: .thin)).monospacedDigit()
-            .foregroundStyle(.orange)
+            .typeset(size, .thin, .orange).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.5)
     }
 
     private func roundButton(symbol: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 23, weight: .semibold))
-                .foregroundStyle(.orange)
+                .typeset(23, .semibold, .orange)
                 .frame(width: 52, height: 52)
                 .background(Color.orange.opacity(0.28), in: Circle())
                 .contentShape(Circle())

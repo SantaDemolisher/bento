@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 import SwiftUI
 
 extension Notification.Name {

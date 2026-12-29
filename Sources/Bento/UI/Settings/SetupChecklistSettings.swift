@@ -454,8 +454,7 @@ struct SetupChecklistSettings: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(LinearGradient(colors: [Color.orange.opacity(0.14), Color.orange.opacity(0.04)],
                                  startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(Color.orange.opacity(0.25), lineWidth: 0.8))
+        .outline(Color.orange.opacity(0.25), corner: 10, width: 0.8)
     }
 
     private func stepRow(_ step: SetupStep, number: Int, isNext: Bool) -> some View {
@@ -468,8 +467,7 @@ struct SetupChecklistSettings: View {
                           : AnyShapeStyle(Color.primary.opacity(0.08)))
                 if step.isDone {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
+                        .typeset(11, .bold, .white)
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     Text("\(number)")
@@ -483,8 +481,7 @@ struct SetupChecklistSettings: View {
             PanelIconChip(symbol: step.symbol, tint: step.tint, size: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(step.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(step.isDone ? .secondary : .primary)
+                    .typeset(13, .semibold, step.isDone ? .secondary : .primary)
                 Caption(step.isDone ? "Done" : step.detail)
             }
             Spacer(minLength: 10)

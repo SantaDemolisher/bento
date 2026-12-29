@@ -327,7 +327,7 @@ struct NotchClipboardView: View {
                 .accessibilityLabel(app.name)
         } else {
             Image(systemName: kindSymbol(entry))
-                .font(.system(size: 10)).foregroundStyle(.secondary)
+                .typeset(10, .secondary)
         }
     }
 
@@ -387,12 +387,11 @@ struct NotchClipboardView: View {
                 }
             } else {
                 HStack(spacing: 6) {
-                    if entry.isPinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.secondary) }
+                    if entry.isPinned { Image(systemName: "pin.fill").typeset(9, .secondary) }
                     if place < 9, service.panelIsKey {
-                        Text("⌘\(place + 1)").font(.system(size: 9.5, weight: .medium)).monospacedDigit()
-                            .foregroundStyle(.tertiary).accessibilityHidden(true)
+                        Text("⌘\(place + 1)").typeset(9.5, .medium, .tertiary).monospacedDigit().accessibilityHidden(true)
                     }
-                    Text(entry.copiedAt, style: .time).font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(entry.copiedAt, style: .time).typeset(9.5, .tertiary, lines: 1)
                 }
             }
         }
@@ -408,7 +407,7 @@ struct NotchClipboardView: View {
                 Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                     .accessibilityHidden(true)
             } else {
-                Image(systemName: kindSymbol(entry)).font(.system(size: 10)).foregroundStyle(.secondary)
+                Image(systemName: kindSymbol(entry)).typeset(10, .secondary)
             }
         }
         .frame(width: 14)
@@ -429,12 +428,11 @@ struct NotchClipboardView: View {
                 sourceBadge(entry)
                 Text(entry.copiedAt, format: .dateTime.month(.abbreviated).day().hour().minute())
                     .environment(\.locale, Locale.interface())
-                    .font(.system(size: 9.5)).foregroundStyle(.tertiary).lineLimit(1)
+                    .typeset(9.5, .tertiary, lines: 1)
                 Spacer(minLength: 0)
                 if place < 9, service.panelIsKey {
                     Text("⌘\(place + 1)")
-                        .font(.system(size: 9.5, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .typeset(9.5, .medium, .tertiary).monospacedDigit()
                         .accessibilityHidden(true)
                 }
                 if entry.kind == .image, AppFeature.screenshot.isAvailable {

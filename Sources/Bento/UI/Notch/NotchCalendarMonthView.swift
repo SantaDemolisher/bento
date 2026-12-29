@@ -29,8 +29,7 @@ struct NotchCalendarMonthView: View {
             if weekNumbers { Color.clear.frame(height: weekdayHeight).accessibilityHidden(true) }
             ForEach(0..<7, id: \.self) { column in
                 Text(weekdaySymbols(locale)[(Calendar.current.firstWeekday - 1 + column) % 7])
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .typeset(9, .medium, .white.opacity(0.45))
                     .frame(maxWidth: .infinity).frame(height: weekdayHeight)
                     .accessibilityHidden(true)
             }
@@ -122,8 +121,7 @@ private struct NotchCalendarDayButton: View {
             VStack(spacing: spacing) {
                 if let weekday {
                     Text(weekday)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .typeset(9, .medium, .white.opacity(0.45))
                 }
                 // The number alone: a formatted day carries the language's suffix,
                 // as 28日 or 28일, which the circle cuts off.

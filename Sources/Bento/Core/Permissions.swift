@@ -2,10 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import AVFoundation
 import Combine
-import CoreGraphics
 import EventKit
 import UserNotifications
 

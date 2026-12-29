@@ -71,9 +71,8 @@ struct NotchAgentStrip: View {
                         NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
                             let text = reading(at: date, live: live)
                             Text(text)
-                                .font(.system(size: textSize, weight: .medium))
+                                .typeset(textSize, .medium, tint)
                                 .monospacedDigit()
-                                .foregroundStyle(tint)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.6)
                                 // A reading that gains a digit, like an hour

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import UniformTypeIdentifiers
 
 /// Pastes the clipboard as plain text on a global shortcut: strips fonts,

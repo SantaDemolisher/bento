@@ -187,15 +187,12 @@ struct CommandBarSettings: View {
                 ForEach(links) { link in
                     HStack(spacing: 8) {
                         Image(systemName: link.kind.symbolName)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.accentColor)
+                            .typeset(11, Color.accentColor)
                             .frame(width: 16)
                         Text(link.name)
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                         Text(link.destination)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(11, .secondary, lines: 1)
                             .truncationMode(.middle)
                         Spacer()
                         Button(editLabel) { editing = link }
@@ -250,9 +247,7 @@ struct CommandBarSettings: View {
                             .foregroundStyle(Color.accentColor)
                     }
                     Text(entry.title)
-                        .font(.system(size: 12))
-                        .foregroundStyle(entry.alias == nil ? .primary : .secondary)
-                        .lineLimit(1)
+                        .typeset(12, entry.alias == nil ? .primary : .secondary, lines: 1)
                     Spacer()
                     if entry.isRefused { Caption(L10n.s.shortcutUnavailable, .orange) }
                     removeButton { remove(entry.key) }
@@ -271,7 +266,7 @@ struct CommandBarSettings: View {
     private func fileRow(_ symbol: String, _ tint: Color, _ name: String, truncation: Text.TruncationMode,
                          remove: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(tint).frame(width: 16)
+            Image(systemName: symbol).typeset(11, tint).frame(width: 16)
             Text(name).font(.system(size: 12)).lineLimit(1).truncationMode(truncation)
             Spacer()
             removeButton(remove)
@@ -503,8 +498,7 @@ private struct CommandBarLinkEditor: View {
                                     Text(placeholder.token)
                                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                     Text(meaning(of: placeholder))
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(.secondary)
+                                        .typeset(9, .secondary)
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)

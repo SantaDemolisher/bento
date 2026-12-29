@@ -104,8 +104,7 @@ struct MouseSettings: View {
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.forward")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .typeset(9, .semibold, .tertiary)
                         }
                         .padding(.vertical, 6)
                         .padding(.horizontal, 8)

@@ -9,34 +9,23 @@ enum MetricDetailKind: String, Equatable, Identifiable {
 
     var id: String { rawValue }
 
-    var panelSection: PanelSectionID {
+    /// One row for each case.
+    private var row: (panelSection: PanelSectionID, symbolName: String, title: String, processKind: BreakdownKind?) {
         switch self {
-        case .cpu, .gpu, .memory, .connectedDevices:
-            return .system
-        case .network:
-            return .network
-        case .disk:
-            return .disk
-        case .battery, .power:
-            return .power
-        case .fan:
-            return .fanControl
+        case .cpu: (.system, "cpu", L10n.s.cpuLabel, .cpu)
+        case .gpu: (.system, "rectangle.connected.to.line.below", L10n.s.gpuLabel, .gpu)
+        case .memory: (.system, "memorychip", L10n.s.memorySection, .memory)
+        case .network: (.network, "network", L10n.s.networkSection, .network)
+        case .disk: (.disk, "internaldrive", L10n.s.diskSection, nil)
+        case .battery: (.power, "battery.100", L10n.s.batteryLabel, nil)
+        case .power: (.power, "powerplug.fill", L10n.s.powerSection, .energy)
+        case .fan: (.fanControl, "fanblades", FeatureStrings.fanControl.menuBarTitle, nil)
+        case .connectedDevices: (.system, "cable.connector", FeatureStrings.connectedDevices.title, nil)
         }
     }
 
-    var symbolName: String {
-        switch self {
-        case .cpu: return "cpu"
-        case .gpu: return "rectangle.connected.to.line.below"
-        case .memory: return "memorychip"
-        case .network: return "network"
-        case .disk: return "internaldrive"
-        case .battery: return "battery.100"
-        case .power: return "powerplug.fill"
-        case .fan: return "fanblades"
-        case .connectedDevices: return "cable.connector"
-        }
-    }
+    var panelSection: PanelSectionID { row.panelSection }
+    var symbolName: String { row.symbolName }
 
     var monitorNeeds: SystemMonitorPanelNeeds {
         switch self {
@@ -67,30 +56,8 @@ enum MetricDetailKind: String, Equatable, Identifiable {
         }
     }
 
-    var title: String {
-        switch self {
-        case .cpu: return L10n.s.cpuLabel
-        case .gpu: return L10n.s.gpuLabel
-        case .memory: return L10n.s.memorySection
-        case .network: return L10n.s.networkSection
-        case .disk: return L10n.s.diskSection
-        case .battery: return L10n.s.batteryLabel
-        case .power: return L10n.s.powerSection
-        case .fan: return FeatureStrings.fanControl.menuBarTitle
-        case .connectedDevices: return FeatureStrings.connectedDevices.title
-        }
-    }
-
-    var processKind: BreakdownKind? {
-        switch self {
-        case .cpu: return .cpu
-        case .gpu: return .gpu
-        case .memory: return .memory
-        case .power: return .energy
-        case .network: return .network
-        case .disk, .battery, .fan, .connectedDevices: return nil
-        }
-    }
+    var title: String { row.title }
+    var processKind: BreakdownKind? { row.processKind }
 }
 
 extension MenuBarMetric {
@@ -133,8 +100,7 @@ struct ActivityMonitorButton: View {
             NSWorkspace.shared.open(url)
         } label: {
             Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(10, .medium, .secondary)
                 .frame(width: 18, height: 18)
                 .background(Circle().fill(Color.primary.opacity(isHovered ? 0.1 : 0)))
                 .contentShape(Rectangle())
@@ -208,17 +174,14 @@ struct MetricDetailView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: kind.symbolName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(summaryColor)
+                    .typeset(15, .semibold, summaryColor)
                     .frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(primaryValue)
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Text(secondaryValue)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .typeset(10.5, .medium, .secondary, lines: 2)
                 }
                 Spacer(minLength: 0)
             }
@@ -268,15 +231,13 @@ struct MetricDetailView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Text(processTitle)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .medium, .tertiary)
                 Spacer(minLength: 0)
                 ActivityMonitorButton()
             }
             if processRows.isEmpty {
                 Text(processRowsLoading ? L10n.s.breakdownMeasuring : emptyProcessText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10.5, .tertiary)
             } else {
                 ForEach(processRows) { row in
                     ProcessUsageRow(row: row, value: processValue(row))
@@ -516,35 +477,28 @@ struct MetricDetailView: View {
         if row.wrapsValue {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
                 Text(row.value)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    .typeset(11, .medium, .primary, lines: 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
             HStack(spacing: 8) {
                 if let symbolName = row.symbolName {
                     Image(systemName: symbolName)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .medium, .secondary)
                         .frame(width: 14)
                 }
                 Text(row.title)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(10.5, .secondary, lines: 1)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 if row.showsPressure, case .memory = kind {
                     PressureIndicator(pressure: monitor.snapshot.memoryPressure)
                 } else {
                     Text(row.value)
-                        .font(.system(size: 11, weight: .medium))
+                        .typeset(11, .medium, .primary)
                         .monospacedDigit()
-                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }

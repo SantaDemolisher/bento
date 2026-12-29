@@ -16,9 +16,7 @@ struct SiteSearchChip: View {
         let tint = site.color.swiftUIColor
         Label(site.name, systemImage: site.symbolName)
             .labelStyle(.titleAndIcon)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(tint)
-            .lineLimit(1)
+            .typeset(12, .semibold, tint, lines: 1)
             .fixedSize()
             .padding(.horizontal, 8)
             .padding(.vertical, 3)

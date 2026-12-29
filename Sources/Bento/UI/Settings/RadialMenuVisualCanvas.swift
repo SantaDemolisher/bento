@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import AppKit
 import SwiftUI
 
 /// An interactive visual radial menu canvas in Settings. Displays the real
@@ -46,10 +45,7 @@ struct RadialMenuVisualCanvas: View {
         .frame(maxWidth: .infinity)
         .background(stageBackground)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(colorScheme == .light ? 0.12 : 0.14), lineWidth: 0.8)
-        )
+        .outline(Color.white.opacity(colorScheme == .light ? 0.12 : 0.14), corner: 14, width: 0.8)
         .shadow(color: .black.opacity(colorScheme == .light ? 0.08 : 0.28), radius: 10, y: 4)
     }
 
@@ -73,8 +69,7 @@ struct RadialMenuVisualCanvas: View {
                 .help(text.backButton)
             } else {
                 Text(text.pageTitle)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .typeset(11, .semibold, .white.opacity(0.6))
                     .textCase(.uppercase)
             }
 
@@ -293,12 +288,9 @@ struct RadialMenuVisualCanvas: View {
         if let target = targetIndex, items.indices.contains(target) {
             VStack(spacing: 2) {
                 Image(systemName: "arrow.triangle.swap")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(profileColor)
+                    .typeset(13, .bold, profileColor)
                 Text(items[target].displayName(text))
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .typeset(9, .semibold, .white, lines: 2)
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 4)
@@ -306,32 +298,25 @@ struct RadialMenuVisualCanvas: View {
             let item = items[index]
             VStack(spacing: 1) {
                 Text(item.displayName(text))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .typeset(10, .semibold, .white, lines: 2)
                     .multilineTextAlignment(.center)
                 Text(kindLabel(for: item))
-                    .font(.system(size: 8, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .typeset(8, .medium, .white.opacity(0.6))
             }
             .padding(.horizontal, 6)
         } else if openSubmenu != nil {
             VStack(spacing: 3) {
                 Image(systemName: "chevron.backward")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(profileColor)
+                    .typeset(12, .bold, profileColor)
                 Text(text.backButton)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .typeset(9, .medium, .white.opacity(0.7))
             }
         } else if items.isEmpty {
             VStack(spacing: 3) {
                 Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(profileColor)
+                    .typeset(14, .bold, profileColor)
                 Text(text.addButton)
-                    .font(.system(size: 8, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .typeset(8, .medium, .white.opacity(0.7))
             }
         } else {
             BrandMark(width: 28, tint: Color.white.opacity(0.85))
@@ -408,8 +393,7 @@ private struct RadialCanvasChip: View {
     private var chipIcon: some View {
         if item.mediaKey == .nowPlaying {
             Image(systemName: "music.note")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isHighlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.9)))
+                .typeset(16, .semibold, isHighlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.9)))
         } else if item.symbolName.isEmpty, let customImage = RadialMenuIconStore.customIcon(for: item) {
             Image(nsImage: customImage)
                 .resizable()
@@ -422,8 +406,7 @@ private struct RadialCanvasChip: View {
                 .frame(width: 26, height: 26)
         } else {
             Image(systemName: item.effectiveSymbolName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isHighlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.9)))
+                .typeset(16, .semibold, isHighlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.9)))
         }
     }
 }

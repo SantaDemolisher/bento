@@ -49,13 +49,10 @@ struct KeepAwakeIconPicker: View {
     private func choiceHeader(_ title: String, value: String) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: compact ? 10.5 : 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 10.5 : 12, .medium, .secondary)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: compact ? 10 : 11))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+                .typeset(compact ? 10 : 11, .tertiary, lines: 1)
         }
     }
 
@@ -79,17 +76,9 @@ struct KeepAwakeIconPicker: View {
             .frame(maxWidth: 21, maxHeight: compact ? 14 : 16)
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 29 : 35)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.14)
-                                   : Color.secondary.opacity(0.06))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.75)
-                                           : Color.secondary.opacity(0.13),
-                                  lineWidth: selected ? 1.2 : 1)
-            )
+            .plate(selected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.06), corner: 7)
+            .outline(selected ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.13),
+                     corner: 7, width: selected ? 1.2 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -120,21 +109,13 @@ struct KeepAwakeIconPicker: View {
                         .strokeBorder(Color.secondary, lineWidth: 1.2)
                         .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
                     Image(systemName: "line.diagonal")
-                        .font(.system(size: compact ? 8 : 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(compact ? 8 : 9, .semibold, .secondary)
                 }
             }
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 24 : 28)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.12) : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.7) : Color.clear,
-                                  lineWidth: 1.1)
-            )
+            .plate(selected ? Color.accentColor.opacity(0.12) : Color.clear, corner: 7)
+            .outline(selected ? Color.accentColor.opacity(0.7) : Color.clear, corner: 7, width: 1.1)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

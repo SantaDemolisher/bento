@@ -90,8 +90,7 @@ struct ScreenshotToolOrderControls: View {
                         errorText = nil
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(10, .semibold, .secondary)
                             .frame(width: 20, height: 22)
                             .background(Color.primary.opacity(0.045),
                                         in: RoundedRectangle(cornerRadius: 6))

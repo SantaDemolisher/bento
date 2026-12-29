@@ -516,10 +516,7 @@ private struct ScreenshotQuickPreviewView: View {
                     .frame(width: embedded ? nil : 320, height: 138)
                     .background(Color.black.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-                    )
+                    .outline(Color.primary.opacity(0.12), corner: 9)
             }
             .buttonStyle(.plain)
             .onDrag(dragItem)

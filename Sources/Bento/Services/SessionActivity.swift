@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Whether this login session is the one on screen, for the services that own
 /// an event tap.

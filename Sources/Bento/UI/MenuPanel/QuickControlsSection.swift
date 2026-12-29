@@ -266,8 +266,7 @@ struct QuickControlsSection: View {
                 Text("\(Defaults.sanitizedKeyboardDebounceWindow(keyDebounceWindow)) ms")
                     .monospacedDigit()
             }
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(.secondary)
+            .typeset(10.5, .medium, .secondary)
         }
         .controlSize(.small)
         .panelSubRowInsets()
@@ -278,9 +277,7 @@ struct QuickControlsSection: View {
             let shortcut = GlobalShortcut(storageValue: switcherShortcut) ?? .switcherDefault
             let title = String(format: L10n.s.switcherIconRowMode, shortcut.displayString)
             Text(title)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .typeset(10.5, .medium, .secondary, lines: 2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Toggle(title, isOn: $switcherIconRowMode)
@@ -335,12 +332,10 @@ private struct ControlCategoryView<Row: View>: View {
         let enabledCount = items.filter(\.isEngaged).count
         return HStack(spacing: 6) {
             Image(systemName: "chevron.right")
-                .font(.system(size: 8.5, weight: .bold))
-                .foregroundStyle(.secondary)
+                .typeset(8.5, .bold, .secondary)
                 .rotationEffect(.degrees(editing || isExpanded ? 90 : 0))
             Text(category.title.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.secondary)
+                .typeset(10, .bold, .secondary)
                 .tracking(0.5)
             Spacer(minLength: 0)
             Text("\(enabledCount)/\(items.count)")

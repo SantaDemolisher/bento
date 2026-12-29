@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Darwin
 import Foundation
 
 /// A banked reset: one renewal of the Codex session and weekly limits at

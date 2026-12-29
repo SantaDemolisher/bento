@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Foundation
 
 struct CodexProfileLimitsState: Equatable, Identifiable {
     var profile: CodexAccountProfile

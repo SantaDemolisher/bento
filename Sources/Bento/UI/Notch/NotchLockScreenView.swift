@@ -54,8 +54,7 @@ struct NotchLockScreenIsland: View {
             .overlay {
                 HStack(spacing: 0) {
                     Image(systemName: model.padlockOpen ? "lock.open.fill" : "lock.fill")
-                        .font(.system(size: min(13, size.height * 0.42), weight: .semibold))
-                        .foregroundStyle(.white)
+                        .typeset(min(13, size.height * 0.42), .semibold, .white)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, options: .speed(1.4), value: reduceMotion ? false : model.padlockOpen)
                         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.padlockOpen)
@@ -194,9 +193,7 @@ struct NotchLockScreenPlayer: View {
                 .lineLimit(1)
             if let artist = playback.track.artist ?? playback.track.album {
                 Text(artist)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
+                    .typeset(14, .medium, .white.opacity(0.72), lines: 1)
                     .padding(.top, 2)
             }
             NotchMusicTimeline(playback: playback, service: music, tint: accent)
@@ -216,7 +213,7 @@ struct NotchLockScreenPlayer: View {
                     Text(playback.track.title ?? text.mediaNowPlaying)
                         .font(.system(size: 16, weight: .bold))
                     if let artist = playback.track.artist ?? playback.track.album {
-                        Text(artist).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.72))
+                        Text(artist).typeset(13, .medium, .white.opacity(0.72))
                     }
                 }
                 .lineLimit(1)
@@ -262,8 +259,7 @@ struct NotchLockScreenPlayer: View {
                playback.canSendCommandsDirectly { requestedPlaying = !playing }
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(size, .semibold, .white)
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: symbol)
                 .frame(width: 48, height: 44)
@@ -335,9 +331,8 @@ struct NotchLockScreenActivities: View {
                     .transition(.opacity)
             }
         }
-        .font(.system(size: 15, weight: .semibold))
+        .typeset(15, .semibold, .white.opacity(0.92))
         .monospacedDigit()
-        .foregroundStyle(.white.opacity(0.92))
         .lineLimit(1)
         .fixedSize()
         .legibleOnWallpaper()

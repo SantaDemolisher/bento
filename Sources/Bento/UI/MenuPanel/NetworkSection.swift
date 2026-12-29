@@ -69,25 +69,19 @@ struct NetworkSection: View {
         static let section = PanelSectionID.network
         static let orderKey = DefaultsKey.panelNetworkOrder
 
-        var visibleKey: String {
+        /// One row for each case.
+        private var row: (visibleKey: String, symbol: String) {
             switch self {
-            case .speed: return DefaultsKey.monitorNetSpeed
-            case .apps: return DefaultsKey.monitorNetApps
-            case .totals: return DefaultsKey.monitorNetTotals
-            case .addresses: return DefaultsKey.monitorNetAddresses
-            case .test: return DefaultsKey.monitorNetTest
+            case .speed: (DefaultsKey.monitorNetSpeed, "arrow.down")
+            case .apps: (DefaultsKey.monitorNetApps, "list.bullet.rectangle")
+            case .totals: (DefaultsKey.monitorNetTotals, "sum")
+            case .addresses: (DefaultsKey.monitorNetAddresses, "network")
+            case .test: (DefaultsKey.monitorNetTest, "gauge.with.dots.needle.67percent")
             }
         }
 
-        var symbol: String {
-            switch self {
-            case .speed: return "arrow.down"
-            case .apps: return "list.bullet.rectangle"
-            case .totals: return "sum"
-            case .addresses: return "network"
-            case .test: return "gauge.with.dots.needle.67percent"
-            }
-        }
+        var visibleKey: String { row.visibleKey }
+        var symbol: String { row.symbol }
     }
 
     private var appUsageBlock: some View {
@@ -105,12 +99,10 @@ struct NetworkSection: View {
                         ProgressView().controlSize(.mini)
                     } else {
                         Image(systemName: "checkmark.circle")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(PanelSectionID.network.accent)
+                            .typeset(10.5, .semibold, PanelSectionID.network.accent)
                     }
                     Text(appRows == nil ? L10n.s.breakdownMeasuring : L10n.s.networkAppsIdle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                 }
                 .frame(minHeight: 16)
                 .transition(.opacity)
@@ -161,10 +153,7 @@ struct NetworkSection: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 7)
                 .frame(height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.primary.opacity(0.10))
-                )
+                .plate(Color.primary.opacity(0.10), corner: 7)
         }
         .buttonStyle(.plain)
         .fixedSize()
@@ -176,14 +165,12 @@ struct NetworkSection: View {
     private var totalsRow: some View {
         HStack(spacing: 6) {
             Text(L10n.s.networkThisSession)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .tertiary)
             Spacer()
             if let down = monitor.snapshot.netTotalDown, let up = monitor.snapshot.netTotalUp {
                 Text("↓\(MetricFormat.bytes(down))  ↑\(MetricFormat.bytes(up))")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .typeset(10.5, .medium, .secondary)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
             }
             PanelBlockHideButton()
         }
@@ -246,8 +233,7 @@ private struct NetworkAddressBlock: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             Text("Local IPv4")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .tertiary)
             Spacer()
             // Nothing connected: the value is left out, like the totals block.
             if !service.localAddresses.isEmpty {

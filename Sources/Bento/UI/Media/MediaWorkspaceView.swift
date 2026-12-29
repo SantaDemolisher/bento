@@ -4,7 +4,6 @@
 import AppKit
 import AVFoundation
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct MediaSettings: View {
     var body: some View {
@@ -284,8 +283,7 @@ struct MediaWorkspaceView: View {
                 .font(.system(size: compact ? 12 : 16, weight: .semibold))
             Spacer(minLength: 0)
             Text("Local. No network.")
-                .font(.system(size: compact ? 9.5 : 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .medium, .secondary)
             if let onClose {
                 PanelCloseButton(help: L10n.s.uninstallerCancel, action: onClose)
             }
@@ -333,9 +331,7 @@ struct MediaWorkspaceView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Text("Drop a file here or click to choose one.")
-                            .font(.system(size: compact ? 9.5 : 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(compact ? 9.5 : 10.5, .secondary, lines: 1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -352,8 +348,7 @@ struct MediaWorkspaceView: View {
                     clearInput()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: compact ? 14 : 16, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(compact ? 14 : 16, .semibold, .secondary)
                         .frame(width: compact ? 24 : 28, height: compact ? 24 : 28)
                         .contentShape(Circle())
                 }
@@ -363,15 +358,10 @@ struct MediaWorkspaceView: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: compact ? 52 : 62, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isDropTargeted ? Color.accentColor.opacity(0.16) : PanelSurface.controlFill(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isDropTargeted ? Color.accentColor.opacity(0.7) : PanelSurface.border(for: colorScheme),
-                              lineWidth: isDropTargeted ? 1.2 : 0.8)
-        )
+        .plate(isDropTargeted ? Color.accentColor.opacity(0.16) : PanelSurface.controlFill(for: colorScheme),
+               corner: 10)
+        .outline(isDropTargeted ? Color.accentColor.opacity(0.7) : PanelSurface.border(for: colorScheme),
+                 corner: 10, width: isDropTargeted ? 1.2 : 0.8)
     }
 
     private var fileCard: some View {
@@ -380,8 +370,7 @@ struct MediaWorkspaceView: View {
 
             HStack(spacing: 7) {
                 Text("Output")
-                    .font(.system(size: compact ? 9.5 : 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 9.5 : 10.5, .semibold, .secondary)
                 Text(outputURL?.lastPathComponent ?? L10n.s.mediaOutputAutomatic)
                     .font(.system(size: compact ? 10 : 11))
                     .lineLimit(1)
@@ -552,8 +541,7 @@ struct MediaWorkspaceView: View {
     private func resultCard(_ result: MediaResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Done", systemImage: "checkmark.circle.fill")
-                .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold))
-                .foregroundStyle(.green)
+                .typeset(compact ? 10.5 : 11.5, .semibold, .green)
             if let outputURL = result.outputURL {
                 Text(result.imageBatchItems.count > 1 ? batchSummary(result) : String(format: L10n.s.mediaResultSavedFormat, outputURL.lastPathComponent))
                     .font(.system(size: compact ? 10 : 11))
@@ -562,26 +550,21 @@ struct MediaWorkspaceView: View {
                 Text(String(format: L10n.s.mediaResultSizeFormat,
                             result.originalBytes.fileSize,
                             result.outputBytes.fileSize))
-                    .font(.system(size: compact ? 9.5 : 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 9.5 : 10.5, .secondary)
                 if let delta = resultSizeDelta(result) {
                     Text(delta)
-                        .font(.system(size: compact ? 9.5 : 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(compact ? 9.5 : 10.5, .secondary)
                 }
                 if MediaSupport.outputGrew(originalBytes: result.originalBytes,
                                            outputBytes: result.outputBytes) {
                     Text("The converted file came out larger than the original.")
-                        .font(.system(size: compact ? 9.5 : 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(compact ? 9.5 : 10.5, .secondary)
                 }
                 if result.failedCount > 0 {
                     Text(result.imageBatchItems.compactMap { item in
                         item.failure.map { "\(item.inputURL.lastPathComponent): \(message(for: $0))" }
                     }.prefix(3).joined(separator: "\n"))
-                        .font(.system(size: compact ? 9 : 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .typeset(compact ? 9 : 10, .secondary, lines: 3)
                 }
             }
             if let text = result.text {
@@ -591,7 +574,7 @@ struct MediaWorkspaceView: View {
                     .textSelection(.enabled)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.045)))
+                    .plate(Color.primary.opacity(0.045), corner: 7)
             }
             HStack(spacing: 8) {
                 if let outputURL = result.outputURL {
@@ -662,8 +645,7 @@ struct MediaWorkspaceView: View {
 
     private func messageCard(_ message: String, systemImage: String, color: Color) -> some View {
         Label(message, systemImage: systemImage)
-            .font(.system(size: compact ? 10.5 : 11.5, weight: .medium))
-            .foregroundStyle(color)
+            .typeset(compact ? 10.5 : 11.5, .medium, color)
             .frame(maxWidth: .infinity, alignment: .leading)
             .panelCard()
     }
@@ -693,8 +675,7 @@ struct MediaWorkspaceView: View {
             }
             if selectedImageProfile != nil, imageProfileIsModified {
                 Label("Modified", systemImage: "pencil")
-                    .font(.system(size: compact ? 9 : 10, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 9 : 10, .medium, .secondary)
             }
             HStack(spacing: 6) {
                 TextField(imageText.profileName, text: $profileName)
@@ -760,8 +741,7 @@ struct MediaWorkspaceView: View {
                         .clipped()
                 } else {
                     Image(systemName: "photo")
-                        .font(.system(size: compact ? 26 : 32))
-                        .foregroundStyle(.secondary)
+                        .typeset(compact ? 26 : 32, .secondary)
                 }
             }
             .task(id: inputRevision) {
@@ -782,10 +762,7 @@ struct MediaWorkspaceView: View {
                     .opacity(currentWatermark.opacity)
             }
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.8)
-            )
+            .outline(PanelSurface.border(for: colorScheme), corner: 7, width: 0.8)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(imageText.preview)
@@ -995,8 +972,7 @@ struct MediaWorkspaceView: View {
                          value: value,
                          suffix: " MB")
             Text("Resolution adapts to stay under the limit.")
-                .font(.system(size: compact ? 9.5 : 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 10.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -1011,8 +987,7 @@ struct MediaWorkspaceView: View {
                 }
             }
             Text(compressionDescription(for: MediaCompressionLevel.nearest(to: value.wrappedValue)))
-                .font(.system(size: compact ? 9.5 : 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 10.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -1032,15 +1007,9 @@ struct MediaWorkspaceView: View {
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 28 : 32)
             .foregroundStyle(selected ? Color.accentColor : Color.primary.opacity(0.78))
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.16) : PanelSurface.controlFill(for: colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.45) : PanelSurface.border(for: colorScheme),
-                                  lineWidth: 0.8)
-            )
+            .plate(selected ? Color.accentColor.opacity(0.16) : PanelSurface.controlFill(for: colorScheme), corner: 7)
+            .outline(selected ? Color.accentColor.opacity(0.45) : PanelSurface.border(for: colorScheme),
+                     corner: 7, width: 0.8)
         }
         .buttonStyle(.plain)
     }
@@ -1088,17 +1057,10 @@ struct MediaWorkspaceView: View {
                 .font(.system(size: compact ? 13 : 14, weight: .medium, design: .monospaced))
                 .padding(.horizontal, 9)
                 .frame(width: compact ? 62 : 76, height: compact ? 28 : 30, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(PanelSurface.controlFill(for: colorScheme))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.8)
-                )
+                .plate(PanelSurface.controlFill(for: colorScheme), corner: 7)
+                .outline(PanelSurface.border(for: colorScheme), corner: 7, width: 0.8)
             Text(suffix)
-                .font(.system(size: compact ? 9.5 : 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 10.5, .secondary)
         }
     }
 

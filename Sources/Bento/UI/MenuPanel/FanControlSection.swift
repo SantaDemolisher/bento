@@ -116,8 +116,7 @@ struct FanControlCardContent: View {
 
             if let message = stateMessage {
                 Text(message)
-                    .font(.system(size: 10))
-                    .foregroundStyle(messageIsError ? Color.red : Color.secondary)
+                    .typeset(10, messageIsError ? Color.red : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -137,14 +136,12 @@ struct FanControlCardContent: View {
                                           disabled: isWorking)
                     if !curveCanRun {
                         Text("A selected temperature sensor is not available on this Mac.")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(9.5, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if curves.allSatisfy({ $0.fanIndex != nil }),
                               Set(curves.compactMap(\.fanIndex)).count < snapshot.fans.count {
                         Text("Fans without a curve follow the default SoC curve.")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(9.5, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -166,8 +163,7 @@ struct FanControlCardContent: View {
 
             if controlsCanAppear {
                 Text(strings.safetyCaption)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(Color.secondary.opacity(0.84))
+                    .typeset(9.5, Color.secondary.opacity(0.84))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -193,8 +189,7 @@ struct FanControlCardContent: View {
         if !formatted.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 Text(strings.temperature)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(9.5, .secondary)
 
                 Text(formatted.joined(separator: " · "))
                     .font(.system(size: 10.5, weight: .medium).monospacedDigit())
@@ -220,8 +215,7 @@ struct FanControlCardContent: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Fan speed")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
                 Spacer()
                 Text("\(selectedCoolingLevel)%")
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
@@ -238,8 +232,7 @@ struct FanControlCardContent: View {
         let cooling = snapshot.isCooling && !systemControlUnconfirmed
         return HStack(spacing: 8) {
             Image(systemName: cooling ? "fanblades.fill" : "fanblades")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(cooling ? AnyShapeStyle(Color.cyan) : AnyShapeStyle(Color.secondary))
+                .typeset(17, .semibold, cooling ? AnyShapeStyle(Color.cyan) : AnyShapeStyle(Color.secondary))
                 .symbolEffect(.variableColor.iterative, options: .repeating,
                               isActive: cooling)
                 .frame(width: 24)
@@ -249,8 +242,7 @@ struct FanControlCardContent: View {
                     Text(strings.title)
                         .font(.system(size: 12, weight: .semibold))
                     Text(betaLabel)
-                        .font(.system(size: 7.5, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .typeset(7.5, .bold, Color.white)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(Color.accentColor))
@@ -270,8 +262,7 @@ struct FanControlCardContent: View {
             ForEach(snapshot.fans) { fan in
                 HStack(spacing: 6) {
                     Text(String(format: strings.fanNameFormat, fan.index + 1))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                     Spacer()
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(String(format: strings.currentRPMFormat,
@@ -295,8 +286,7 @@ struct FanControlCardContent: View {
             ForEach(fallbackFanSpeeds.indices, id: \.self) { index in
                 HStack(spacing: 6) {
                     Text(String(format: strings.fanNameFormat, index + 1))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                     Spacer()
                     Text(String(format: strings.currentRPMFormat,
                                 Int(fallbackFanSpeeds[index].rounded())))
@@ -517,7 +507,6 @@ struct FanSensorList: View {
                 .padding(.top, 4)
             }
         }
-        .font(.system(size: 10.5))
-        .foregroundStyle(.secondary)
+        .typeset(10.5, .secondary)
     }
 }

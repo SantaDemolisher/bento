@@ -65,11 +65,10 @@ struct SuperKeySettings: View {
                 }
                 .frame(minWidth: 84, minHeight: 30)
                 .keyShape(fill: .primary.opacity(0.06), stroke: .primary.opacity(0.12))
-                Text(text.holdHint).font(.system(size: 10)).foregroundStyle(.tertiary)
+                Text(text.holdHint).typeset(10, .tertiary)
             }
             Image(systemName: "arrow.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .typeset(11, .semibold, .tertiary)
                 .padding(.bottom, 14)
             HStack(spacing: 5) {
                 modifierKey(.shift, "⇧", "Shift")

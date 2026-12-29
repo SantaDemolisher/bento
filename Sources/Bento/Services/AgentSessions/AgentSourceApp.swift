@@ -11,34 +11,24 @@ enum AgentSourceApp: String, CaseIterable, Hashable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Product names, untranslated.
-    var displayName: String {
+    /// One row for each case.
+    private var row: (displayName: String, bundleIdentifiers: [String], ownProvider: AgentProvider?) {
         switch self {
-        case .claude: return "Claude"
-        case .codex: return "Codex"
-        case .t3Code: return "T3 Code"
-        case .antigravity: return "Antigravity"
+        case .claude: ("Claude", [AgentSessionHost.claudeID], .claude)
+        case .codex: ("Codex", ["com.openai.codex"], .codex)
+        case .t3Code: ("T3 Code", [AgentSessionHost.t3ID], nil)
+        case .antigravity: ("Antigravity", ["com.google.antigravity"], nil)
         }
     }
+
+    /// Product names, untranslated.
+    var displayName: String { row.displayName }
 
     /// The app's bundle identifiers, the release first.
-    var bundleIdentifiers: [String] {
-        switch self {
-        case .claude: return [AgentSessionHost.claudeID]
-        case .codex: return ["com.openai.codex"]
-        case .t3Code: return [AgentSessionHost.t3ID]
-        case .antigravity: return ["com.google.antigravity"]
-        }
-    }
+    var bundleIdentifiers: [String] { row.bundleIdentifiers }
 
     /// The agent the app is made by, whose mark it would repeat.
-    var ownProvider: AgentProvider? {
-        switch self {
-        case .claude: return .claude
-        case .codex: return .codex
-        case .t3Code, .antigravity: return nil
-        }
-    }
+    var ownProvider: AgentProvider? { row.ownProvider }
 
     init?(bundleID: String?) {
         guard let bundleID, !bundleID.isEmpty else { return nil }

@@ -23,27 +23,17 @@ struct WindowEdgeSnapZonePicker: View {
             }
             .padding(compact ? 5 : 7)
             .frame(width: compact ? 258 : 340)
-            .background(
-                RoundedRectangle(cornerRadius: compact ? 9 : 12, style: .continuous)
-                    .fill(Color.primary.opacity(0.025))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: compact ? 9 : 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14))
-            )
+            .plate(Color.primary.opacity(0.025), corner: compact ? 9 : 12)
+            .outline(Color.primary.opacity(0.14), corner: compact ? 9 : 12)
 
             Button {
                 disabledZonesStorage = ""
                 zoneActionsStorage = ""
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 10 : 11, .semibold, .secondary)
                     .frame(width: compact ? 20 : 24, height: compact ? 20 : 24)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(0.045))
-                    )
+                    .plate(Color.primary.opacity(0.045), corner: 6)
             }
             .buttonStyle(.plain)
             .disabled(isStandard)
@@ -93,8 +83,7 @@ struct WindowEdgeSnapZonePicker: View {
                     .fill(Color.primary.opacity(0.018))
                     .overlay {
                         Image(systemName: "cursorarrow.motionlines")
-                            .font(.system(size: compact ? 11 : 14, weight: .medium))
-                            .foregroundStyle(.quaternary)
+                            .typeset(compact ? 11 : 14, .medium, .quaternary)
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
@@ -130,8 +119,7 @@ struct WindowEdgeSnapZonePicker: View {
         .overlay(alignment: .topTrailing) {
             if !isOn {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: compact ? 7 : 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 7 : 9, .semibold, .secondary)
                     .padding(compact ? 3 : 4)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -380,10 +368,7 @@ struct WindowGestureModifierPicker: View {
                         .font(.system(size: compact ? 12 : 14, weight: .semibold, design: .rounded))
                         .frame(width: compact ? 25 : 30, height: compact ? 22 : 25)
                         .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045))
-                        )
+                        .plate(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045), corner: 6)
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .stroke(selected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.1),
@@ -461,8 +446,7 @@ struct WindowGestureHints: View {
             Image(systemName: isMove
                     ? "arrow.up.and.down.and.arrow.left.and.right"
                     : "arrow.up.left.and.arrow.down.right")
-                .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(compact ? 10 : 11, .semibold, Color.accentColor)
                 .frame(width: compact ? 15 : 17, height: compact ? 15 : 17)
                 .accessibilityHidden(true)
             Text(text)
@@ -473,10 +457,7 @@ struct WindowGestureHints: View {
         .padding(.horizontal, compact ? 6 : 8)
         .padding(.vertical, compact ? 4 : 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-        )
+        .plate(Color.primary.opacity(0.045), corner: 7)
         .accessibilityElement(children: .combine)
     }
 }

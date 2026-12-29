@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import AppKit
 import ApplicationServices
 
 /// Reports an app when one of its listed windows changes its title.

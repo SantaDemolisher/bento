@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 import Combine
 
 /// Guards only Command-Q and Command-W. The tap deliberately passes every

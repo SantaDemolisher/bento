@@ -93,8 +93,7 @@ struct ClipboardQuickPanelView: View {
                 history.hideHistoryWindow()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .semibold, .secondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -229,8 +228,7 @@ struct ClipboardQuickPanelView: View {
             }
             if let title {
                 Text(title.uppercased())
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(9.5, .semibold, .secondary)
                     .tracking(0.6)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -272,11 +270,9 @@ struct ClipboardQuickPanelView: View {
     private func emptyState(_ message: String) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "doc.on.clipboard")
-                .font(.system(size: 27, weight: .light))
-                .foregroundStyle(.tertiary)
+                .typeset(27, .light, .tertiary)
             Text(message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(12, .medium, .secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -311,8 +307,7 @@ struct ClipboardQuickPanelView: View {
                 Image(systemName: "doc.on.clipboard")
                 Text("\(history.entries.count)")
             }
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(.secondary)
+            .typeset(10.5, .medium, .secondary)
         }
         .controlSize(.small)
         .padding(.horizontal, 12)
@@ -458,18 +453,9 @@ private struct QuickEntryView: View, Equatable {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(minHeight: 48)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(rowBackground(isSelected: isSelected,
-                                    isBatchSelected: isBatchSelected,
-                                    isHovered: isHovered))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(isBatchSelected ? Color.accentColor.opacity(0.38)
-                              : isSelected ? Color.accentColor.opacity(0.24) : Color.clear,
-                              lineWidth: 1)
-        )
+        .plate(rowBackground(isSelected: isSelected, isBatchSelected: isBatchSelected, isHovered: isHovered), corner: 7)
+        .outline(isBatchSelected ? Color.accentColor.opacity(0.38) : isSelected ? Color.accentColor.opacity(0.24) : Color.clear,
+                 corner: 7)
     }
 
     private var card: some View {
@@ -492,11 +478,8 @@ private struct QuickEntryView: View, Equatable {
                                         isBatchSelected: isBatchSelected,
                                         isHovered: isHovered)))
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(isBatchSelected || isSelected ? Color.accentColor : Color.primary.opacity(0.1),
-                              lineWidth: isBatchSelected || isSelected ? 2.5 : 0.5)
-        )
+        .outline(isBatchSelected || isSelected ? Color.accentColor : Color.primary.opacity(0.1),
+                 corner: 12, width: isBatchSelected || isSelected ? 2.5 : 0.5)
     }
 
     private var selectionButton: some View {
@@ -561,8 +544,7 @@ private struct QuickEntryView: View, Equatable {
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.system(size: 9.5))
-        .foregroundStyle(.tertiary)
+        .typeset(9.5, .tertiary)
         .padding(.horizontal, 10)
         .frame(height: 26)
     }
@@ -602,8 +584,7 @@ private struct QuickEntryView: View, Equatable {
                 }
                 SearchHighlightText.text("\(text.imageEntryLabel) · \(entry.imageDimensionsLabel)",
                                          tokens: tokens, fontSize: 11.5)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .help("\(text.imageEntryLabel) · \(entry.imageDimensionsLabel)")
@@ -623,8 +604,7 @@ private struct QuickEntryView: View, Equatable {
                             .truncationMode(.middle)
                         if let dim = ClipboardImageStore.imageDimensionsLabel(atPath: path) {
                             Text("\(text.imageEntryLabel) · \(dim)")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
+                                .typeset(11.5, .secondary)
                         }
                     }
                 }
@@ -641,8 +621,7 @@ private struct QuickEntryView: View, Equatable {
                         .truncationMode(.middle)
                     if entry.filePaths.count > 1 {
                         SearchHighlightText.text(entry.preview, tokens: tokens, fontSize: 10)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
+                            .typeset(10, .tertiary)
                             .lineLimit(isRow ? 1 : 5)
                             .truncationMode(.tail)
                     }
@@ -694,8 +673,7 @@ private struct QuickEntryView: View, Equatable {
             // A card shows these in its footer.
             VStack(alignment: .trailing, spacing: 3) {
                 Text(entry.copiedAt, style: .time)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .tertiary)
                 if let shortcutIndex {
                     Text("⌘\(shortcutIndex + 1)")
                         .font(.system(size: 9.5, weight: .semibold, design: .rounded))
@@ -705,8 +683,7 @@ private struct QuickEntryView: View, Equatable {
         } else if entry.isPinned, sourceApp != nil || showsFileIcon {
             // The app's or the file's icon took the pin's place on the left.
             Image(systemName: "pin.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(10, .semibold, Color.accentColor)
         }
     }
 
@@ -781,8 +758,7 @@ private struct QuickEntryView: View, Equatable {
                   let path = entry.filePaths.first,
                   ClipboardImageStore.isImageFile(atPath: path) {
             Image(systemName: entry.isPinned ? "pin.fill" : "photo")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(entry.isPinned ? Color.accentColor : Color.secondary)
+                .typeset(11, .semibold, entry.isPinned ? Color.accentColor : Color.secondary)
                 .frame(width: 25, height: 25)
         } else if let icon = fileIcon(for: entry) {
             Image(nsImage: icon)
@@ -791,8 +767,7 @@ private struct QuickEntryView: View, Equatable {
                 .frame(width: 25, height: 25)
         } else {
             Image(systemName: entry.isPinned ? "pin.fill" : kindSymbol(entry.kind))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(entry.isPinned ? Color.accentColor : Color.secondary)
+                .typeset(11, .semibold, entry.isPinned ? Color.accentColor : Color.secondary)
                 .frame(width: 25, height: 25)
         }
     }

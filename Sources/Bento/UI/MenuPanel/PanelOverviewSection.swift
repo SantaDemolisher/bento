@@ -99,14 +99,10 @@ struct PanelOverviewRows: View {
         return HStack(spacing: 9) {
             icon(row)
             Text(row.label)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .typeset(11, .semibold, .secondary, lines: 1)
                 .frame(width: 66, alignment: .leading)
             Text(row.value)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(row.secondary ? Color.secondary : Color.primary)
-                .lineLimit(1)
+                .typeset(12, .medium, row.secondary ? Color.secondary : Color.primary, lines: 1)
                 .truncationMode(.tail)
                 // Bento: pin — readings roll to their new value.
                 .contentTransition(.numericText())
@@ -115,8 +111,7 @@ struct PanelOverviewRows: View {
             accessory(row.accessory)
             if opens {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9, .semibold, .tertiary)
             }
         }
         .frame(minHeight: 24)
@@ -202,9 +197,8 @@ struct PanelOverviewRows: View {
         HStack(spacing: 3) {
             WeatherGlyph(code: code, isDay: isDay, size: 11)
             Text(temperature)
-                .font(.system(size: 11, weight: .semibold))
+                .typeset(11, .semibold, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
         .fixedSize()
     }

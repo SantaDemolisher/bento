@@ -27,8 +27,7 @@ struct FocusSettings: View {
             VStack(alignment: .leading, spacing: 17) {
                 HStack(spacing: 12) {
                     Image(systemName: "scope")
-                        .font(.system(size: 23, weight: .medium))
-                        .foregroundStyle(.indigo)
+                        .typeset(23, .medium, .indigo)
                         .frame(width: 46, height: 46)
                         .background(.indigo.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityHidden(true)

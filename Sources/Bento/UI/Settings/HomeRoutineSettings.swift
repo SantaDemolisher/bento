@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct HomeRoutineSettings: View {
     @ObservedObject private var service = HomeRoutineService.shared
@@ -308,15 +307,9 @@ struct HuePairingFlow: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
         .padding(.horizontal, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.04)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(tint.opacity(0.28), lineWidth: 0.8)
-        )
+        .plate(LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
+               corner: 14)
+        .outline(tint.opacity(0.28), corner: 14, width: 0.8)
         .onAppear(perform: start)
         .onDisappear { attempt?.cancel() }
         .animation(.easeOut(duration: 0.25), value: phase)
@@ -385,8 +378,7 @@ struct HuePairingFlow: View {
                 .overlay(Circle().strokeBorder(tint, lineWidth: 2))
                 .frame(width: 26, height: 26)
             Image(systemName: "hand.point.down.fill")
-                .font(.system(size: 15))
-                .foregroundStyle(tint)
+                .typeset(15, tint)
                 .offset(y: -26)
         }
         .onAppear {

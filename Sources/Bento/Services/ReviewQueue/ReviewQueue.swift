@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Foundation
 
 /// Ready to Check: every checkout agents left uncommitted or unpushed work
 /// in. Git runs only when the list is opened, for the checkouts it shows, and

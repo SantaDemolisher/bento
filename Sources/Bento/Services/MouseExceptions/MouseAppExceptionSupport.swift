@@ -17,33 +17,23 @@ enum MouseExceptionScope: String, CaseIterable {
     case middleClick
     case superKey
 
-    var defaultsKey: String {
+    /// One row for each case.
+    private var row: (defaultsKey: String, feature: AppFeature) {
         switch self {
-        case .smoothScroll: return DefaultsKey.smoothScrollExceptions
-        case .linearScroll: return DefaultsKey.linearScrollExceptions
-        case .scrollSpeed: return DefaultsKey.scrollSpeedExceptions
-        case .scrollDirection: return DefaultsKey.scrollInverterExceptions
-        case .focusFollowsMouse: return DefaultsKey.focusFollowsMouseExceptions
-        case .navigation: return DefaultsKey.mouseNavigationExceptions
-        case .buttonShortcuts: return DefaultsKey.mouseButtonExceptions
-        case .middleClick: return DefaultsKey.middleClickExceptions
-        case .superKey: return DefaultsKey.superKeyExceptions
+        case .smoothScroll: (DefaultsKey.smoothScrollExceptions, .smoothScroll)
+        case .linearScroll: (DefaultsKey.linearScrollExceptions, .linearScroll)
+        case .scrollSpeed: (DefaultsKey.scrollSpeedExceptions, .scrollSpeed)
+        case .scrollDirection: (DefaultsKey.scrollInverterExceptions, .scrollInverter)
+        case .focusFollowsMouse: (DefaultsKey.focusFollowsMouseExceptions, .focusFollowsMouse)
+        case .navigation: (DefaultsKey.mouseNavigationExceptions, .mouseNavigation)
+        case .buttonShortcuts: (DefaultsKey.mouseButtonExceptions, .mouseButtonShortcuts)
+        case .middleClick: (DefaultsKey.middleClickExceptions, .middleClick)
+        case .superKey: (DefaultsKey.superKeyExceptions, .superKey)
         }
     }
 
-    var feature: AppFeature {
-        switch self {
-        case .smoothScroll: return .smoothScroll
-        case .linearScroll: return .linearScroll
-        case .scrollSpeed: return .scrollSpeed
-        case .scrollDirection: return .scrollInverter
-        case .focusFollowsMouse: return .focusFollowsMouse
-        case .navigation: return .mouseNavigation
-        case .buttonShortcuts: return .mouseButtonShortcuts
-        case .middleClick: return .middleClick
-        case .superKey: return .superKey
-        }
-    }
+    var defaultsKey: String { row.defaultsKey }
+    var feature: AppFeature { row.feature }
 }
 
 /// Which window answers for the app being used, and how long an answer is reused.

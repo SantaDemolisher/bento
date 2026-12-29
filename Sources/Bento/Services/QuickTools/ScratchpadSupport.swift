@@ -488,30 +488,32 @@ enum ScratchpadMark: String, CaseIterable {
     case heading, bullet, numbered, task, quote
     case code, link
 
-    /// Inline marks go around the selected words.
-    var style: ScratchpadInlineText.Style? {
+    /// One row for each case.
+    private var row: (style: ScratchpadInlineText.Style?, lineCycle: [String], symbol: String) {
         switch self {
-        case .bold: return .bold
-        case .italic: return .italic
-        case .underline: return .underline
-        case .strikethrough: return .strikethrough
-        case .code: return .code
-        case .heading, .bullet, .numbered, .task, .quote, .link: return nil
+        case .bold: (.bold, [], "bold")
+        case .italic: (.italic, [], "italic")
+        case .underline: (.underline, [], "underline")
+        case .strikethrough: (.strikethrough, [], "strikethrough")
+        // Never reached while `glyph` answers for headings, and kept honest in
+        // case it stops: every symbol for this reads as font size, which is a
+        // different thing, and not one plain Markdown can say.
+        case .heading: (nil, ["# ", "## ", "### "], "textformat.size")
+        case .bullet: (nil, ["- "], "list.bullet")
+        case .numbered: (nil, ["1. "], "list.number")
+        case .task: (nil, ["- [ ] "], "checklist")
+        case .quote: (nil, ["> "], "text.quote")
+        case .code: (.code, [], "chevron.left.slash.chevron.right")
+        case .link: (nil, [], "link")
         }
     }
 
+    /// Inline marks go around the selected words.
+    var style: ScratchpadInlineText.Style? { row.style }
+
     /// Line marks prefix every line the selection touches, and clicking steps
     /// along this list before coming back off.
-    var lineCycle: [String] {
-        switch self {
-        case .heading: return ["# ", "## ", "### "]
-        case .bullet: return ["- "]
-        case .numbered: return ["1. "]
-        case .task: return ["- [ ] "]
-        case .quote: return ["> "]
-        case .bold, .italic, .underline, .strikethrough, .code, .link: return []
-        }
-    }
+    var lineCycle: [String] { row.lineCycle }
 
     /// The keys Notes and Mail use for the same thing, always with Command.
     private static let shortcuts: [(mark: ScratchpadMark, key: String, shift: Bool)] = [
@@ -537,24 +539,7 @@ enum ScratchpadMark: String, CaseIterable {
     /// A letter drawn in place of the symbol, where one says the thing better.
     var glyph: String? { self == .heading ? "H" : nil }
 
-    var symbol: String {
-        switch self {
-        case .bold: return "bold"
-        case .italic: return "italic"
-        case .underline: return "underline"
-        case .strikethrough: return "strikethrough"
-        // Never reached while `glyph` answers for headings, and kept honest in
-        // case it stops: every symbol for this reads as font size, which is a
-        // different thing, and not one plain Markdown can say.
-        case .heading: return "textformat.size"
-        case .bullet: return "list.bullet"
-        case .numbered: return "list.number"
-        case .task: return "checklist"
-        case .quote: return "text.quote"
-        case .code: return "chevron.left.slash.chevron.right"
-        case .link: return "link"
-        }
-    }
+    var symbol: String { row.symbol }
 }
 
 /// One replacement, ready for the text view: what to swap out, what to put

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 
 /// The text another app has selected, read through Accessibility.
 ///

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 
 /// Geometry only: never reads menu titles, opens menus or requests permission.
 enum NotchMenuBarSpace {

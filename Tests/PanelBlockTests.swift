@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import Foundation
 import SwiftUI
 
 /// The parts of the metric cards: what Settings says about them, which ones a card shows, and when the

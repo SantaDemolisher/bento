@@ -333,8 +333,7 @@ private struct QuitAppsView: View {
             header
             if model.rows.isEmpty {
                 Text("No other apps are open.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(12.5, .secondary)
                     .frame(maxWidth: .infinity, minHeight: 56)
             } else {
                 list
@@ -461,8 +460,7 @@ private struct QuitAppsRowView: View {
                 // and Return quits that same row.
                 Button(action: quit) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(hoveringQuit ? .primary : .secondary)
+                        .typeset(15, hoveringQuit ? .primary : .secondary)
                 }
                 .buttonStyle(.plain)
                 .onHover { hoveringQuit = $0 }
@@ -475,10 +473,7 @@ private struct QuitAppsRowView: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isFocused ? Color.accentColor.opacity(0.14) : .clear)
-        )
+        .plate(isFocused ? Color.accentColor.opacity(0.14) : .clear, corner: 10)
         .onHover { if $0 { focus() } }
         .onTapGesture(perform: focus)
         .accessibilityElement(children: .contain)
@@ -487,8 +482,7 @@ private struct QuitAppsRowView: View {
 
     private func badge(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.secondary)
+            .typeset(10, .medium, .secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Color.primary.opacity(0.08), in: Capsule())

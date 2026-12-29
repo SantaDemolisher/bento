@@ -2,9 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Combine
-import CoreGraphics
 
 /// Makes the green traffic-light button maximize in the current Space instead
 /// of entering macOS fullscreen.

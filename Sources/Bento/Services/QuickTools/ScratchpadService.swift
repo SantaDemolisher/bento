@@ -4,7 +4,6 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// A floating pad for short-lived text: meeting notes, numbers, fragments on
 /// their way somewhere else.

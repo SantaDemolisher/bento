@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct AppPickerView: View {
     @State private var apps: [InstalledApps.InstalledApp] = []
@@ -95,23 +94,19 @@ struct AppPickerView: View {
                 ProgressView()
                     .controlSize(compact ? .small : .regular)
                 Text(L10n.s.uninstallerScanning)
-                    .font(.system(size: compact ? 11 : 13))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 11 : 13, .secondary)
             }
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 150 : 360)
         } else if apps.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "app.dashed")
-                    .font(.system(size: compact ? 24 : 34, weight: .light))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 24 : 34, .light, .secondary)
                 Text("No apps found")
-                    .font(.system(size: compact ? 11 : 13))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 11 : 13, .secondary)
                 if let emptyNote {
                     Text(emptyNote)
-                        .font(.system(size: compact ? 10 : 11))
-                        .foregroundStyle(.tertiary)
+                        .typeset(compact ? 10 : 11, .tertiary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, compact ? 6 : 24)
@@ -169,9 +164,7 @@ private struct AppPickerRow: View {
                     .font(.system(size: compact ? 11 : 13, weight: .medium))
                     .lineLimit(1)
                 Text(location ?? app.bundleID ?? app.url.path)
-                    .font(.system(size: compact ? 9 : 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(compact ? 9 : 11, .secondary, lines: 1)
                     .truncationMode(location == nil ? .middle : .head)
             }
             Spacer(minLength: 0)

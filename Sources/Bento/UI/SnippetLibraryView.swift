@@ -76,8 +76,7 @@ struct SnippetLibraryView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "text.badge.plus")
-                .font(.system(size: 28))
-                .foregroundStyle(.secondary)
+                .typeset(28, .secondary)
             Text("Nothing to show yet. Add snippets, or turn on “Show in the quick menu” for the ones you use most.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -145,10 +144,7 @@ struct SnippetLibraryView: View {
                                 .font(.caption.monospaced())
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(Color.primary.opacity(selected ? 0.12 : 0.07))
-                                )
+                                .plate(Color.primary.opacity(selected ? 0.12 : 0.07), corner: 4)
                         }
                     }
                     Text(preview(of: snippet))
@@ -166,10 +162,7 @@ struct SnippetLibraryView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.18) : .clear)
-            )
+            .plate(selected ? Color.accentColor.opacity(0.18) : .clear, corner: 8)
         }
         .buttonStyle(.plain)
         .onHover { inside in

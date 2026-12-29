@@ -161,9 +161,7 @@ struct NotchMusicStrip: View {
                 .truncationMode(.tail)
             if showsArtist, let artist {
                 Text(artist)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.62))
-                    .lineLimit(1)
+                    .typeset(9, .medium, .white.opacity(0.62), lines: 1)
                     .truncationMode(.tail)
             }
         }
@@ -185,8 +183,7 @@ struct NotchMusicStripButton: View {
         let symbol = playing ? "pause.fill" : "play.fill"
         let size = min(13, max(8, height - 3))
         Image(systemName: symbol)
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(tint)
+            .typeset(size, .semibold, tint)
             .contentTransition(.symbolEffect(.replace))
             .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: playing)
             // The ink, not the frame, sits on the bars' middle.

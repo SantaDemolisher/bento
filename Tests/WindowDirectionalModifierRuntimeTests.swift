@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 /// The production observer, startup, update, finish and cancellation bodies are
 /// extracted on every test build.

@@ -99,8 +99,7 @@ struct NotchCalendarStrip: View {
                 HStack(spacing: NotchCalendarSupport.stripClockSpacing) {
                     Self.clock(remaining, ongoing: countdown.ongoing)
                     Text(NotchCalendarSupport.timeText(countdown, locale: Locale.interface()))
-                        .font(.system(size: 11, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.55))
+                        .typeset(11, .medium, .white.opacity(0.55)).monospacedDigit()
                         .fixedSize()
                 }
                 Self.clock(remaining, ongoing: countdown.ongoing)

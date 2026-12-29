@@ -359,31 +359,23 @@ enum RecorderSupport {
     enum Quality: String, CaseIterable {
         case small, balanced, high
 
-        var outputScale: CGFloat {
+        /// One row for each case.
+        private var row: (outputScale: CGFloat, bitsPerPixel: Double, keyframeSeconds: Double) {
             switch self {
-            case .small: return 0.5
-            case .balanced: return 1
-            case .high: return 1
+            case .small: (0.5, 0.05, 10)
+            case .balanced: (1, 0.06, 10)
+            case .high: (1, 0.09, 2)
             }
         }
 
+        var outputScale: CGFloat { row.outputScale }
+
         /// Video bits per pixel per frame, applied after spatial scaling.
-        var bitsPerPixel: Double {
-            switch self {
-            case .small: return 0.05
-            case .balanced: return 0.06
-            case .high: return 0.09
-            }
-        }
+        var bitsPerPixel: Double { row.bitsPerPixel }
 
         /// A long group of pictures pays off on a screen that mostly sits
         /// still; the high preset keeps it short so scrubbing stays snappy.
-        var keyframeSeconds: Double {
-            switch self {
-            case .small, .balanced: return 10
-            case .high: return 2
-            }
-        }
+        var keyframeSeconds: Double { row.keyframeSeconds }
     }
 
     static func sanitizedQuality(_ raw: String?) -> Quality {

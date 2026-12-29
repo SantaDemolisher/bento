@@ -17,14 +17,12 @@ struct ReviewQueueCard: View {
                     HStack(spacing: 6) {
                         if content.total > 0 {
                             Text("\(content.total)")
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .typeset(9.5, .semibold, .white.opacity(0.5))
                                 .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.5))
                         }
                         Button { ReviewQueue.shared.open(asked: true) } label: {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.5))
+                                .typeset(9.5, .semibold, .white.opacity(0.5))
                                 .opacity(checking ? 0 : 1)
                                 .overlay { if checking { ProgressView().controlSize(.mini).scaleEffect(0.7) } }
                                 .frame(width: 16, height: 16)
@@ -75,8 +73,7 @@ struct ReviewQueueCard: View {
         }
         return Button(action: action) {
             Text(title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
+                .typeset(10, .medium, .white.opacity(0.6))
                 // In line with the rows' text, past their marks.
                 .padding(.leading, 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,21 +97,18 @@ struct ReviewQueueRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(row.project)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.95))
+                        .typeset(11, .semibold, .white.opacity(0.95))
                         .truncationMode(.middle)
                     if let branch = row.branch {
                         HStack(spacing: 2.5) {
                             Image(systemName: row.linked ? "square.stack.3d.up" : "arrow.triangle.branch").imageScale(.small)
                             Text(branch).truncationMode(.middle)
                         }
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .typeset(9.5, .white.opacity(0.45))
                     }
                 }
                 Text(text.summary(row))
-                    .font(.system(size: 10))
-                    .foregroundStyle(row.problem == nil ? Color.white.opacity(0.55) : Color.orange.opacity(0.9))
+                    .typeset(10, row.problem == nil ? Color.white.opacity(0.55) : Color.orange.opacity(0.9))
             }
             .lineLimit(1)
             Spacer(minLength: 4)
@@ -139,14 +133,12 @@ struct ReviewQueueRow: View {
             HStack(spacing: 4) {
                 NotchAgentPulse(tint: row.provider.tint, size: 5)
                 Text(text.working)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(row.provider.tint)
+                    .typeset(9.5, .medium, row.provider.tint)
             }
             .fixedSize()
         } else {
             Text(row.changed.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated).locale(locale)))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.white.opacity(0.4))
+                .typeset(9.5, .white.opacity(0.4))
                 .fixedSize()
         }
     }
@@ -161,8 +153,7 @@ struct ReviewQueueRow: View {
     private func button(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
+                .typeset(9.5, .semibold, .white.opacity(0.8))
                 .frame(width: 22, height: 22)
                 .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .contentShape(Rectangle())

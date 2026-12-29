@@ -96,8 +96,7 @@ struct HomebrewBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(tint)
+            .typeset(size, .semibold, tint)
             .padding(.horizontal, padding.width)
             .padding(.vertical, padding.height)
             .background(Capsule().fill(tint.opacity(0.12)))

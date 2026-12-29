@@ -3,7 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import CoreGraphics
 
 /// Runs the production expansion routine against recorded key events, a stand-in paste and a
 /// stand-in reading of the focused field.

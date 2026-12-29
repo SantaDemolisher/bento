@@ -38,24 +38,18 @@ private struct ShelfPill: View {
             leadingGlyph
             if shelf.itemCount > 0 {
                 Text("\(shelf.itemCount)")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .typeset(12.5, .semibold, .primary)
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
             }
             Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.secondary)
+                .typeset(9, .bold, .secondary)
                 .opacity(hovered || targeted ? 1 : 0.55)
         }
         .padding(.horizontal, shelf.itemCount > 0 ? 12 : 11)
         .padding(.vertical, 8)
         .background(HUDBackdrop(cornerRadius: 13))
         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(targeted ? Color.accentColor : Color.white.opacity(0.12),
-                              lineWidth: targeted ? 2 : 1)
-        )
+        .outline(targeted ? Color.accentColor : Color.white.opacity(0.12), corner: 13, width: targeted ? 2 : 1)
         .scaleEffect(targeted ? 1.06 : 1)
         .shadow(color: targeted ? Color.accentColor.opacity(0.32) : Color.black.opacity(0.16),
                 radius: targeted ? 12 : 7, x: 0, y: 3)
@@ -75,8 +69,7 @@ private struct ShelfPill: View {
     private var leadingGlyph: some View {
         if shelf.dockedJustCaught {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.green)
+                .typeset(14, .semibold, .green)
                 .transition(.scale.combined(with: .opacity))
         } else {
             BrandMark(width: 15, tint: colorScheme == .light ? Color(white: 0.16) : .white)
@@ -98,8 +91,7 @@ private struct ShelfTopCenterBadge: View {
         HStack(spacing: 8) {
             if shelf.dockedJustCaught {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.green)
+                    .typeset(16, .semibold, .green)
             } else {
                 BrandMark(width: 18, tint: foreground)
             }
@@ -124,11 +116,8 @@ private struct ShelfTopCenterBadge: View {
         .padding(.vertical, 8)
         .background(colorScheme == .dark ? Color(white: 0.10) : Color(white: 0.96),
                     in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(targeted ? Color.accentColor : foreground.opacity(hovered ? 0.3 : 0.15),
-                              lineWidth: targeted ? 2 : 1)
-        )
+        .outline(targeted ? Color.accentColor : foreground.opacity(hovered ? 0.3 : 0.15),
+                 corner: 13, width: targeted ? 2 : 1)
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.25 : 0.12), radius: 5, x: 0, y: 2)
         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onHover { hovered = $0 }

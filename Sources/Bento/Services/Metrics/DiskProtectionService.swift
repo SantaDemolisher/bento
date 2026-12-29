@@ -4,7 +4,6 @@
 import AppKit
 import Combine
 import DiskArbitration
-import Foundation
 
 enum DiskEjectState: Equatable {
     case ejecting

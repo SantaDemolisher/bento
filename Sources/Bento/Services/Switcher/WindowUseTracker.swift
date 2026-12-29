@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 
 /// Remembers which windows and applications the user actually used, most
 /// recent first.

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// The pointer the recorder draws, and the ring a click leaves behind.
 enum RecorderCursorSprite {

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 
 /// What the person had selected in the app in front when the bar opened.
 ///

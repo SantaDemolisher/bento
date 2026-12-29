@@ -500,7 +500,7 @@ private struct NotchMascotStage: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: caption?.title)
         .frame(width: width, height: Self.height, alignment: .top)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.07)))
+        .outline(.primary.opacity(0.07), corner: 12)
     }
 
     /// Menus on the left and status icons on the right, as far as they fit

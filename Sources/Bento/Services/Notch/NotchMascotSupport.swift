@@ -164,25 +164,28 @@ enum NotchMascotMoment: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Nil for a visit, which is a stroll rather than a reaction.
-    var reaction: NotchMascotReaction? {
+    /// One row for each case.
+    private var row: (reaction: NotchMascotReaction?, symbol: String) {
         switch self {
-        case .visit: return nil
-        case .timerStarted: return .ready
-        case .timeIsUp: return .surprised
-        case .music: return .groove
-        case .agents: return .ready
-        case .eventStarts: return .bounce
-        case .downloadFinished: return .celebrate
-        case .downloadFailed: return .confused
-        case .screenshot: return .flash
-        case .micMuted: return .hush
-        case .keepAwake: return .perk
-        case .charging: return .love
-        case .lowBattery: return .yawn
-        case .unlocked: return .wakeUp
+        case .visit: (nil, "figure.walk")
+        case .timerStarted: (.ready, "timer")
+        case .timeIsUp: (.surprised, "alarm")
+        case .music: (.groove, "music.note")
+        case .agents: (.ready, "sparkles")
+        case .eventStarts: (.bounce, "calendar")
+        case .downloadFinished: (.celebrate, "arrow.down.circle")
+        case .downloadFailed: (.confused, "exclamationmark.triangle")
+        case .screenshot: (.flash, "camera.viewfinder")
+        case .micMuted: (.hush, "mic.slash")
+        case .keepAwake: (.perk, "cup.and.saucer")
+        case .charging: (.love, "bolt")
+        case .lowBattery: (.yawn, "battery.25percent")
+        case .unlocked: (.wakeUp, "lock.open")
         }
     }
+
+    /// Nil for a visit, which is a stroll rather than a reaction.
+    var reaction: NotchMascotReaction? { row.reaction }
 
     /// What it plays once the first reaction is over, for a moment told in
     /// two beats: an AI agent getting to work, then done.
@@ -190,24 +193,7 @@ enum NotchMascotMoment: String, CaseIterable, Identifiable {
         self == .agents ? .celebrate : nil
     }
 
-    var symbol: String {
-        switch self {
-        case .visit: return "figure.walk"
-        case .timerStarted: return "timer"
-        case .timeIsUp: return "alarm"
-        case .music: return "music.note"
-        case .agents: return "sparkles"
-        case .eventStarts: return "calendar"
-        case .downloadFinished: return "arrow.down.circle"
-        case .downloadFailed: return "exclamationmark.triangle"
-        case .screenshot: return "camera.viewfinder"
-        case .micMuted: return "mic.slash"
-        case .keepAwake: return "cup.and.saucer"
-        case .charging: return "bolt"
-        case .lowBattery: return "battery.25percent"
-        case .unlocked: return "lock.open"
-        }
-    }
+    var symbol: String { row.symbol }
 }
 
 /// One reaction, as the island publishes it for the companion to play.

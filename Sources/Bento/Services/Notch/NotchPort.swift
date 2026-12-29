@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import ApplicationServices
 import SwiftUI
 
 /// Everything the island asks of macOS that a test has to answer for it.

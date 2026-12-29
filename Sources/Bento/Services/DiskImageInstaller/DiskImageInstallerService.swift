@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
-import Foundation
 import SwiftUI
 
 final class DiskImageInstallerService {
@@ -512,10 +510,7 @@ private struct DiskImageInstallProgressView: View {
         .padding(14)
         .background(HUDBackdrop(cornerRadius: 16))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .outline(Color.white.opacity(0.12), corner: 16)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(message)
     }

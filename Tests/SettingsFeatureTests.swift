@@ -2,14 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Carbon.HIToolbox
-import Combine
-import CoreAudio
-import CoreGraphics
-import Darwin
-import Foundation
-import ImageIO
-import VMStatisticsCompat
 
 enum SettingsFeatureTests {
     enum CommandDispatchHost {

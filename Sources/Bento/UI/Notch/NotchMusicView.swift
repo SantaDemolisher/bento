@@ -167,7 +167,7 @@ struct NotchMusicView: View {
                     }
                     // Where the song's artist goes: which app the buttons open.
                     if opens {
-                        Text(openTitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(openTitle).typeset(13, .secondary, lines: 1)
                     }
                 }
             } accessory: {
@@ -182,7 +182,7 @@ struct NotchMusicView: View {
                     }
                 } else {
                     Text(FeatureStrings.notch.musicHint)
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .typeset(12, .secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity)
@@ -272,9 +272,7 @@ struct NotchMusicView: View {
                         .help(playback.track.title ?? text.mediaNowPlaying)
                     Text(service.commandFailed ? FeatureStrings.notchMusicExtras.playbackFailed
                          : playback.track.artist ?? playback.track.album ?? text.mediaNowPlaying)
-                        .font(.system(size: 13))
-                        .foregroundStyle(service.commandFailed ? .orange : .secondary)
-                        .lineLimit(1)
+                        .typeset(13, service.commandFailed ? .orange : .secondary, lines: 1)
                 }
             } accessory: {
                 // Which player the buttons drive, by its icon, when there is a choice.
@@ -323,7 +321,7 @@ struct NotchMusicView: View {
                 if let icon {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    Image(systemName: "app").font(.system(size: 13)).foregroundStyle(.secondary)
+                    Image(systemName: "app").typeset(13, .secondary)
                 }
             }
             .frame(width: 18, height: 18)
@@ -361,8 +359,7 @@ struct NotchMusicView: View {
         .menuStyle(.borderlessButton)
         .frame(maxWidth: 110)
         .fixedSize()
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(.secondary)
+        .typeset(10, .medium, .secondary)
         .accessibilityLabel(extras.playbackSource)
         .accessibilityValue([service.sourceIsAutomatic ? extras.automaticSource : nil,
                              playback == nil ? nil : name].compactMap { $0 }.joined(separator: ", "))
@@ -388,8 +385,7 @@ private struct NotchMusicSideButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(active ? tint : .white.opacity(isEnabled ? 0.55 : 0.3))
+                .typeset(16, .semibold, active ? tint : .white.opacity(isEnabled ? 0.55 : 0.3))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: plate, height: plate)
                 .background(.white.opacity(active ? 0.12 : 0), in: Circle())
@@ -445,8 +441,7 @@ private struct NotchMusicOutputButton: View {
     var body: some View {
         NotchMenuButton(title: L10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
+                .typeset(16, .semibold, .white.opacity(0.55))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
@@ -478,8 +473,7 @@ struct NotchMusicIdleTransport: View {
     private func button(_ symbol: String, title: String, size: CGFloat) -> some View {
         Button { NotchPreferredPlayer.open() } label: {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(size, .semibold, .white)
                 .frame(width: height, height: height)
                 .contentShape(Circle())
         }
@@ -561,8 +555,7 @@ private struct NotchMusicTransport: View {
             } else { service.requestAutomationAccess() }
         } label: {
             Image(systemName: showsPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: compact ? 22 : slot == nil ? 26 : 28, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(compact ? 22 : slot == nil ? 26 : 28, .semibold, .white)
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: showsPlaying)
                 .frame(width: height, height: height)
@@ -591,8 +584,7 @@ private struct NotchMusicTransport: View {
     private func playbackButton(_ symbol: String, title: String, command: NotchMusicService.Command) -> some View {
         Button { service.send(command, context: playback.commandContext) } label: {
             Image(systemName: symbol)
-                .font(.system(size: compact ? 16 : 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(compact ? 16 : 19, .semibold, .white)
                 .frame(width: height, height: height)
                 .contentShape(Circle())
         }
@@ -645,9 +637,8 @@ struct NotchMusicTimeline: View {
                         }
                     }
                 }
-                .font(.system(size: 10, weight: .medium))
+                .typeset(10, .medium, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
             }
             .frame(height: timesBeside ? NotchLayout.musicTimelineHeight : 30)
             .onChange(of: playback.track) { clearScrub() }
@@ -773,9 +764,7 @@ struct NotchMusicControlsView: View {
                     Text(music.commandFailed ? FeatureStrings.notchMusicExtras.playbackFailed
                          : music.playback?.track.artist ?? music.playback?.track.album
                             ?? (music.awaitingPlayback ? "" : FeatureStrings.notch.musicHint))
-                        .font(.system(size: 11))
-                        .foregroundStyle(music.commandFailed ? .orange : .secondary)
-                        .lineLimit(1)
+                        .typeset(11, music.commandFailed ? .orange : .secondary, lines: 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

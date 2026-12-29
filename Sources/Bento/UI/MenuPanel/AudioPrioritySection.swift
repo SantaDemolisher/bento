@@ -29,15 +29,12 @@ struct AudioPriorityDisclosure: View {
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "list.number")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(10.5, .semibold, .secondary)
                         Text(L10n.s.audioPrioritySection)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(11.5, .semibold, .secondary)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .typeset(9, .bold, .secondary)
                             .frame(width: 12)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
@@ -49,8 +46,7 @@ struct AudioPriorityDisclosure: View {
             if expanded {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L10n.s.audioPriorityCaption)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(9.5, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     outputPrioritySubsection
                     Divider()
@@ -86,8 +82,7 @@ struct AudioPriorityDisclosure: View {
                                 help: String) -> some View {
         HStack(spacing: 7) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(11, .semibold, .secondary)
             Spacer(minLength: 4)
             Toggle(help, isOn: enabled)
                 .labelsHidden()
@@ -154,8 +149,7 @@ private struct PriorityDeviceList: View {
         VStack(alignment: .leading, spacing: 4) {
             if priorityUIDs.isEmpty {
                 Text(emptyText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
             } else {
                 VStack(spacing: 2) {
                     ForEach(Array(priorityUIDs.enumerated()), id: \.element) { index, uid in
@@ -187,16 +181,13 @@ private struct PriorityDeviceList: View {
                         .foregroundStyle(available ? .primary : .secondary)
                     if isCurrent {
                         Text("Current")
-                            .font(.system(size: 9))
-                            .foregroundStyle(Color.accentColor)
+                            .typeset(9, Color.accentColor)
                             .fixedSize()
                     }
                 }
                 if !available {
                     Text("Unavailable")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.orange)
-                        .lineLimit(1)
+                        .typeset(9, .orange, lines: 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,8 +197,7 @@ private struct PriorityDeviceList: View {
                     onRemove(uid)
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .semibold, .secondary)
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
@@ -218,18 +208,14 @@ private struct PriorityDeviceList: View {
             }
 
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .typeset(11, .semibold, .tertiary)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
         }
         .font(.system(size: 9, weight: .semibold))
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isCurrent ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.035))
-        )
+        .plate(isCurrent ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.035), corner: 7)
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .stroke(isCurrent ? Color.accentColor.opacity(0.65) : Color.clear, lineWidth: 1)
@@ -245,8 +231,7 @@ private struct PriorityDeviceList: View {
             // two copies look like a slow settle. Keep native drag/drop, but
             // preview only the affordance so there is no duplicate row.
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(11, .semibold, .secondary)
                 .frame(width: 28, height: 28)
                 .background(.regularMaterial,
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))

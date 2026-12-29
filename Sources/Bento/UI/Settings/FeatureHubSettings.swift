@@ -187,8 +187,7 @@ struct FeatureHubSettings: View {
     private var restartCard: some View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.clockwise.circle.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(Color.accentColor)
+                .typeset(24, Color.accentColor)
             Text(hub.restartNote)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
@@ -234,8 +233,7 @@ struct FeatureHubSettings: View {
             SettingsCard {
                 HStack(spacing: 12) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.green)
+                        .typeset(20, .green)
                         .accessibilityHidden(true)
                     Text(hub.footerNote)
                         .font(.callout)
@@ -410,8 +408,7 @@ struct FeatureHubSettings: View {
     private func groupHeader(_ group: FeatureGroup, installed: Int, total: Int) -> some View {
         HStack(spacing: 10) {
             Image(systemName: group.symbolName)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(12, .semibold, Color.accentColor)
                 .frame(width: 26, height: 26)
                 .background(Color.accentColor.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -612,8 +609,7 @@ private struct PresetCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: preset.symbolName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(16, .semibold, Color.accentColor)
                 .frame(width: 34, height: 34)
                 .background(Color.accentColor.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -754,8 +750,7 @@ private struct FeatureHubRow: View {
                     }
                     if feature.isBeta {
                         Text(L10n.s.betaBadge)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .typeset(8, .bold, Color.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Capsule().fill(Color.accentColor))
@@ -770,8 +765,7 @@ private struct FeatureHubRow: View {
             Spacer(minLength: 8)
             if showsChevron {
                 Image(systemName: "chevron.forward")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .semibold, .tertiary)
                     .accessibilityHidden(true)
             }
         }
@@ -971,8 +965,7 @@ private struct PermissionPortalRow: View {
             // The tile wears the status color, so a glance down the list
             // shows what is granted before any word is read.
             Image(systemName: permission.symbolName)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(statusColor)
+                .typeset(13, .semibold, statusColor)
                 .frame(width: 30, height: 30)
                 .background(statusColor.opacity(0.14),
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -1041,10 +1034,7 @@ private struct PermissionPortalRow: View {
         Caption(hub.unusedBanner)
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
+            .plate(Color.primary.opacity(0.05), corner: 7)
     }
 
     private var hasRequestFlow: Bool {

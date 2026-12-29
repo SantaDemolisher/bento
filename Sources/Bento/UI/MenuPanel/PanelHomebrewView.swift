@@ -87,13 +87,11 @@ struct PanelHomebrewView: View {
     private var missingState: some View {
         VStack(spacing: 10) {
             Image(systemName: "shippingbox")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(.secondary)
+                .typeset(30, .light, .secondary)
             Text(L10n.s.homebrewMissingTitle)
                 .font(.system(size: 13, weight: .semibold))
             Text(L10n.s.homebrewMissingBody)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
@@ -105,15 +103,12 @@ struct PanelHomebrewView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
             Text(homebrew.didOpenInstaller ? L10n.s.homebrewInstallHomebrewOpened : L10n.s.homebrewInstallHomebrewCaption)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.secondary)
+                .typeset(9.5, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let error = homebrew.errorMessage, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.orange)
-                    .lineLimit(3)
+                    .typeset(9.5, .orange, lines: 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button {
@@ -145,8 +140,7 @@ struct PanelHomebrewView: View {
                 Label(L10n.s.homebrewShellSetupTitle, systemImage: "terminal")
                     .font(.system(size: 10.5, weight: .semibold))
                 Text(homebrew.didOpenShellConfig ? L10n.s.homebrewShellSetupOpened : L10n.s.homebrewShellSetupBody)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(9.5, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 7) {
                     Button {
@@ -195,9 +189,7 @@ struct PanelHomebrewView: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             Text("Space or Return closes the macOS panel. Use the search button.")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-                .lineLimit(2)
+                .typeset(9, .tertiary, lines: 2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .panelCard()
@@ -246,15 +238,13 @@ struct PanelHomebrewView: View {
                 ProgressView()
                     .controlSize(.mini)
                 Text(L10n.s.homebrewUpdates)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
             }
         } else if homebrew.outdatedCount > 0 {
             HStack(spacing: 7) {
                 Label("\(L10n.s.homebrewUpdates) \(homebrew.outdatedCount)",
                       systemImage: "arrow.up.circle.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.orange)
+                    .typeset(10, .semibold, .orange)
                 Spacer(minLength: 0)
                 Button {
                     presentConfirmation(HomebrewPendingAction(action: .upgradeAll))
@@ -270,8 +260,7 @@ struct PanelHomebrewView: View {
             }
         } else {
             Label("\(L10n.s.homebrewUpdates) 0", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(10, .medium, .secondary)
         }
     }
 
@@ -281,8 +270,7 @@ struct PanelHomebrewView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(mode == .search ? L10n.s.homebrewSearchResults : L10n.s.homebrewInstalled)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .semibold, .tertiary)
                 if !isLoading {
                     countBadge(packages.count)
                 }
@@ -294,8 +282,7 @@ struct PanelHomebrewView: View {
             }
             if packages.isEmpty {
                 Text(isLoading ? L10n.s.homebrewLoading : emptyText)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: 64)
             } else {
@@ -340,8 +327,7 @@ struct PanelHomebrewView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: package.kind == .formula ? "terminal" : "app")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .semibold, .secondary)
                         .frame(width: 15)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(package.displayName)
@@ -349,9 +335,7 @@ struct PanelHomebrewView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Text(package.versionText ?? package.name)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(9.5, .secondary, lines: 1)
                             .truncationMode(.middle)
                     }
                     .layoutPriority(1)
@@ -374,8 +358,7 @@ struct PanelHomebrewView: View {
                 updateButton(package, update: update)
             } else if package.isInstalled {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.green)
+                    .typeset(10, .green)
             } else {
                 Button {
                     presentConfirmation(HomebrewPendingAction(action: .install, package: package))
@@ -393,10 +376,7 @@ struct PanelHomebrewView: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(selected(package) ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.035))
-        )
+        .plate(selected(package) ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.035), corner: 7)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contextMenu {
             packageContextMenu(package)
@@ -409,8 +389,7 @@ struct PanelHomebrewView: View {
             presentConfirmation(HomebrewPendingAction(action: .upgrade, package: package))
         } label: {
             Image(systemName: "arrow.up.circle.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.orange)
+                .typeset(12, .semibold, .orange)
                 .frame(width: 20, height: 18)
                 .contentShape(Rectangle())
         }
@@ -460,9 +439,7 @@ struct PanelHomebrewView: View {
         }
         if let error = homebrew.errorMessage, !error.isEmpty {
             Label(error, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 10))
-                .foregroundStyle(.orange)
-                .lineLimit(3)
+                .typeset(10, .orange, lines: 3)
                 .fixedSize(horizontal: false, vertical: true)
                 .panelCard()
         }
@@ -481,9 +458,7 @@ struct PanelHomebrewView: View {
                 }
                 if let desc = package.desc, !desc.isEmpty {
                     Text(desc)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .typeset(10.5, .secondary, lines: 2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
@@ -495,22 +470,16 @@ struct PanelHomebrewView: View {
                     Spacer(minLength: 0)
                     if let version = package.versionText {
                         Text(version)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(10, .secondary, lines: 1)
                     }
                 }
                 if let popularity = package.popularity {
                     Label(popularity.explanation, systemImage: "chart.bar.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .typeset(10.5, .secondary, lines: 1)
                 }
                 if let update = package.update {
                     Label(update.versionSummary, systemImage: "arrow.up.circle.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                        .lineLimit(1)
+                        .typeset(10.5, .orange, lines: 1)
                         .help(updateHelp(update))
                 }
                 if let homepage = package.homepage, let url = URL(string: homepage) {
@@ -528,8 +497,7 @@ struct PanelHomebrewView: View {
             .panelCard()
         } else {
             Text(L10n.s.homebrewNoSelection)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .panelCard()
         }
@@ -547,8 +515,7 @@ struct PanelHomebrewView: View {
     private func detailActions(for package: HomebrewPackage) -> some View {
         if let status = homebrew.activeStatus(for: package) {
             Label(status.action.running, systemImage: "hourglass")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(11, .semibold, .secondary)
         } else if package.isInstalled {
             if package.update != nil {
                 VStack(alignment: .trailing, spacing: 6) {

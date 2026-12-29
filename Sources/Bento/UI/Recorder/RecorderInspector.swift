@@ -50,8 +50,7 @@ struct RecorderInspector: View {
                             pointerSection
                         } else {
                             Text(strings.noPointerNote)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .typeset(11, .secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     case .zoom:
@@ -104,19 +103,13 @@ struct RecorderInspector: View {
             VStack(spacing: 6) {
                 lookPreview(look, icon: icon)
                 Text(title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .typeset(12.5, .semibold, .primary, lines: 1)
                     .minimumScaleFactor(0.78)
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 5)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.1)
-                                   : Color.white.opacity(hovered ? 0.07 : 0.035))
-            )
+            .plate(selected ? Color.accentColor.opacity(0.1) : Color.white.opacity(hovered ? 0.07 : 0.035), corner: 11)
             .overlay {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(selected ? Color.accentColor.opacity(0.72)
@@ -126,8 +119,7 @@ struct RecorderInspector: View {
             .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.28))
+                    .typeset(12, .semibold, selected ? Color.accentColor : Color.secondary.opacity(0.28))
                     .padding(6)
             }
         }
@@ -149,8 +141,7 @@ struct RecorderInspector: View {
                 .frame(width: 31, height: 20)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: icon)
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white)
+                        .typeset(8, .bold, .white)
                         .padding(3)
                 }
                 .shadow(color: .black.opacity(0.24), radius: 3, y: 2)
@@ -186,8 +177,7 @@ struct RecorderInspector: View {
                         .font(.system(size: 12))
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .typeset(9, .semibold, .tertiary)
                 }
                 .contentShape(Rectangle())
             }
@@ -242,18 +232,15 @@ struct RecorderInspector: View {
                                   onReset: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 10.5))
-                .foregroundStyle(Color(white: 0.72))
-                .lineLimit(1)
+                .typeset(10.5, Color(white: 0.72), lines: 1)
                 .minimumScaleFactor(0.82)
                 .frame(width: 50, alignment: .leading)
             Slider(value: Binding(get: { value }, set: onChange), in: 0...1)
                 .controlSize(.mini)
                 .onTapGesture(count: 2) { onReset() }
             Text(String(format: "%.0f%%", locale: MetricFormat.locale, value * 100))
-                .font(.system(size: 10.5, weight: .medium))
+                .typeset(10.5, .medium, Color(white: 0.86))
                 .monospacedDigit()
-                .foregroundStyle(Color(white: 0.86))
                 .frame(width: 34, alignment: .trailing)
         }
     }
@@ -296,8 +283,7 @@ struct RecorderInspector: View {
                         })
             VStack(alignment: .leading, spacing: 5) {
                 Text("Where it looks")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(white: 0.72))
+                    .typeset(11, Color(white: 0.72))
                 Picker("", selection: Binding(
                     get: { segment.followsPointer },
                     set: { follows in
@@ -315,8 +301,7 @@ struct RecorderInspector: View {
                 if !segment.followsPointer {
                     Button(strings.zoomPickSpotHint) { model.beginAiming() }
                         .buttonStyle(.borderless)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color.accentColor)
+                        .typeset(10.5, Color.accentColor)
                 }
             }
             Button(strings.removeZoom) { model.removeSelectedZoom() }
@@ -360,8 +345,7 @@ struct RecorderInspector: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text("Position")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(white: 0.72))
+                    .typeset(11, Color(white: 0.72))
                 anchorGrid(selected: overlay.anchor) { anchor in
                     model.updateSelectedText { $0.anchor = anchor }
                 }
@@ -369,8 +353,7 @@ struct RecorderInspector: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text("Colour")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(white: 0.72))
+                    .typeset(11, Color(white: 0.72))
                 HStack(spacing: 6) {
                     ForEach(RecorderTextOverlay.Palette.allCases, id: \.rawValue) { palette in
                         let parts = palette.components
@@ -415,9 +398,7 @@ struct RecorderInspector: View {
             sectionTitle("This image")
 
             Text(URL(fileURLWithPath: overlay.path).lastPathComponent)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .typeset(11, .secondary, lines: 1)
                 .truncationMode(.middle)
 
             valueSlider(title: "Size",
@@ -446,8 +427,7 @@ struct RecorderInspector: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text("Position")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(white: 0.72))
+                    .typeset(11, Color(white: 0.72))
                 anchorGrid(selected: overlay.anchor) { anchor in
                     model.updateSelectedImage { $0.anchor = anchor }
                 }
@@ -479,8 +459,7 @@ struct RecorderInspector: View {
             .controlSize(.small)
             .disabled(model.isPickingBlurArea)
             Text(model.isPickingBlurArea ? strings.blurPickAreaHint : strings.blurCaption)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let blur = model.selectedBlur {
@@ -553,13 +532,11 @@ struct RecorderInspector: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(title)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(white: 0.72))
+                    .typeset(11, Color(white: 0.72))
                 Spacer()
                 Text(String(format: format, value * scale))
-                    .font(.system(size: 11, weight: .medium))
+                    .typeset(11, .medium, Color(white: 0.86))
                     .monospacedDigit()
-                    .foregroundStyle(Color(white: 0.86))
             }
             Group {
                 if let step {
@@ -631,8 +608,7 @@ struct RecorderInspector: View {
                         .toggleStyle(.switch)
                         .controlSize(.mini)
                     Text("After a click, typing keeps the automatic zoom on that spot.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.document.zoomSegments.isEmpty {
@@ -648,8 +624,7 @@ struct RecorderInspector: View {
                         if model.hasPointerTrack {
                             Button(strings.regenerateZooms) { model.regenerateZooms() }
                                 .buttonStyle(.borderless)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(Color.accentColor)
+                                .typeset(10.5, .medium, Color.accentColor)
                         }
                     }
                     .padding(11)
@@ -667,15 +642,13 @@ struct RecorderInspector: View {
                     .fill(Color.accentColor.opacity(0.12))
                     .frame(width: 38, height: 38)
                 Image(systemName: "plus.magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(16, .semibold, Color.accentColor)
             }
             VStack(spacing: 3) {
                 Text("No zooms yet")
                     .font(.system(size: 12, weight: .semibold))
                 Text("Create them from your clicks or add one on the timeline.")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -705,8 +678,7 @@ struct RecorderInspector: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Color(white: 0.62))
+            .typeset(11, .semibold, Color(white: 0.62))
             .textCase(.uppercase)
             .kerning(0.4)
     }

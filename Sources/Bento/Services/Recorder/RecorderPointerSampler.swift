@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 /// Records where the pointer went while a recording runs, on a fixed-cadence thread (no
 /// permission needed), with presses from a mouse-only global monitor. Nothing lives between

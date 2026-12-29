@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Runs the production paste and restore sequence on a private pasteboard.
 /// Held modifiers and key delivery are simulated; no system keys are posted.

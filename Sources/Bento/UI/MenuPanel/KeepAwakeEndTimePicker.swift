@@ -62,8 +62,7 @@ struct KeepAwakeEndTimePicker: View {
             HStack(spacing: 4) {
                 TimeDigitWheel(title: labels.hour, range: 24, value: part(.hour))
                 Text(":")
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .typeset(24, .medium, .tertiary)
                 TimeDigitWheel(title: labels.minute, range: 60, value: part(.minute))
             }
 
@@ -71,8 +70,7 @@ struct KeepAwakeEndTimePicker: View {
             HStack {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(endSummary(now: context.date))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .typeset(10, .secondary)
                 }
                 Spacer()
                 Button("Start") {
@@ -137,12 +135,10 @@ private struct TimeDigitWheel: View {
         VStack(spacing: 0) {
             neighbour(-1)
             Text(String(format: "%02d", value))
-                .font(.system(size: 26, weight: .medium))
+                .typeset(26, .medium, Color.accentColor)
                 .monospacedDigit()
-                .foregroundStyle(Color.accentColor)
                 .frame(width: 52, height: 36)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.accentColor.opacity(hovering ? 0.2 : 0.13)))
+                .plate(Color.accentColor.opacity(hovering ? 0.2 : 0.13), corner: 7)
             neighbour(1)
         }
         .contentShape(Rectangle())
@@ -165,9 +161,8 @@ private struct TimeDigitWheel: View {
 
     private func neighbour(_ offset: Int) -> some View {
         Text(String(format: "%02d", wrapped(value + offset)))
-            .font(.system(size: 12))
+            .typeset(12, .secondary)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
             .frame(width: 52, height: 20)
             .contentShape(Rectangle())
             .onTapGesture { step(offset) }

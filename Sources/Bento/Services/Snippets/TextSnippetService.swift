@@ -4,7 +4,6 @@
 import AppKit
 import AudioToolbox
 import Carbon.HIToolbox
-import CoreGraphics
 
 /// Text snippets: typing a trigger replaces it with its expansion, with {{date}}, {{time}},
 /// {{datetime}} and {{clipboard}} filled in.

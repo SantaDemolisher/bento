@@ -197,12 +197,9 @@ struct RadialMenuView: View {
         } else if let parent = service.trail.last {
             VStack(spacing: 3) {
                 Image(systemName: "chevron.backward")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(12, .semibold, .secondary)
                 Text(parent.isEmpty ? text.kindSubmenu : parent)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .typeset(9, .medium, .secondary, lines: 2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 8)
             }
@@ -291,8 +288,7 @@ private struct RadialChipView: View {
                     .frame(width: 34, height: 34)
             } else {
                 Image(systemName: "music.note")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                    .typeset(20, .semibold, highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             }
         } else if item.symbolName.isEmpty, let customImage = RadialMenuIconStore.customIcon(for: item) {
             Image(nsImage: customImage)
@@ -306,8 +302,7 @@ private struct RadialChipView: View {
                 .frame(width: 34, height: 34)
         } else {
             Image(systemName: item.effectiveSymbolName)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .typeset(20, .semibold, highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         }
     }
 }

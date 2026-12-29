@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Darwin
 
 final class NotchDownloadService: ObservableObject {
     static let shared = NotchDownloadService()

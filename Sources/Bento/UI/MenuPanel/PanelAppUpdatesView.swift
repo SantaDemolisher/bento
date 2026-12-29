@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import AppKit
 import SwiftUI
 
 struct PanelAppUpdatesView: View {
@@ -39,8 +38,7 @@ struct PanelAppUpdatesView: View {
                 appDelegate()?.openSettingsWindow()
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .typeset(12, .secondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)

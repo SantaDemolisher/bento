@@ -24,16 +24,13 @@ struct CleaningOverlayView: View {
     private var fullBlackoutContent: some View {
         VStack(spacing: 18) {
             Image(systemName: "keyboard")
-                .font(.system(size: 48, weight: .regular))
-                .foregroundStyle(.white)
+                .typeset(48, .regular, .white)
 
             Text(L10n.s.cleaningOverlayTitle)
-                .font(.system(size: 23, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(23, .semibold, .white)
 
             Text(L10n.s.cleaningOverlaySubtitle)
-                .font(.system(size: 15))
-                .foregroundStyle(.white.opacity(0.75))
+                .typeset(15, .white.opacity(0.75))
                 .multilineTextAlignment(.center)
 
             fullProgressDots
@@ -41,8 +38,7 @@ struct CleaningOverlayView: View {
 
             Button(action: { manager.deactivate() }) {
                 Text(L10n.s.cleaningOverlayUnlock)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.black)
+                    .typeset(14, .semibold, .black)
                     .frame(minWidth: 130)
                     .padding(.vertical, 10)
                     .padding(.horizontal, 18)
@@ -55,8 +51,7 @@ struct CleaningOverlayView: View {
             .padding(.top, 6)
 
             Text("Your mouse and trackpad still work")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.5))
+                .typeset(12, .white.opacity(0.5))
         }
         .padding(44)
         .frame(maxWidth: 460)
@@ -66,8 +61,7 @@ struct CleaningOverlayView: View {
         VStack {
             HStack(spacing: 12) {
                 Image(systemName: "keyboard")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(16, .medium, .secondary)
                     .frame(width: 28, height: 28)
                     .background(
                         Circle()
@@ -76,13 +70,11 @@ struct CleaningOverlayView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.s.cleaningOverlayTitle)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.primary)
+                        .typeset(13, .semibold, Color.primary)
 
                     HStack(spacing: 8) {
                         Text(L10n.s.cleaningOverlaySubtitle)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.secondary)
+                            .typeset(11, Color.secondary)
 
                         compactProgressDots
                     }
@@ -99,10 +91,7 @@ struct CleaningOverlayView: View {
             .padding(.vertical, 10)
             .background(HUDBackdrop(cornerRadius: 16))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-            )
+            .outline(Color.primary.opacity(0.12), corner: 16)
             .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 6)
             .padding(.top, 40)
             .padding(.trailing, 24)

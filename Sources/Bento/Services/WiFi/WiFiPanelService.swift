@@ -4,7 +4,6 @@
 import Combine
 import CoreLocation
 import CoreWLAN
-import Darwin
 import Foundation
 import SystemConfiguration
 

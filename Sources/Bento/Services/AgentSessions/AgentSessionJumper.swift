@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import Foundation
 
 /// Carries out a jump. Apple Events and tmux run off the main thread; a step
 /// that cannot be done is skipped for the next.

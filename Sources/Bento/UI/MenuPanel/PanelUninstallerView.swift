@@ -67,8 +67,7 @@ struct PanelUninstallerView: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
+                    .typeset(14, .secondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -94,8 +93,7 @@ struct PanelUninstallerView: View {
             .controlSize(.small)
 
             Text(L10n.s.uninstallerEmptyNote)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .tertiary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 

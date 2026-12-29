@@ -3,7 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Foundation
 
 /// The generator supplies the production recording steps, registrars, takeover,
 /// recording lifecycle, snippet sync and backup import. Only OS calls, windows

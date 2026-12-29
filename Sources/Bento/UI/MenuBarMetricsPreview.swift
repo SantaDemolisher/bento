@@ -94,10 +94,7 @@ struct MenuBarMetricsPreview: View {
         .padding(.horizontal, 14)
         .frame(height: 32)
         .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.black.opacity(0.82))
-        )
+        .plate(Color.black.opacity(0.82), corner: 8)
     }
 
     private func linesView(_ lines: [[MenuBarSegment]]) -> some View {
@@ -154,20 +151,17 @@ struct MenuBarMetricsPreview: View {
                 .fixedSize(horizontal: true, vertical: false)
         case let .symbol(name):
             Image(systemName: name)
-                .font(.system(size: stacked ? 8.8 : 10.8, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(stacked ? 8.8 : 10.8, .semibold, .white)
                 .frame(width: stacked ? 9.2 : 11.4, height: stacked ? 9.2 : 11.4)
         case let .largeSymbol(name):
             Image(systemName: name)
-                .font(.system(size: 13.6, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(13.6, .semibold, .white)
                 .frame(width: 14.2, height: 14.2)
         // Bento: refine
         case let .wifiGlyph(state):
             let symbol = WiFiSignalSupport.symbol(for: state)
             Image(systemName: symbol.name, variableValue: symbol.value)
-                .font(.system(size: 13.2, weight: .semibold))
-                .foregroundStyle(.white)
+                .typeset(13.2, .semibold, .white)
                 .frame(height: 14.2)
         case let .metricBlock(label, value, minimumValue, style, pressure, warning):
             metricBlock(label: label,

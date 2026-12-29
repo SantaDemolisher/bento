@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
 
 /// The generator supplies the production reader, writer, launch and restore
 /// methods. Only the bundle, arguments, running-instance query and defaults

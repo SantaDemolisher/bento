@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Darwin
 import Foundation
 
 /// A Codex home of its own, a `CODEX_HOME`, whose account gets a limits card.

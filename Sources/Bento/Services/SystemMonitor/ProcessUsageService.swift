@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 import IOKit
 
 /// One row of the per-app breakdown shown when a System stat is expanded.

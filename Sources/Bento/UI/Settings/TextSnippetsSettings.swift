@@ -102,8 +102,7 @@ struct TextSnippetsSettings: View {
                             .font(.caption.monospaced())
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color.primary.opacity(0.07)))
+                            .plate(Color.primary.opacity(0.07), corner: 4)
                         if !snippet.folder.isEmpty {
                             Label(snippet.folder, systemImage: "folder")
                                 .font(.caption2)
@@ -286,8 +285,7 @@ private struct SnippetEditor: View {
             PlainTextEditor(text: $snippet.replacement, selectedRange: $replacementSelection,
                             onCreate: { replacementEditor.view = $0 })
                 .frame(minHeight: 76)
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12)))
+                .outline(Color.primary.opacity(0.12), corner: 6)
             Text(text.variablesHint).captionStyle()
             Text(text.editorFormatCaption).captionStyle()
         }

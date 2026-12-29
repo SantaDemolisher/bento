@@ -93,9 +93,8 @@ private struct GraphCeilingLabel: ViewModifier {
                 // Over the oldest samples, so the newest stay clear.
                 .overlay(alignment: .topLeading) {
                     Text(text)
-                        .font(.system(size: 9))
+                        .typeset(9, .secondary)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 3)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 3))
                         .alignmentGuide(.top) { $0[VerticalAlignment.center] }

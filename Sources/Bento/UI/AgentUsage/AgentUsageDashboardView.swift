@@ -299,7 +299,7 @@ struct AgentUsageDashboardView: View {
             AgentProviderGlyph(provider: provider, size: 18)
                 .foregroundStyle(.white)
                 .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.gradient))
+                .plate(tint.gradient, corner: 9)
                 .shadow(color: tint.primary.opacity(0.35), radius: 5, y: 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -371,7 +371,7 @@ struct AgentUsageDashboardView: View {
                     AgentProviderGlyph(provider: item, size: 15)
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(itemTint.gradient))
+                        .plate(itemTint.gradient, corner: 8)
                         .shadow(color: itemTint.primary.opacity(0.35), radius: 4, y: 1)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
@@ -397,8 +397,7 @@ struct AgentUsageDashboardView: View {
                             .help(status.summary)
                     }
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .typeset(11, .semibold, .tertiary)
                 }
                 .contentShape(Rectangle())
             }
@@ -569,7 +568,7 @@ struct AgentUsageDashboardView: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PanelSurface.controlFill(for: colorScheme)))
+        .plate(PanelSurface.controlFill(for: colorScheme), corner: 8)
     }
 
     // MARK: Usage card
@@ -696,8 +695,7 @@ struct AgentUsageDashboardView: View {
                                              startPoint: .topLeading, endPoint: .center))
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7))
+            .outline(PanelSurface.border(for: colorScheme), corner: 12, width: 0.7)
     }
 }
 

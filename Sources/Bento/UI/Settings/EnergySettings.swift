@@ -266,8 +266,7 @@ struct EnergySettings: View {
         let tint = display.isActive ? Color.accentColor : .secondary
         return HStack(spacing: 12) {
             Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(tint)
+                .typeset(12, .semibold, tint)
                 .frame(width: 26, height: 26)
                 .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             Text(display.name)

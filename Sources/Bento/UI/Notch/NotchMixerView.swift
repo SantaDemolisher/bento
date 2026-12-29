@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import AppKit
 import SwiftUI
 
 /// The mixer as a desk: the output and microphone faders on the left, one fader per app
@@ -133,13 +132,12 @@ struct NotchMixerView: View {
 
     private var permission: some View {
         HStack(spacing: 14) {
-            Image(systemName: "waveform.badge.exclamationmark").font(.system(size: 24, weight: .light))
-                .foregroundStyle(.white.opacity(0.65))
+            Image(systemName: "waveform.badge.exclamationmark").typeset(24, .light, .white.opacity(0.65))
                 .frame(width: 56, height: 56)
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.s.mixerPermissionBody).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(L10n.s.mixerPermissionBody).typeset(12, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(L10n.s.permissionOpenSettings) { Permissions.shared.openAudioCaptureSettings() }
                     .buttonStyle(.bordered).controlSize(.small)
@@ -172,11 +170,10 @@ private struct NotchEditablePercent: View {
                               valueLabel: valueLabel, inputVolume: inputVolume) {
             HStack(spacing: 1) {
                 if boosting {
-                    Image(systemName: "bolt.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(tint)
+                    Image(systemName: "bolt.fill").typeset(7, .bold, tint)
                 }
                 Text(valueLabel ?? "\(percent)%")
-                    .font(.system(size: height > 18 ? 12 : 10, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(tint)
+                    .typeset(height > 18 ? 12 : 10, .medium, tint).monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: percent)
             }
@@ -209,8 +206,7 @@ private struct NotchMasterFader: View {
                 if let muted = mixer.systemOutputMuted { adjustOutput(muted: !muted) }
             } label: {
                 Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(muted ? Color.red : Color.white)
+                    .typeset(15, .medium, muted ? Color.red : Color.white)
                     .contentTransition(.symbolEffect(.replace))
                     .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: muted)
                     .frame(width: 32, height: 32)
@@ -230,7 +226,7 @@ private struct NotchMasterFader: View {
                     adjustOutput(volume: $0)
                 }
             } else {
-                Text(L10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(L10n.s.mixerOutputUnavailable).typeset(10, .secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -422,8 +418,7 @@ private struct NotchMixerOptions: View {
                 if AppFeature.micMute.isAvailable {
                     Button(action: micMute.toggle) {
                         Image(systemName: micMute.controlSymbol)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(micMute.isMuted ? Color.red : Color.white)
+                            .typeset(11, .medium, micMute.isMuted ? Color.red : Color.white)
                             .frame(width: 18, height: 18)
                             .contentShape(Rectangle())
                     }
@@ -431,8 +426,7 @@ private struct NotchMixerOptions: View {
                     .accessibilityLabel(micMute.isMuted ? L10n.s.micUnmuteName : L10n.s.micMuteName)
                 } else {
                     Image(systemName: volume == 0 ? "mic.slash.fill" : "mic.fill")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .medium, .secondary)
                         .frame(width: 18, height: 18)
                         .accessibilityHidden(true)
                 }
@@ -463,8 +457,8 @@ private struct NotchMixerOptions: View {
 
     private func row<Menu: View>(_ title: String, symbol: String, @ViewBuilder menu: () -> Menu) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).frame(width: 18)
-            Text(title).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            Image(systemName: symbol).typeset(11, .medium, .secondary).frame(width: 18)
+            Text(title).typeset(11, .secondary, lines: 1)
             Spacer(minLength: 4)
             menu()
         }
@@ -473,9 +467,7 @@ private struct NotchMixerOptions: View {
 
     private func message(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
+            .typeset(9.5, .secondary, lines: 2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -513,13 +505,13 @@ private struct NotchAppFader: View {
                 }
                 .overlay(alignment: .leading) {
                     if isPinned {
-                        Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.secondary)
+                        Image(systemName: "pin.fill").typeset(9, .secondary)
                             .accessibilityLabel(strings.pinFirst)
                     }
                 }
             if app.isBypassed {
                 Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : L10n.s.mixerBypassedCaption)
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                    .typeset(9, .secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -538,8 +530,7 @@ private struct NotchAppFader: View {
                 .overlay(alignment: .leading) {
                     Button { mixer.setVolume(1, for: app) } label: {
                         Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(boosting ? Color.orange : Color.secondary)
+                            .typeset(12, .semibold, boosting ? Color.orange : Color.secondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
@@ -552,8 +543,7 @@ private struct NotchAppFader: View {
                 .overlay(alignment: .trailing) {
                     Button { mixer.toggleMute(app) } label: {
                         Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(muted ? Color.red : Color.secondary)
+                            .typeset(12, .medium, muted ? Color.red : Color.secondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
@@ -591,8 +581,7 @@ private struct NotchAppFader: View {
             // room for.
             if routed {
                 Image(systemName: app.outputDeviceUnavailable ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(app.outputDeviceUnavailable ? Color.orange : Color.white)
+                    .typeset(7, .bold, app.outputDeviceUnavailable ? Color.orange : Color.white)
                     .frame(width: 12, height: 12)
                     .background(.black, in: Circle())
                     .offset(x: -2, y: 1)
@@ -605,8 +594,7 @@ private struct NotchAppFader: View {
     private var actionsMenu: some View {
         Menu { actions } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.7))
+                .typeset(12, .semibold, .white.opacity(0.7))
                 .frame(width: 24, height: 28)
                 .contentShape(Rectangle())
         }

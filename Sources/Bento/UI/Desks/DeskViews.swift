@@ -80,8 +80,7 @@ struct DeskPanelCard: View {
         if !service.saved.desks.isEmpty {
             VStack(alignment: .leading, spacing: 7) {
                 Text(DeskStrings().title.uppercased())
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .bold, .tertiary)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 7) {
                     ForEach(service.saved.desks) { desk in
                         Button { service.open(desk) } label: {

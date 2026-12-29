@@ -2,9 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Combine
-import CoreGraphics
 
 /// Types a keyboard shortcut when an extra mouse button is pressed; the
 /// mapped button's whole click is consumed. One button may instead hold and

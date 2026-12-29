@@ -14,8 +14,7 @@ struct PortManagerView: View {
         VStack(spacing: 0) {
             HStack(spacing: 9) {
                 Image(systemName: "network")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(15, .semibold, Color.accentColor)
                 Text(strings.title).font(.headline)
                 Spacer()
                 Button {
@@ -76,7 +75,7 @@ struct PortManagerView: View {
 
     private var emptyState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "network.slash").font(.system(size: 25)).foregroundStyle(.tertiary)
+            Image(systemName: "network.slash").typeset(25, .tertiary)
             Text(strings.empty).font(.callout).foregroundStyle(.secondary)
             Text(strings.emptyHint).font(.caption).foregroundStyle(.tertiary)
         }
@@ -95,8 +94,7 @@ struct PortManagerView: View {
     private func portRow(_ entry: PortManagerEntry) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "network")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(11, .semibold, Color.accentColor)
                 .frame(width: 18)
 
             VStack(alignment: .leading, spacing: 1) {

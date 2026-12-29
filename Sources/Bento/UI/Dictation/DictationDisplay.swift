@@ -80,8 +80,7 @@ struct DictationPill: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: display.symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(13, .semibold, Color.accentColor)
             Capsule().fill(.quaternary)
                 .overlay(alignment: .leading) {
                     Capsule().fill(Color.accentColor).frame(width: max(5, 64 * display.level))

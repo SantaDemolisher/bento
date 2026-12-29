@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 /// Production admission, frame generation and cancellation run against real
 /// CGEvents. Scheduling, preferences and final delivery are controlled here;

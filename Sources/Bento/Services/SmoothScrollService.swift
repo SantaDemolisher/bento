@@ -2,10 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Combine
-import CoreGraphics
-import QuartzCore
 
 /// Turns mouse wheel ticks into short glides: a head tap swallows each tick
 /// and replays its distance as continuous pixel events that ease out.

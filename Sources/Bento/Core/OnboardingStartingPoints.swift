@@ -50,30 +50,23 @@ enum OnboardingStartingPoint: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Switches turned on when the card is newly picked, so its features work
-    /// at once instead of arriving as more toggles to find.
-    var enableKeys: [String] {
+    /// One row for each case.
+    private var row: (enableKeys: [String], symbolName: String) {
         switch self {
-        case .launcher:
-            return [DefaultsKey.commandBarShortcutEnabled]
-        case .windows:
-            return FeaturePreset.windows.enableKeys
-        case .menuBar, .batteryFans, .aiUsage, .homeFocus, .filesLinks:
-            return []
+        case .launcher: ([DefaultsKey.commandBarShortcutEnabled], "command")
+        case .menuBar: ([], "menubar.rectangle")
+        case .batteryFans: ([], "battery.75percent")
+        case .aiUsage: ([], AppFeature.agentUsage.symbolName)
+        case .homeFocus: ([], "house.fill")
+        case .windows: (FeaturePreset.windows.enableKeys, "macwindow.on.rectangle")
+        case .filesLinks: ([], "doc.on.clipboard")
         }
     }
 
-    var symbolName: String {
-        switch self {
-        case .launcher: return "command"
-        case .menuBar: return "menubar.rectangle"
-        case .batteryFans: return "battery.75percent"
-        case .aiUsage: return AppFeature.agentUsage.symbolName
-        case .homeFocus: return "house.fill"
-        case .windows: return "macwindow.on.rectangle"
-        case .filesLinks: return "doc.on.clipboard"
-        }
-    }
+    /// Switches turned on when the card is newly picked, so its features work
+    /// at once instead of arriving as more toggles to find.
+    var enableKeys: [String] { row.enableKeys }
+    var symbolName: String { row.symbolName }
 
     /// Charge limit and fan control write to the SMC through a privileged
     /// helper that macOS asks the person to approve on first use.

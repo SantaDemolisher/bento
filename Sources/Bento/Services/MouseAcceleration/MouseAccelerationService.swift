@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 import HIDEventSystem
 
 /// Applies macOS's per-device linear pointer mode to ordinary mouse devices.

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 
 /// Runs the production lookup flow with delayed network replies.
 enum NotchBrowserArtworkLifecycleTests {

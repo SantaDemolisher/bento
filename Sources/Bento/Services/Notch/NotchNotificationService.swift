@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Combine
 
 /// Keeps only notifications received during this unlocked, opted-in session.

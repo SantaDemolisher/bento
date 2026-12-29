@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import CoreGraphics
 import Foundation
 
 /// Launch decisions for display recovery, the shelf anchor and Command Bar shortcuts.

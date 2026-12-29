@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 /// Steps small looping decorations, the music bars and an agent's pulse, a
 /// limited number of times a second.

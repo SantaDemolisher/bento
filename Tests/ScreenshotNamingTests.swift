@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
+
 @testable import Bento
 
 enum ScreenshotNamingTests {

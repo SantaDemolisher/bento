@@ -181,14 +181,11 @@ private struct PanelRowLabel<Below: View, Trailing: View>: View {
         HStack(spacing: PanelRowMetrics.iconSpacing) {
             if visibility != nil { PanelDragHandle() }
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isHidden ? Color.secondary : needsAttention ? Color.orange : tint)
+                .typeset(15, .semibold, isHidden ? Color.secondary : needsAttention ? Color.orange : tint)
                 .frame(width: PanelRowMetrics.iconWidth)
             VStack(alignment: .leading, spacing: spacing) {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isHidden ? Color.secondary : Color.primary)
-                    .lineLimit(2)
+                    .typeset(12, .semibold, isHidden ? Color.secondary : Color.primary, lines: 2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let caption {
                     Text(caption)
@@ -287,15 +284,11 @@ struct UtilityActionButton: View {
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                    )
+                    .plate(Color.primary.opacity(0.06), corner: 5)
             }
             if showsChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9, .semibold, .tertiary)
             }
         }
     }

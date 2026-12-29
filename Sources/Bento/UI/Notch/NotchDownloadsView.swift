@@ -47,8 +47,7 @@ private struct NotchDownloadsSetupView: View {
         // folder to choose.
         Text(downloads.folderUnavailable ? text.folderUnavailable
              : offersSwitchOnly ? text.downloadsTitle : enabled ? text.downloadsHint : text.downloadsDescription)
-            .font(.system(size: 12))
-            .foregroundStyle(downloads.folderUnavailable ? Color.orange : .white.opacity(0.65))
+            .typeset(12, downloads.folderUnavailable ? Color.orange : .white.opacity(0.65))
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -74,8 +73,7 @@ private struct NotchDownloadsSetupView: View {
             if downloads.folderUnavailable {
                 Button(action: downloads.forgetFolder) {
                     Text(text.clearFolder)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .typeset(12, .medium, .white.opacity(0.7))
                         .padding(.horizontal, 10)
                         .frame(height: 28)
                         .contentShape(Capsule())

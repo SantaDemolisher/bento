@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
 
 /// Tells a reopen the person asked for (Finder, Dock, Spotlight, Terminal) from one the system sent
 /// on its own, as Siri on macOS 27 and Shortcuts on macOS 26 do.

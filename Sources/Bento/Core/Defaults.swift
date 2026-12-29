@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import CoreGraphics
-import Carbon.HIToolbox
 import Foundation
 
 /// Every UserDefaults key used by the app, in one place.
@@ -71,36 +70,24 @@ enum KeepAwakeActiveIcon: String, CaseIterable, Identifiable {
         )
     }
 
-    var systemSymbolName: String? {
+    /// One row for each case.
+    private var row: (systemSymbolName: String?, menuBarDrop: CGFloat, title: String) {
         switch self {
-        case .bento: return nil
-        case .coffee: return "cup.and.saucer.fill"
-        case .eye: return "eye.fill"
-        case .moon: return "moon.fill"
-        case .light: return "lightbulb.fill"
+        case .bento: (nil, 0, "Bento")
+        case .coffee: ("cup.and.saucer.fill", 1, L10n.s.keepAwakeActiveIconCoffee)
+        case .eye: ("eye.fill", 0, L10n.s.keepAwakeActiveIconEye)
+        case .moon: ("moon.fill", 0, "Moon")
+        case .light: ("lightbulb.fill", 0.5, "Lightbulb")
         }
     }
+
+    var systemSymbolName: String? { row.systemSymbolName }
 
     /// Nudge down the menu bar canvas, in points. Symbols carrying their mass
     /// above the shape's middle — steam over a cup, a bulb over its base — read
     /// as sitting high when their ink is centered geometrically.
-    var menuBarDrop: CGFloat {
-        switch self {
-        case .coffee: return 1
-        case .light: return 0.5
-        case .bento, .eye, .moon: return 0
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .bento: return "Bento"
-        case .coffee: return L10n.s.keepAwakeActiveIconCoffee
-        case .eye: return L10n.s.keepAwakeActiveIconEye
-        case .moon: return "Moon"
-        case .light: return "Lightbulb"
-        }
-    }
+    var menuBarDrop: CGFloat { row.menuBarDrop }
+    var title: String { row.title }
 }
 
 /// Thumbnail size for Dock Preview and, separately, the app switcher. Captures

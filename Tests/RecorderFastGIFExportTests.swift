@@ -3,8 +3,6 @@
 
 import AppKit
 import AVFoundation
-import CoreGraphics
-import Foundation
 import ImageIO
 import Metal
 

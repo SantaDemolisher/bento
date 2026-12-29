@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Foundation
 
 /// Apps whose copies never reach the clipboard history (issue #423). The history polls, so
 /// every app that came to the front since the last look counts as a possible source.

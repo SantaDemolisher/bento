@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 
 /// Wipes the system pasteboard on opt-in triggers (a delay after the last copy, computer or
 /// display sleep, screen lock), independent of clipboard history.

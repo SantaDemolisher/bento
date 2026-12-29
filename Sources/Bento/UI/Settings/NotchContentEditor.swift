@@ -182,11 +182,9 @@ struct NotchPagePreview: View {
     private var camera: some View {
         VStack(spacing: 10) {
             Image(systemName: "person.crop.rectangle")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(.white.opacity(0.5))
+                .typeset(34, .light, .white.opacity(0.5))
             Text(FeatureStrings.notchEditor.cameraPreview)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .typeset(12, .secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,8 +203,7 @@ private struct NotchScratchpadStill: View {
     var body: some View {
         let text = FeatureStrings.scratchpad
         Text(pad.text.isEmpty ? text.placeholder : pad.text)
-            .font(.system(size: ScratchpadSupport.sanitizedTextSize(storedTextSize)))
-            .foregroundStyle(.white.opacity(pad.text.isEmpty ? 0.35 : 0.9))
+            .typeset(ScratchpadSupport.sanitizedTextSize(storedTextSize), .white.opacity(pad.text.isEmpty ? 0.35 : 0.9))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(10)
             .modifier(NotchControlSurface(cornerRadius: 12, interactive: false))
@@ -260,8 +257,7 @@ private struct NotchScratchpadStill: View {
 
     private func glyph(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.white.opacity(0.55))
+            .typeset(12, .medium, .white.opacity(0.55))
             .frame(width: 28, height: 28)
     }
 }
@@ -294,9 +290,7 @@ struct NotchSectionListRow: View {
                     HStack(spacing: 8) {
                         NotchSectionTile(module: module, shown: included && available, side: 22)
                         Text(title)
-                            .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                            .foregroundStyle(available ? .primary : .secondary)
-                            .lineLimit(2)
+                            .typeset(12.5, selected ? .semibold : .regular, available ? .primary : .secondary, lines: 2)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 2)
                     }
@@ -371,8 +365,7 @@ struct NotchSectionTile: View {
 
     var body: some View {
         Image(systemName: module.symbol)
-            .font(.system(size: side * 0.46, weight: .semibold))
-            .foregroundStyle(shown ? module.settingsGlyph : Color.secondary)
+            .typeset(side * 0.46, .semibold, shown ? module.settingsGlyph : Color.secondary)
             .frame(width: side, height: side)
             .background(shown ? module.settingsTint : Color.secondary.opacity(0.14),
                         in: RoundedRectangle(cornerRadius: side * 0.27, style: .continuous))

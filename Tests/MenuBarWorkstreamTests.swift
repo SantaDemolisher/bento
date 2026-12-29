@@ -3,7 +3,6 @@
 
 import AppKit
 import EventKit
-import Foundation
 
 /// ws/menubar: menu bar layout parsing, the reveal state machine, notch
 /// overflow, clock and calendar rules, quick event parsing and weather.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import AppKit
 import SwiftUI
 
 struct NotchView: View {
@@ -121,7 +120,7 @@ struct NotchView: View {
                     Label(text.dropHint, systemImage: "tray.and.arrow.down")
                 }
             }
-                .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                .typeset(13, .medium, .white)
                 .frame(maxWidth: .infinity)
                 .frame(height: NotchFileToolsSupport.dropRowHeight)
                 .overlay {
@@ -531,8 +530,7 @@ struct NotchView: View {
         Button(action: service.toggleSections) {
             HStack(spacing: 9) {
                 Image(systemName: "square.grid.2x2")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .typeset(14, .medium, .white.opacity(0.7))
                 Text(navigationTitle)
                     .font(.system(size: 16, weight: .semibold))
                     .lineLimit(1)
@@ -694,8 +692,7 @@ struct NotchRestingStrip: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 5))
                             }
                         case .battery:
-                            Image(systemName: batterySymbol).font(.system(size: 12))
-                                .foregroundStyle(batteryTint)
+                            Image(systemName: batterySymbol).typeset(12, batteryTint)
                                 .padding(.leading, restingBatteryInset)
                         case .agents:
                             NotchAgentRestingWing(leading: true)
@@ -717,8 +714,7 @@ struct NotchRestingStrip: View {
                             }
                         case .battery:
                             if let percent = service.power.chargePercent {
-                                Text("\(percent)%").font(.system(size: 9, weight: .medium)).monospacedDigit()
-                                    .foregroundStyle(batteryTint)
+                                Text("\(percent)%").typeset(9, .medium, batteryTint).monospacedDigit()
                                     .lineLimit(1)
                                     .padding(.trailing, restingBatteryInset)
                             }
@@ -852,8 +848,7 @@ struct NotchActivityPicker: View {
                 } label: {
                     Label(combination?.title ?? "Combine",
                           systemImage: combination == nil ? "plus" : "checkmark")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(combination == nil ? 0.75 : 1))
+                        .typeset(11, .medium, .white.opacity(combination == nil ? 0.75 : 1))
                         .frame(height: NotchActivityPickerLayout.combinationHeight)
                 }
                 .menuStyle(.borderlessButton)

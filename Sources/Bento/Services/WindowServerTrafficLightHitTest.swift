@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import CoreGraphics
-import Darwin
 import Foundation
 
 /// Cheap front-to-back WindowServer lookup used before asking another app

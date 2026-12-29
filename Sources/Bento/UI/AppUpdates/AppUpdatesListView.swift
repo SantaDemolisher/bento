@@ -3,7 +3,6 @@
 
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The app update list for Settings and (`compact`) the menu bar panel.
 struct AppUpdatesListView: View {
@@ -64,9 +63,7 @@ struct AppUpdatesListView: View {
             }
             if let error = updates.lastError, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: compact ? 10 : 11))
-                    .foregroundStyle(.orange)
-                    .lineLimit(3)
+                    .typeset(compact ? 10 : 11, .orange, lines: 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -79,8 +76,7 @@ struct AppUpdatesListView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // Both hosts already show the title.
             Text(lastCheckLine)
-                .font(.system(size: compact ? 10.5 : 12))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 10.5 : 12, .secondary)
             Spacer(minLength: 0)
             Button {
                 updates.check()
@@ -127,13 +123,11 @@ struct AppUpdatesListView: View {
                                      ? Color.secondary : Color.green)
             }
             Text(text.coverageNote)
-                .font(.system(size: compact ? 9.5 : 11))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if updates.hasCheckedThisSession, !updates.packageManagerAvailable {
                 Text("Homebrew is not installed, so apps cannot be updated from here yet.")
-                    .font(.system(size: compact ? 9.5 : 11))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 9.5 : 11, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -143,19 +137,16 @@ struct AppUpdatesListView: View {
     private var incompleteCheck: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(text.incompleteCheck, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: compact ? 10.5 : 11.5, weight: .medium))
-                .foregroundStyle(.orange)
+                .typeset(compact ? 10.5 : 11.5, .medium, .orange)
             if !updates.uncheckedAppNames.isEmpty {
                 Text(updates.uncheckedAppNames.joined(separator: ", "))
-                    .font(.system(size: compact ? 9.5 : 11))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 9.5 : 11, .secondary)
                     .lineLimit(compact ? 3 : nil)
                     .fixedSize(horizontal: false, vertical: true)
                     .help(updates.uncheckedAppNames.joined(separator: ", "))
             }
             Text("The online check could not be completed. Other results are still shown.")
-                .font(.system(size: compact ? 9.5 : 11))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if storeCoverageIncomplete {
                 Button("Open the App Store") { updates.openAppStoreUpdates() }
@@ -169,17 +160,14 @@ struct AppUpdatesListView: View {
     private var uncomparableVersions: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(text.uncomparableVersions, systemImage: "info.circle")
-                .font(.system(size: compact ? 10.5 : 11.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 10.5 : 11.5, .medium, .secondary)
             Text(updates.uncomparableAppNames.joined(separator: ", "))
-                .font(.system(size: compact ? 9.5 : 11))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .secondary)
                 .lineLimit(compact ? 3 : nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(updates.uncomparableAppNames.joined(separator: ", "))
             Text(text.uncomparableVersionsNote)
-                .font(.system(size: compact ? 9.5 : 11))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -191,8 +179,7 @@ struct AppUpdatesListView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
                     Text(text.rulesHint)
-                        .font(.system(size: compact ? 9.5 : 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(compact ? 9.5 : 11, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button(action: chooseExceptionApp) {
@@ -331,16 +318,13 @@ struct AppUpdatesListView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(sourceBadge(for: item))
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .typeset(8.5, .semibold, Color.accentColor)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(Color.accentColor.opacity(0.12)))
                 }
                 Text(item.versionSummary)
-                    .font(.system(size: compact ? 9.5 : 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(compact ? 9.5 : 10.5, .secondary, lines: 1)
             }
             Spacer(minLength: 0)
 
@@ -374,10 +358,7 @@ struct AppUpdatesListView: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
         .frame(height: compact ? Self.compactRowHeight : nil)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.035))
-        )
+        .plate(Color.primary.opacity(0.035), corner: 8)
         .contextMenu { ruleActions(for: item) }
     }
 

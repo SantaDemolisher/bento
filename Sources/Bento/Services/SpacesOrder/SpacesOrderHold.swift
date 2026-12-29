@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
-import Foundation
 import os
 
 /// How the Dock arranges Spaces, as its `mru-spaces` preference reads.

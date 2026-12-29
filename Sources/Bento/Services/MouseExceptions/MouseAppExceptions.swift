@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import CoreGraphics
 
 /// Apps each mouse feature leaves alone. The app is resolved from the window
 /// under the pointer (or the app in front), cached until the pointer leaves

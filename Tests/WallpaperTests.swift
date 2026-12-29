@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 import UniformTypeIdentifiers
 
 enum WallpaperContract {

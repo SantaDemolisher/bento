@@ -3,7 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Combine
 import SwiftUI
 
 struct ShortcutRecorderButton: NSViewRepresentable {

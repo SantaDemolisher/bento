@@ -129,8 +129,7 @@ struct CameraPreviewView: View {
                                             @ViewBuilder extra: () -> Extra) -> some View {
         let message = VStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.white.opacity(0.55))
+                .typeset(26, .light, .white.opacity(0.55))
             Text(text)
                 .font(.caption)
                 .multilineTextAlignment(.center)

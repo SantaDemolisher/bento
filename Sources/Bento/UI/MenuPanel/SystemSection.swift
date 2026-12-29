@@ -82,25 +82,19 @@ struct SystemSection: View {
         static let orderKey = DefaultsKey.panelSystemOrder
         static let extraKeys = [DefaultsKey.monitorSysGPU, DefaultsKey.monitorSysCPUCores]
 
-        var visibleKey: String {
+        /// One row for each case.
+        private var row: (visibleKey: String, symbol: String) {
             switch self {
-            case .temps: return DefaultsKey.monitorSysTemps
-            case .usage: return DefaultsKey.monitorSysCPU
-            case .memory: return DefaultsKey.monitorSysMemory
-            case .uptime: return DefaultsKey.monitorSysUptime
-            case .connectedDevices: return DefaultsKey.monitorSysConnectedDevices
+            case .temps: (DefaultsKey.monitorSysTemps, "thermometer.medium")
+            case .usage: (DefaultsKey.monitorSysCPU, "cpu")
+            case .memory: (DefaultsKey.monitorSysMemory, "memorychip.fill")
+            case .uptime: (DefaultsKey.monitorSysUptime, "clock")
+            case .connectedDevices: (DefaultsKey.monitorSysConnectedDevices, "cable.connector")
             }
         }
 
-        var symbol: String {
-            switch self {
-            case .temps: return "thermometer.medium"
-            case .usage: return "cpu"
-            case .memory: return "memorychip.fill"
-            case .uptime: return "clock"
-            case .connectedDevices: return "cable.connector"
-            }
-        }
+        var visibleKey: String { row.visibleKey }
+        var symbol: String { row.symbol }
 
         /// CPU and GPU are hidden one at a time, so their part goes when both are.
         var isAvailable: Bool {
@@ -138,9 +132,8 @@ struct SystemSection: View {
                     .font(.system(size: 11, weight: .medium))
                 Spacer(minLength: 0)
                 Text("\(count)")
-                    .font(.system(size: 11, weight: .medium))
+                    .typeset(11, .medium, .secondary)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
                     .accessibilityLabel(strings.formattedCount(count))
                 PanelChevron()
                 PanelBlockHideButton()
@@ -205,8 +198,7 @@ struct SystemSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 if breakdownRows.isEmpty {
                     Text(breakdownIsLoading ? L10n.s.breakdownMeasuring : emptyBreakdownText(for: kind))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                        .typeset(10.5, .tertiary)
                         .padding(.leading, 38)
                 } else {
                     ForEach(breakdownRows) { row in
@@ -243,8 +235,7 @@ struct SystemSection: View {
             if monitor.snapshot.cpuTemperature == nil,
                monitor.snapshot.gpuTemperature == nil {
                 Text(L10n.s.monitorUnavailable)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .tertiary)
             }
         }
     }
@@ -253,11 +244,9 @@ struct SystemSection: View {
         VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: meter.symbol)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(PanelSectionID.system.accent) // Bento: final
+                    .typeset(9, .semibold, PanelSectionID.system.accent) // Bento: final
                 Text(meter.label)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
             }
             Text(value.map { MetricFormat.temperature($0, unit: temperatureUnit) } ?? "-")
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -332,9 +321,7 @@ struct SystemSection: View {
             HStack(spacing: 8) {
                 PanelChevron(isOpen: expanded == meter.kind)
                 Text(meter.label)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(11, .secondary, lines: 1)
                     .minimumScaleFactor(0.8)
                     .frame(width: 52, alignment: .leading)
                 UsageBar(fraction: fraction ?? 0)
@@ -352,11 +339,9 @@ struct SystemSection: View {
     private var uptimeRow: some View {
         HStack(spacing: 6) {
             Image(systemName: "clock")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
+                .typeset(9, .secondary)
             Text("\(L10n.s.systemUptime) \(Self.uptimeString())")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .medium, .secondary)
             Spacer()
             PanelBlockHideButton()
         }
@@ -394,8 +379,7 @@ struct SystemSection: View {
         HStack(spacing: 8) {
             PanelChevron(isOpen: expanded == .memory)
             Text(L10n.s.memoryPressure)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .typeset(11, .secondary)
             PressureIndicator(pressure: monitor.snapshot.memoryPressure)
             Spacer()
             let memoryValue = MonitorMemoryMetric.current.value(in: monitor.snapshot)
@@ -410,8 +394,7 @@ struct SystemSection: View {
         if let bytes {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
                 Spacer()
                 memoryText(formatMemory(bytes))
             }
@@ -421,9 +404,8 @@ struct SystemSection: View {
 
     private func memoryText(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium))
+            .typeset(11, .medium, .secondary)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
     }
 
     private func formatMemory(_ bytes: UInt64) -> String {
@@ -469,8 +451,7 @@ struct PressureIndicator: View {
                 .frame(width: 7, height: 7)
                 .shadow(color: color.opacity(0.6), radius: 2)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(color)
+                .typeset(11, .medium, color)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)

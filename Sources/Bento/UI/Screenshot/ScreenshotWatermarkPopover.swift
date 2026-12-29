@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The watermark picker: a line of text in one of the editor's colors or a
 /// picture from disk, set on one of nine places with size, opacity and tilt
@@ -115,9 +114,7 @@ struct ScreenshotWatermarkPopover: View {
             }
             .frame(width: 28, height: 22)
             Text(path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? strings.backdropNone)
-                .font(.system(size: 12))
-                .foregroundStyle(path == nil ? .secondary : .primary)
-                .lineLimit(1)
+                .typeset(12, path == nil ? .secondary : .primary, lines: 1)
                 .truncationMode(.middle)
             Spacer(minLength: 4)
             Button(strings.folderChoose) {
@@ -169,11 +166,7 @@ struct ScreenshotWatermarkPopover: View {
             // A neutral plate keeps both black and white marks legible.
             .background(Color(white: 0.5).opacity(0.35))
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12),
-                                  lineWidth: selected ? 2.5 : 1)
-            )
+            .outline(selected ? Color.accentColor : Color.primary.opacity(0.12), corner: 8, width: selected ? 2.5 : 1)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(name)

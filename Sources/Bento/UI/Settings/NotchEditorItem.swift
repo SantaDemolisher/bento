@@ -43,7 +43,7 @@ struct NotchEditorItem: View {
             } label: {
                 Image(systemName: !available ? (unavailableAction == nil ? "minus.circle" : "arrow.up.right.circle")
                       : included ? "checkmark.circle.fill" : "plus.circle")
-                    .font(.system(size: 15)).foregroundStyle(included && available ? Color.accentColor : .secondary)
+                    .typeset(15, included && available ? Color.accentColor : .secondary)
                     .frame(width: 28, height: 28).contentShape(Circle())
             }.buttonStyle(.plain).disabled(!available && unavailableAction == nil)
                 .accessibilityLabel(!available ? unavailableReason ?? title : title)

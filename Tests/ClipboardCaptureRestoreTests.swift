@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Foundation
 
 /// The production poll, metadata/text reader and history mutations run against a private
 /// pasteboard.

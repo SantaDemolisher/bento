@@ -138,8 +138,7 @@ struct ChargeControlCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Charge control").font(.system(size: 12, weight: .semibold))
                     Text(status.subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(status.conflict != nil || status.failure != nil ? Color.orange : Color.secondary)
+                        .typeset(10.5, status.conflict != nil || status.failure != nil ? Color.orange : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

@@ -144,10 +144,7 @@ private struct DockPreviewPanelContent: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         // The hairline keeps its full strength as the material fades: it is what
         // still draws the panel's shape once the frost stops doing it.
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(minimalPreviews ? Color.clear : Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .outline(minimalPreviews ? Color.clear : Color.white.opacity(0.12), corner: 18)
     }
 
     private var stacksVertically: Bool {
@@ -246,8 +243,7 @@ private struct DockPreviewPanelContent: View {
                 }
                 if isPinned {
                     Text(L10n.s.dockPreviewPinned)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(10, .semibold, .secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.white.opacity(0.10)))
@@ -520,13 +516,9 @@ private struct DockPreviewCard: View {
 
     private func statusBadge(systemName: String) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.9))
+            .typeset(9, .bold, Color.white.opacity(0.9))
             .frame(width: 19, height: 17)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.black.opacity(0.46))
-            )
+            .plate(Color.black.opacity(0.46), corner: 5)
             .accessibilityHidden(true)
     }
 

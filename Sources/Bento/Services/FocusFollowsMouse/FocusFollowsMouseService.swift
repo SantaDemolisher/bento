@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
-import CoreGraphics
 
 final class FocusFollowsMouseService {
     static let shared = FocusFollowsMouseService()

@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Darwin
 
 struct NotchMediaSession: Identifiable {
     let id = UUID()

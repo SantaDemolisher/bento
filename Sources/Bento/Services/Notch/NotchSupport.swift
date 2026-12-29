@@ -2,9 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Combine
-import Foundation
-import CoreGraphics
 import SwiftUI
 
 enum NotchReopeningDestination: String, CaseIterable {
@@ -686,30 +683,23 @@ enum NotchCompactActivity: String, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    /// One row for each case.
+    private var row: (title: String, module: NotchModule) {
         switch self {
-        case .timer: return FeatureStrings.notchActivities.timer
-        case .watch: return FeatureStrings.notchWatch.title
-        case .downloads: return FeatureStrings.notchFiles.downloadsTitle
-        case .agents: return FeatureStrings.notchAgents.title
-        case .calendar: return FeatureStrings.notchCalendar.title
-        case .music: return FeatureStrings.notch.music
-        case .keepAwake: return L10n.s.keepAwakeTitle
+        case .timer: (FeatureStrings.notchActivities.timer, .timer)
+        case .watch: (FeatureStrings.notchWatch.title, .watch)
+        case .downloads: (FeatureStrings.notchFiles.downloadsTitle, .downloads)
+        case .agents: (FeatureStrings.notchAgents.title, .agents)
+        case .calendar: (FeatureStrings.notchCalendar.title, .calendar)
+        case .music: (FeatureStrings.notch.music, .music)
+        case .keepAwake: (L10n.s.keepAwakeTitle, .controls)
         }
     }
 
+    var title: String { row.title }
+
     /// Keep Awake has no page of its own: its tile is on Controls.
-    var module: NotchModule {
-        switch self {
-        case .timer: return .timer
-        case .watch: return .watch
-        case .downloads: return .downloads
-        case .agents: return .agents
-        case .calendar: return .calendar
-        case .music: return .music
-        case .keepAwake: return .controls
-        }
-    }
+    var module: NotchModule { row.module }
 
     var symbol: String {
         self == .keepAwake ? NotchControlItem.keepAwake.symbol : module.symbol
@@ -1164,45 +1154,30 @@ enum NotchControlItem: String, CaseIterable, Identifiable {
     /// Whether this Mac has a keyboard light.
     static var keyboardLightIsSupported: () -> Bool = { true }
 
-    var symbol: String {
+    /// One row for each case.
+    private var row: (symbol: String, setupRequirement: NotchControlSetupRequirement) {
         switch self {
-        case .volume: return "speaker.wave.2.fill"
-        case .brightness: return "sun.max.fill"
-        case .keyboardLight: return "light.max"
-        case .keepAwake: return "cup.and.saucer"
-        case .microphone: return "mic.fill"
-        case .screenshot: return "camera.viewfinder"
-        case .recording: return "record.circle"
-        case .speedTest: return "speedometer"
+        case .volume: ("speaker.wave.2.fill", .feature(.mixer))
+        case .brightness: ("sun.max.fill", .feature(.brightness))
+        case .keyboardLight: ("light.max", .feature(.brightness))
+        case .music: (NotchModule.music.symbol, .page(.music, feature: nil))
+        case .mixer: (NotchModule.mixer.symbol, .page(.mixer, feature: .mixer))
+        case .keepAwake: ("cup.and.saucer", .feature(.keepAwake))
+        case .timer: (NotchModule.timer.symbol, .page(.timer, feature: .notchTimer))
+        case .calendar: (NotchModule.calendar.symbol, .page(.calendar, feature: .notchCalendar))
+        case .microphone: ("mic.fill", .feature(.micMute))
+        case .screenshot: ("camera.viewfinder", .feature(.screenshot))
+        case .recording: ("record.circle", .feature(.screenRecorder))
+        case .speedTest: ("speedometer", .page(.system, feature: .monitorNetwork))
         // The app panel opens as a bubble under the menu bar icon.
-        case .panel: return "bubble.middle.top"
-        case .mixer: return NotchModule.mixer.symbol
-        case .commandBar: return "command"
-        case .scratchpad: return "note.text"
-        case .music: return NotchModule.music.symbol
-        case .timer: return NotchModule.timer.symbol
-        case .calendar: return NotchModule.calendar.symbol
+        case .panel: ("bubble.middle.top", .none)
+        case .commandBar: ("command", .feature(.commandBar))
+        case .scratchpad: ("note.text", .feature(.scratchpad))
         }
     }
 
-    var setupRequirement: NotchControlSetupRequirement {
-        switch self {
-        case .volume: return .feature(.mixer)
-        case .brightness, .keyboardLight: return .feature(.brightness)
-        case .keepAwake: return .feature(.keepAwake)
-        case .microphone: return .feature(.micMute)
-        case .screenshot: return .feature(.screenshot)
-        case .recording: return .feature(.screenRecorder)
-        case .commandBar: return .feature(.commandBar)
-        case .scratchpad: return .feature(.scratchpad)
-        case .panel: return .none
-        case .mixer: return .page(.mixer, feature: .mixer)
-        case .speedTest: return .page(.system, feature: .monitorNetwork)
-        case .music: return .page(.music, feature: nil)
-        case .timer: return .page(.timer, feature: .notchTimer)
-        case .calendar: return .page(.calendar, feature: .notchCalendar)
-        }
-    }
+    var symbol: String { row.symbol }
+    var setupRequirement: NotchControlSetupRequirement { row.setupRequirement }
 
     func isAvailable(in defaults: UserDefaults = .standard) -> Bool {
         switch self {
@@ -1459,48 +1434,33 @@ enum NotchQuickAccessLayout {
 enum NotchEvent: String, CaseIterable {
     case volume, brightness, battery, clipboard, capture, systemNotification, keyboardLight, timer, accessory, download, agents, track, microphone, watch, inputSource
 
-    var preferenceKey: String {
+    /// One row for each case.
+    private var row: (preferenceKey: String, priority: Int, duration: TimeInterval) {
         switch self {
-        case .microphone: return DefaultsKey.notchMicrophone
-        case .track: return DefaultsKey.notchTrackChange
-        case .timer: return DefaultsKey.notchTimerEnabled
-        case .watch: return DefaultsKey.notchWatchEnabled
-        case .accessory: return DefaultsKey.notchAccessoriesEnabled
-        case .download: return DefaultsKey.notchDownloadsEnabled
-        case .agents: return DefaultsKey.notchAgentsEnabled
-        case .systemNotification: return DefaultsKey.notchNotificationsEnabled
-        case .keyboardLight: return DefaultsKey.notchKeyboardLight
-        case .inputSource: return DefaultsKey.notchInputSource
-        case .volume: return DefaultsKey.notchVolume
-        case .brightness: return DefaultsKey.notchBrightness
-        case .battery: return DefaultsKey.notchBattery
-        case .clipboard: return DefaultsKey.notchClipboard
-        case .capture: return DefaultsKey.notchCapture
+        case .volume: (DefaultsKey.notchVolume, 3, 1.6)
+        case .brightness: (DefaultsKey.notchBrightness, 3, 1.6)
+        case .battery: (DefaultsKey.notchBattery, 1, 4)
+        case .clipboard: (DefaultsKey.notchClipboard, 0, 2.5)
+        case .capture: (DefaultsKey.notchCapture, 2, 12)
+        case .systemNotification: (DefaultsKey.notchNotificationsEnabled, 1, 3)
+        case .keyboardLight: (DefaultsKey.notchKeyboardLight, 3, 1.6)
+        case .timer: (DefaultsKey.notchTimerEnabled, 2, 6)
+        case .accessory: (DefaultsKey.notchAccessoriesEnabled, 1, 4)
+        case .download: (DefaultsKey.notchDownloadsEnabled, 0, 6)
+        case .agents: (DefaultsKey.notchAgentsEnabled, 1, 5)
+        case .track: (DefaultsKey.notchTrackChange, 0, 3)
+        case .microphone: (DefaultsKey.notchMicrophone, 3, 1.6)
+        case .watch: (DefaultsKey.notchWatchEnabled, 2, 6)
+        case .inputSource: (DefaultsKey.notchInputSource, 3, 1.6)
         }
     }
+
+    var preferenceKey: String { row.preferenceKey }
 
     var isLevel: Bool { self == .volume || self == .brightness || self == .keyboardLight }
 
-    var priority: Int {
-        switch self {
-        case .volume, .brightness, .keyboardLight, .microphone, .inputSource: return 3
-        case .capture, .timer, .watch: return 2
-        case .battery, .systemNotification, .accessory, .agents: return 1
-        case .clipboard, .download, .track: return 0
-        }
-    }
-
-    var duration: TimeInterval {
-        switch self {
-        case .volume, .brightness, .keyboardLight, .microphone, .inputSource: return 1.6
-        case .systemNotification, .track: return 3
-        case .timer, .download, .watch: return 6
-        case .agents: return 5
-        case .battery, .accessory: return 4
-        case .clipboard: return 2.5
-        case .capture: return 12
-        }
-    }
+    var priority: Int { row.priority }
+    var duration: TimeInterval { row.duration }
 }
 
 enum NotchSupport {

@@ -20,25 +20,19 @@ struct DiskSection: View {
         static let section = PanelSectionID.disk
         static let orderKey = DefaultsKey.panelDiskOrder
 
-        var visibleKey: String {
+        /// One row for each case.
+        private var row: (visibleKey: String, symbol: String) {
             switch self {
-            case .usage: return DefaultsKey.monitorDiskUsage
-            case .activity: return DefaultsKey.monitorDiskActivity
-            case .smart: return DefaultsKey.monitorDiskSMART
-            case .protection: return DefaultsKey.monitorDiskProtection
-            case .tools: return DefaultsKey.monitorDiskTools
+            case .usage: (DefaultsKey.monitorDiskUsage, "internaldrive")
+            case .activity: (DefaultsKey.monitorDiskActivity, "arrow.up.arrow.down")
+            case .smart: (DefaultsKey.monitorDiskSMART, "checkmark.shield")
+            case .protection: (DefaultsKey.monitorDiskProtection, "eject")
+            case .tools: (DefaultsKey.monitorDiskTools, "folder.badge.gearshape")
             }
         }
 
-        var symbol: String {
-            switch self {
-            case .usage: return "internaldrive"
-            case .activity: return "arrow.up.arrow.down"
-            case .smart: return "checkmark.shield"
-            case .protection: return "eject"
-            case .tools: return "folder.badge.gearshape"
-            }
-        }
+        var visibleKey: String { row.visibleKey }
+        var symbol: String { row.symbol }
     }
 
     var body: some View {
@@ -47,8 +41,7 @@ struct DiskSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 if disks.isEmpty {
                     Text(L10n.s.diskNoDisks)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                        .typeset(10.5, .tertiary)
                 } else {
                     diskSelector
                     if let selected = selectedDisk {
@@ -110,8 +103,7 @@ struct DiskSection: View {
     private var diskSelector: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Select disk")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .medium, .tertiary)
             LazyVGrid(columns: diskSelectorColumns, alignment: .leading, spacing: 6) {
                 ForEach(disks) { disk in
                     diskSelectorButton(for: disk)
@@ -139,9 +131,7 @@ struct DiskSection: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Text("\(MetricFormat.percent(disk.usedFraction)) \(L10n.s.diskUsed)")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(9, .secondary, lines: 1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -181,9 +171,8 @@ struct DiskSection: View {
                 Spacer()
                 Text("\(MetricFormat.diskBytes(disk.freeBytes)) \(L10n.s.diskAvailable)")
             }
-            .font(.system(size: 10.5, weight: .medium))
+            .typeset(10.5, .medium, .secondary)
             .monospacedDigit()
-            .foregroundStyle(.secondary)
             HStack(spacing: 6) {
                 Text("\(MetricFormat.diskBytes(disk.usedBytes)) / \(MetricFormat.diskBytes(disk.totalBytes))")
                 if let purgeable = disk.purgeableBytes, purgeable >= 500_000_000 {
@@ -191,9 +180,8 @@ struct DiskSection: View {
                     Text("\(MetricFormat.diskBytes(purgeable)) \(L10n.s.diskPurgeable)")
                 }
             }
-            .font(.system(size: 10))
+            .typeset(10, .tertiary)
             .monospacedDigit()
-            .foregroundStyle(.tertiary)
         }
     }
 
@@ -212,13 +200,11 @@ struct DiskSection: View {
         }
         HStack(spacing: 6) {
             Text(L10n.s.networkThisSession)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .tertiary)
             Spacer()
             Text("↓ \(MetricFormat.diskBytes(disk.totalReadBytes ?? 0))  ↑ \(MetricFormat.diskBytes(disk.totalWrittenBytes ?? 0))")
-                .font(.system(size: 10.5, weight: .medium))
+                .typeset(10.5, .medium, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -230,8 +216,7 @@ struct DiskSection: View {
                 smartRows(smart)
             } else {
                 Text("SMART unavailable for this disk")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10.5, .tertiary)
             }
         }
     }
@@ -264,13 +249,11 @@ struct DiskSection: View {
     private func smartRow(_ label: String, _ value: String) -> some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
             Spacer()
             Text(value)
-                .font(.system(size: 10.5, weight: .semibold))
+                .typeset(10.5, .semibold, .primary)
                 .monospacedDigit()
-                .foregroundStyle(.primary)
         }
     }
 
@@ -298,9 +281,7 @@ struct DiskSection: View {
             .disabled(ejectableDisks.isEmpty)
         }
         Text(disk.canEject ? ejectCaption(for: disk) : L10n.s.diskNoExternal)
-            .font(.system(size: 9.5))
-            .foregroundStyle(disk.canEject ? ejectCaptionColor(for: disk) : .secondary)
-            .lineLimit(2)
+            .typeset(9.5, disk.canEject ? ejectCaptionColor(for: disk) : .secondary, lines: 2)
     }
 
     private func ejectCaption(for disk: DiskDeviceReading) -> String {
@@ -352,8 +333,7 @@ struct DiskSection: View {
     private func diskTitleRow(_ disk: DiskDeviceReading, showsTags: Bool = true) -> some View {
         HStack(spacing: 6) {
             Image(systemName: disk.isInternal ? "internaldrive" : "externaldrive")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(10, .semibold, .secondary)
             Text(disk.name)
                 .font(.system(size: 11.5, weight: .semibold))
                 .lineLimit(1)
@@ -370,8 +350,7 @@ struct DiskSection: View {
 
     private func titleTag(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 9, weight: .medium))
-            .foregroundStyle(.secondary)
+            .typeset(9, .medium, .secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -412,16 +391,13 @@ private struct DiskSelectorEjectButton: View {
                 .scaleEffect(0.55)
         case .ready:
             Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(PanelMetricColor.green(for: colorScheme))
+                .typeset(9, .semibold, PanelMetricColor.green(for: colorScheme))
         case .failed:
             Image(systemName: "eject.fill")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(PanelMetricColor.red(for: colorScheme))
+                .typeset(9, .semibold, PanelMetricColor.red(for: colorScheme))
         case .none:
             Image(systemName: "eject.fill")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(hovering ? .primary : .secondary)
+                .typeset(9, .semibold, hovering ? .primary : .secondary)
         }
     }
 

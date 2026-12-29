@@ -4,7 +4,6 @@
 import AVFoundation
 import AppKit
 import CoreImage
-import Foundation
 import ImageIO
 
 enum RecorderExportRenderingTests {

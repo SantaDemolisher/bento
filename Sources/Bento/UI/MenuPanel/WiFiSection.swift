@@ -85,7 +85,7 @@ struct WiFiSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(connectionTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         .contentTransition(.opacity)
-                    Text(connectionDetail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(connectionDetail).typeset(11, .secondary, lines: 1)
                 }
                 Spacer()
                 if wifi.changing { ProgressView().controlSize(.small) }
@@ -174,10 +174,10 @@ struct WiFiSection: View {
 
     private func reading(_ title: String, value: String, unit: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(tint)
+            Text(title).typeset(10, .semibold, tint)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
-                Text(unit).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(unit).typeset(10, .secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -274,7 +274,7 @@ struct WiFiSection: View {
     private func networkList(_ networks: [WiFiNearbyNetwork], shown: [WiFiNearbyNetwork]) -> some View {
         if !wifi.canSeeNames {
             Text("Allow Location access to see network names and join nearby Wi-Fi.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .typeset(11, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Location Settings…") {
                 openSettings("settings.PrivacySecurity.extension?Privacy_LocationServices")
@@ -283,7 +283,7 @@ struct WiFiSection: View {
             Text(error).font(.caption).foregroundStyle(.orange)
         } else if networks.isEmpty {
             Text(wifi.scanning ? "Looking for networks…" : "No nearby networks found")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .typeset(11, .secondary)
         }
         VStack(spacing: 0) {
             ForEach(shown) { network in networkRow(network) }
@@ -298,8 +298,7 @@ struct WiFiSection: View {
                     Image(systemName: showAllNetworks ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8.5, weight: .bold))
                 }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(PanelSectionID.wifi.accent)
+                .typeset(11, .medium, PanelSectionID.wifi.accent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 22)
                 .contentShape(Rectangle())
@@ -314,13 +313,12 @@ struct WiFiSection: View {
     private var hotspotRow: some View {
         HStack(spacing: 8) {
             Image(systemName: "personalhotspot")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(PanelSectionID.wifi.accent)
+                .typeset(11, .semibold, PanelSectionID.wifi.accent)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Personal Hotspot").font(.system(size: 11, weight: .medium))
                 Text("Opens Wi-Fi Settings")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
             }
             Spacer(minLength: 5)
             Button("Choose…", action: MacSettingsPage.wifi.open)
@@ -335,15 +333,13 @@ struct WiFiSection: View {
         return HStack(spacing: 8) {
             Image(systemName: network.isHotspot ? "personalhotspot" : "wifi", variableValue: Double(bars) / 3)
                 .accessibilityLabel(network.isHotspot ? "Personal Hotspot" : "Wi-Fi")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(current ? AnyShapeStyle(PanelSectionID.wifi.accent) : AnyShapeStyle(.secondary))
+                .typeset(11, .semibold, current ? AnyShapeStyle(PanelSectionID.wifi.accent) : AnyShapeStyle(.secondary))
                 .frame(width: 16)
             Text(network.name).lineLimit(1)
                 .fontWeight(current ? .semibold : .regular)
             if network.security != .open {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(.tertiary)
+                    .typeset(8, .tertiary)
                     .accessibilityLabel("Secured")
             }
             Spacer(minLength: 5)
@@ -431,7 +427,7 @@ struct WiFiSection: View {
             DisclosureGroup("Connection Diagnostics", isExpanded: $showDiagnostics) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Check your router, DNS, internet and network sign-in. Internet checks use the Mac’s active route.")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach(diagnostics.checks) { check in
                         HStack {

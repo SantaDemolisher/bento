@@ -13,14 +13,8 @@ struct KeyCap: View {
             .font(.system(size: 12, weight: .semibold, design: .rounded))
             .frame(minWidth: 20, minHeight: 22)
             .padding(.horizontal, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.primary.opacity(0.07))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-            )
+            .plate(Color.primary.opacity(0.07), corner: 6)
+            .outline(Color.primary.opacity(0.14), corner: 6)
     }
 }
 
@@ -67,10 +61,7 @@ struct FullDiskAccessNote: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(compact ? 9 : 11)
-        .background(
-            RoundedRectangle(cornerRadius: compact ? 8 : 9, style: .continuous)
-                .fill(Color.primary.opacity(compact ? 0.045 : 0.05))
-        )
+        .plate(Color.primary.opacity(compact ? 0.045 : 0.05), corner: compact ? 8 : 9)
     }
 }
 
@@ -177,10 +168,8 @@ struct HUDBackdrop: View {
                         .fill(colorScheme == .dark ? Color.black : Color.white)
                         .opacity(plateOpacity)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.8)
-                )
+                .outline(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
+                         corner: cornerRadius, width: 0.8)
         } else {
             classicBackdrop
         }
@@ -312,8 +301,7 @@ struct PanelCloseButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
+                .typeset(14, .secondary)
                 .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)

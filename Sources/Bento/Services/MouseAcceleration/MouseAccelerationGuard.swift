@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Darwin
 import Foundation
 
 /// Restores the HID values if the app disappears before normal termination.

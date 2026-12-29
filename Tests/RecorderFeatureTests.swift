@@ -2,15 +2,9 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Carbon.HIToolbox
-import Combine
 import CoreAudio
-import CoreGraphics
 import CoreMedia
-import Darwin
-import Foundation
 import ImageIO
-import VMStatisticsCompat
 
 enum RecorderFeatureTests {
     static func run(_ suite: TestSuite) {

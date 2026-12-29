@@ -133,8 +133,7 @@ struct KillProcessView: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 10.5, weight: .semibold))
-        .foregroundStyle(.secondary)
+        .typeset(10.5, .semibold, .secondary)
     }
 
     // MARK: List
@@ -182,12 +181,11 @@ struct KillProcessView: View {
                     Text(entry.name).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
                     if entry.groupedCount > 1 {
                         Text(String(format: strings.processCountFormat, entry.groupedCount))
-                            .font(.system(size: 10)).foregroundStyle(.tertiary)
+                            .typeset(10, .tertiary)
                     }
                 }
                 Text(entry.path)
-                    .font(.system(size: 10.5)).foregroundStyle(.tertiary)
-                    .lineLimit(1).truncationMode(.head)
+                    .typeset(10.5, .tertiary, lines: 1).truncationMode(.head)
             }
             Spacer()
             Text(String(format: "%.1f%%", locale: MetricFormat.locale, entry.cpuPercent))

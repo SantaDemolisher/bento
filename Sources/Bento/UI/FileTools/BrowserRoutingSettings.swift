@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct BrowserRoutingSettings: View {
     var previewRules: [BrowserRule]?

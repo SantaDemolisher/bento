@@ -134,8 +134,7 @@ private struct QRResultView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
                 Image(systemName: "qrcode")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(14, .semibold, Color.accentColor)
                 Text(strings.qrResultTitle)
                     .font(.system(size: 13, weight: .semibold))
             }
@@ -152,10 +151,7 @@ private struct QRResultView: View {
             .fixedSize(horizontal: false, vertical: true)
             .background(Color.primary.opacity(0.05),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-            )
+            .outline(Color.primary.opacity(0.1), corner: 8)
 
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -176,9 +172,6 @@ private struct QRResultView: View {
         .frame(width: 320)
         .background(.regularMaterial,
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-        )
+        .outline(Color.primary.opacity(0.1), corner: 16)
     }
 }

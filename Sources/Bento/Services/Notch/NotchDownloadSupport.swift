@@ -2,9 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Darwin
-import Foundation
 
 struct NotchDownloadItem: Identifiable, Equatable {
     let id: String

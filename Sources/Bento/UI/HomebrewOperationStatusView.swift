@@ -63,8 +63,7 @@ private struct HomebrewOperationStatusView: View {
             progressArea
             if let activity = status.lastActivity, !activity.isEmpty {
                 Text(activity)
-                    .font(.system(size: compact ? 9.5 : 11))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 9.5 : 11, .secondary)
                     .lineLimit(compact ? 2 : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -89,8 +88,7 @@ private struct HomebrewOperationStatusView: View {
                 Circle()
                     .fill(iconColor.opacity(0.14))
                 Image(systemName: iconName)
-                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
-                    .foregroundStyle(iconColor)
+                    .typeset(compact ? 10 : 12, .semibold, iconColor)
             }
             .frame(width: compact ? 22 : 28, height: compact ? 22 : 28)
 
@@ -114,8 +112,7 @@ private struct HomebrewOperationStatusView: View {
                         }
                     }
                 }
-                .font(.system(size: compact ? 9.5 : 11))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .secondary)
             }
             Spacer(minLength: 0)
             if status.isActive {
@@ -141,9 +138,7 @@ private struct HomebrewOperationStatusView: View {
             } else {
                 HomebrewIndeterminateProgressBar()
                 Text("Homebrew has not reported a percentage yet.")
-                    .font(.system(size: compact ? 9 : 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                    .typeset(compact ? 9 : 10, .tertiary, lines: 1)
             }
         } else if status.result == .succeeded {
             ProgressView(value: 1)
@@ -154,8 +149,7 @@ private struct HomebrewOperationStatusView: View {
     private var terminalFallback: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(L10n.s.homebrewTerminalFallback, systemImage: "terminal")
-                .font(.system(size: compact ? 9.5 : 11))
-                .foregroundStyle(.secondary)
+                .typeset(compact ? 9.5 : 11, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if terminalFallbackCommand != nil {
                 HStack(spacing: 8) {
@@ -190,8 +184,7 @@ private struct HomebrewOperationStatusView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Text("Technical details")
-                    .font(.system(size: compact ? 9.5 : 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(compact ? 9.5 : 11, .semibold, .tertiary)
                 Spacer(minLength: 0)
                 Button {
                     copy(log)

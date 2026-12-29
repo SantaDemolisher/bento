@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// macOS's on-screen Accessibility Keyboard.
 ///

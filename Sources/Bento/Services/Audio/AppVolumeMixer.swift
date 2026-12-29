@@ -7,7 +7,6 @@ import AudioToolbox
 import Combine
 import CoreAudio
 import CoreAudioTapCompat
-import Darwin
 
 struct MixerOutputDevice: Identifiable, Equatable {
     let id: String

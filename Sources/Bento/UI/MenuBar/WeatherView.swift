@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import AppKit
 import SwiftUI
 
 /// The weather on its own: now, the next hours and the days ahead. Shown
@@ -58,9 +57,7 @@ struct WeatherView: View {
                         .font(.system(size: 32, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Text(WeatherSupport.description(code: snapshot.current.weatherCode))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .typeset(12, .medium, .secondary, lines: 1)
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 3) {
@@ -84,8 +81,7 @@ struct WeatherView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .monospacedDigit()
                         Text(detail.title)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .typeset(10, .secondary)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -99,11 +95,10 @@ struct WeatherView: View {
 
     private func extreme(_ symbol: String, _ value: Double, label: String) -> some View {
         HStack(spacing: 2) {
-            Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.tertiary)
+            Image(systemName: symbol).typeset(8, .bold, .tertiary)
             Text(WeatherSupport.temperatureText(value))
-                .font(.system(size: 11.5, weight: .medium))
+                .typeset(11.5, .medium, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label) \(WeatherSupport.temperatureText(value))")
@@ -132,8 +127,7 @@ struct WeatherView: View {
                     VStack(spacing: 4) {
                         Text(hour.time <= now ? "Now"
                              : hour.time.formatted(Date.FormatStyle(timeZone: snapshot.calendar.timeZone).hour()))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .typeset(10, .medium, .secondary)
                         WeatherGlyph(code: hour.weatherCode, isDay: hour.isDay, size: 15)
                         Text(WeatherSupport.temperatureText(hour.temperature))
                             .font(.system(size: 12, weight: .semibold))
@@ -204,12 +198,10 @@ struct WeatherView: View {
     private var emptyCard: some View {
         VStack(spacing: 8) {
             Image(systemName: isLoading ? "cloud.sun" : "cloud.sun.fill")
-                .font(.system(size: 26))
-                .foregroundStyle(.tertiary)
+                .typeset(26, .tertiary)
             Text(emptyTitle).font(.system(size: 12.5, weight: .semibold))
             Text(emptyDetail)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .typeset(11.5, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if !isLoading {
@@ -265,8 +257,7 @@ struct WeatherView: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.secondary)
+        .typeset(11, .medium, .secondary)
         .padding(.horizontal, 4)
     }
 

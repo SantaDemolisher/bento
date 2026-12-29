@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import Carbon.HIToolbox
 @testable import Bento
 
 /// Taking a macOS shortcut over, giving it back, and never losing one on the way.

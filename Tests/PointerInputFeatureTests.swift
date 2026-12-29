@@ -3,14 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Combine
-import CoreAudio
-import CoreGraphics
-import Darwin
-import Foundation
-import ImageIO
 import IOKit
-import VMStatisticsCompat
 
 enum PointerInputFeatureTests {
     static func run(_ suite: TestSuite) {

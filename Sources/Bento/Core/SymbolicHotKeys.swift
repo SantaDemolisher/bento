@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import CoreGraphics
-import Darwin
 import Foundation
 
 /// One row of the WindowServer's symbolic hotkey table as it stands right now.

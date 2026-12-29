@@ -203,8 +203,7 @@ struct MenuBarSettings: View {
             ForEach(groups.filter { !$0.1.isEmpty }, id: \.0) { title, items in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title.uppercased())
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(title.hasPrefix("Under") ? Color.orange : Color.secondary)
+                        .typeset(10, .semibold, title.hasPrefix("Under") ? Color.orange : Color.secondary)
                     ForEach(items) { item in itemRow(item) }
                 }
             }

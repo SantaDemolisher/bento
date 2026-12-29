@@ -59,8 +59,7 @@ struct PanelBlockList<Block: PanelBlock, Content: View>: View {
             ?? Block.listed(editing: editing, hasContent: hasContent)
         if blocks.isEmpty, let emptyText {
             Text(emptyText)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+                .typeset(10.5, .tertiary)
         }
         ForEach(Array(blocks.enumerated()), id: \.element) { index, block in
             if dividesFirst || index > 0 { Divider() }
@@ -118,8 +117,7 @@ struct PanelChevron: View {
 
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 8, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .typeset(8, .semibold, .secondary)
             .rotationEffect(.degrees(isOpen ? 90 : 0))
             .opacity(hide == nil ? 1 : 0.35)
             .accessibilityHidden(true)
@@ -131,8 +129,7 @@ struct PanelBlockTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .typeset(10.5, .semibold, .secondary)
     }
 }
 
@@ -146,8 +143,7 @@ struct PanelBlockHeader: View {
         HStack(spacing: 6) {
             if isQuiet {
                 Text(title)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .medium, .tertiary)
             } else {
                 PanelBlockTitle(text: title)
             }
@@ -168,16 +164,14 @@ struct PanelRate: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(color)
+                .typeset(12, .semibold, color)
             VStack(alignment: .leading, spacing: 1) {
                 Text(value ?? L10n.s.networkMeasuring)
                     .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 Text(label)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
             }
             Spacer(minLength: 0)
         }

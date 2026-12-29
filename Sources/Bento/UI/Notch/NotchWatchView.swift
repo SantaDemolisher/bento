@@ -77,8 +77,7 @@ struct NotchWatchView: View {
             }
             .lineLimit(1).truncationMode(.middle)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(.white.opacity(0.85))
+        .typeset(12, .white.opacity(0.85))
         .help(watchedTitle)
     }
 
@@ -129,8 +128,7 @@ private struct NotchWatchAreaCard: View {
             HStack(spacing: 4) {
                 Text(watch.headline.isEmpty ? text.noText : watch.headline)
                     .monospacedDigit().lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").typeset(9, .semibold, .secondary)
             }
         }
         .menuStyle(.borderlessButton)
@@ -174,7 +172,7 @@ private struct NotchWatchAreaCard: View {
                         .foregroundStyle(outcome == .closed ? Color.secondary : Color.green)
                     Text(text.outcome(outcome)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 } else if lines.isEmpty {
-                    Text(text.noText).font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(text.noText).typeset(15, .semibold, .secondary)
                 } else {
                     headlineMenu
                 }
@@ -278,8 +276,7 @@ private struct NotchWatchSetupView: View {
 
     private var copy: some View {
         Text(!enabled ? text.description : permissions.screenRecording ? text.setupHint : text.permissionHint)
-            .font(.system(size: 12))
-            .foregroundStyle(.white.opacity(0.65))
+            .typeset(12, .white.opacity(0.65))
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -404,8 +401,7 @@ struct NotchWatchStrip: View {
             // A reading can change on every pass; rolling each change would
             // keep the closed island animating.
             Text(watch.headline)
-                .font(.system(size: textSize, weight: .medium)).monospacedDigit()
-                .foregroundStyle(Self.tint)
+                .typeset(textSize, .medium, Self.tint).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.tail)
         }
     }

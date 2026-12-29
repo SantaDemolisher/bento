@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 enum NotchAgentAnimationTests {
     private final class Window: NSWindow {

@@ -29,8 +29,7 @@ struct BatteryChargeHeadline: View {
                     .padding(.leading, -7)
                 Spacer(minLength: 0)
                 Label(state, systemImage: isCharging ? "bolt.fill" : (external ? "powerplug" : "battery.75"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .medium, .secondary)
             }
             // Bento: pin — the charge fills with its state's gradient.
             PanelLevelBar(fraction: Double(charge) / 100,
@@ -74,8 +73,7 @@ struct BatteryPackDetails: View {
             }
             .padding(.top, 6)
         }
-        .font(.system(size: 10.5))
-        .foregroundStyle(.secondary)
+        .typeset(10.5, .secondary)
     }
 
     private func detail(_ name: LocalizedStringKey, _ value: String) -> some View {
@@ -98,8 +96,7 @@ struct BatteryHistoryDisclosure: View {
         DisclosureGroup("Battery history", isExpanded: $expanded) {
             if expanded { BatteryHistoryChart(points: points).padding(.top, 8) }
         }
-        .font(.system(size: 10.5))
-        .foregroundStyle(.secondary)
+        .typeset(10.5, .secondary)
         .onChange(of: expanded) { _, open in
             if open { BatteryHistoryStore.shared.recent { points = $0 } }
         }

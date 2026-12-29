@@ -2,10 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Combine
-import CoreGraphics
-import QuartzCore
 
 enum WindowLayoutError: Equatable {
     case missingAccessibility
@@ -2751,31 +2748,22 @@ private final class WindowDirectionalIndicatorCanvasView: NSView {
     private enum Direction: CaseIterable {
         case right, topRight, top, topLeft, left, bottomLeft, bottom, bottomRight
 
-        var angle: CGFloat {
+        /// One row for each case.
+        private var row: (angle: CGFloat, action: WindowDirectionalAction) {
             switch self {
-            case .right: return 0
-            case .topRight: return 45
-            case .top: return 90
-            case .topLeft: return 135
-            case .left: return 180
-            case .bottomLeft: return 225
-            case .bottom: return 270
-            case .bottomRight: return 315
+            case .right: (0, .rightHalf)
+            case .topRight: (45, .topRight)
+            case .top: (90, .topHalf)
+            case .topLeft: (135, .topLeft)
+            case .left: (180, .leftHalf)
+            case .bottomLeft: (225, .bottomLeft)
+            case .bottom: (270, .bottomHalf)
+            case .bottomRight: (315, .bottomRight)
             }
         }
 
-        var action: WindowDirectionalAction {
-            switch self {
-            case .right: return .rightHalf
-            case .topRight: return .topRight
-            case .top: return .topHalf
-            case .topLeft: return .topLeft
-            case .left: return .leftHalf
-            case .bottomLeft: return .bottomLeft
-            case .bottom: return .bottomHalf
-            case .bottomRight: return .bottomRight
-            }
-        }
+        var angle: CGFloat { row.angle }
+        var action: WindowDirectionalAction { row.action }
 
         init?(action: WindowDirectionalAction?) {
             guard let action, let value = Self.allCases.first(where: { $0.action == action }) else {

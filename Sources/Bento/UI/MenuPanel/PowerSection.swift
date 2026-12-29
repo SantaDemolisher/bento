@@ -54,31 +54,22 @@ struct PowerSection: View {
         static let detailOrder: [Block] = [.charge, .remaining, .adapter, .system, .battery, .temperature,
                                            .health, .peripherals]
 
-        var visibleKey: String {
+        /// One row for each case.
+        private var row: (visibleKey: String, symbol: String) {
             switch self {
-            case .charge: return DefaultsKey.monitorSysBattery
-            case .temperature: return DefaultsKey.monitorPwrTemperature
-            case .system: return DefaultsKey.monitorPwrSystem
-            case .adapter: return DefaultsKey.monitorPwrAdapter
-            case .battery: return DefaultsKey.monitorPwrBattery
-            case .remaining: return DefaultsKey.monitorPwrTimeRemaining
-            case .health: return DefaultsKey.monitorPwrHealth
-            case .peripherals: return DefaultsKey.monitorPwrPeripherals
+            case .charge: (DefaultsKey.monitorSysBattery, "battery.100")
+            case .temperature: (DefaultsKey.monitorPwrTemperature, "thermometer.medium")
+            case .system: (DefaultsKey.monitorPwrSystem, "bolt.fill")
+            case .adapter: (DefaultsKey.monitorPwrAdapter, "powerplug.fill")
+            case .battery: (DefaultsKey.monitorPwrBattery, "battery.100.bolt")
+            case .remaining: (DefaultsKey.monitorPwrTimeRemaining, "clock")
+            case .health: (DefaultsKey.monitorPwrHealth, "heart.fill")
+            case .peripherals: (DefaultsKey.monitorPwrPeripherals, MenuBarMetric.peripheralBattery.symbolName)
             }
         }
 
-        var symbol: String {
-            switch self {
-            case .charge: return "battery.100"
-            case .temperature: return "thermometer.medium"
-            case .system: return "bolt.fill"
-            case .adapter: return "powerplug.fill"
-            case .battery: return "battery.100.bolt"
-            case .remaining: return "clock"
-            case .health: return "heart.fill"
-            case .peripherals: return MenuBarMetric.peripheralBattery.symbolName
-            }
-        }
+        var visibleKey: String { row.visibleKey }
+        var symbol: String { row.symbol }
     }
 
     /// Whether the hardware reports what a part shows right now.
@@ -193,13 +184,10 @@ struct PowerSection: View {
             ForEach(devices.prefix(batteryDetail ? devices.count : 5)) { device in
                 HStack(spacing: 8) {
                     Image(systemName: peripheralIcon(for: device.kind))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
+                        .typeset(9, .secondary)
                         .frame(width: 10)
                     Text(device.name)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .typeset(10.5, .medium, .secondary, lines: 1)
                         .truncationMode(.middle)
                     Spacer(minLength: 8)
                     Text("\(device.percent)%")
@@ -210,8 +198,7 @@ struct PowerSection: View {
             let extra = max(0, devices.count - 5)
             if !batteryDetail, extra > 0 {
                 Text("+\(extra)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .tertiary)
             }
         }
     }
@@ -243,17 +230,14 @@ struct PowerSection: View {
                      icon: String? = nil, label: String? = nil) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon ?? block.symbol)
-                .font(.system(size: 11))
-                .foregroundStyle(color)
+                .typeset(11, color)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(label ?? block.config?.title ?? "")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.primary.opacity(0.74))
+                    .typeset(11, Color.primary.opacity(0.74))
                 if let caption {
                     Text(caption)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(9.5, .secondary)
                 }
             }
             Spacer(minLength: 8)
@@ -294,8 +278,7 @@ private struct EnergyAppsBreakdown: View {
                 Text(L10n.s.energyAppsTitle)
             }
         }
-        .font(.system(size: 10.5))
-        .foregroundStyle(.secondary)
+        .typeset(10.5, .secondary)
         .onReceive(monitor.$snapshot) { _ in
             guard expanded, !loading,
                   Date().timeIntervalSince(lastRefresh) >= max(5, Double(Defaults.sanitizedMonitorInterval(monitorInterval)))

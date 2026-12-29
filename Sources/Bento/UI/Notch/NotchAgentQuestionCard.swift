@@ -43,12 +43,10 @@ struct NotchAgentQuestionCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if request.questions.count > 1 {
                         Text(text.questionStep(request.step + 1, of: request.questions.count))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.white.opacity(0.55))
+                            .typeset(10, .white.opacity(0.55))
                     }
                     Text(request.question.text)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.95))
+                        .typeset(13, .semibold, .white.opacity(0.95))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(spacing: 6) {
@@ -67,9 +65,7 @@ struct NotchAgentQuestionCard: View {
             let from = [request.isDelegate ? text.subagent : nil, request.app?.displayName].compactMap { $0 }
             if !from.isEmpty {
                 Text(from.joined(separator: " · "))
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
+                    .typeset(9.5, .medium, .white.opacity(0.55), lines: 1)
             }
             if count > 1, !locked {
                 Button { center?.showQuestion(after: request.id) } label: {
@@ -77,8 +73,7 @@ struct NotchAgentQuestionCard: View {
                         Text(text.place(index + 1, of: count)).monospacedDigit()
                         Image(systemName: "chevron.right").font(.system(size: 7.5, weight: .bold))
                     }
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .typeset(9.5, .semibold, .white.opacity(0.85))
                     .padding(.horizontal, 7)
                     .frame(height: 17)
                     .background(.white.opacity(0.1), in: Capsule())
@@ -89,8 +84,7 @@ struct NotchAgentQuestionCard: View {
             }
             Button { center?.leave(for: request.sessionID) } label: {
                 Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .typeset(11, .medium, .white.opacity(0.7))
                     .frame(width: 17, height: 17)
                     .contentShape(Rectangle())
             }
@@ -106,8 +100,7 @@ struct NotchAgentQuestionCard: View {
             Image(systemName: answered ? "checkmark.circle.fill" : "info.circle.fill").frame(width: 13)
             Text(answered ? text.answered : request.state == .tooLate ? "Already answered" : text.unconfirmed)
         }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(answered ? Color.green : Color.white.opacity(0.75))
+            .typeset(12, .medium, answered ? Color.green : Color.white.opacity(0.75))
             .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: 24)
     }
@@ -122,17 +115,14 @@ struct NotchAgentQuestionCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: several ? (picked ? "checkmark.square.fill" : "square")
                       : (picked ? "largecircle.fill.circle" : "circle"))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(picked ? Color.orange : .white.opacity(0.45))
+                    .typeset(12, .medium, picked ? Color.orange : .white.opacity(0.45))
                     .frame(width: 14)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.label)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.95))
+                        .typeset(12, .medium, .white.opacity(0.95))
                     if !option.detail.isEmpty {
                         Text(option.detail)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.6))
+                            .typeset(10.5, .white.opacity(0.6))
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -156,8 +146,7 @@ struct NotchAgentQuestionCard: View {
             if request.step > 0 {
                 Button { act { $0.step -= 1 } } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.8))
+                        .typeset(11, .semibold, .white.opacity(0.8))
                         .frame(width: 32, height: 32)
                         .background(.white.opacity(0.07), in: Self.shape)
                         .contentShape(Self.shape)
@@ -207,8 +196,7 @@ struct NotchAgentQuestionCard: View {
                             Text(request.isLast ? text.send : text.next)
                         }
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .typeset(12, .semibold, .white)
                     .frame(width: 64, height: 32)
                     .background(Color.orange.opacity(locked ? 0.25 : 0.75), in: Self.shape)
                     .contentShape(Self.shape)
@@ -222,8 +210,7 @@ struct NotchAgentQuestionCard: View {
     private func row(@ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "pencil")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .typeset(11, .medium, .white.opacity(0.45))
                 .frame(width: 14)
             content().font(.system(size: 12))
             Spacer(minLength: 0)

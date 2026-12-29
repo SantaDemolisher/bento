@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 /// With the island on every display, each other display shows a copy of
 /// what it shows closed.

@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 import SwiftUI
 
 /// On a display without a camera the island can float in the menu bar as a

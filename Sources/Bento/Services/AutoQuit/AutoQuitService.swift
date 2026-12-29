@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Combine
 
 /// Quits an app when its last window closes. An Accessibility observer per

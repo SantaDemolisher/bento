@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct RadialAppTriggerControls: View {
     @Binding var applicationID: String?

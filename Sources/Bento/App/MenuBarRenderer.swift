@@ -11,49 +11,35 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var defaultsKey: String {
+    /// One row for each case.
+    private var row: (defaultsKey: String, symbolName: String, title: String, feature: AppFeature) {
         switch self {
-        case .cpu: return DefaultsKey.menuBarCPU
-        case .gpu: return DefaultsKey.menuBarGPU
-        case .memory: return DefaultsKey.menuBarMemory
-        case .cpuTemperature: return DefaultsKey.menuBarCPUTemperature
-        case .gpuTemperature: return DefaultsKey.menuBarGPUTemperature
-        case .batteryTemperature: return DefaultsKey.menuBarBatteryTemperature
-        case .network: return DefaultsKey.menuBarNetwork
-        case .diskUsage: return DefaultsKey.menuBarDiskUsage
-        case .diskActivity: return DefaultsKey.menuBarDiskActivity
-        case .battery: return DefaultsKey.menuBarBattery
-        case .batteryTime: return DefaultsKey.menuBarBatteryTime
-        case .peripheralBattery: return DefaultsKey.menuBarPeripheralBattery
-        case .power: return DefaultsKey.menuBarPower
-        case .connectedDevices: return DefaultsKey.menuBarConnectedDevices
-        case .fanSpeed: return DefaultsKey.menuBarFanSpeed
-        // Bento: refine
-        case .wifi: return DefaultsKey.menuBarWiFi
+        case .cpu: (DefaultsKey.menuBarCPU, "cpu", L10n.s.monitorShowCPU, .monitorCPU)
+        case .gpu: (DefaultsKey.menuBarGPU, "rectangle.connected.to.line.below", L10n.s.monitorShowGPU, .monitorGPU)
+        case .memory: (DefaultsKey.menuBarMemory, "memorychip", L10n.s.monitorShowMemory, .monitorMemory)
+        case .cpuTemperature: (DefaultsKey.menuBarCPUTemperature, "cpu", "CPU temperature", .monitorCPU)
+        case .gpuTemperature: (DefaultsKey.menuBarGPUTemperature, "rectangle.connected.to.line.below",
+                               "GPU temperature", .monitorGPU)
+        case .batteryTemperature: (DefaultsKey.menuBarBatteryTemperature, "battery.100",
+                                   L10n.s.monitorShowBatteryTemperature, .monitorPower)
+        case .network: (DefaultsKey.menuBarNetwork, "network", L10n.s.monitorShowNetwork, .monitorNetwork)
+        case .diskUsage: (DefaultsKey.menuBarDiskUsage, "internaldrive", L10n.s.monitorItemDiskUsage, .monitorDisk)
+        case .diskActivity: (DefaultsKey.menuBarDiskActivity, "internaldrive.fill", L10n.s.monitorItemDiskActivity,
+                             .monitorDisk)
+        case .battery: (DefaultsKey.menuBarBattery, "battery.100", L10n.s.batteryLabel, .monitorPower)
+        case .batteryTime: (DefaultsKey.menuBarBatteryTime, "clock", FeatureStrings.batteryTime.title, .monitorPower)
+        case .peripheralBattery: (DefaultsKey.menuBarPeripheralBattery, "keyboard",
+                                  L10n.s.monitorShowPeripheralBattery, .monitorPower)
+        case .power: (DefaultsKey.menuBarPower, "powerplug.fill", "Power", .monitorPower)
+        case .fanSpeed: (DefaultsKey.menuBarFanSpeed, "fanblades", FeatureStrings.fanControl.menuBarTitle, .fanControl)
+        case .connectedDevices: (DefaultsKey.menuBarConnectedDevices, "cable.connector",
+                                 FeatureStrings.connectedDevices.title, .connectedDevices)
+        case .wifi: (DefaultsKey.menuBarWiFi, "wifi", FeatureStrings.connectionPanels.wifi, .wifiPanel)
         }
     }
 
-    var symbolName: String {
-        switch self {
-        case .cpu: return "cpu"
-        case .gpu: return "rectangle.connected.to.line.below"
-        case .memory: return "memorychip"
-        case .cpuTemperature: return "cpu"
-        case .gpuTemperature: return "rectangle.connected.to.line.below"
-        case .batteryTemperature: return "battery.100"
-        case .network: return "network"
-        case .diskUsage: return "internaldrive"
-        case .diskActivity: return "internaldrive.fill"
-        case .battery: return "battery.100"
-        case .batteryTime: return "clock"
-        case .peripheralBattery: return "keyboard"
-        case .connectedDevices: return "cable.connector"
-        case .power: return "powerplug.fill"
-        case .fanSpeed: return "fanblades"
-        // Bento: refine
-        case .wifi: return "wifi"
-        }
-    }
+    var defaultsKey: String { row.defaultsKey }
+    var symbolName: String { row.symbolName }
 
     /// The reading a temperature can be drawn with, or the metric itself.
     var combinedPrimary: MenuBarMetric {
@@ -65,27 +51,7 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    var title: String {
-        switch self {
-        case .cpu: return L10n.s.monitorShowCPU
-        case .gpu: return L10n.s.monitorShowGPU
-        case .memory: return L10n.s.monitorShowMemory
-        case .cpuTemperature: return "CPU temperature"
-        case .gpuTemperature: return "GPU temperature"
-        case .batteryTemperature: return L10n.s.monitorShowBatteryTemperature
-        case .network: return L10n.s.monitorShowNetwork
-        case .diskUsage: return L10n.s.monitorItemDiskUsage
-        case .diskActivity: return L10n.s.monitorItemDiskActivity
-        case .battery: return L10n.s.batteryLabel
-        case .batteryTime: return FeatureStrings.batteryTime.title
-        case .peripheralBattery: return L10n.s.monitorShowPeripheralBattery
-        case .connectedDevices: return FeatureStrings.connectedDevices.title
-        case .power: return "Power"
-        case .fanSpeed: return FeatureStrings.fanControl.menuBarTitle
-        // Bento: refine
-        case .wifi: return FeatureStrings.connectionPanels.wifi
-        }
-    }
+    var title: String { row.title }
 
     static let defaultOrder: [MenuBarMetric] = [
         .cpu, .cpuTemperature,
@@ -112,20 +78,7 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
     }
 
     /// The hub feature this metric belongs to (temperatures ride with their parent).
-    var feature: AppFeature {
-        switch self {
-        case .cpu, .cpuTemperature: return .monitorCPU
-        case .gpu, .gpuTemperature: return .monitorGPU
-        case .memory: return .monitorMemory
-        case .network: return .monitorNetwork
-        case .diskUsage, .diskActivity: return .monitorDisk
-        case .connectedDevices: return .connectedDevices
-        case .battery, .batteryTime, .batteryTemperature, .peripheralBattery, .power: return .monitorPower
-        case .fanSpeed: return .fanControl
-        // Bento: refine
-        case .wifi: return .wifiPanel
-        }
-    }
+    var feature: AppFeature { row.feature }
 
     var isAvailableOnCurrentHardware: Bool {
         switch self {

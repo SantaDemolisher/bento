@@ -1917,13 +1917,9 @@ private struct CaptureGuideView: View {
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .typeset(13, .semibold, .primary, lines: 1)
                 Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .typeset(11, .secondary, lines: 2)
                     .minimumScaleFactor(0.85)
             }
             Spacer(minLength: 8)
@@ -2007,9 +2003,7 @@ private struct UnifiedCaptureGuideContent: View {
     private var contextualGuide: some View {
         HStack(spacing: 7) {
             Text(subtitle)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .typeset(10.5, .medium, .secondary, lines: 2)
                 .minimumScaleFactor(0.8)
                 .help(options.selectedTool == .text ? L10n.s.ocrCaption : subtitle)
             if options.availableTools.count > 1 {

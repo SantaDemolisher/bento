@@ -4,7 +4,6 @@
 import AppKit
 import Combine
 import CoreServices
-import Darwin
 import Security
 
 /// Finds an app's leftover files and moves only the picked ones to the Trash;

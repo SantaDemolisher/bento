@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import AppKit
 import SwiftUI
 
 struct HomeSection: View {
@@ -46,8 +45,7 @@ private struct HomePanelRoutines: View {
                     PanelIconChip(symbol: "lightbulb.2.fill", tint: PanelSectionID.home.accent, size: 30)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Connect a Hue bridge or add a routine to control your lights from here.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(11.5, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Set Up Home…", action: openSettings)
                             .controlSize(.small)
@@ -94,8 +92,7 @@ private struct HomePanelRoutines: View {
             }
             ForEach(HomeRoutineStatus.lines(hue: service.hueStatus, routine: service.status, now: Date()), id: \.self) { status in
                 Label(status, systemImage: "info.circle")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if service.hueNeedsPairing, service.hueHost != nil {
@@ -111,8 +108,7 @@ private struct HomePanelRoutines: View {
                     if let next = service.nextRun {
                         Label("Next routine \(next.formatted(date: .abbreviated, time: .shortened))",
                               systemImage: "clock")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .typeset(11, .secondary)
                     }
                     Spacer()
                     Button("Home Settings…", action: openSettings)
@@ -171,8 +167,7 @@ struct HuePanelRoomCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(room.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Text(stateLine)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                         .contentTransition(.numericText())
                         .animation(.snappy, value: stateLine)
                 }
@@ -193,8 +188,7 @@ struct HuePanelRoomCard: View {
                 if light.dimming != nil {
                     HStack(spacing: 8) {
                         Image(systemName: "sun.min.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(10, .semibold, .secondary)
                         Slider(value: $brightness, in: 1...100) { editing in
                             editingBrightness = editing
                             if !editing {
@@ -206,8 +200,7 @@ struct HuePanelRoomCard: View {
                         .controlSize(.small)
                         .accessibilityLabel("\(room.name) brightness")
                         Image(systemName: "sun.max.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(tint)
+                            .typeset(11, .semibold, tint)
                         Text("\(Int(brightness.rounded()))%")
                             .font(.system(size: 11, weight: .semibold))
                             .monospacedDigit()
@@ -239,8 +232,7 @@ struct HuePanelRoomCard: View {
                 }
             } else {
                 Text("This room has no light group the bridge can switch.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .secondary)
             }
         }
         .panelHeroCard(tint: tint, active: isOn)

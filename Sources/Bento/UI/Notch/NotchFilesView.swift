@@ -3,7 +3,6 @@
 
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct NotchFilesView: View {
     @ObservedObject var service: NotchService
@@ -144,8 +143,7 @@ struct NotchFilesView: View {
             Button(L10n.s.uninstallerCancel, role: .cancel) {}
         } label: {
             Image(systemName: "trash")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .typeset(12, .medium, .white.opacity(0.55))
                 .frame(width: 28, height: 28)
                 .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
@@ -182,11 +180,11 @@ struct NotchFilesView: View {
     @ViewBuilder private var shelfHint: some View {
         if shelf.selection.isEmpty {
             Text(L10n.s.shelfHint)
-                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                .typeset(10, .secondary, lines: 2)
                 .help(L10n.s.shelfHint)
         } else {
             Text(String(format: L10n.s.shelfSelectedFormat, shelf.selection.count))
-                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                .typeset(12, .secondary, lines: 1)
         }
     }
 
@@ -228,7 +226,7 @@ struct NotchFilesView: View {
                 Text("\(text.archive) · \(count)")
                 Text(count)
             }
-            .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            .typeset(12, .secondary).monospacedDigit().lineLimit(1)
             NotchIconButton(symbol: "xmark", title: L10n.s.uninstallerCancel, action: archives.cancel)
                 .disabled(archives.wasCancelled)
         }

@@ -104,7 +104,7 @@ struct NotchLayoutEditor: View {
                     }
                     // A grip on the corner, clear of the page inside the silhouette.
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        .typeset(10, .semibold, Color.accentColor)
                         .frame(width: 24, height: 24)
                         .background(.background, in: Circle())
                         .overlay { Circle().strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1) }
@@ -208,7 +208,7 @@ struct NotchLayoutEditor: View {
         let hidden = button.action?.isAvailable() != true
         return Button { editingName = button.label; editingID = button.id } label: {
             Image(systemName: button.action?.symbol ?? "questionmark")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                .typeset(12, .medium, .white)
                 .frame(width: 30, height: 30).background(.black, in: Circle())
                 .overlay { Circle().strokeBorder(editingID == button.id ? Color.accentColor : .white.opacity(0.2), lineWidth: 1.5) }
                 .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
@@ -287,8 +287,7 @@ struct NotchLayoutEditor: View {
                 NotchBandRow(band: band) {
                     if band.sectionsButton {
                         Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.55))
+                            .typeset(12, .medium, .white.opacity(0.55))
                             .frame(width: 28, height: 28)
                     }
                     NotchBandLevels(band: band, levels: bandLevels, side: .leading) { levelRow($0) }
@@ -334,7 +333,7 @@ struct NotchLayoutEditor: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(FeatureStrings.radialMenu.mediaNothingPlaying)
                     .font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(text.musicHint).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(text.musicHint).typeset(11, .secondary, lines: 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -351,8 +350,7 @@ struct NotchLayoutEditor: View {
             Image(systemName: item.symbol).font(.system(size: 12, weight: .medium)).frame(width: 18, height: 18)
             NotchMeter(value: item == .volume ? 0.45 : 0.65, height: 8).frame(height: 24)
             if item == .volume {
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").typeset(9, .semibold, .secondary)
                     .frame(width: 16, height: 24)
             }
         }

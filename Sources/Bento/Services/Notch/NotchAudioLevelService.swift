@@ -6,7 +6,6 @@ import AppKit
 import Combine
 import CoreAudio
 import CoreAudioTapCompat
-import Foundation
 
 /// Reads the current player's audio output and turns it into seven levels
 /// for the island's bars.

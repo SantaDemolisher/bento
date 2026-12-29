@@ -3,14 +3,8 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Combine
-import CoreAudio
-import CoreGraphics
-import Darwin
-import Foundation
 import ImageIO
 import SwiftUI
-import VMStatisticsCompat
 
 enum ScreenshotFeatureTests {
     static func run(_ suite: TestSuite) {

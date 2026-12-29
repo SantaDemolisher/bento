@@ -1914,7 +1914,7 @@ def main():
           + declaration("Sources/Bento/Services/SystemMonitor/SystemMonitor.swift", "struct SystemSnapshot {")
           + declaration("Sources/Bento/Services/Metrics/PowerSampler.swift", "struct PowerReading {")
           + "enum MetricDetailKind: String {\n" + metric_cases + "\n"
-          + declaration(metric_view, "    var panelSection:", scope="enum MetricDetailKind:") + "}\n"
+          + declaration(metric_view, "    private var row:") + "var panelSection: PanelSectionID { row.panelSection }\n}\n"
           + click_types
           + declaration(menu_panel, "struct MenuPanelFocusRequest:")
           + "final class Panel: PanelFixture {\n"
@@ -1935,7 +1935,7 @@ def main():
     write("NotchDestinations.swift", "import Foundation\n\nextension NotchDestinationContract {\n"
           + "enum MetricDetailKind: String {\n" + metric_cases + "\n}\n"
           + "enum MenuBarMetric: String, CaseIterable {\n" + menu_metric_cases + "\n"
-          + declaration(renderer, "    var feature: AppFeature")
+          + declaration(renderer, "    private var row:") + "var feature: AppFeature { row.feature }\n"
           + declaration(metric_view, "    var detailKind:") + "}\n"
           + click_types
           + "final class Service: State {\n"

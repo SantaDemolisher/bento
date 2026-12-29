@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import AppKit
-import Carbon.HIToolbox
-import Combine
 import CoreAudio
 import CoreGraphics
-import Darwin
 import Foundation
 import ImageIO
-import VMStatisticsCompat
 
 enum MediaFeatureTests {
     static func run(_ suite: TestSuite) {

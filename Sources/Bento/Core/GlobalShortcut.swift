@@ -3,8 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import CoreGraphics
-import Foundation
 
 struct GlobalShortcutModifiers: OptionSet, Hashable {
     let rawValue: Int

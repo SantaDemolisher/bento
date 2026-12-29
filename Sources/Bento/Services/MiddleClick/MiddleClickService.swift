@@ -2,9 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
-import CoreGraphics
-import Foundation
 import IOKit
 
 /// Middle-click emulation for trackpads: a three-finger physical click (four

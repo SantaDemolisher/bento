@@ -246,9 +246,7 @@ struct CommandBarView: View {
             if case .naming(let entryID) = service.mode,
                let entry = service.entry(withID: entryID) {
                 Text(entry.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .lineLimit(1)
+                    .typeset(12, .semibold, Color.accentColor, lines: 1)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.accentColor.opacity(0.14)))
@@ -269,8 +267,7 @@ struct CommandBarView: View {
             if case .argument(let entryID) = service.mode,
                let entry = service.entry(withID: entryID) {
                 Text(entry.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(12, .semibold, Color.accentColor)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.accentColor.opacity(0.14)))
@@ -297,8 +294,7 @@ struct CommandBarView: View {
                     service.query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.tertiary)
+                        .typeset(13, .tertiary)
                 }
                 .buttonStyle(.plain)
             }
@@ -347,12 +343,10 @@ struct CommandBarView: View {
                                                  ? Color.red : Color.primary.opacity(0.85))
                                 .frame(width: 30, height: 30)
                             Text(action.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(action.isDestructive ? Color.red : Color.primary)
+                                .typeset(13, .medium, action.isDestructive ? Color.red : Color.primary)
                             Spacer(minLength: 12)
                             Image(systemName: "return")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .typeset(10, .semibold, .tertiary)
                                 .opacity(index == service.actionIndex ? 1 : 0)
                         }
                         .padding(.horizontal, 9)
@@ -550,14 +544,12 @@ struct CommandBarView: View {
                 .frame(width: 26, height: 26)
                 .padding(.bottom, 2)
             Text(text.noResultsTitle)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .typeset(12, .secondary)
             Button {
                 service.goHome()
             } label: {
                 Text("See suggestions")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(11, .semibold, Color.accentColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Color.accentColor.opacity(0.12)))
@@ -581,8 +573,7 @@ struct CommandBarView: View {
                 .padding(.top, 12)
             }
             Text(text.argumentHint)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+                .typeset(10.5, .tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 17)
                 .padding(.bottom, 12)
@@ -598,8 +589,7 @@ struct CommandBarView: View {
                         Text(entry.confirmationPrompt ?? entry.title)
                             .font(.system(size: 13, weight: .semibold))
                         Text("Return confirms · Esc cancels")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(10.5, .secondary)
                     }
                     Spacer()
                     // Someone who opened the bar with the mouse has to be able
@@ -614,10 +604,7 @@ struct CommandBarView: View {
                     .controlSize(.small)
                 }
                 .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.red.opacity(0.09))
-                )
+                .plate(Color.red.opacity(0.09), corner: 12)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 12)
             }
@@ -660,8 +647,7 @@ struct CommandBarView: View {
                         Text(L10n.s.homebrewConfirmUninstallTitle)
                             .font(.system(size: 13, weight: .semibold))
                         Text(String(format: L10n.s.homebrewConfirmUninstallBodyFormat, package.displayName))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(10.5, .secondary)
                     }
                     Spacer()
                     Button(L10n.s.uninstallerCancel) { service.stepBack() }
@@ -673,10 +659,7 @@ struct CommandBarView: View {
                         .tint(.red)
                 }
                 .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.red.opacity(0.09))
-                )
+                .plate(Color.red.opacity(0.09), corner: 12)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 12)
             }
@@ -691,19 +674,16 @@ struct CommandBarView: View {
         return HStack(spacing: 6) {
             LauncherKeyCap("Esc")
             Text("Back")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .tertiary)
             Spacer()
             if !navigator.pageActions.isEmpty {
                 Text(text.actionsHint)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .tertiary)
                 LauncherKeyCap("⌘K")
             }
             if let primary = navigator.primaryActionTitle {
                 Text(primary)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .medium, .secondary)
                     .padding(.leading, 6)
                 LauncherKeyCap("↵")
             }

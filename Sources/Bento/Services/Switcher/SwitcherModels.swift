@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 enum SwitcherAppIconCache {
     private static let lock = NSLock()

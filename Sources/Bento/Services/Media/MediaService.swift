@@ -3,7 +3,6 @@
 
 import AppKit
 import AVFoundation
-import Darwin
 import ImageIO
 import UniformTypeIdentifiers
 import Vision

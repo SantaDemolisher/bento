@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import Darwin
 import Foundation
 
 enum HomebrewPackageKind: String, CaseIterable, Identifiable {
@@ -247,27 +246,19 @@ struct HomebrewOperation {
         case upgradeAll
         case updateHomebrew
 
-        var clearsSelectionOnSuccess: Bool {
+        /// One row for each case.
+        private var row: (clearsSelectionOnSuccess: Bool, runningSystemImage: String) {
             switch self {
-            case .uninstall:
-                return true
-            case .install, .upgrade, .upgradeAll, .updateHomebrew:
-                return false
+            case .install: (false, "arrow.down.circle.fill")
+            case .uninstall: (true, "trash.circle.fill")
+            case .upgrade: (false, "arrow.up.circle.fill")
+            case .upgradeAll: (false, "arrow.up.circle.fill")
+            case .updateHomebrew: (false, "arrow.triangle.2.circlepath")
             }
         }
 
-        var runningSystemImage: String {
-            switch self {
-            case .install:
-                return "arrow.down.circle.fill"
-            case .uninstall:
-                return "trash.circle.fill"
-            case .upgrade, .upgradeAll:
-                return "arrow.up.circle.fill"
-            case .updateHomebrew:
-                return "arrow.triangle.2.circlepath"
-            }
-        }
+        var clearsSelectionOnSuccess: Bool { row.clearsSelectionOnSuccess }
+        var runningSystemImage: String { row.runningSystemImage }
     }
 
     let action: Action

@@ -14,8 +14,7 @@ struct PanelSpeedTest<Accessory: View>: View {
                 if speed.isRunning {
                     ProgressView().controlSize(.small)
                     Text("Testing…")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                     Button("Stop", action: speed.cancel)
                         .controlSize(.small)
                         .accessibilityLabel("Stop speed test")
@@ -41,12 +40,10 @@ struct PanelSpeedTest<Accessory: View>: View {
             }
             if case .failed = speed.phase {
                 Text("Test failed")
-                    .font(.system(size: 10))
-                    .foregroundStyle(PanelMetricColor.orange(for: colorScheme))
+                    .typeset(10, PanelMetricColor.orange(for: colorScheme))
             } else if let latency = speed.latencyMs {
                 Text("Latency: \(Int(latency.rounded())) ms")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .tertiary)
             }
         }
     }

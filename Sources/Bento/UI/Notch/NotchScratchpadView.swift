@@ -39,7 +39,7 @@ struct NotchScratchpadView: View {
                     }
                     if pad.saveFailed {
                         Label(text.saveFailed, systemImage: "exclamationmark.triangle")
-                            .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.6))
+                            .typeset(10.5, .white.opacity(0.6))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -65,8 +65,7 @@ struct NotchScratchpadView: View {
                                             onToggleTask: { pad.toggleTask(box: $0, through: editor.view) })
                         } else if pad.text.isEmpty {
                             Text(text.placeholder)
-                                .font(.system(size: textSize))
-                                .foregroundStyle(.white.opacity(0.35))
+                                .typeset(textSize, .white.opacity(0.35))
                                 .padding(.leading, Self.editorInset.width + PlainTextEditor.lineFragmentPadding)
                                 .padding(.top, Self.editorInset.height)
                                 .allowsHitTesting(false)
@@ -263,8 +262,7 @@ struct NotchScratchpadView: View {
             } else if showsClose {
                 Button { requestClose(entry) } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .typeset(8, .semibold, .white.opacity(0.6))
                         .frame(width: 14, height: 14)
                         .contentShape(Rectangle())
                 }

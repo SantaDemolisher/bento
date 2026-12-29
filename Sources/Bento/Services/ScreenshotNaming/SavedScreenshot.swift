@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import Darwin
 import Foundation
 
 /// One saved screenshot and where it is now. The preview's Trash, the Shelf

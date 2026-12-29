@@ -79,8 +79,7 @@ struct PanelClipboardView: View {
                     ClipboardHistoryService.shared.syncWithPreferences()
                 }
             Text(enabled ? text.caption : text.disabled)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .typeset(10, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if enabled, shortcutEnabled {
                 Text("\(text.shortcut): \(shortcut.displayString)")
@@ -151,8 +150,7 @@ struct PanelClipboardView: View {
 
     private func emptyState(_ message: String) -> some View {
         Text(message)
-            .font(.system(size: 10.5))
-            .foregroundStyle(.tertiary)
+            .typeset(10.5, .tertiary)
             .frame(maxWidth: .infinity)
             .frame(height: 72)
             .panelCard()
@@ -191,8 +189,7 @@ struct PanelClipboardView: View {
                 }
                 SearchHighlightText.text("\(text.imageEntryLabel) · \(entry.imageDimensionsLabel)",
                                          tokens: searchTokens, fontSize: 10)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
             }
         case .files:
             if entry.filePaths.count == 1,
@@ -212,8 +209,7 @@ struct PanelClipboardView: View {
             } else {
                 HStack(alignment: .center, spacing: 7) {
                     Image(systemName: "folder")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .semibold, .secondary)
                     // A count of several files is no text the search reads.
                     SearchHighlightText.text(entry.filePaths.count == 1
                                                 ? (entry.fileNames.first ?? entry.preview)
@@ -233,8 +229,7 @@ struct PanelClipboardView: View {
         VStack(alignment: .leading, spacing: 7) {
             if entry.isPinned {
                 Label(text.pinned, systemImage: "pin.fill")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(9.5, .bold, Color.accentColor)
             }
             entryPreview(entry)
             HStack(spacing: 6) {
@@ -312,8 +307,7 @@ struct PanelClipboardView: View {
                 .help(text.delete)
                 Spacer()
                 Text(entry.copiedAt, style: .time)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .tertiary)
             }
         }
         .panelCard()

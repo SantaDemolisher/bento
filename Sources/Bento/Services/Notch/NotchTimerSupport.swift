@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 enum NotchTimerMode: String, CaseIterable { case timer, pomodoro, stopwatch }
 enum NotchTimerPhase: String { case timer, focus, shortBreak, longBreak, stopwatch }

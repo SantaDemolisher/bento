@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import ArchiveCompat
-import Darwin
 import Foundation
 
 enum FileArchive {

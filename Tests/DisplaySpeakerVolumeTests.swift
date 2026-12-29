@@ -3,7 +3,6 @@
 
 import Combine
 import CoreAudio
-import Darwin
 import Foundation
 
 /// Production discovery, queue, transaction and mixer entry points against

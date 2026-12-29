@@ -2,9 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
-import Combine
-import CoreGraphics
 import SwiftUI
 
 @discardableResult

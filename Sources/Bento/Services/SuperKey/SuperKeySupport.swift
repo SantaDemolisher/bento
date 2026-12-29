@@ -13,45 +13,21 @@ enum SuperKeySource: String, CaseIterable, Identifiable {
         raw.flatMap(SuperKeySource.init(rawValue:)) ?? .capsLock
     }
 
-    var usage: UInt64 {
+    /// One row for each case.
+    private var row: (usage: UInt64, systemImage: String, keyCode: Int64, symbol: String?) {
         switch self {
-        case .capsLock: 0x700000039
-        case .rightControl: 0x7000000E4
-        case .rightShift: 0x7000000E5
-        case .rightOption: 0x7000000E6
-        case .rightCommand: 0x7000000E7
+        case .capsLock: (0x700000039, "capslock", Int64(kVK_CapsLock), nil)
+        case .rightCommand: (0x7000000E7, "command", Int64(kVK_RightCommand), "⌘")
+        case .rightOption: (0x7000000E6, "option", Int64(kVK_RightOption), "⌥")
+        case .rightControl: (0x7000000E4, "control", Int64(kVK_RightControl), "⌃")
+        case .rightShift: (0x7000000E5, "shift", Int64(kVK_RightShift), "⇧")
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .capsLock: "capslock"
-        case .rightCommand: "command"
-        case .rightOption: "option"
-        case .rightControl: "control"
-        case .rightShift: "shift"
-        }
-    }
-
-    var keyCode: Int64 {
-        switch self {
-        case .capsLock: Int64(kVK_CapsLock)
-        case .rightCommand: Int64(kVK_RightCommand)
-        case .rightOption: Int64(kVK_RightOption)
-        case .rightControl: Int64(kVK_RightControl)
-        case .rightShift: Int64(kVK_RightShift)
-        }
-    }
-
-    var symbol: String? {
-        switch self {
-        case .capsLock: nil
-        case .rightCommand: "⌘"
-        case .rightOption: "⌥"
-        case .rightControl: "⌃"
-        case .rightShift: "⇧"
-        }
-    }
+    var usage: UInt64 { row.usage }
+    var systemImage: String { row.systemImage }
+    var keyCode: Int64 { row.keyCode }
+    var symbol: String? { row.symbol }
 }
 
 /// What a tap of the super key on its own does, when no other key was pressed

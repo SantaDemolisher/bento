@@ -99,7 +99,7 @@ struct MixerSection: View {
     private var equalizerPicker: some View {
         HStack(spacing: 8) {
             Label("Equalizer", systemImage: "slider.horizontal.3")
-                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+                .typeset(11.5, .medium, .secondary)
             Spacer()
             Picker("Equalizer", selection: Binding(get: { mixer.equalizerPreset }, set: mixer.setEqualizerPreset)) {
                 ForEach(MixerEqualizerPreset.allCases) { preset in Text(preset.title).tag(preset) }
@@ -213,8 +213,7 @@ struct MixerSection: View {
                         mixer.requestOutputMuteToggle()
                     } label: {
                         Image(systemName: showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(10.5, .semibold, .secondary)
                             .frame(width: 16)
                     }
                     .buttonStyle(.plain)
@@ -237,9 +236,8 @@ struct MixerSection: View {
                                           editingID: $editingVolumeID,
                                           accessibilityLabel: L10n.s.mixerSystemOutputTitle) {
                         Text("\(MixerRoutingSupport.displayPercent(forVolume: volume))%")
-                            .font(.system(size: 10.5, weight: .medium))
+                            .typeset(10.5, .medium, .secondary)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
                     } onCommit: {
                         setSystemOutputVolume($0)
                     }
@@ -386,8 +384,7 @@ struct MixerSection: View {
                 let valueLabel = MixerRoutingSupport.inputPercentText(forVolume: volume)
                 HStack(spacing: 8) {
                     Image(systemName: volume == 0 ? "mic.slash.fill" : "mic.fill")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .semibold, .secondary)
                         .frame(width: 16)
 
                     MixerVolumeSlider(value: inputVolumeBinding,
@@ -408,9 +405,8 @@ struct MixerSection: View {
                                           accessibilityLabel: L10n.s.mixerInputTitle,
                                           valueLabel: valueLabel, inputVolume: volume) {
                         Text(valueLabel)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .typeset(10.5, .medium, .secondary)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
                     } onCommit: {
                         inputManager.setInputVolume($0)
                     }
@@ -436,8 +432,7 @@ struct MixerSection: View {
     private var microphoneBadge: some View {
         let label = micMute.isMuted ? "Unmute microphone" : "Mute microphone"
         let icon = Image(systemName: micMute.isMuted ? "mic.slash.fill" : "mic.fill")
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(micMute.isMuted ? Color.orange : .secondary)
+            .typeset(10.5, .semibold, micMute.isMuted ? Color.orange : .secondary)
             .frame(width: 16)
         if !settingsMode, AppFeature.micMute.isAvailable {
             Button(action: micMute.toggle) { icon }
@@ -588,8 +583,7 @@ struct MixerSection: View {
 
     private func emptyLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            .typeset(11, .secondary)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 4)
     }
@@ -597,8 +591,7 @@ struct MixerSection: View {
     private var permissionHint: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.s.mixerPermissionBody)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(L10n.s.permissionOpenSettings) {
                 Permissions.shared.openAudioCaptureSettings()
@@ -615,9 +608,7 @@ private struct MixerMessage: View {
 
     var body: some View {
         Label(text, systemImage: systemImage)
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(2)
+            .typeset(9.5, .secondary, lines: 2)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -667,8 +658,7 @@ struct MixerOptionsControls: View {
                 .font(.system(size: 11.5, weight: .medium))
 
             Text("Adjusts output when wired or Bluetooth headphones disconnect.")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.secondary)
+                .typeset(9.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if lowerOnHeadphonesDisconnect {
@@ -682,9 +672,8 @@ struct MixerOptionsControls: View {
                     .controlSize(.small)
                     Spacer(minLength: 6)
                     Text("\(headphonesDisconnectDisplayPercent)%")
-                        .font(.system(size: 10.5, weight: .medium))
+                        .typeset(10.5, .medium, .secondary)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
                         .frame(width: 38, alignment: .trailing)
                 }
             }
@@ -713,8 +702,7 @@ struct MixerOptionsControls: View {
                 }
 
             Text("Turns volume wheels and keys into smaller system volume steps.")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.secondary)
+                .typeset(9.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if preciseVolumeRollerEnabled, !permissions.accessibility {
@@ -778,17 +766,14 @@ struct MixerOptionsControls: View {
             } label: {
                 HStack(spacing: 8) {
                     Text(L10n.s.mixerVisibleApps)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .typeset(10, .secondary)
                     Spacer(minLength: 6)
                     Text(mixer.hiddenApps.isEmpty
                          ? L10n.s.mixerAllShown
                          : "\(L10n.s.mixerHiddenCountLabel): \(mixer.hiddenApps.count)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .typeset(10, .secondary)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(8, .semibold, .secondary)
                         .rotationEffect(.degrees(showListChooser ? 90 : 0))
                 }
                 .contentShape(Rectangle())
@@ -832,8 +817,7 @@ struct MixerOptionsControls: View {
         let label = FeatureStrings.mixer.hideInactiveApps
         return HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .typeset(10, .secondary)
             Spacer(minLength: 6)
             Toggle(label, isOn: $hideInactiveApps)
                 .labelsHidden()
@@ -867,8 +851,7 @@ struct SoundOutputSwitcherControls: View {
                 }
 
             Text("Choose outputs and use the shortcut to move to the next available one.")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.secondary)
+                .typeset(9.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if enabled {
@@ -887,8 +870,7 @@ struct SoundOutputSwitcherControls: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Outputs in cycle")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .medium, .secondary)
 
                     if universalOutputDevices.isEmpty {
                         MixerMessage(text: L10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
@@ -1001,8 +983,7 @@ private struct MixerRow: View {
 
                     if isPinned {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
+                            .typeset(9, .secondary)
                             .accessibilityLabel(arrangementStrings.pin)
                     }
                     Spacer(minLength: 4)
@@ -1024,8 +1005,7 @@ private struct MixerRow: View {
 
                 if app.isBypassed {
                     Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : L10n.s.mixerBypassedCaption)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                         .lineLimit(app.supportsVolumeOverride ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -1048,13 +1028,11 @@ private struct MixerRow: View {
                             HStack(spacing: 2) {
                                 if isBoosting {
                                     Image(systemName: "bolt.fill")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundStyle(boostColor)
+                                        .typeset(8, .bold, boostColor)
                                 }
                                 Text("\(MixerRoutingSupport.displayPercent(forVolume: app.volume))%")
-                                    .font(.system(size: 10.5, weight: .medium))
+                                    .typeset(10.5, .medium, isBoosting ? boostColor : Color.secondary)
                                     .monospacedDigit()
-                                    .foregroundStyle(isBoosting ? boostColor : Color.secondary)
                             }
                         } onCommit: {
                             mixer.setVolume($0, for: app)
@@ -1064,8 +1042,7 @@ private struct MixerRow: View {
                             mixer.setVolume(1, for: app)
                         } label: {
                             Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(isBoosting ? boostColor : Color.secondary)
+                                .typeset(9.5, .semibold, isBoosting ? boostColor : Color.secondary)
                                 .frame(width: 14)
                         }
                         .buttonStyle(.plain)
@@ -1088,15 +1065,12 @@ private struct MixerRow: View {
 
                     if app.supportsVolumeOverride {
                         Label(sharingStrings.sharingWarning, systemImage: "exclamationmark.triangle")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(9.5, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if app.outputDeviceUnavailable {
                         Label(L10n.s.mixerOutputFallback, systemImage: "speaker.badge.exclamationmark")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .typeset(9.5, .secondary, lines: 2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -1210,20 +1184,13 @@ struct EditableVolumePercent<Label: View>: View {
                                             onSubmit: commit,
                                             onCancel: cancel)
                 Text("%")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(9.5, .medium, .secondary)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 3)
             .frame(width: width, height: height)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1)
-            )
+            .plate(Color(nsColor: .controlBackgroundColor), corner: 4)
+            .outline(Color.accentColor.opacity(0.7), corner: 4)
             .opacity(isEditing ? 1 : 0)
             .allowsHitTesting(isEditing)
             .accessibilityHidden(!isEditing)

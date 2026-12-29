@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 
 /// Switches macOS symbolic hotkeys off while a Bento feature wants their key,
 /// and gives them back on every exit path. Only currently enabled ids are

@@ -3,13 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Combine
-import CoreAudio
-import CoreGraphics
-import Darwin
-import Foundation
-import ImageIO
-import VMStatisticsCompat
 
 enum UpdateFeatureTests {
     static func run(_ suite: TestSuite) {

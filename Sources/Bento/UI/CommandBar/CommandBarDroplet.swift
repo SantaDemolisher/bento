@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 /// The drop that carries the Command Bar out of the Dynamic Island, in a
 /// window of its own at the island's level. `CommandBarDropletMotion` works

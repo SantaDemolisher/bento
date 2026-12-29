@@ -150,8 +150,7 @@ struct QuickLauncherView: View {
                             }
                         } label: {
                             Image(systemName: launcher.isEditing ? "checkmark.circle.fill" : "slider.horizontal.3")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(launcher.isEditing ? Color.accentColor : Color.secondary)
+                                .typeset(15, .semibold, launcher.isEditing ? Color.accentColor : Color.secondary)
                                 .frame(width: 26, height: 26)
                         }
                         .buttonStyle(.plain)
@@ -168,8 +167,7 @@ struct QuickLauncherView: View {
 
     private var editHint: some View {
         Text(L10n.s.launcherEditHint)
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
+            .typeset(9.5, .secondary)
             .frame(maxWidth: .infinity, alignment: .center)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -180,8 +178,7 @@ struct QuickLauncherView: View {
             launcher.hide()
         } label: {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(15, .semibold, .secondary)
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(.plain)
@@ -194,8 +191,7 @@ struct QuickLauncherView: View {
             launcher.closeUtility()
         } label: {
             Image(systemName: "chevron.backward.circle.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(15, .semibold, .secondary)
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(.plain)
@@ -265,8 +261,7 @@ struct QuickLauncherView: View {
                         .frame(width: notchSize == nil ? 46 : 32, height: notchSize == nil ? 46 : 32)
                         .overlay(
                             Image(systemName: icon(for: item))
-                                .font(.system(size: notchSize == nil ? 19 : 16, weight: .semibold))
-                                .foregroundStyle(iconColor(item))
+                                .typeset(notchSize == nil ? 19 : 16, .semibold, iconColor(item))
                         )
                     if launcher.isEditing {
                         Button {
@@ -313,8 +308,7 @@ struct QuickLauncherView: View {
                     }
                 }
                 Text(title(for: item))
-                    .font(.system(size: notchSize == nil ? 10.5 : 10, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .typeset(notchSize == nil ? 10.5 : 10, .medium, .primary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2, reservesSpace: true)
                     .fixedSize(horizontal: false, vertical: true)
@@ -328,12 +322,8 @@ struct QuickLauncherView: View {
                           : isHovered ? Color.primary.opacity(0.07)
                           : Color.primary.opacity(0.035))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(notchSize != nil ? .clear
-                                  : isSelected ? Color.accentColor.opacity(0.55) : Color.clear,
-                                  lineWidth: 1.2)
-            )
+            .outline(notchSize != nil ? .clear : isSelected ? Color.accentColor.opacity(0.55) : Color.clear,
+                     corner: 13, width: 1.2)
             .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -351,8 +341,7 @@ struct QuickLauncherView: View {
     private var hiddenTray: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Add back".uppercased())
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.secondary)
+                .typeset(9, .bold, .secondary)
                 .tracking(0.5)
             FlowLayoutLite(spacing: 6) {
                 ForEach(launcher.hiddenItems) { item in
@@ -377,8 +366,7 @@ struct QuickLauncherView: View {
 
     private var emptyState: some View {
         Text("All tools are hidden. Use the tune button to add them back.")
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            .typeset(11, .secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 26)
@@ -387,8 +375,7 @@ struct QuickLauncherView: View {
     private var footer: some View {
         HStack(spacing: 5) {
             Image(systemName: "keyboard")
-                .font(.system(size: 8.5))
-                .foregroundStyle(.tertiary)
+                .typeset(8.5, .tertiary)
             Text(GlobalShortcutRole.quickLauncher.savedShortcut.displayString)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.tertiary)
@@ -415,15 +402,13 @@ struct QuickLauncherView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(title(for: item), systemImage: icon(for: item))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .semibold, .secondary)
                 Spacer()
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) { launcher.editingOptionsItem = nil }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .typeset(12, .secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.s.menuClose)
@@ -484,10 +469,7 @@ struct QuickLauncherView: View {
         .toggleStyle(.switch)
         .controlSize(.small)
         .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(notchSize != nil ? .black : Color.primary.opacity(0.05))
-        )
+        .plate(notchSize != nil ? .black : Color.primary.opacity(0.05), corner: 12)
     }
 
     // MARK: - Item metadata

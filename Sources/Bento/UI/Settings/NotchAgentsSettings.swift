@@ -306,9 +306,8 @@ private struct NotchAgentStripSample: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: Self.camera)
                 Text(reading(at: date))
-                    .font(.system(size: 12, weight: .medium))
+                    .typeset(12, .medium, working.tint)
                     .monospacedDigit()
-                    .foregroundStyle(working.tint)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }

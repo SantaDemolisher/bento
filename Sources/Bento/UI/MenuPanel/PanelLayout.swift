@@ -349,8 +349,7 @@ struct PanelSection<Content: View>: View {
 
     private var collapseIcon: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.tertiary)
+            .typeset(9, .semibold, .tertiary)
             .rotationEffect(.degrees(collapsed ? 0 : 90))
     }
 
@@ -372,10 +371,7 @@ struct PanelSection<Content: View>: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(isEditing ? Color.white : Color.secondary)
-        .background(
-            RoundedRectangle(cornerRadius: isEditing ? 8 : 6, style: .continuous)
-                .fill(isEditing ? Color.accentColor : Color.clear)
-        )
+        .plate(isEditing ? Color.accentColor : Color.clear, corner: isEditing ? 8 : 6)
         .help(isEditing ? L10n.s.uninstallerDoneTitle : L10n.s.menuEdit)
     }
 
@@ -390,10 +386,7 @@ struct PanelSection<Content: View>: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.07))
-        )
+        .plate(Color.primary.opacity(0.07), corner: 7)
         .help(L10n.s.mixerOutputDefault)
     }
 
@@ -416,8 +409,7 @@ struct PanelSection<Content: View>: View {
 struct PanelDragHandle: View {
     var body: some View {
         Image(systemName: "line.3.horizontal")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.tertiary)
+            .typeset(11, .semibold, .tertiary)
             .frame(width: PanelRowMetrics.dragHandleWidth, height: 22)
             .contentShape(Rectangle())
             .help("Drag to reorder the panel sections and use the eye to show or hide each one.")
@@ -436,13 +428,11 @@ struct PanelOptionsDisclosure<Content: View>: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .typeset(9, .bold, .secondary)
                         .frame(width: 12)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                     Text(L10n.s.keepAwakeOptions)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(11.5, .semibold, .secondary)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -528,13 +518,9 @@ struct PanelInlineHideButton: View {
             isVisible.toggle()
         } label: {
             Image(systemName: isVisible ? "eye.slash.fill" : "eye.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(isVisible ? Color.secondary : Color.accentColor)
+                .typeset(11, .bold, isVisible ? Color.secondary : Color.accentColor)
                 .frame(width: 24, height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill((isVisible ? Color.primary : Color.accentColor).opacity(0.10))
-                )
+                .plate((isVisible ? Color.primary : Color.accentColor).opacity(0.10), corner: 7)
         }
         .buttonStyle(.plain)
         .help(isVisible ? L10n.s.panelHideItem : L10n.s.panelShowItem)
@@ -545,8 +531,7 @@ struct PanelInlineHideButton: View {
 struct PanelHiddenBadge: View {
     var body: some View {
         Label(L10n.s.panelHiddenItem, systemImage: "eye.slash.fill")
-            .font(.system(size: 9.5, weight: .bold))
-            .foregroundStyle(.secondary)
+            .typeset(9.5, .bold, .secondary)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(
@@ -564,22 +549,16 @@ struct PanelHiddenItemRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .typeset(11, .semibold, .tertiary)
                 .frame(width: 16)
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .typeset(11, .semibold, .secondary, lines: 1)
             Spacer(minLength: 0)
             PanelHiddenBadge()
             PanelInlineHideButton(isVisible: $isVisible)
         }
         .padding(.vertical, 3)
         .padding(.horizontal, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.035))
-        )
+        .plate(Color.primary.opacity(0.035), corner: 7)
     }
 }

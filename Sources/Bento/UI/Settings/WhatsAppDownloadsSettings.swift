@@ -396,10 +396,7 @@ struct WhatsAppDownloadsSettings: View {
                 }
             }
             .frame(maxHeight: 320)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.035))
-            )
+            .plate(Color.primary.opacity(0.035), corner: 8)
 
             HStack {
                 Text(text.trashNote)
@@ -434,13 +431,11 @@ struct WhatsAppDownloadsSettings: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text("\(candidate.category.name(text)) · \(Self.shortDate.string(from: candidate.downloadedAt))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .tertiary)
             }
             Spacer(minLength: 8)
             Text(candidate.size.fileSize)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .typeset(11, .secondary)
                 .monospacedDigit()
             if candidate.excluded {
                 Button(text.manageAgain) { manager.removeExclusion(candidate.id) }

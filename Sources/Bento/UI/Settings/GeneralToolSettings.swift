@@ -96,8 +96,7 @@ private struct MenuBarIconSymbolRow: View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         return Button(action: action) {
             label()
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.primary)
+                .typeset(14, .semibold, .primary)
                 .frame(width: 34, height: 30)
                 .background(shape.fill(selected ? Color.accentColor.opacity(0.14) : .secondary.opacity(0.06)))
                 .overlay(shape.strokeBorder(selected ? Color.accentColor.opacity(0.75) : .secondary.opacity(0.13),

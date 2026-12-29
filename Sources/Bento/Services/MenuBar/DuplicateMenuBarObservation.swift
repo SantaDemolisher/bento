@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import ApplicationServices
 import CoreBluetooth
 
 extension DuplicateMenuBarReview.Icon {

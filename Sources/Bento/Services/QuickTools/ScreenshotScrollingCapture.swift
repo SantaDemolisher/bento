@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Watches a selected region while the person scrolls it, then joins only
 /// overlaps that can be identified confidently.

@@ -2,9 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
 import Combine
-import Foundation
 import IOKit.ps
 import ServiceManagement
 

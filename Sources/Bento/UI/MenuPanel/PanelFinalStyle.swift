@@ -107,9 +107,8 @@ struct PanelCardCaption: View {
             Spacer(minLength: 0)
             if let trailing {
                 Text(trailing)
-                    .font(.system(size: 10, weight: .medium))
+                    .typeset(10, .medium, .tertiary)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
             }
         }
     }

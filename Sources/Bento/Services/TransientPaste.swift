@@ -3,7 +3,6 @@
 
 import AppKit
 import Carbon.HIToolbox
-import CoreGraphics
 
 /// Temporarily places plain text on the general pasteboard, pastes it, then
 /// restores the previous content if the user did not copy something else.

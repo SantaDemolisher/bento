@@ -741,8 +741,7 @@ struct AboutSettings: View {
                 }
             }
             Text("Everything your menu bar needs, in one app.")
-                .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
+                .typeset(12.5, .secondary)
                 .multilineTextAlignment(.center)
             Link("Based on Vorssaint, GPL-3.0-or-later", destination: AppInfo.repositoryURL)
                 .font(.caption)

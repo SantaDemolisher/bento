@@ -38,7 +38,7 @@ struct EventAlertView: View {
         .frame(width: 520)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(nsColor: .windowBackgroundColor))
             .shadow(color: .black.opacity(0.35), radius: 40, y: 16))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .outline(Color.primary.opacity(0.1), corner: 24)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
@@ -51,22 +51,18 @@ struct EventAlertView: View {
                     Circle().fill(Color(nsColor: event.color)).frame(width: 8, height: 8)
                     Text(event.calendarTitle).lineLimit(1)
                 }
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(13, .medium, .secondary)
                 Text(event.title)
                     .font(.system(size: 30, weight: .bold))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                 Text(Self.details(event))
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .typeset(15, .secondary, lines: 2)
                     .multilineTextAlignment(.center)
             }
             VStack(spacing: 0) {
                 Text(countdown.label)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(13, .medium, .secondary)
                 Text(countdown.value)
                     .font(.system(size: 60, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -89,13 +85,13 @@ struct EventAlertView: View {
                     RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: event.color)).frame(width: 4, height: 40)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(event.title).font(.system(size: 18, weight: .semibold))
-                        Text(Self.details(event)).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(Self.details(event)).typeset(13, .secondary)
                     }
                     .lineLimit(1)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(countdown.value).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
-                        Text(countdown.label).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(countdown.label).typeset(13, .secondary)
                     }
                     .lineLimit(1)
                     .fixedSize()
@@ -111,7 +107,7 @@ struct EventAlertView: View {
                 .frame(height: 72)
             }
             if model.events.count > Self.rows {
-                Text("\(model.events.count - Self.rows) more").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text("\(model.events.count - Self.rows) more").typeset(13, .secondary)
                     .padding(.top, 8)
             }
         }
@@ -150,8 +146,7 @@ private struct EventAlertButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .foregroundStyle(prominent ? Color.white : Color.primary)
-            .background(RoundedRectangle(cornerRadius: height / 4, style: .continuous)
-                .fill(prominent ? Color.accentColor : Color.primary.opacity(0.09)))
+            .plate(prominent ? Color.accentColor : Color.primary.opacity(0.09), corner: height / 4)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }

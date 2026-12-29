@@ -55,14 +55,11 @@ struct NotchAgentCardHeader<Accessory: View>: View {
                     .frame(width: 17, height: 17)
             } else {
                 Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .typeset(10, .semibold, tint)
                     .frame(width: 13)
             }
             Text(title)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .lineLimit(1)
+                .typeset(10.5, .semibold, .white.opacity(0.9), lines: 1)
             Spacer(minLength: 4)
             accessory
         }
@@ -470,8 +467,7 @@ struct NotchAgentMark: View {
                 .frame(width: size * 1.45, height: size * 1.45)
         case nil:
             Image(systemName: provider.symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(tint ?? provider.tint)
+                .typeset(size, .semibold, tint ?? provider.tint)
         }
     }
 }

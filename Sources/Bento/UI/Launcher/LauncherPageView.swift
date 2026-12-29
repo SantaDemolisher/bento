@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import AppKit
 import SwiftUI
 
 /// The page on top of the launcher's navigation stack, drawn in the space the
@@ -49,31 +48,24 @@ struct LauncherRowView: View {
                     .truncationMode(.tail)
                 if !entry.subtitle.isEmpty {
                     Text(entry.subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .typeset(10.5, .secondary, lines: 1)
                         .truncationMode(.middle)
                 }
             }
             Spacer(minLength: 12)
             if let accessory = entry.launcher?.accessory {
                 Text(accessory)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                    .typeset(10.5, .tertiary, lines: 1)
             }
             Image(systemName: "return")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .typeset(10, .semibold, .tertiary)
                 .opacity(isSelected ? 1 : 0)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(isSelected ? Color.accentColor.opacity(0.14) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(Color.accentColor.opacity(isSelected ? 0.45 : 0), lineWidth: 1))
+        .plate(isSelected ? Color.accentColor.opacity(0.14) : .clear, corner: 10)
+        .outline(Color.accentColor.opacity(isSelected ? 0.45 : 0), corner: 10)
     }
 }
 
@@ -87,8 +79,7 @@ struct LauncherIconView: View {
                 .fill(Color.primary.opacity(0.06))
                 .frame(width: 30, height: 30)
                 .overlay(Image(systemName: name)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.85)))
+                    .typeset(13.5, .semibold, Color.primary.opacity(0.85)))
         case .appIcon(let path), .filePath(let path):
             Image(nsImage: CommandBarIconCache.icon(forPath: path))
                 .resizable()
@@ -162,12 +153,10 @@ struct LauncherPageEmpty: View {
                 ProgressView().controlSize(.small)
             } else {
                 Image(systemName: "tray")
-                    .font(.system(size: 22, weight: .light))
-                    .foregroundStyle(.tertiary)
+                    .typeset(22, .light, .tertiary)
             }
             Text(message)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .typeset(12, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -189,8 +178,7 @@ struct LauncherDetailPageView: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(FeatureStrings.launcher.pageLoading)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .typeset(12, .secondary)
                     }
                 }
                 if !model.body.isEmpty {
@@ -208,8 +196,7 @@ struct LauncherDetailPageView: View {
                     ForEach(Array(model.metadata.enumerated()), id: \.offset) { _, item in
                         HStack(alignment: .firstTextBaseline) {
                             Text(item.label)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .typeset(11, .secondary)
                                 .frame(width: 110, alignment: .leading)
                             Text(item.value)
                                 .font(.system(size: 11.5))
@@ -242,8 +229,7 @@ struct LauncherMarkdownText: View {
                         .textSelection(.enabled)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.primary.opacity(0.06)))
+                        .plate(Color.primary.opacity(0.06), corner: 8)
                 case .heading(let heading):
                     Text(LauncherMarkdownBlocks.attributed(heading))
                         .font(.system(size: size + 1, weight: .semibold))
@@ -279,16 +265,13 @@ struct LauncherChatPageView: View {
                                     .frame(width: 34, alignment: .leading)
                                     .padding(.top, 2)
                                 Text(session.displayText(at: index))
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(4)
+                                    .typeset(12.5, .secondary, lines: 4)
                                     .textSelection(.enabled)
                             }
                         } else {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: "sparkles")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .typeset(11, .semibold, Color.accentColor)
                                     .frame(width: 34, alignment: .leading)
                                     .padding(.top, 2)
                                 LauncherMarkdownText(text: message.text, size: 13)
@@ -300,8 +283,7 @@ struct LauncherChatPageView: View {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("Thinking…")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
+                                .typeset(12, .secondary)
                         }
                         .padding(.leading, 42)
                     }
@@ -379,8 +361,7 @@ struct LauncherFormPageView: View {
                 Text(model.index + 1 < model.fields.count
                      ? (field.isOptional ? "Optional · Return skips it" : "Return for the next field · Esc goes back")
                      : (field.isOptional ? "Optional · Return runs the command" : "Return runs the command"))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10.5, .tertiary)
             }
         }
         .padding(.horizontal, 17)
@@ -419,8 +400,7 @@ struct LauncherPageActionsList: View {
                     .foregroundStyle(action.isDestructive ? Color.red : Color.primary)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(index == selected ? Color.accentColor.opacity(0.14) : .clear))
+                    .plate(index == selected ? Color.accentColor.opacity(0.14) : .clear, corner: 10)
                 }
                 .buttonStyle(.plain)
             }
@@ -441,7 +421,6 @@ struct LauncherKeyCap: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(Color.primary.opacity(0.07)))
+            .plate(Color.primary.opacity(0.07), corner: 4)
     }
 }

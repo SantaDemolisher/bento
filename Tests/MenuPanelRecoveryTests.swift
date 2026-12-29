@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 
 private typealias PanelRecoveryPolicy = StatusItemAnchorSupport
 

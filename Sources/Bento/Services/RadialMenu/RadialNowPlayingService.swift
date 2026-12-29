@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 import SwiftUI
 
 /// Now Playing for the radial menu, read out of process by the bridge below.
@@ -157,15 +156,11 @@ private struct RadialNowPlayingCard: View {
                         .lineLimit(2)
                     if let album = snapshot.album {
                         Text(album)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(11, .secondary, lines: 1)
                     }
                     if let artist = snapshot.artist {
                         Text(artist)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(10.5, .secondary, lines: 1)
                     }
                     HStack(spacing: 5) {
                         if let icon = RadialNowPlayingApplication.icon(for: snapshot) {
@@ -175,12 +170,9 @@ private struct RadialNowPlayingCard: View {
                                 .frame(width: 14, height: 14)
                         }
                         Text(String(format: text.mediaOpenAppFormat, appName))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(9.5, .medium, .secondary, lines: 1)
                         Image(systemName: "arrow.up.forward.app")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(8.5, .semibold, .secondary)
                     }
                     .padding(.top, 2)
                 }
@@ -189,10 +181,7 @@ private struct RadialNowPlayingCard: View {
             .padding(12)
             .frame(width: 320, alignment: .leading)
             .background(HUDBackdrop(cornerRadius: 16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.6)
-            )
+            .outline(Color.primary.opacity(0.14), corner: 16, width: 0.6)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -221,8 +210,7 @@ private struct RadialNowPlayingCard: View {
                             .frame(width: 42, height: 42)
                     } else {
                         Image(systemName: "music.note")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .typeset(24, .semibold, .white)
                     }
                 }
         }

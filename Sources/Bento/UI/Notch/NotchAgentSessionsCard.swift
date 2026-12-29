@@ -42,8 +42,7 @@ struct NotchAgentSessionsCard: View {
                     .monospacedDigit()
                     .opacity(0.7)
             }
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(section.group == .needsYou ? Color.orange : Color.white.opacity(0.5))
+            .typeset(9, .semibold, section.group == .needsYou ? Color.orange : Color.white.opacity(0.5))
             .padding(.horizontal, 6)
             .frame(height: AgentSessionLayout.labelHeight, alignment: .leading)
             .padding(.bottom, AgentSessionLayout.labelGap)
@@ -54,8 +53,7 @@ struct NotchAgentSessionsCard: View {
             }
             if section.hidden > 0 {
                 Text(text.moreSessions(section.hidden))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(9.5, .secondary)
                     .padding(.horizontal, 6)
                     .frame(height: AgentSessionLayout.moreHeight, alignment: .bottomLeading)
             }
@@ -119,9 +117,7 @@ struct NotchAgentSessionRow: View {
                 HStack(spacing: 6) {
                     title
                     Text(row.line)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(1)
+                        .typeset(10, .white.opacity(0.5), lines: 1)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
                     clock
@@ -133,23 +129,18 @@ struct NotchAgentSessionRow: View {
                         if row.app != nil {
                             // Which app the session runs in, like T3 Code or Antigravity.
                             Text(row.markSource.displayName)
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.55))
-                                .lineLimit(1)
+                                .typeset(9.5, .medium, .white.opacity(0.55), lines: 1)
                                 .fixedSize()
                         }
                         if let branch = row.branch {
                             Label(branch, systemImage: row.isWorktree ? "square.stack.3d.up" : "arrow.triangle.branch")
                                 .labelStyle(NotchSessionInlineLabel())
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.white.opacity(0.45))
-                                .lineLimit(1)
+                                .typeset(9.5, .white.opacity(0.45), lines: 1)
                                 .truncationMode(.middle)
                         }
                         if row.muted {
                             Image(systemName: "bell.slash.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(.white.opacity(0.4))
+                                .typeset(8, .white.opacity(0.4))
                         }
                         Spacer(minLength: 4)
                         clock
@@ -164,9 +155,8 @@ struct NotchAgentSessionRow: View {
                         if row.subagents > 0 {
                             Label("\(row.subagents)", systemImage: "person.2.fill")
                                 .labelStyle(NotchSessionInlineLabel())
-                                .font(.system(size: 9, weight: .medium))
+                                .typeset(9, .medium, .white.opacity(0.5))
                                 .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.5))
                                 .help(text.subagents(row.subagents))
                         }
                     }
@@ -175,8 +165,7 @@ struct NotchAgentSessionRow: View {
             if row.canDismiss {
                 Button { center?.dismiss(row) } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.white.opacity(hovering ? 0.75 : 0.35))
+                        .typeset(7, .bold, .white.opacity(hovering ? 0.75 : 0.35))
                         .frame(width: 16, height: 16)
                         .background(.white.opacity(hovering ? 0.12 : 0.06), in: Circle())
                         .contentShape(Circle())
@@ -194,9 +183,7 @@ struct NotchAgentSessionRow: View {
 
     private var title: some View {
         Text(row.project)
-            .font(.system(size: urgent ? 12 : 11, weight: .semibold))
-            .foregroundStyle(.white.opacity(row.group == .finished ? 0.75 : 0.95))
-            .lineLimit(1)
+            .typeset(urgent ? 12 : 11, .semibold, .white.opacity(row.group == .finished ? 0.75 : 0.95), lines: 1)
             .truncationMode(.middle)
             .layoutPriority(1)
     }
@@ -210,8 +197,7 @@ struct NotchAgentSessionRow: View {
         switch row.group {
         case .needsYou:
             Image(systemName: row.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.orange)
+                .typeset(11, .semibold, .orange)
                 .frame(width: 22, height: 22)
                 .background(Color.orange.opacity(0.2), in: Circle())
         case .working:
@@ -227,14 +213,11 @@ struct NotchAgentSessionRow: View {
     @ViewBuilder private var clock: some View {
         if row.group == .finished {
             Text(row.since.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated).locale(locale)))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.white.opacity(0.4))
-                .lineLimit(1)
+                .typeset(9.5, .white.opacity(0.4), lines: 1)
         } else {
             Text(AgentFormat.clock(now.timeIntervalSince(row.since)))
-                .font(.system(size: urgent ? 12 : 11, weight: urgent ? .semibold : .medium))
+                .typeset(urgent ? 12 : 11, urgent ? .semibold : .medium, accent)
                 .monospacedDigit()
-                .foregroundStyle(accent)
         }
     }
 

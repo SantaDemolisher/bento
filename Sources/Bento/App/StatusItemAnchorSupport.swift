@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 /// Pure geometry for anchoring the panel to a status item whose frame may be lying. macOS 27 can
 /// strand a status window at the slot it was born in while the icon draws elsewhere, and an

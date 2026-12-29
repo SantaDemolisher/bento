@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Screenshot annotation editor with a tool rail, actions, contextual styles
 /// and a shared renderer for the canvas and exported image.
@@ -195,10 +194,7 @@ struct ScreenshotEditorView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: outerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-        )
+        .outline(Color.primary.opacity(0.14), corner: outerRadius)
         .shadow(color: .black.opacity(0.30), radius: 24, y: 10)
         .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
         .scaleEffect(appeared ? 1 : 0.965)
@@ -499,10 +495,7 @@ struct ScreenshotEditorView: View {
                 }
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5)
-                )
+                .outline(Color.white.opacity(0.9), corner: 9, width: 1.5)
                 .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
                 .position(cropLoupePosition(for: point, zoom: zoom, canvasSize: canvasSize))
                 .allowsHitTesting(false)
@@ -617,18 +610,14 @@ struct ScreenshotEditorView: View {
             let pad = model.backdropPaddingPixels
             TextField(strings.textPlaceholder, text: $model.editingText)
                 .textFieldStyle(.plain)
-                .font(.system(size: fontSize, weight: .semibold))
-                .foregroundStyle(Color(nsColor: ScreenshotRenderer.nsColor(annotation.color)))
+                .typeset(fontSize, .semibold, Color(nsColor: ScreenshotRenderer.nsColor(annotation.color)))
                 .focused($textFieldFocused)
                 .frame(minWidth: 130)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
                 .background(.black.opacity(0.35),
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1)
-                )
+                .outline(Color.accentColor.opacity(0.7), corner: 6)
                 .offset(x: (annotation.rect.minX + pad) * zoom - 6,
                         y: (annotation.rect.minY + pad) * zoom - 3)
                 .onAppear {
@@ -676,11 +665,7 @@ struct ScreenshotEditorView: View {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 33, height: layout.rowHeight)
-                    .background(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(toolOptionsShown
-                                    ? Color.accentColor.opacity(0.22) : .clear)
-                    )
+                    .plate(toolOptionsShown ? Color.accentColor.opacity(0.22) : .clear, corner: 9)
                     .foregroundStyle(toolOptionsShown ? Color.accentColor : Color.secondary)
                     .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
@@ -696,10 +681,7 @@ struct ScreenshotEditorView: View {
         }
         .padding(5)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .outline(Color.primary.opacity(0.08), corner: 15)
         .shadow(color: .black.opacity(0.18), radius: 16, y: 5)
     }
 
@@ -731,12 +713,8 @@ struct ScreenshotEditorView: View {
                         .opacity(isHovered || isActive ? 0.9 : 0.55)
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isActive
-                            ? Color.accentColor.opacity(0.22)
-                            : isHovered ? Color.primary.opacity(0.08) : .clear)
-            )
+            .plate(isActive ? Color.accentColor.opacity(0.22) : isHovered ? Color.primary.opacity(0.08) : .clear,
+                   corner: 9)
             .foregroundStyle(isActive ? Color.accentColor : Color.primary.opacity(0.85))
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .scaleEffect(isHovered && !isActive ? 1.06 : 1)
@@ -767,10 +745,7 @@ struct ScreenshotEditorView: View {
             Image(systemName: "chevron.forward.2")
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 33, height: height)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(holdsActive ? Color.accentColor.opacity(0.22) : .clear)
-                )
+                .plate(holdsActive ? Color.accentColor.opacity(0.22) : .clear, corner: 9)
                 .foregroundStyle(holdsActive ? Color.accentColor : Color.secondary)
                 .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
@@ -922,10 +897,7 @@ struct ScreenshotEditorView: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .outline(Color.primary.opacity(0.08), corner: 12)
         .shadow(color: .black.opacity(0.16), radius: 14, y: 4)
     }
 
@@ -1183,8 +1155,7 @@ struct ScreenshotEditorView: View {
                 Image(nsImage: ScreenshotArrowStyleSamples.image(for: model.arrowStyle))
                     .renderingMode(.template)
                 Text(strings.arrowStyleTitle(model.arrowStyle))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .medium, .secondary)
             }
             .padding(.horizontal, 7)
             .frame(height: 24)
@@ -1214,8 +1185,7 @@ struct ScreenshotEditorView: View {
                 Text(model.sticker.glyph)
                     .font(.system(size: 16))
                 Text(strings.toolSticker)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .medium, .secondary)
             }
             .padding(.horizontal, 7)
             .frame(height: 24)
@@ -1285,10 +1255,7 @@ struct ScreenshotEditorView: View {
                 .fill(selected ? Color.accentColor : Color.primary.opacity(0.6))
                 .frame(width: 15, height: height)
                 .frame(width: 25, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(selected ? Color.accentColor.opacity(0.18) : .clear)
-                )
+                .plate(selected ? Color.accentColor.opacity(0.18) : .clear, corner: 6)
         }
         .buttonStyle(.borderless)
         .screenshotSafeHelp(strings.strokeLabel)
@@ -1341,8 +1308,7 @@ struct ScreenshotEditorView: View {
                 Image(systemName: model.blurStyle.screenshotSymbolName)
                     .font(.system(size: 12, weight: .medium))
                 Text(strings.blurStyleTitle(model.blurStyle))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .medium, .secondary)
             }
             .padding(.horizontal, 7)
             .frame(height: 24)
@@ -1367,10 +1333,7 @@ struct ScreenshotEditorView: View {
             }
             .padding(.horizontal, 7)
             .frame(height: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(model.blurTextOnly ? Color.accentColor.opacity(0.20) : .clear)
-            )
+            .plate(model.blurTextOnly ? Color.accentColor.opacity(0.20) : .clear, corner: 6)
             .foregroundStyle(model.blurTextOnly ? Color.accentColor : Color.primary.opacity(0.65))
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
@@ -1387,8 +1350,7 @@ struct ScreenshotEditorView: View {
         let levels = ScreenshotSupport.BlurStrength.levels
         return HStack(spacing: 5) {
             Image(systemName: "aqi.low")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(11, .medium, .secondary)
             Slider(value: Binding(get: { Double(model.blurLevel) },
                                   set: { model.blurLevel = Int($0.rounded()) }),
                    in: Double(levels.lowerBound)...Double(levels.upperBound),
@@ -1396,8 +1358,7 @@ struct ScreenshotEditorView: View {
                 .controlSize(.mini)
                 .frame(width: 84)
             Image(systemName: "aqi.high")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(11, .medium, .secondary)
         }
         .frame(height: 24)
         .screenshotSafeHelp(strings.blurStrengthLabel)
@@ -1420,14 +1381,12 @@ struct ScreenshotEditorView: View {
         return HStack(spacing: 5) {
             // Daylight to night reads at 11 pt; sun.max and sun.min do not.
             Image(systemName: "sun.max.fill")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(11, .medium, .secondary)
             Slider(value: spotlightDimValue, in: 0...1)
                 .controlSize(.mini)
                 .frame(width: 84)
             Image(systemName: "moon.fill")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(11, .medium, .secondary)
         }
         .frame(height: 24)
         .screenshotSafeHelp(strings.spotlightDimStrengthLabel)
@@ -1470,11 +1429,7 @@ struct ScreenshotEditorView: View {
             Image(systemName: "circle.lefthalf.filled")
                 .font(.system(size: 12.5, weight: .medium))
                 .frame(width: 25, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(model.annotationShadowsEnabled
-                                ? Color.accentColor.opacity(0.20) : .clear)
-                )
+                .plate(model.annotationShadowsEnabled ? Color.accentColor.opacity(0.20) : .clear, corner: 6)
                 .foregroundStyle(model.annotationShadowsEnabled
                                     ? Color.accentColor : Color.primary.opacity(0.65))
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1494,32 +1449,23 @@ struct ScreenshotEditorView: View {
                 switch model.backdropStyle.sanitized().kind {
                 case .none:
                     Image(systemName: "sparkles.rectangle.stack")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.primary.opacity(0.85))
+                        .typeset(12, .medium, Color.primary.opacity(0.85))
                 case .image:
                     Image(systemName: "photo.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.primary.opacity(0.85))
+                        .typeset(12, .medium, Color.primary.opacity(0.85))
                 case .preset, .solid, .gradient:
                     RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                         .fill(fillPreview(for: model.backdropStyle))
                         .frame(width: 21, height: 14)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                                .strokeBorder(.white.opacity(0.7), lineWidth: 1)
-                        )
+                        .outline(.white.opacity(0.7), corner: 4.5)
                 }
             }
             Text(strings.backdropLabel)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(11.5, .medium, .secondary)
         }
         .padding(.horizontal, 7)
         .frame(height: 24)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(backdropButtonHovered ? Color.primary.opacity(0.10) : .clear)
-        )
+        .plate(backdropButtonHovered ? Color.primary.opacity(0.10) : .clear, corner: 7)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onHover { inside in backdropButtonHovered = inside }
         .onTapGesture { backdropPopoverShown.toggle() }
@@ -1542,18 +1488,13 @@ struct ScreenshotEditorView: View {
         let active = model.showsWatermark
         return HStack(spacing: 6) {
             Image(systemName: "signature")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(active ? Color.accentColor : Color.primary.opacity(0.85))
+                .typeset(12, .medium, active ? Color.accentColor : Color.primary.opacity(0.85))
             Text(strings.watermarkLabel)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .typeset(11.5, .medium, active ? Color.accentColor : Color.secondary)
         }
         .padding(.horizontal, 7)
         .frame(height: 24)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(watermarkButtonHovered ? Color.primary.opacity(0.10) : .clear)
-        )
+        .plate(watermarkButtonHovered ? Color.primary.opacity(0.10) : .clear, corner: 7)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onHover { inside in watermarkButtonHovered = inside }
         .onTapGesture { watermarkPopoverShown.toggle() }

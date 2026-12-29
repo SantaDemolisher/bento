@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
-import Foundation
 
 /// One row of the live process list: either a single process, or - when
 /// grouping is on - a responsible app with every helper process it owns

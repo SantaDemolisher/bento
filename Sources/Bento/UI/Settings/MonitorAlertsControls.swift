@@ -62,7 +62,7 @@ struct MonitorAlertsControls: View {
     }
 
     private func smallPrint(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.system(size: 9.5)).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+        Text(text).typeset(9.5, color).fixedSize(horizontal: false, vertical: true)
     }
 
     private var cooldownPicker: some View {

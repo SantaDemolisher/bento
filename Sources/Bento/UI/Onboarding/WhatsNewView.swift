@@ -93,8 +93,7 @@ struct ReleaseNotesContent: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("v\(release.version)")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(isLatest ? Color.accentColor : .primary)
+                    .typeset(16, .bold, isLatest ? Color.accentColor : .primary)
                 if let date = release.date {
                     Text(date)
                         .font(.caption)
@@ -124,12 +123,10 @@ struct ReleaseNoteSections: View {
     private var fallbackNote: some View {
         HStack(alignment: .top, spacing: 9) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(13, .semibold, Color.accentColor)
                 .frame(width: 18, alignment: .center)
             Text("This update includes the latest fixes and improvements.")
-                .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
+                .typeset(12.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -138,8 +135,7 @@ struct ReleaseNoteSections: View {
         VStack(alignment: .leading, spacing: 9) {
             if !section.title.isEmpty {
                 Text(section.title.uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .bold, .secondary)
                     .tracking(1.2)
             }
             ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
@@ -153,18 +149,15 @@ struct ReleaseNoteSections: View {
         switch item {
         case let .paragraph(text):
             Text(text)
-                .font(.system(size: 12.8))
-                .foregroundStyle(.primary)
+                .typeset(12.8, .primary)
                 .fixedSize(horizontal: false, vertical: true)
         case let .bullet(text):
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: iconName(for: sectionTitle))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(12, .semibold, Color.accentColor)
                     .frame(width: 18, alignment: .center)
                 Text(text)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.primary)
+                    .typeset(12.5, .primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         case let .image(image):

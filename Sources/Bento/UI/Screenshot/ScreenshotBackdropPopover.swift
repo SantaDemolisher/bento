@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The backdrop picker: gradient presets, the user's saved customs, the Mac's
 /// current wallpapers and any image from disk, plus a custom solid or
@@ -159,11 +158,8 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
             content()
                 .frame(height: 38)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12),
-                                      lineWidth: selected ? 2.5 : 1)
-                )
+                .outline(selected ? Color.accentColor : Color.primary.opacity(0.12),
+                         corner: 8, width: selected ? 2.5 : 1)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(accessibility)
@@ -204,8 +200,7 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 Image(systemName: "menubar.dock.rectangle")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .typeset(9, .semibold, .white)
                     .padding(3)
                     .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 4))
                     .padding(3)

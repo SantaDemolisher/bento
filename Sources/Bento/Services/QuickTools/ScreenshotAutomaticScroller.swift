@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Sends small downward steps to the window selected at capture start.
 final class ScreenshotAutomaticScroller: ScreenshotScrollingCapture.AutomaticScroller {

@@ -20,29 +20,37 @@ enum ScreenCaptureTool: String, CaseIterable {
             : feature.settingsDestination
     }
 
-    var shortcutKey: String {
+    /// One row for each case.
+    private var row: (shortcutKey: String, feature: AppFeature, dedicatedShortcut: DedicatedShortcut,
+                      showCaptureMenuOnShortcutKey: String, systemImageName: String) {
         switch self {
-        case .screenshot: return "1"
-        case .recording: return "2"
-        case .text: return "3"
-        case .color: return "4"
-        case .scrolling: return "5"
+        case .screenshot: ("1", .screenshot,
+                           DedicatedShortcut(role: .screenshot, enabledKey: DefaultsKey.screenshotShortcutEnabled),
+                           DefaultsKey.screenshotShowCaptureMenuOnShortcut, "camera.viewfinder")
+        case .recording: ("2", .screenRecorder,
+                          DedicatedShortcut(role: .screenRecorder, enabledKey: DefaultsKey.recorderShortcutEnabled),
+                          DefaultsKey.recorderShowCaptureMenuOnShortcut, "record.circle")
+        case .text: ("3", .screenOCR,
+                     DedicatedShortcut(role: .screenOCR, enabledKey: DefaultsKey.screenOCRShortcutEnabled),
+                     DefaultsKey.screenOCRShowCaptureMenuOnShortcut, "text.viewfinder")
+        case .color: ("4", .colorPicker,
+                      DedicatedShortcut(role: .colorPicker, enabledKey: DefaultsKey.colorPickerShortcutEnabled),
+                      DefaultsKey.colorPickerShowCaptureMenuOnShortcut, "eyedropper")
+        case .scrolling: ("5", .screenshot,
+                          DedicatedShortcut(role: .screenshotScrolling,
+                                            enabledKey: DefaultsKey.screenshotScrollingShortcutEnabled),
+                          DefaultsKey.screenshotScrollingShowCaptureMenuOnShortcut, "rectangle.stack")
         }
     }
+
+    var shortcutKey: String { row.shortcutKey }
 
     static func matchingShortcut(_ characters: String?) -> ScreenCaptureTool? {
         guard let characters else { return nil }
         return allCases.first { $0.shortcutKey == characters }
     }
 
-    var feature: AppFeature {
-        switch self {
-        case .screenshot, .scrolling: return .screenshot
-        case .recording: return .screenRecorder
-        case .text: return .screenOCR
-        case .color: return .colorPicker
-        }
-    }
+    var feature: AppFeature { row.feature }
 
     /// A tool's own global shortcut, which opens the chooser already on that
     /// mode.
@@ -51,35 +59,8 @@ enum ScreenCaptureTool: String, CaseIterable {
         let enabledKey: String
     }
 
-    var dedicatedShortcut: DedicatedShortcut {
-        switch self {
-        case .screenshot:
-            return DedicatedShortcut(role: .screenshot,
-                                     enabledKey: DefaultsKey.screenshotShortcutEnabled)
-        case .scrolling:
-            return DedicatedShortcut(role: .screenshotScrolling,
-                                     enabledKey: DefaultsKey.screenshotScrollingShortcutEnabled)
-        case .recording:
-            return DedicatedShortcut(role: .screenRecorder,
-                                     enabledKey: DefaultsKey.recorderShortcutEnabled)
-        case .text:
-            return DedicatedShortcut(role: .screenOCR,
-                                     enabledKey: DefaultsKey.screenOCRShortcutEnabled)
-        case .color:
-            return DedicatedShortcut(role: .colorPicker,
-                                     enabledKey: DefaultsKey.colorPickerShortcutEnabled)
-        }
-    }
-
-    var showCaptureMenuOnShortcutKey: String {
-        switch self {
-        case .screenshot: return DefaultsKey.screenshotShowCaptureMenuOnShortcut
-        case .scrolling: return DefaultsKey.screenshotScrollingShowCaptureMenuOnShortcut
-        case .recording: return DefaultsKey.recorderShowCaptureMenuOnShortcut
-        case .text: return DefaultsKey.screenOCRShowCaptureMenuOnShortcut
-        case .color: return DefaultsKey.colorPickerShowCaptureMenuOnShortcut
-        }
-    }
+    var dedicatedShortcut: DedicatedShortcut { row.dedicatedShortcut }
+    var showCaptureMenuOnShortcutKey: String { row.showCaptureMenuOnShortcutKey }
 
     func showsCaptureMenu(fromShortcut: Bool, defaults: UserDefaults = .standard) -> Bool {
         !fromShortcut || (defaults.object(forKey: showCaptureMenuOnShortcutKey) as? Bool ?? true)
@@ -91,15 +72,7 @@ enum ScreenCaptureTool: String, CaseIterable {
         self != .recording && !showsCaptureMenu(fromShortcut: fromShortcut, defaults: defaults)
     }
 
-    var systemImageName: String {
-        switch self {
-        case .screenshot: return "camera.viewfinder"
-        case .scrolling: return "rectangle.stack"
-        case .recording: return "record.circle"
-        case .text: return "text.viewfinder"
-        case .color: return "eyedropper"
-        }
-    }
+    var systemImageName: String { row.systemImageName }
 
     /// Only the recorder writes sound, so its microphone and system-audio
     /// choices are the only tool controls that belong under the chooser.

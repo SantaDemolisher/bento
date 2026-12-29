@@ -60,12 +60,11 @@ struct BluetoothSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: "wave.3.right")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(bluetooth.powered == true ? Color.accentColor : .secondary)
+                    .typeset(17, .medium, bluetooth.powered == true ? Color.accentColor : .secondary)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Bluetooth").font(.system(size: 14, weight: .semibold))
-                    Text(radioStatus).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(radioStatus).typeset(11, .secondary)
                 }
                 Spacer()
                 if bluetooth.changingPower { ProgressView().controlSize(.small) }
@@ -96,7 +95,7 @@ struct BluetoothSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Paired Devices").font(.system(size: 12, weight: .semibold))
             Text("Allow Bluetooth access to see paired devices, check their batteries and connect from Bento.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .typeset(11, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Bluetooth Privacy Settings…") {
@@ -123,7 +122,7 @@ struct BluetoothSection: View {
             }
             if bluetooth.devices.isEmpty {
                 Text(bluetooth.loaded ? "No paired devices found" : "Reading paired devices…")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .typeset(11, .secondary)
             }
             // Bento: livefix — connected, then recent, the rest folded.
             let pinned = Set([bluetooth.busyDevice, editingDevice?.id].compactMap { $0 })
@@ -141,8 +140,7 @@ struct BluetoothSection: View {
                         Image(systemName: showAllDevices ? "chevron.up" : "chevron.down")
                             .font(.system(size: 8.5, weight: .semibold))
                     }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(11, .medium, Color.accentColor)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -166,7 +164,7 @@ struct BluetoothSection: View {
                         Text(device.connected ? "Connected" : "Disconnected")
                     }
                 }
-                .font(.system(size: 10)).foregroundStyle(.secondary)
+                .typeset(10, .secondary)
             }
             Spacer(minLength: 4)
             Button {
@@ -303,12 +301,11 @@ struct BluetoothConnectionNoticeView: View {
     var body: some View {
         HStack(spacing: 13) {
             Image(systemName: notice.symbol)
-                .font(.system(size: 23, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+                .typeset(23, .medium, Color.accentColor)
                 .frame(width: 35, height: 36)
             VStack(alignment: .leading, spacing: 4) {
                 Text(notice.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text("Connected").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("Connected").typeset(11, .secondary)
                 HStack(spacing: 8) {
                     if let battery = notice.battery {
                         BluetoothBatteryReadings(battery: battery)
@@ -316,7 +313,7 @@ struct BluetoothConnectionNoticeView: View {
                         Text("Checking battery…").foregroundStyle(.tertiary)
                     }
                 }
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .typeset(11, .secondary)
             }
             Spacer(minLength: 0)
         }

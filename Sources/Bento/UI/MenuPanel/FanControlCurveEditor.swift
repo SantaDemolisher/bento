@@ -113,8 +113,7 @@ struct FanControlCurveEditor: View {
                 Text(strings.fanSpeed)
                 Spacer().frame(width: 20)
             }
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
+            .typeset(9.5, .secondary)
 
             ForEach(curve.wrappedValue.points.indices, id: \.self) { pointIndex in
                 pointRow(curveIndex: curveIndex, pointIndex: pointIndex)

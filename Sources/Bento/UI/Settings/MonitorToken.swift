@@ -124,8 +124,7 @@ struct MonitorTokenOption: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 11))
-                .foregroundStyle(tint ?? .secondary)
+                .typeset(11, tint ?? .secondary)
                 .frame(width: 16)
             Text(title)
                 .fixedSize(horizontal: false, vertical: true)

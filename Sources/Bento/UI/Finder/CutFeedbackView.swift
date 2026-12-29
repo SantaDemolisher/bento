@@ -25,10 +25,7 @@ struct CutFeedbackView: View {
         .frame(width: 286)
         .background(HUDBackdrop(cornerRadius: 16))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .outline(Color.white.opacity(0.12), corner: 16)
         .animation(.easeOut(duration: 0.18), value: service.marked)
         .animation(.easeOut(duration: 0.18), value: service.lastResult)
     }
@@ -39,8 +36,7 @@ struct CutFeedbackView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "scissors")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.orange)
+                    .typeset(13, .semibold, .orange)
                 Text("Cut")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -76,8 +72,7 @@ struct CutFeedbackView: View {
                 }
                 if service.marked.count > maxRows {
                     Text("+\(service.marked.count - maxRows)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                         .padding(.leading, 24)
                 }
             }
@@ -85,8 +80,7 @@ struct CutFeedbackView: View {
             HStack(spacing: 6) {
                 ShortcutCaps(keys: ["⌘", "V"])
                 Text("in the destination folder to move")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .secondary)
             }
             .padding(.top, 1)
         }
@@ -98,8 +92,7 @@ struct CutFeedbackView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.forward.circle")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.blue)
+                    .typeset(13, .semibold, .blue)
                 Text("Moving…")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -108,8 +101,7 @@ struct CutFeedbackView: View {
                                 CutPasteProgressSupport.displayPosition(completed: progress.completed,
                                                                         total: progress.total),
                                 progress.total))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                 }
             }
             if let fraction = progress.fraction {
@@ -120,9 +112,7 @@ struct CutFeedbackView: View {
                     .progressViewStyle(.linear)
             }
             Text(progress.currentName)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
+                .typeset(11, .secondary, lines: 1).truncationMode(.middle)
         }
     }
 
@@ -131,18 +121,15 @@ struct CutFeedbackView: View {
     private func resultBody(_ result: FinderCutPaste.MoveResult) -> some View {
         HStack(spacing: 10) {
             Image(systemName: result.failed == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(.system(size: 20))
-                .foregroundStyle(result.failed == 0 ? .green : .orange)
+                .typeset(20, result.failed == 0 ? .green : .orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Moved!")
                     .font(.system(size: 13, weight: .semibold))
                 Text(movedText(result.moved))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .secondary)
                 if result.failed > 0 {
                     Text("Some items couldn’t be moved")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange)
+                        .typeset(11, .orange)
                 }
             }
             Spacer(minLength: 0)

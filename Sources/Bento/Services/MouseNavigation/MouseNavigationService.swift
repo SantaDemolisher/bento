@@ -2,10 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Carbon.HIToolbox
 import Combine
-import CoreGraphics
 import UniformTypeIdentifiers
 
 /// Turns the Back and Forward side buttons into the front app's Back and

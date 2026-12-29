@@ -6,7 +6,6 @@ import AVFoundation
 import AVKit
 import Combine
 import CoreMedia
-import Foundation
 import ObjectiveC
 
 /// Bridges macOS native AirPlay output routing into Bento.

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import Combine
 import SwiftUI
 
 /// Bento: pin — the live pin state the panel's menus read, and the one
@@ -383,8 +382,7 @@ struct MenuBarPinDragCard: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Image(systemName: preview.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .typeset(12, .semibold, .white)
                     .frame(width: 24, height: 24)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -393,13 +391,11 @@ struct MenuBarPinDragCard: View {
                     )
                 VStack(alignment: .leading, spacing: 0) {
                     Text(preview.title)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .typeset(10, .semibold, .white.opacity(0.7))
                     if let value = preview.value, !value.isEmpty {
                         Text(value)
-                            .font(.system(size: 13, weight: .semibold))
+                            .typeset(13, .semibold, .white)
                             .monospacedDigit()
-                            .foregroundStyle(.white)
                     }
                 }
                 .lineLimit(1)
@@ -415,14 +411,8 @@ struct MenuBarPinDragCard: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(minWidth: 150, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color(white: 0.12).opacity(0.94))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(armed ? preview.tint.opacity(0.9) : .white.opacity(0.14), lineWidth: armed ? 1.5 : 0.7)
-        )
+        .plate(Color(white: 0.12).opacity(0.94), corner: 11)
+        .outline(armed ? preview.tint.opacity(0.9) : .white.opacity(0.14), corner: 11, width: armed ? 1.5 : 0.7)
         .padding(2)
         .environment(\.colorScheme, .dark)
     }

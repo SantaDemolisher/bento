@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
-import CoreGraphics
 
 /// One row of a window server list. Fields the server left out stay nil.
 struct WindowServerWindow {

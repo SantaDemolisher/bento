@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import AppKit
 import Carbon.HIToolbox
 
 /// Secure Event Input stops every key press from reaching the tap, though

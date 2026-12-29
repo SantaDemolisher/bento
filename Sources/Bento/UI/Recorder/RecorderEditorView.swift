@@ -339,8 +339,7 @@ struct RecorderEditorView: View {
     ) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(10, .semibold, .secondary)
                 .frame(width: 64, alignment: .trailing)
                 .lineLimit(1)
             content()
@@ -359,9 +358,8 @@ struct RecorderEditorView: View {
             .screenshotSafeHelp("Space")
 
             Text(timeLabel)
-                .font(.system(size: 12, weight: .medium))
+                .typeset(12, .medium, Color(white: 0.78))
                 .monospacedDigit()
-                .foregroundStyle(Color(white: 0.78))
 
             Button {
                 model.addText(at: model.sourceTime)
@@ -453,8 +451,7 @@ struct RecorderEditorView: View {
                         .progressViewStyle(.linear)
                         .frame(minWidth: 24, idealWidth: 110, maxWidth: 110)
                     Text(strings.exportingLabel)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(white: 0.8))
+                        .typeset(11, .medium, Color(white: 0.8))
                         .fixedSize()
                 }
                 .fixedSize()
@@ -466,8 +463,7 @@ struct RecorderEditorView: View {
             .layoutPriority(-1)
             Button(strings.cancelButton) { model.cancelExport() }
                 .buttonStyle(.borderless)
-                .font(.system(size: 11))
-                .foregroundStyle(Color.accentColor)
+                .typeset(11, Color.accentColor)
                 .fixedSize()
         }
         .padding(.horizontal, 12)
@@ -530,9 +526,8 @@ private struct RecorderAudioLane: View {
                 .accessibilityLabel(strings.audioVolumeLabel)
 
             Text("\(Int((gain * 100).rounded()))%")
-                .font(.system(size: 10, weight: .medium))
+                .typeset(10, .medium, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
                 .frame(width: 34, alignment: .trailing)
 
             Button { model.toggleAudio(source) } label: {
@@ -582,8 +577,7 @@ private struct RecorderToolbarButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(destructive ? Color.red : Color.primary)
+            .typeset(12, .medium, destructive ? Color.red : Color.primary)
             .padding(.horizontal, compact ? 0 : 10)
             .frame(width: compact ? 30 : nil, height: 30)
             .background(Color.white.opacity(configuration.isPressed ? 0.11 : 0.055),

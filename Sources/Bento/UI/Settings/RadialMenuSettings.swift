@@ -631,8 +631,7 @@ private struct RadialItemRow: View {
                 .frame(width: 30, height: 30)
                 .overlay(
                     Image(systemName: item.effectiveSymbolName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .typeset(13, .semibold, .white)
                 )
         }
     }
@@ -1008,15 +1007,9 @@ private struct RadialSymbolPicker: View {
                 }
             }
             .frame(width: 34, height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.06))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.13),
-                                  lineWidth: selected ? 1.2 : 1)
-            )
+            .plate(selected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.06), corner: 7)
+            .outline(selected ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.13),
+                     corner: 7, width: selected ? 1.2 : 1)
         }
         .buttonStyle(.plain)
         .help(symbol ?? text.automaticLabel)

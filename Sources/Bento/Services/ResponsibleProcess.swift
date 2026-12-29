@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Darwin
 
 /// Maps helper processes to the app responsible for them and gives processes
 /// a human name. Shared by the resource breakdown and the volume mixer, so

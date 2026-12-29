@@ -47,7 +47,7 @@ struct NotchAgentsView: View {
             if page.loading && question == nil {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(text.loading).typeset(11, .secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if page.providers.isEmpty && question == nil {
@@ -185,9 +185,7 @@ private struct NotchAgentChip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(tint.opacity(0.9))
-            .lineLimit(1)
+            .typeset(9, .semibold, tint.opacity(0.9), lines: 1)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .background(tint.opacity(0.14), in: Capsule(style: .continuous))
@@ -212,8 +210,7 @@ private struct NotchAgentLimitReading: View {
                     heading.fixedSize()
                     Label(warning, systemImage: "hourglass")
                         .labelStyle(NotchAgentInlineLabel())
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.orange)
+                        .typeset(9.5, .medium, .orange)
                         .fixedSize()
                     Spacer(minLength: 2)
                     reading
@@ -224,8 +221,7 @@ private struct NotchAgentLimitReading: View {
                 if let countdown {
                     Label(countdown, systemImage: "arrow.clockwise")
                         .labelStyle(NotchAgentInlineLabel())
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(9.5, .secondary)
                         .fixedSize()
                         .accessibilityIdentifier("notch.agentLimitCountdown")
                 }
@@ -242,9 +238,7 @@ private struct NotchAgentLimitReading: View {
 
     private var heading: some View {
         Text(title)
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.white.opacity(0.85))
-            .lineLimit(1)
+            .typeset(10, .medium, .white.opacity(0.85), lines: 1)
     }
 
     private var reading: some View {
@@ -335,15 +329,13 @@ private struct NotchAgentLimitsCard: View {
                         updated: limits.map { text.updated($0.observedAt.formatted(
                             .relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))) })
                     if let placeholder = notes.placeholder {
-                        Text(placeholder).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(placeholder).typeset(10, .secondary, lines: 2)
                     }
                     if !windows.isEmpty { meters(windows) }
                     // What went wrong since the reading shown, or how old it is.
                     if let note = notes.caption {
                         Text(note)
-                            .font(.system(size: 8.5))
-                            .foregroundStyle(account.failure == nil && !stale ? Color.secondary : Color.orange)
-                            .lineLimit(1)
+                            .typeset(8.5, account.failure == nil && !stale ? Color.secondary : Color.orange, lines: 1)
                     }
                 } else if windows.isEmpty {
                     estimate
@@ -368,9 +360,7 @@ private struct NotchAgentLimitsCard: View {
         if let observed = limits?.observedAt, now.timeIntervalSince(observed) > 600 {
             Text(text.updated(observed.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)
                 .locale(locale))))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+                .typeset(9.5, .tertiary, lines: 1)
         }
     }
 
@@ -445,12 +435,10 @@ private struct NotchAgentLimitsCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(text.session)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .typeset(10, .medium, .white.opacity(0.85))
                     Label(countdown(to: block.end), systemImage: "arrow.clockwise")
                         .labelStyle(NotchAgentInlineLabel())
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(9.5, .secondary)
                     Spacer(minLength: 2)
                     Text(amount)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -463,7 +451,7 @@ private struct NotchAgentLimitsCard: View {
             .help(text.costDescription(text.estimated, partial: block.totals.hasPartialCost))
             setUpLimits
         } else if provider == .claude {
-            Text(text.noSession).font(.system(size: 10.5)).foregroundStyle(.secondary)
+            Text(text.noSession).typeset(10.5, .secondary)
             setUpLimits
         } else if provider == .opencode {
             let todayUsage = snapshot.usage(.today).byProvider[.opencode]
@@ -472,8 +460,7 @@ private struct NotchAgentLimitsCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
                         Text(text.period(.today))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .typeset(10, .medium, .white.opacity(0.85))
                         Spacer(minLength: 2)
                         Text(amount)
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -483,23 +470,21 @@ private struct NotchAgentLimitsCard: View {
                     .help(todayUsage.hasPartialCost ? text.partialCostNote : text.valueNote)
                     HStack(spacing: 4) {
                         Text(AgentFormat.tokens(todayUsage.tokens.total))
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(9.5, .secondary)
                         if let rate = todayUsage.tokens.cacheHitRate, rate > 0 {
                             Text("· " + text.cached(AgentFormat.percent(rate)))
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.tertiary)
+                                .typeset(9.5, .tertiary)
                         }
                         Spacer()
                         lastUsed
                     }
                 }
             } else {
-                Text(text.noSession).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                Text(text.noSession).typeset(10.5, .secondary)
                 lastUsed
             }
         } else {
-            Text(text.waitingForLimits).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
+            Text(text.waitingForLimits).typeset(10.5, .secondary, lines: 2)
             lastUsed
         }
     }
@@ -512,9 +497,7 @@ private struct NotchAgentLimitsCard: View {
         } label: {
             Label("Set up plan limits…", systemImage: "arrow.up.forward")
                 .labelStyle(NotchAgentInlineLabel())
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(provider.tint)
-                .lineLimit(1)
+                .typeset(9.5, .medium, provider.tint, lines: 1)
                 .minimumScaleFactor(0.85)
                 .contentShape(Rectangle())
         }
@@ -524,8 +507,7 @@ private struct NotchAgentLimitsCard: View {
     @ViewBuilder private var lastUsed: some View {
         if let last = snapshot.lastActivity[provider] {
             Text(last.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale)))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
+                .typeset(9.5, .tertiary)
         }
     }
 }
@@ -567,9 +549,7 @@ private struct NotchAgentSpendCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(text.apiValue)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .typeset(9.5, .secondary, lines: 1)
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .ignore)
@@ -578,9 +558,7 @@ private struct NotchAgentSpendCard: View {
                 .help(partial ? text.partialCostNote : text.valueNote)
                 split(usage)
                 Text(footer(usage))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(10, .secondary, lines: 1)
                     .minimumScaleFactor(0.85)
                     .help(text.saved(AgentFormat.cost(usage.total.savings)))
             }
@@ -679,9 +657,8 @@ private struct NotchAgentLiveCard: View {
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text(AgentFormat.clock(now.timeIntervalSince(session.started)))
-                    .font(.system(size: 11, weight: .medium))
+                    .typeset(11, .medium, session.provider.tint)
                     .monospacedDigit()
-                    .foregroundStyle(session.provider.tint)
             }
             // Tokens the agent wrote, as its own window counts them; every
             // call also reads the whole context again, which the tooltip and
@@ -691,9 +668,7 @@ private struct NotchAgentLiveCard: View {
                       session.tokens.output > 0 ? text.written(AgentFormat.tokens(session.tokens.output)) : "",
                       session.cost > 0 ? AgentFormat.cost(session.cost) : ""]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(9.5, .secondary, lines: 1)
             }
         }
         .help(session.provider == .cursor ? session.provider.displayName : text.tokens(AgentFormat.tokens(session.tokens.total)) + " · "
@@ -708,9 +683,7 @@ private struct NotchAgentLiveCard: View {
             Text(snapshot.lastActivity[provider].map {
                 $0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))
             } ?? text.idle)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .typeset(9.5, .secondary, lines: 1)
         }
     }
 }
@@ -736,9 +709,8 @@ private struct NotchAgentTrendCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 NotchAgentCardHeader(title: text.trendCard, symbol: NotchAgentCard.trend.symbol) {
                     Text(caption.reading)
-                        .font(.system(size: 9.5, weight: .medium))
+                        .typeset(9.5, .medium, .secondary)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .accessibilityLabel(text.costDescription(caption.reading, partial: caption.partial))
                 }
@@ -787,9 +759,7 @@ private struct NotchAgentTrendCard: View {
                 }
             }
         }
-        .font(.system(size: 8.5, weight: .medium))
-        .foregroundStyle(.tertiary)
-        .lineLimit(1)
+        .typeset(8.5, .medium, .tertiary, lines: 1)
         .frame(height: 10)
     }
 }
@@ -810,7 +780,7 @@ private struct NotchAgentShareCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 NotchAgentCardHeader(title: title, symbol: symbol)
                 if shown.isEmpty {
-                    Text("Nothing in this period").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Text("Nothing in this period").typeset(10.5, .secondary)
                 } else {
                     VStack(spacing: 5) {
                         ForEach(shown) { share in row(share, peak: peak) }
@@ -838,9 +808,8 @@ private struct NotchAgentShareCard: View {
                 .frame(width: max(3, 44 * weight / peak), height: 4)
                 .frame(width: 44, alignment: .leading)
             Text(byCost ? amount : tokens)
-                .font(.system(size: 10, weight: .medium))
+                .typeset(10, .medium, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
                 .frame(minWidth: 40, alignment: .trailing)
         }
         .frame(height: 14)
@@ -880,8 +849,7 @@ private struct NotchAgentActivityCard: View {
                     if streak > 1 {
                         Label("\(streak)", systemImage: "flame.fill")
                             .labelStyle(NotchAgentInlineLabel())
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.orange)
+                            .typeset(9.5, .semibold, .orange)
                             .help(text.streak)
                             .accessibilityLabel(text.streak)
                             .accessibilityValue("\(streak)")
@@ -917,7 +885,7 @@ private struct NotchAgentActivityCard: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityLabel(text.costDescription(amount, partial: partial))
             Text(AgentFormat.span(days: snapshot.days.count, locale: locale))
-                .font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
+                .typeset(9.5, .secondary, lines: 1)
             Spacer(minLength: 4)
             figure(text.activeDays, "\(activeDays)")
             if let day = pointed ?? busiest {
@@ -978,7 +946,7 @@ private struct NotchAgentResetsCard: View {
                 }
                 if showsDefaultAccount {
                     Text("Codex · " + FeatureStrings.codexAccounts.defaultAccount)
-                        .font(.system(size: 8.5)).foregroundStyle(.secondary).lineLimit(1)
+                        .typeset(8.5, .secondary, lines: 1)
                 }
                 content
             }
@@ -1100,8 +1068,7 @@ private struct NotchAgentResetsCard: View {
                 // A narrow island shrinks a long label before cutting it.
                 Text(title).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(prominent ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.85)))
+            .typeset(10.5, .semibold, prominent ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.85)))
             .padding(.horizontal, 9)
             .frame(height: 20)
             .background(prominent ? tint.opacity(0.2) : .white.opacity(0.1), in: Capsule(style: .continuous))

@@ -102,8 +102,7 @@ struct TodayView: View {
                 Text(now.formatted(.dateTime.weekday(.wide)))
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                 Text(now.formatted(.dateTime.day().month(.wide).year()))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(12, .medium, .secondary)
             }
             Spacer(minLength: 6)
             if showsWeather { weatherGlance }
@@ -122,8 +121,7 @@ struct TodayView: View {
                         .monospacedDigit()
                     if let today = snapshot.today(at: now) {
                         Text("\(WeatherSupport.temperatureText(today.high)) / \(WeatherSupport.temperatureText(today.low))")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .typeset(10.5, .medium, .secondary)
                             .monospacedDigit()
                     }
                 }
@@ -171,8 +169,7 @@ struct TodayView: View {
                     selectedDay = nil
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(isCurrentMonth ? Color.secondary : Color.accentColor)
+                .typeset(11, .semibold, isCurrentMonth ? Color.secondary : Color.accentColor)
                 .padding(.horizontal, 4)
                 navButton("chevron.right", help: "Next month") { shiftMonth(1) }
             }
@@ -185,15 +182,13 @@ struct TodayView: View {
                     Text(symbol).frame(maxWidth: .infinity)
                 }
             }
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .typeset(10, .semibold, .secondary)
             ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
                 HStack(spacing: 0) {
                     if showWeekNumbers, let middle = week.dropFirst(3).first ?? week.first {
                         Text("\(ClockCalendarSupport.weekNumber(of: middle, iso: isoWeeks, calendar: calendar))")
-                            .font(.system(size: 9.5, weight: .medium))
+                            .typeset(9.5, .medium, .tertiary)
                             .monospacedDigit()
-                            .foregroundStyle(.tertiary)
                             .frame(width: 24)
                     }
                     ForEach(week, id: \.self) { day in
@@ -305,8 +300,7 @@ struct TodayView: View {
                             Image(systemName: "checkmark.circle")
                                 .foregroundStyle(.tertiary)
                             Text(selectedDay == nil ? "Nothing else today." : "No events.")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
+                                .typeset(11.5, .secondary)
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -326,8 +320,7 @@ struct TodayView: View {
     private func permissionRow(text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(text, systemImage: "calendar.badge.exclamationmark")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .typeset(11.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(button, action: action)
                 .controlSize(.small)
@@ -364,8 +357,7 @@ struct TodayView: View {
                         Text(event.location).lineLimit(1)
                     }
                 }
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
             }
             .focusable(interactions: .activate)
             .onKeyPress(.return) { open(); return .handled }
@@ -477,14 +469,12 @@ struct TodayView: View {
             }
             if !quickText.isEmpty, let preview = quickPreview {
                 Text(preview)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
                     .padding(.leading, 19)
             }
             if let quickError {
                 Text(quickError)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
+                    .typeset(10.5, .red)
                     .padding(.leading, 19)
             }
         }
@@ -529,8 +519,7 @@ struct TodayView: View {
                 let night = ClockCalendarSupport.isNight(in: zone, at: now)
                 HStack(spacing: 5) {
                     Image(systemName: night ? "moon.fill" : "sun.max.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(night ? Color.indigo : Color.orange)
+                        .typeset(9, night ? Color.indigo : Color.orange)
                         .frame(width: 11)
                     Text(clock.label)
                         .font(.system(size: 11, weight: .medium))
@@ -539,9 +528,7 @@ struct TodayView: View {
                         .help("\(clock.identifier), \(ClockCalendarSupport.offsetText(of: zone, relativeTo: .current, at: now))")
                     Spacer(minLength: 6)
                     Text(ClockCalendarSupport.offsetText(of: zone, relativeTo: .current, at: now))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                        .typeset(10, .tertiary, lines: 1)
                     Text(zonedTime(now, zone))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
@@ -567,23 +554,20 @@ struct TodayView: View {
                 sectionTitle(snapshot.location.name)
                 Spacer()
                 Text(WeatherSupport.description(code: snapshot.current.weatherCode))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .medium, .secondary)
             }
             HStack(spacing: 0) {
                 ForEach(WeatherSupport.upcomingHours(snapshot, now: now, count: 6), id: \.time) { hour in
                     VStack(spacing: 3) {
                         Text(hour.time <= now ? "Now" : hour.time.formatted(Date.FormatStyle(timeZone: snapshot.calendar.timeZone).hour()))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .typeset(9.5, .medium, .secondary)
                         WeatherGlyph(code: hour.weatherCode, isDay: hour.isDay, size: 13)
                         Text(WeatherSupport.temperatureText(hour.temperature))
                             .font(.system(size: 11, weight: .semibold))
                             .monospacedDigit()
                         if let rain = hour.precipitationProbability, (20...100).contains(rain) {
                             Text("\(Int(rain))%")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .foregroundStyle(.cyan)
+                                .typeset(8.5, .semibold, .cyan)
                         } else {
                             Text(" ").font(.system(size: 8.5))
                         }
@@ -598,8 +582,7 @@ struct TodayView: View {
                     VStack(spacing: 3) {
                         Text(snapshot.calendar.isDate(day.date, inSameDayAs: now) ? "Today"
                              : day.date.formatted(Date.FormatStyle(timeZone: snapshot.calendar.timeZone).weekday(.abbreviated)))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .typeset(9.5, .medium, .secondary)
                         WeatherGlyph(code: day.weatherCode, isDay: true, size: 13)
                         HStack(spacing: 3) {
                             Text(WeatherSupport.temperatureText(day.high))
@@ -638,8 +621,7 @@ struct TodayView: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.secondary)
+        .typeset(11, .medium, .secondary)
         .padding(.horizontal, 4)
     }
 }
@@ -702,8 +684,7 @@ struct NotchWeatherGlance: View {
                     .monospacedDigit()
                 if let today = snapshot.today(at: Date()) {
                     Text("\(WeatherSupport.temperatureText(today.high))/\(WeatherSupport.temperatureText(today.low))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .typeset(11, .white.opacity(0.55))
                         .monospacedDigit()
                 }
             }
@@ -725,8 +706,7 @@ struct PanelHeaderGlance: View {
             HStack(spacing: 0) {
                 Button { open(.today) } label: {
                     Text(Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .semibold, .secondary)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -737,9 +717,8 @@ struct PanelHeaderGlance: View {
                         HStack(spacing: 4) {
                             WeatherGlyph(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay, size: 11)
                             Text(WeatherSupport.temperatureText(snapshot.current.temperature))
-                                .font(.system(size: 11, weight: .semibold))
+                                .typeset(11, .semibold, .secondary)
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle())
                     }

@@ -64,14 +64,12 @@ struct SwitcherView: View {
     private var emptyState: some View {
         if switcher.searchQuery.isEmpty {
             Text("No open windows")
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
+                .typeset(14, .secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .typeset(24, .medium, .secondary)
                 Text(switcher.searchQuery)
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
@@ -180,8 +178,7 @@ struct SwitcherView: View {
     private func shortcutHint(_ label: String, _ shortcut: GlobalShortcut) -> some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.secondary)
+                .typeset(10, .semibold, Color.secondary)
             Text(shortcut.displayString)
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.primary)
@@ -212,9 +209,7 @@ struct SwitcherView: View {
                     SwitcherAppIcon(window: selected, size: 20, badge: 10)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(selected.appName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.primary)
-                            .lineLimit(1)
+                            .typeset(13, .semibold, Color.primary, lines: 1)
                         detailLine(selected)
                     }
                     Spacer(minLength: 0)
@@ -247,9 +242,7 @@ struct SwitcherView: View {
                 HStack(spacing: 8) {
                     SwitcherAppIcon(window: selected, size: 18, badge: 9)
                     Text(selected.appName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.primary)
-                        .lineLimit(1)
+                        .typeset(12, .semibold, Color.primary, lines: 1)
                     windowCount(appWindows.count, size: 10, padding: CGSize(width: 6, height: 2))
                     detailLine(selected)
                     Spacer(minLength: 0)
@@ -274,9 +267,7 @@ struct SwitcherView: View {
     private func detailLine(_ window: SwitcherItem) -> some View {
         if let detail = window.detail {
             Text(detail)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.secondary)
-                .lineLimit(1)
+                .typeset(11, .medium, Color.secondary, lines: 1)
                 .truncationMode(.middle)
         }
     }
@@ -497,8 +488,7 @@ private struct SwitcherWindowTitleChip: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
-        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+        .typeset(10.5, isSelected ? .semibold : .medium, isSelected ? Color.primary : Color.secondary)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .frame(maxWidth: Row.simpleTitleChipMaxWidth)
@@ -538,8 +528,7 @@ private struct SwitcherIconTile: View {
                         .offset(x: -2, y: 2)
                 } else if window.isOnHiddenSpace {
                     Image(systemName: "rectangle.stack")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .typeset(9, .bold, Color.white)
                         .frame(width: 18, height: 16)
                         .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor))
                         .offset(x: 1, y: -1)
@@ -552,9 +541,7 @@ private struct SwitcherIconTile: View {
             }
             .frame(width: Row.selectedIconSize, height: Row.selectedIconSize, alignment: .bottom)
             Text(showsWindowTitle ? window.displayTitle : window.appName)
-                .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .lineLimit(1)
+                .typeset(11, isSelected ? .semibold : .medium, isSelected ? Color.primary : Color.secondary, lines: 1)
                 .frame(width: showsWindowTitle ? Row.windowLabelWidth : Row.iconLabelWidth, height: Row.iconTitleHeight)
         }
         .padding(.horizontal, 6)
@@ -649,9 +636,7 @@ private struct WindowCard: View {
                     VStack(spacing: 9) {
                         SwitcherAppIcon(window: window, size: 84 * scale, badge: 22 * scale)
                         Text(L10n.s.switcherNoOpenWindow)
-                            .font(.system(size: 11 * scale, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .typeset(11 * scale, .medium, .secondary, lines: 1)
                     }
                 } else {
                     SwitcherAppIcon(window: window, size: SwitcherGridCard.fallbackIconSize, badge: 22 * scale)
@@ -754,8 +739,7 @@ private struct SwitcherAppIcon: View {
                 .overlay(alignment: .bottomTrailing) {
                     if window.isAppHidden {
                         Image(systemName: "eye.slash.fill")
-                            .font(.system(size: badge * 0.48, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .typeset(badge * 0.48, .bold, Color.white)
                             .frame(width: badge, height: badge)
                             .background(Circle().fill(Color.black.opacity(0.72)))
                             .overlay(Circle().strokeBorder(Color.white.opacity(0.68), lineWidth: 1))
@@ -805,8 +789,7 @@ private struct SwitcherStatusBadges: View {
         HStack(spacing: spacing) {
             ForEach(symbols, id: \.self) { symbol in
                 Image(systemName: symbol)
-                    .font(.system(size: symbolSize, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.9))
+                    .typeset(symbolSize, .bold, Color.white.opacity(0.9))
                     .frame(width: size.width, height: size.height)
                     .background(rounded(6).fill(Color.black.opacity(0.46)))
             }
@@ -839,8 +822,7 @@ private struct SwitcherCloseButton: View {
                     .contentShape(Circle())
             } else {
                 Image(systemName: isHovering ? "xmark.circle.fill" : "xmark.circle")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(isHovering ? Color.primary : Color.secondary)
+                    .typeset(16, .semibold, isHovering ? Color.primary : Color.secondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }

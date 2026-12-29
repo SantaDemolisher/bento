@@ -2,15 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Carbon.HIToolbox
-import Combine
-import CoreAudio
-import CoreGraphics
-import Darwin
-import Foundation
-import ImageIO
 import UniformTypeIdentifiers
-import VMStatisticsCompat
 
 enum ScratchpadStoreContractTests {
     static func run(_ suite: TestSuite) {

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 import Combine
 
 /// The production refresh runs against a window double, without showing UI or

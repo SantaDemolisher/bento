@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import Darwin
 import Foundation
 
 /// Turns lid sleep back on if Bento dies during a closed-lid session. The

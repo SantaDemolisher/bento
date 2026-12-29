@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 enum NotchEqualizerTests {
     /// Real native views and layers, with visibility supplied by a window

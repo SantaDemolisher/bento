@@ -109,8 +109,7 @@ struct EventAlertBell: View {
     var body: some View {
         if event.start > now, service.willAlert(event) {
             Image(systemName: "bell.fill")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.secondary)
+                .typeset(9.5, .secondary)
                 .frame(height: 22)
                 .help(EventAlertStrings.current.willAlert)
                 .accessibilityLabel(EventAlertStrings.current.willAlert)

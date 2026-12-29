@@ -116,8 +116,7 @@ struct UninstallerProgress: View {
             if place != .launcher {
                 Button(action: onCancel) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: place.pick(16, compact: 14)))
-                        .foregroundStyle(.secondary)
+                        .typeset(place.pick(16, compact: 14), .secondary)
                 }
                 .buttonStyle(.plain)
                 .disabled(uninstaller.isRemovingWithHomebrew)
@@ -157,8 +156,7 @@ struct UninstallerProgress: View {
         ForEach(groups, id: \.category) { group in
             VStack(alignment: .leading, spacing: 4) {
                 Text(group.category.title.uppercased())
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9, .semibold, .tertiary)
                 ForEach(group.items, content: row)
             }
         }
@@ -198,9 +196,8 @@ struct UninstallerProgress: View {
             .help(L10n.s.cleanerRevealInFinder)
             .accessibilityLabel(L10n.s.cleanerRevealInFinder)
             Text(item.size.fileSize)
-                .font(.system(size: place.pick(11.5, compact: 10)))
+                .typeset(place.pick(11.5, compact: 10), .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
         .frame(minHeight: place.pick(nil, 24, 22))
         .padding(.vertical, place.pick(2, compact: 0))
@@ -382,13 +379,11 @@ struct UninstallerProgress: View {
     private func done(freed: Int64, failed: [AppUninstaller.Leftover]) -> some View {
         VStack(spacing: place.pick(16, compact: 10)) {
             Image(systemName: UninstallerSupport.doneSymbol(hasLeftovers: !failed.isEmpty))
-                .font(.system(size: place.pick(54, 32, 28)))
-                .foregroundStyle(failed.isEmpty ? .green : .orange)
+                .typeset(place.pick(54, 32, 28), failed.isEmpty ? .green : .orange)
             Text(L10n.s.uninstallerDoneTitle)
                 .font(.system(size: place.pick(20, 14, 13), weight: .bold))
             Text(String(format: L10n.s.uninstallerFreedFormat, freed.fileSize))
-                .font(.system(size: place.pick(13, compact: 11)))
-                .foregroundStyle(.secondary)
+                .typeset(place.pick(13, compact: 11), .secondary)
             if !failed.isEmpty {
                 UninstallFailureNote(items: failed, compact: place != .settings)
                     .frame(maxWidth: place.pick(360, compact: .infinity))
@@ -422,13 +417,11 @@ struct UninstallerDropZone: View {
             .overlay(
                 VStack(spacing: place.pick(12, compact: 6)) {
                     Image(systemName: place.pick("trash.square", compact: "arrow.down.app"))
-                        .font(.system(size: place.pick(44, compact: 28), weight: .light))
-                        .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
+                        .typeset(place.pick(44, compact: 28), .light, isTargeted ? Color.accentColor : .secondary)
                     Text("Drag an app here")
                         .font(.system(size: place.pick(16, compact: 12), weight: .semibold))
                     Text("or choose one to scan")
-                        .font(.system(size: place.pick(12, compact: 10)))
-                        .foregroundStyle(.secondary)
+                        .typeset(place.pick(12, compact: 10), .secondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 12)

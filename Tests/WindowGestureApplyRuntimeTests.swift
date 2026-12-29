@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 /// The move and resize gesture's frame-write queue, extracted from production on
 /// every test build and run on a real serial queue.

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Full screen an app draws on its own, without a macOS full-screen Space.
 enum NotchAppFullscreen {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
+
 @testable import Bento
 
 /// How the switcher finds windows through Accessibility and what it makes of

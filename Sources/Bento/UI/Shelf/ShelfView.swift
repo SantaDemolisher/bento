@@ -46,11 +46,8 @@ struct ShelfView: View {
             }
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(isDropTargeted ? Color.accentColor : Color.white.opacity(0.12),
-                              lineWidth: isDropTargeted ? 2 : 1)
-        )
+        .outline(isDropTargeted ? Color.accentColor : Color.white.opacity(0.12),
+                 corner: 18, width: isDropTargeted ? 2 : 1)
         .overlay(alignment: .topLeading) {
             topMoveHandle
         }
@@ -83,8 +80,7 @@ struct ShelfView: View {
             // start item drags.
             HStack(spacing: 7) {
                 Image(systemName: "tray.full")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(12, .semibold, .secondary)
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
@@ -168,9 +164,7 @@ struct ShelfView: View {
     private var bottomBar: some View {
         HStack(spacing: 8) {
             Text(L10n.s.shelfHint)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+                .typeset(10, .tertiary, lines: 1)
             Spacer(minLength: 8)
             shareButton
             clearButton
@@ -213,14 +207,8 @@ struct ShelfView: View {
         Image(systemName: systemImage)
             .font(.system(size: 12, weight: .semibold))
             .frame(width: 42, height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(tint.opacity(hovered ? 0.20 : 0.07))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(tint.opacity(hovered ? 0.34 : 0.12), lineWidth: 0.8)
-            )
+            .plate(tint.opacity(hovered ? 0.20 : 0.07), corner: 6)
+            .outline(tint.opacity(hovered ? 0.34 : 0.12), corner: 6, width: 0.8)
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
@@ -254,11 +242,9 @@ struct ShelfView: View {
             .overlay(
                 VStack(spacing: 8) {
                     Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 21))
-                        .foregroundStyle(.secondary)
+                        .typeset(21, .secondary)
                     Text("Drag items here")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .typeset(12, .secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 }

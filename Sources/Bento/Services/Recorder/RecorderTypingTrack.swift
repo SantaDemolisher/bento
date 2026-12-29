@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 /// Moments when typing happened during one recording. No key or text is kept.
 struct RecorderTypingTrack: Codable, Equatable {

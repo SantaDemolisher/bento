@@ -53,8 +53,7 @@ struct PanelWindowLayoutView: View {
             ])
             if let message = resultMessage {
                 Label(message, systemImage: resultSymbol)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(resultColor)
+                    .typeset(10.5, .medium, resultColor)
                     .panelCard()
             }
         }
@@ -81,8 +80,7 @@ struct PanelWindowLayoutView: View {
                 withAnimation(.easeOut(duration: 0.15)) { editingActions.toggle() }
             } label: {
                 Image(systemName: editingActions ? "checkmark.circle.fill" : "slider.horizontal.3")
-                    .font(.system(size: 14))
-                    .foregroundStyle(editingActions ? Color.accentColor : Color.secondary)
+                    .typeset(14, editingActions ? Color.accentColor : Color.secondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -113,8 +111,7 @@ struct PanelWindowLayoutView: View {
                     WindowLayoutService.shared.syncWithPreferences()
                 }
             Text(text.edgeSnapCaption)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
+                .typeset(9.5, .tertiary)
                 .fixedSize(horizontal: false, vertical: true)
             if edgeSnapEnabled {
                 WindowEdgeSnapZonePicker(disabledZonesStorage: $edgeSnapDisabledZones,
@@ -129,13 +126,11 @@ struct PanelWindowLayoutView: View {
             }
             if systemTilingEnabled {
                 Label(text.edgeSnapSystemConflict, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.orange)
+                    .typeset(9.5, .orange)
                     .fixedSize(horizontal: false, vertical: true)
                 if edgeSnapEnabled {
                     Text(text.edgeSnapWaitingForSystem)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
+                        .typeset(9.5, .tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button(text.edgeSnapOpenSystemSettings) {
@@ -146,8 +141,7 @@ struct PanelWindowLayoutView: View {
             }
             Divider()
             Text(text.caption)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .typeset(10, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle(text.shortcuts, isOn: $shortcutsEnabled)
                 .toggleStyle(.checkbox)
@@ -158,8 +152,7 @@ struct PanelWindowLayoutView: View {
                 }
             if shortcutsEnabled {
                 Text(text.shortcutsCaption)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -182,8 +175,7 @@ struct PanelWindowLayoutView: View {
                                    resizeText: text.gestureResize,
                                    compact: true)
                 Text(text.gestureResizeHint)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !permissions.accessibility {
@@ -213,8 +205,7 @@ struct PanelWindowLayoutView: View {
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 7) {
                 Text(groupTitle.uppercased())
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .bold, .tertiary)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 7) {
                     ForEach(shown) { action in
                         Button {

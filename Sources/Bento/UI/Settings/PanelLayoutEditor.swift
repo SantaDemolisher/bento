@@ -107,12 +107,10 @@ private struct PanelSectionRow: View {
         HStack(spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .typeset(11, .semibold, .tertiary)
                     .frame(width: 14)
                 Image(systemName: id.symbolName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .typeset(12, .semibold, tint)
                     .frame(width: 26, height: 26)
                     .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
@@ -174,9 +172,9 @@ private struct MenuBarPanelMiniature: View {
     private var menuBar: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 0)
-            Image(systemName: "wifi").font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.5))
+            Image(systemName: "wifi").typeset(9.5, .white.opacity(0.5))
             if PowerSampler.hasInternalBattery {
-                Image(systemName: "battery.75").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
+                Image(systemName: "battery.75").typeset(10, .white.opacity(0.5))
             }
             MenuBarGlyph()
                 .frame(width: 20, height: 15)
@@ -204,8 +202,7 @@ private struct MenuBarPanelMiniature: View {
                 ForEach(["gearshape", "power"], id: \.self) { symbol in
                     plate(radius: 5) {
                         Image(systemName: symbol)
-                            .font(.system(size: 8, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .typeset(8, .medium, .secondary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 18)
                     }

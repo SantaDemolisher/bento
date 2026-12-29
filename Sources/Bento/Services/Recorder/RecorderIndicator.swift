@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 /// The small floating pill that shows recording time and keeps pause and stop reachable even
 /// when a full menu bar hides items. The capture filter keeps it out of the video.

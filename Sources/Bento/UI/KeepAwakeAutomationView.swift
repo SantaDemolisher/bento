@@ -122,33 +122,23 @@ struct KeepAwakeAutomationEditor: View {
             VStack(alignment: .leading, spacing: compact ? 5 : 7) {
                 HStack {
                     Image(systemName: icon)
-                        .font(.system(size: compact ? 14 : 17, weight: .semibold))
-                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                        .typeset(compact ? 14 : 17, .semibold, selected ? Color.accentColor : Color.secondary)
                     Spacer(minLength: 4)
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: compact ? 11 : 13, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .typeset(compact ? 11 : 13, .semibold, Color.accentColor)
                     }
                 }
                 // Symbols differ in height; the titles still share a line.
                 .frame(height: compact ? 16 : 20)
                 Text(title)
-                    .font(.system(size: compact ? 10 : 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    .typeset(compact ? 10 : 12, .medium, .primary, lines: 2)
                     .multilineTextAlignment(.leading)
             }
             .padding(compact ? 7 : 9)
             .frame(maxWidth: .infinity, minHeight: compact ? 65 : 78, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: compact ? 9 : 11, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.11) : Color.primary.opacity(0.045))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: compact ? 9 : 11, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.32) : Color.primary.opacity(0.08))
-            )
+            .plate(selected ? Color.accentColor.opacity(0.11) : Color.primary.opacity(0.045), corner: compact ? 9 : 11)
+            .outline(selected ? Color.accentColor.opacity(0.32) : Color.primary.opacity(0.08), corner: compact ? 9 : 11)
             .contentShape(RoundedRectangle(cornerRadius: compact ? 9 : 11, style: .continuous))
         }
         .buttonStyle(.plain)

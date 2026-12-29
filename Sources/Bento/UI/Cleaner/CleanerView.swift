@@ -132,8 +132,7 @@ struct CleanerView: View {
 
         var body: some View {
             Image(systemName: "sparkles")
-                .font(.system(size: size, weight: .light))
-                .foregroundStyle(.secondary)
+                .typeset(size, .light, .secondary)
                 .symbolEffect(.variableColor.iterative.reversing,
                               options: .repeating, isActive: animating)
         }
@@ -153,39 +152,24 @@ struct CleanerView: View {
 
         var id: Int { rawValue }
 
-        var isSafe: Bool {
+        /// One row for each case.
+        private var row: (isSafe: Bool, categories: [CleanerSupport.Category], icon: String) {
             switch self {
-            case .loginItems, .safeCaches, .logs, .developer: return true
-            case .leftovers, .otherCaches, .deviceBackups, .screenshots, .trash: return false
+            case .loginItems: (true, [.loginItems], "power")
+            case .safeCaches: (true, [.caches], "archivebox")
+            case .logs: (true, [.logs], "doc.text")
+            case .developer: (true, [.developer], "hammer")
+            case .leftovers: (false, [.leftovers], "puzzlepiece")
+            case .otherCaches: (false, [.caches], "internaldrive")
+            case .deviceBackups: (false, [.deviceBackups], "iphone")
+            case .screenshots: (false, [.screenshots], "camera.viewfinder")
+            case .trash: (false, [.trash], "trash")
             }
         }
 
-        var categories: [CleanerSupport.Category] {
-            switch self {
-            case .loginItems: return [.loginItems]
-            case .safeCaches, .otherCaches: return [.caches]
-            case .logs: return [.logs]
-            case .developer: return [.developer]
-            case .leftovers: return [.leftovers]
-            case .deviceBackups: return [.deviceBackups]
-            case .screenshots: return [.screenshots]
-            case .trash: return [.trash]
-            }
-        }
-
-        var icon: String {
-            switch self {
-            case .loginItems: return "power"
-            case .safeCaches: return "archivebox"
-            case .logs: return "doc.text"
-            case .developer: return "hammer"
-            case .leftovers: return "puzzlepiece"
-            case .otherCaches: return "internaldrive"
-            case .deviceBackups: return "iphone"
-            case .screenshots: return "camera.viewfinder"
-            case .trash: return "trash"
-            }
-        }
+        var isSafe: Bool { row.isSafe }
+        var categories: [CleanerSupport.Category] { row.categories }
+        var icon: String { row.icon }
     }
 
     private func items(for group: DisplayGroup) -> [JunkCleaner.Item] {
@@ -235,8 +219,7 @@ struct CleanerView: View {
             Text("Clean up your Mac")
                 .font(.system(size: compact ? 15 : 17, weight: .semibold))
             Text(L10n.s.cleanerIntroCaption)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .typeset(12, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 380)
@@ -296,7 +279,7 @@ struct CleanerView: View {
         }
         .padding(11)
         .frame(maxWidth: 380)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .plate(Color.primary.opacity(0.05), corner: 9)
     }
 
     // MARK: WhatsApp downloads (panel surface)
@@ -316,7 +299,7 @@ struct CleanerView: View {
         }
         .padding(11)
         .frame(maxWidth: 380, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .plate(Color.primary.opacity(0.05), corner: 9)
     }
 
     private var whatsAppSummary: String {
@@ -338,8 +321,7 @@ struct CleanerView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: whatsAppExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .typeset(9, .semibold, .secondary)
                         .frame(width: 9)
                     Image(systemName: "arrow.down.doc").foregroundStyle(.secondary)
                     Text(whatsAppStrings.title)
@@ -391,7 +373,7 @@ struct CleanerView: View {
             }
         }
         .frame(maxWidth: 380)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .plate(Color.primary.opacity(0.05), corner: 9)
     }
 
     // MARK: Automatic cleanup
@@ -482,8 +464,7 @@ struct CleanerView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: scheduleExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(9, .semibold, .secondary)
                             .frame(width: 9)
                         Image(systemName: "clock").foregroundStyle(.secondary)
                         Text(L10n.s.cleanerScheduleTitle)
@@ -514,7 +495,7 @@ struct CleanerView: View {
                 }
             }
             .frame(maxWidth: 380)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+            .plate(Color.primary.opacity(0.05), corner: 9)
             .modifier(ScheduleChangeSync(notify: $scheduleNotify,
                                          frequency: $scheduleFrequencyRaw,
                                          hour: $scheduleHour,
@@ -543,7 +524,7 @@ struct CleanerView: View {
         }
         .padding(11)
         .frame(maxWidth: 380)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .plate(Color.primary.opacity(0.05), corner: 9)
         .modifier(ScheduleChangeSync(notify: $scheduleNotify,
                                      frequency: $scheduleFrequencyRaw,
                                      hour: $scheduleHour,
@@ -727,11 +708,9 @@ struct CleanerView: View {
                 VStack(spacing: 10) {
                     Spacer(minLength: 24)
                     Image(systemName: "checkmark.seal")
-                        .font(.system(size: 34, weight: .light))
-                        .foregroundStyle(.green)
+                        .typeset(34, .light, .green)
                     Text(L10n.s.cleanerNothingFound)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .typeset(13, .secondary)
                     Spacer(minLength: 24)
                 }
                 .frame(maxWidth: .infinity)
@@ -768,7 +747,7 @@ struct CleanerView: View {
             }
             Spacer()
             Button { cleaner.reset() } label: {
-                Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(.secondary)
+                Image(systemName: "xmark.circle.fill").typeset(16, .secondary)
             }
             .buttonStyle(.plain)
         }
@@ -781,8 +760,7 @@ struct CleanerView: View {
         if !visible.isEmpty {
             if compact {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(header).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                    Text(header).typeset(11, .semibold, .secondary)
                     ForEach(visible) { group in
                         groupRow(group)
                         Divider()
@@ -819,18 +797,17 @@ struct CleanerView: View {
                 }
                 .accessibilityLabel(title(for: group))
                 Image(systemName: group.icon)
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
+                    .typeset(14, .secondary)
                     .frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title(for: group)).font(.system(size: 13, weight: .medium))
                     Text(caption(for: group))
-                        .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Text((group_items.reduce(0) { $0 + $1.size }).fileSize)
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit()
+                    .typeset(11.5, .secondary).monospacedDigit()
             }
             .padding(.vertical, 3)
         }
@@ -843,12 +820,11 @@ struct CleanerView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                 Text(item.url.enclosingFolderFromHome)
-                    .font(.system(size: 10)).foregroundStyle(.tertiary)
-                    .lineLimit(1).truncationMode(.head)
+                    .typeset(10, .tertiary, lines: 1).truncationMode(.head)
             }
             Spacer()
             Text(item.size.fileSize)
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .typeset(11, .secondary)
                 .monospacedDigit()
         }
         .padding(.leading, 8)
@@ -864,8 +840,7 @@ struct CleanerView: View {
         HStack {
             Text(String(format: L10n.s.uninstallerSelectedFormat,
                         cleaner.selectedCount, cleaner.items.count))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .typeset(12, .secondary)
             Spacer()
             Button(L10n.s.uninstallerCancel) { cleaner.reset() }
             Button(String(format: L10n.s.cleanerCleanSizeFormat,
@@ -885,11 +860,10 @@ struct CleanerView: View {
         VStack(spacing: 16) {
             Spacer(minLength: compact ? 20 : 0)
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: compact ? 40 : 54))
-                .foregroundStyle(.green)
+                .typeset(compact ? 40 : 54, .green)
             Text(L10n.s.uninstallerDoneTitle).font(.system(size: compact ? 17 : 20, weight: .bold))
             Text(String(format: L10n.s.uninstallerFreedFormat, freed.fileSize))
-                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .typeset(13, .secondary)
             Text("Items went to the Trash and can be recovered from there.")
                 .font(.caption).foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -952,8 +926,7 @@ struct PanelCleanerView: View {
                     onClose()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .typeset(14, .secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.s.menuClose)

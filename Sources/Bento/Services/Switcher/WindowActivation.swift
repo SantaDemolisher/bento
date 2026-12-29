@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 
 /// Shared by the pending writes of one window selection: new input ends them.
 final class SwitcherActivationWriteGuard {

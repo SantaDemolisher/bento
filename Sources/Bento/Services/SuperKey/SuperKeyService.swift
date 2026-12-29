@@ -2,10 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
 import Carbon.HIToolbox
 import Combine
-import CoreGraphics
 import HIDEventSystem
 import IOKit
 import IOKit.hidsystem

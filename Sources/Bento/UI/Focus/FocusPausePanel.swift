@@ -54,8 +54,7 @@ struct FocusPauseView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: "hand.raised")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(.indigo)
+                        .typeset(22, .medium, .indigo)
                         .frame(width: 46, height: 46)
                         .background(.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityHidden(true)

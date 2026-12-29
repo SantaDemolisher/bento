@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreFoundation
-import Foundation
 
 enum SpacesOrderTests {
     /// A Dock that only exists in memory.

@@ -57,8 +57,7 @@ struct SettingsRow<Accessory: View>: View {
                     Text(title)
                     if let badge {
                         Text(badge)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .typeset(8, .bold, Color.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Capsule().fill(Color.accentColor))

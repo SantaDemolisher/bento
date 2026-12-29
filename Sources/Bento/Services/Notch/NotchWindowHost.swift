@@ -3,7 +3,6 @@
 
 import AppKit
 import SwiftUI
-import QuartzCore
 
 struct NotchFileDropActions {
     let canAccept: (NSPasteboard) -> Bool

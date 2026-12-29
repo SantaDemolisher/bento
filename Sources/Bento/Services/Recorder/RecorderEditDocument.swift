@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import CoreGraphics
 import Foundation
 
 /// Everything the editor can change about a recording, as one value, so undo can stack them

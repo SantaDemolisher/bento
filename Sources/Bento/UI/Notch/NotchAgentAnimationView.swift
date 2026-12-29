@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import QuartzCore
 
 /// Small decorative layers, stepped at a limited rate while they show.
 final class NotchAgentAnimationView: NSView {

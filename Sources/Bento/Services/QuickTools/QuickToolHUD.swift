@@ -41,14 +41,10 @@ enum QuickToolHUD {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(Color(nsColor: swatch))
                     .frame(width: 18, height: 18)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.2), lineWidth: 0.5)
-                    )
+                    .outline(Color.primary.opacity(0.2), corner: 5, width: 0.5)
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .typeset(13, .semibold, Color.accentColor)
             }
             Text(message)
                 .font(.system(size: 12, weight: .semibold))
@@ -293,8 +289,7 @@ struct QuickToolActionNotice: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(13, .semibold, Color.accentColor)
             Text(message)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(2)
@@ -365,8 +360,7 @@ private struct ScrollingCaptureHUDView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: "rectangle.stack.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .typeset(13, .semibold, Color.accentColor)
                 }
             }
             .frame(width: 16, height: 16)

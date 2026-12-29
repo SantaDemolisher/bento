@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 
 private typealias EdgeSnapGeometry = WindowEdgeSnapSupport
 

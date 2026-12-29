@@ -227,11 +227,9 @@ private struct WelcomeStep: View {
                 VStack(spacing: 10) {
                     BrandMark(width: 130)
                     Text(AppInfo.name)
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.white)
+                        .typeset(26, .bold, .white)
                     Text("The small Mac utilities you’d otherwise install one by one, in one menu bar app.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .typeset(12, .white.opacity(0.85))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 40)
                 }
@@ -263,8 +261,7 @@ private struct WelcomeStep: View {
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
                 Text(text)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -334,13 +331,11 @@ private struct PurposeStep: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .typeset(11, .bold, .secondary)
                             .rotationEffect(.degrees(showsExactList ? 90 : 0))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(text.exactTitle)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.primary)
+                                .typeset(13, .semibold, .primary)
                             Text("Fine-tune the list one feature at a time.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -369,10 +364,7 @@ private struct PurposeStep: View {
                 }
             }
             .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
-            )
+            .plate(Color.primary.opacity(0.04), corner: 12)
             .padding(.horizontal, 28)
 
             Text("Everything else stays off. Turn features on or off later in Settings › Features.")
@@ -426,11 +418,9 @@ private struct PurposeStep: View {
                     PanelIconChip(symbol: point.symbolName, tint: Self.tint(point), size: 36, filled: chosen)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(card.title)
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .typeset(13.5, .semibold, .primary)
                         Text(card.detail)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
+                            .typeset(11.5, .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
@@ -493,22 +483,18 @@ private struct PurposeStep: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(card.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .typeset(13, .semibold, .primary)
                     Text(card.detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .typeset(11, .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 if unavailable {
                     Text("Not available on this Mac.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                        .typeset(10.5, .tertiary)
                 } else if point.needsHelperApproval {
                     Label("Needs a small helper you approve the first time you use it.", systemImage: "lock.shield")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                        .typeset(10.5, .tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -526,8 +512,7 @@ private struct PurposeStep: View {
 
     private func checkmark(_ chosen: Bool) -> some View {
         Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(chosen ? Color.accentColor : Color.secondary.opacity(0.4))
+            .typeset(17, .semibold, chosen ? Color.accentColor : Color.secondary.opacity(0.4))
             .accessibilityHidden(true)
     }
 
@@ -547,8 +532,7 @@ private struct PurposeStep: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Optional extras".uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .typeset(11, .bold, .secondary)
                     .tracking(1)
                 Text("Off unless you pick them. They rely on other software or downloads.")
                     .font(.caption)
@@ -574,8 +558,7 @@ private struct PurposeStep: View {
                                   tint: optIn == .recall ? .purple : .pink, size: 30, filled: chosen)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(card.title)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .typeset(12.5, .semibold, .primary)
                         Text(card.detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -613,10 +596,7 @@ private struct PurposeStep: View {
         .foregroundStyle(.secondary)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
-        )
+        .plate(Color.primary.opacity(0.05), corner: 8)
     }
 
     // MARK: Exact list
@@ -647,8 +627,7 @@ private struct PurposeStep: View {
                               size: 32, filled: selected)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(feature.name)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .typeset(12.5, .semibold, .primary)
                     Text(feature.about)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -657,16 +636,12 @@ private struct PurposeStep: View {
                 }
                 Spacer(minLength: 8)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.45))
+                    .typeset(16, .semibold, selected ? Color.accentColor : Color.secondary.opacity(0.45))
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.09) : Color.primary.opacity(0.035))
-            )
+            .plate(selected ? Color.accentColor.opacity(0.09) : Color.primary.opacity(0.035), corner: 10)
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -745,10 +720,7 @@ private struct SelectedPermissionsStep: View {
                 }
             }
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
+            .plate(Color.primary.opacity(0.05), corner: 12)
             .padding(.horizontal, 28)
 
             DisclosureGroup(isExpanded: $showingOtherPermissions) {
@@ -767,10 +739,7 @@ private struct SelectedPermissionsStep: View {
                 }
             }
             .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
+            .plate(Color.primary.opacity(0.05), corner: 12)
             .padding(.horizontal, 28)
 
             // Bento: onboarding — the checklist takes over from here.
@@ -830,11 +799,9 @@ private struct DoneStep: View {
                 VStack(spacing: 14) {
                     BrandMark(width: 150)
                     Text("You’re all set")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.white)
+                        .typeset(26, .bold, .white)
                     Text("Bento is in your menu bar.")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .typeset(12.5, .white.opacity(0.85))
                 }
             }
             .frame(height: makesRoom ? 192 : 300)
@@ -848,18 +815,13 @@ private struct DoneStep: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.primary.opacity(0.05))
-                    )
+                    .plate(Color.primary.opacity(0.05), corner: 12)
                 }
                 VStack(spacing: 8) {
                     Image(systemName: "menubar.arrow.up.rectangle")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.secondary)
+                        .typeset(24, .secondary)
                     Text(text.doneHint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .typeset(12, .secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 60)
@@ -890,14 +852,12 @@ private struct StepHeader: View {
                     .fill(Theme.spaceGradient)
                     .frame(width: 56, height: 56)
                 Image(systemName: icon)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .typeset(24, .semibold, .white)
             }
             Text(title)
                 .font(.system(size: 19, weight: .bold))
             Text(subtitle)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .typeset(12, .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 48)

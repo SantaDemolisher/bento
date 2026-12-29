@@ -169,8 +169,7 @@ struct NotchAudioControls: View {
             if let muted = mixer.systemOutputMuted { adjustOutput(muted: !muted) }
         } label: {
             Image(systemName: mixer.systemOutputMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(mixer.systemOutputMuted == true ? Color.red : Color.white)
+                .typeset(12, .medium, mixer.systemOutputMuted == true ? Color.red : Color.white)
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: mixer.systemOutputMuted)
                 .frame(width: 18, height: 18)
@@ -189,8 +188,7 @@ struct NotchAudioControls: View {
                              label: FeatureStrings.notch.volume, tint: PanelSectionID.mixer.accent, trackThickness: 8, easesChanges: true)
                 .frame(height: 24)
         } else {
-            Text(L10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
-                .lineLimit(1)
+            Text(L10n.s.mixerOutputUnavailable).typeset(10, .secondary, lines: 1)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         }
     }
@@ -222,8 +220,7 @@ private struct NotchLevelChooser: View {
     var body: some View {
         NotchMenuButton(title: title, items: items) {
             Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(9, .semibold, .secondary)
                 .frame(width: 16, height: 24)
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
@@ -315,7 +312,7 @@ private struct NotchBrightnessControls: View {
                 .frame(height: 24)
         } else {
             Text(FeatureStrings.brightness.noDisplays)
-                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                .typeset(10, .secondary, lines: 2)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         }
     }
@@ -366,7 +363,7 @@ private struct NotchKeyboardLightControls: View {
                 .frame(height: 24)
         } else {
             Text(FeatureStrings.notchEditor.keyboardLightUnavailable)
-                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                .typeset(10, .secondary, lines: 2)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         }
     }
@@ -410,8 +407,7 @@ struct NotchActionTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(active ? accent.glyph : .white.opacity(0.85))
+                Image(systemName: symbol).typeset(17, .medium, active ? accent.glyph : .white.opacity(0.85))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 40, height: 40)
                     .background(active ? accent.fill : Color.clear, in: Circle())
@@ -438,8 +434,7 @@ struct NotchActionTile: View {
             VStack(spacing: 1) {
                 // A later day's start with a 12-hour clock, such as Spanish
                 // "dom, 10:45 p.
-                Text(reading).font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(.white)
+                Text(reading).typeset(11, .semibold, .white).monospacedDigit()
                     .allowsTightening(true)
                     .minimumScaleFactor(0.7)
                     .modifier(NotchRollingDigits(value: reading, countsDown: readingCountsDown))
@@ -451,17 +446,14 @@ struct NotchActionTile: View {
             .lineLimit(1)
             .minimumScaleFactor(0.85)
         } else {
-            Text(title).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white)
-                .lineLimit(2).multilineTextAlignment(.center)
+            Text(title).typeset(11, .medium, .white, lines: 2).multilineTextAlignment(.center)
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func readingTitle(_ text: String) -> some View {
-        Text(text).font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.white.opacity(0.7))
+        Text(text).typeset(11, .medium, .white.opacity(0.7))
     }
 }
 

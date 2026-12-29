@@ -20,7 +20,7 @@ struct NotchNotificationsView: View {
                 }
             } else if service.items.isEmpty {
                 HStack(spacing: 14) {
-                    Image(systemName: "bell").font(.system(size: 26, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                    Image(systemName: "bell").typeset(26, .light, .white.opacity(0.6))
                         .frame(width: 56, height: 56)
                         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
@@ -100,12 +100,12 @@ private struct NotchNotificationRow: View {
                 NotchIconButton(symbol: "xmark", title: text.dismiss) { service.dismiss(item.id) }
                     .disabled(service.openingID == item.id)
             }
-            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+            .typeset(11, .white.opacity(0.6))
             .frame(height: 22)
             Text(item.content.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
             if !item.content.subtitle.isEmpty { Text(item.content.subtitle).font(.system(size: 12)).lineLimit(1) }
             if !item.content.body.isEmpty {
-                Text(item.content.body).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                Text(item.content.body).typeset(12, .white.opacity(0.8))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -138,14 +138,11 @@ struct NotchNotificationPreviewView: View {
             HStack(spacing: 8) {
                 NotchNotificationAppIcon(app: content.app, size: NotchNotificationPreviewLayout.iconSize)
                 Text(content.app.isEmpty ? text.title : content.app)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
+                    .typeset(12, .semibold, .white.opacity(0.7), lines: 1)
                 Spacer(minLength: 8)
                 if let item {
                     Text(item.received, format: .dateTime.hour().minute())
-                        .font(.system(size: 11)).monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.45))
+                        .typeset(11, .white.opacity(0.45)).monospacedDigit()
                 }
                 NotchIconButton(symbol: "xmark", title: text.dismiss) { service.dismissNotification(notice) }
             }
@@ -218,8 +215,7 @@ struct NotchNotificationAppIcon: View {
                 Image(nsImage: icon).resizable().scaledToFit()
             } else {
                 Image(systemName: "bell.badge.fill")
-                    .font(.system(size: size * 0.48, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .typeset(size * 0.48, .medium, .white.opacity(0.85))
                     .frame(width: size, height: size)
                     .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: size * 0.24))
             }

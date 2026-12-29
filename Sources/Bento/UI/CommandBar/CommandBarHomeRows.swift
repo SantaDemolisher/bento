@@ -199,8 +199,7 @@ struct CommandBarSearchFooter: View, Equatable {
         let text = FeatureStrings.commandBar
         HStack(spacing: 5) {
             Image(systemName: "keyboard")
-                .font(.system(size: 8.5))
-                .foregroundStyle(.tertiary)
+                .typeset(8.5, .tertiary)
             Text(shortcut)
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.tertiary)
@@ -210,8 +209,7 @@ struct CommandBarSearchFooter: View, Equatable {
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
                 Text(text.actionsHint)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9, .tertiary)
                     .padding(.trailing, 4)
             }
             Text(showsArrows ? "⌃P ⌃N ↑↓ ←→" : "⌃P ⌃N ↑↓")
@@ -222,19 +220,15 @@ struct CommandBarSearchFooter: View, Equatable {
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(.tertiary)
                 Text("Continue")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9, .tertiary)
             }
             if let primary {
                 Text(primary)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .typeset(9.5, .medium, .secondary, lines: 1)
                     .padding(.leading, 4)
             }
             Image(systemName: "return")
-                .font(.system(size: 8))
-                .foregroundStyle(.tertiary)
+                .typeset(8, .tertiary)
             Text("Esc")
                 .font(.system(size: 9, weight: .semibold, design: .rounded))
                 .foregroundStyle(.tertiary)

@@ -175,8 +175,7 @@ struct BrightnessOSDView: View {
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
                 Text("%")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.52))
+                    .typeset(11, .semibold, .white.opacity(0.52))
             }
             .frame(height: 36)
 
@@ -193,10 +192,7 @@ struct BrightnessOSDView: View {
         .frame(width: 196, height: 154)
         .background(.regularMaterial,
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(.white.opacity(0.08), lineWidth: 0.5)
-        )
+        .outline(.white.opacity(0.08), corner: 24, width: 0.5)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind == .brightness ? labels.brightness : labels.volume)

@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
-import Foundation
 import ImageIO
 import SwiftUI
 
@@ -154,27 +152,20 @@ enum RadialMenuProfilePreset: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    /// One row for each case.
+    private var row: (title: String, defaultColor: RadialMenuColor) {
         switch self {
-        case .general: return FeatureStrings.radialMenu.presetGeneral
-        case .media: return "Media"
-        case .tools: return "Tools"
-        case .windowLayout: return "Window layout"
-        case .quickToggles: return "Quick toggles"
-        case .blank: return "Blank"
+        case .general: (FeatureStrings.radialMenu.presetGeneral, .accent)
+        case .media: ("Media", .purple)
+        case .tools: ("Tools", .cyan)
+        case .windowLayout: ("Window layout", .orange)
+        case .quickToggles: ("Quick toggles", .mint)
+        case .blank: ("Blank", .graphite)
         }
     }
 
-    var defaultColor: RadialMenuColor {
-        switch self {
-        case .general: return .accent
-        case .media: return .purple
-        case .tools: return .cyan
-        case .windowLayout: return .orange
-        case .quickToggles: return .mint
-        case .blank: return .graphite
-        }
-    }
+    var title: String { row.title }
+    var defaultColor: RadialMenuColor { row.defaultColor }
 
     func makeItems() -> [RadialMenuItem] {
         switch self {

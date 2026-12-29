@@ -2,9 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
-import CoreGraphics
-import Foundation
 
 /// Filters a complete accidental click right after a healthy one; nothing is
 /// ever delayed.

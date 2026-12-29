@@ -2,7 +2,6 @@
 
 import AppKit
 import Combine
-import CoreGraphics
 
 struct FocusInterruption: Identifiable {
     let id = UUID()

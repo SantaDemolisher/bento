@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ImageIO
 import SwiftUI
 
 /// Wallpaper tab in the menu panel.
@@ -138,8 +137,7 @@ struct WallpaperSection: View {
                         Image(systemName: source.isReachable
                               ? (source.isFolder ? "folder" : "photo")
                               : "exclamationmark.triangle")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .typeset(11, .semibold, .secondary)
                         Text(source.title)
                             .font(.caption)
                             .lineLimit(1)
@@ -158,10 +156,7 @@ struct WallpaperSection: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.secondary.opacity(0.15))
-                    )
+                    .plate(Color.secondary.opacity(0.15), corner: 8)
                 }
             }
         }
@@ -305,10 +300,7 @@ private struct WallpaperThumbButton: View {
         ZStack(alignment: .topTrailing) {
             Button(action: action) {
                 WallpaperThumbnailView(image: image, height: height)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(isApplied ? Color.accentColor : Color.clear, lineWidth: 2)
-                    )
+                    .outline(isApplied ? Color.accentColor : Color.clear, corner: 6, width: 2)
             }
             .buttonStyle(.plain)
             .disabled(!appliesEnabled)

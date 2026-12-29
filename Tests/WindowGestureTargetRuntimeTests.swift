@@ -2,9 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import ApplicationServices
-import CoreGraphics
-import Foundation
 
 /// Runs the production press handler and target lookup against simulated
 /// replies and a clock. Events are never posted.

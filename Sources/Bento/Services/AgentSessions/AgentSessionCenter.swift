@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import Foundation
 
 /// What the closed island shows about sessions: which agents work, how many
 /// sessions run, and how many wait on the person.

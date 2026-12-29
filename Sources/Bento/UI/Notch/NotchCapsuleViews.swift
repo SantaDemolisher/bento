@@ -43,8 +43,7 @@ private struct NotchCapsuleSymbol: View {
 
     var body: some View {
         Image(systemName: name)
-            .font(.system(size: CapsuleLayout.symbolSize, weight: .medium))
-            .foregroundStyle(tint)
+            .typeset(CapsuleLayout.symbolSize, .medium, tint)
             .frame(width: CapsuleLayout.symbolWidth)
             .capsuleCentred(name)
             .accessibilityHidden(true)
@@ -694,8 +693,7 @@ struct NotchCapsuleKeepAwakeStrip: View {
                 // The cup is wider than the slot other marks share; the
                 // capsule measures it as drawn.
                 Image(systemName: NotchKeepAwakeSupport.symbol)
-                    .font(.system(size: CapsuleLayout.symbolSize, weight: .medium))
-                    .foregroundStyle(.yellow)
+                    .typeset(CapsuleLayout.symbolSize, .medium, .yellow)
                     .capsuleCentred(NotchKeepAwakeSupport.symbol)
                 if let end {
                     let text = NotchKeepAwakeSupport.compactText(until: end, now: now,
@@ -711,8 +709,7 @@ struct NotchCapsuleKeepAwakeStrip: View {
                         }
                 } else {
                     Image(systemName: NotchKeepAwakeSupport.openSymbol)
-                        .font(.system(size: CapsuleLayout.readingFont.pointSize, weight: .medium))
-                        .foregroundStyle(.yellow)
+                        .typeset(CapsuleLayout.readingFont.pointSize, .medium, .yellow)
                         .capsuleCentred(NotchKeepAwakeSupport.openSymbol, size: CapsuleLayout.readingFont.pointSize)
                 }
             }

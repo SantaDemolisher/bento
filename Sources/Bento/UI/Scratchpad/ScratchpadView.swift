@@ -61,7 +61,7 @@ struct ScratchpadView: View {
     @ViewBuilder private var saveWarning: some View {
         if service.saveFailed {
             Label(text.saveFailed, systemImage: "exclamationmark.triangle")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                .typeset(10.5, .secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -86,10 +86,7 @@ struct ScratchpadView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .outline(Color.white.opacity(0.12), corner: 14)
         .overlay(ScratchpadResizeOverlay())
         .alert(dialogTitle, isPresented: dialogIsPresented) {
             switch dialog {
@@ -227,8 +224,7 @@ struct ScratchpadView: View {
                         requestClose(pad)
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(Color.secondary)
+                            .typeset(8, .semibold, Color.secondary)
                             .frame(width: 14, height: 14)
                             .contentShape(Rectangle())
                     }
@@ -341,8 +337,7 @@ struct ScratchpadView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text(text.pageTitle)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(12, .semibold, .secondary)
                 .padding(.leading, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -363,8 +358,7 @@ struct ScratchpadView: View {
                 ScratchpadService.shared.hide()
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
+                    .typeset(14, .secondary)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -399,8 +393,7 @@ struct ScratchpadView: View {
                         // NSTextView has no placeholder of its own; this sits at
                         // the exact spot of the first line and never takes clicks.
                         Text(text.placeholder)
-                            .font(.system(size: textSize))
-                            .foregroundStyle(.tertiary)
+                            .typeset(textSize, .tertiary)
                             .padding(.leading,
                                      editorInset.width + PlainTextEditor.lineFragmentPadding)
                             .padding(.top, editorInset.height)
@@ -479,8 +472,7 @@ struct ScratchpadView: View {
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
+                .typeset(13, .medium, tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }

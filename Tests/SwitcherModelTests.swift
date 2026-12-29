@@ -3,6 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+
 @testable import Bento
 
 /// The switcher's settings, its sizes, and how a selection moves through a list.

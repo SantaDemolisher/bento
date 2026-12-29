@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import CoreGraphics
-import Darwin
 import Foundation
 
 /// Routes in-memory events through the production handlers in Quartz order. No

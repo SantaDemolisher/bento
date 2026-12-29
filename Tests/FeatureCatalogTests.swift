@@ -3,14 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Combine
-import CoreAudio
-import CoreGraphics
-import Darwin
-import Foundation
 import SwiftUI
-import ImageIO
-import VMStatisticsCompat
 
 enum FeatureCatalogTests {
     private final class InstallerFileManager: FileManager, @unchecked Sendable {

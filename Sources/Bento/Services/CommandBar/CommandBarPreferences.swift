@@ -51,74 +51,44 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
     /// would leave an empty bar and no way back.
     var isAlwaysOn: Bool { self == .actions }
 
-    var symbolName: String {
+    /// One row for each case.
+    private var row: (symbolName: String, idPrefix: String?) {
         switch self {
-        case .actions: return "wand.and.rays"
-        case .apps: return "square.grid.2x2"
-        case .menus: return "filemenu.and.selection"
-        case .windows: return "macwindow"
-        case .quitApps: return "xmark.circle"
-        case .uninstallApps: return "trash"
-        case .settingsPages: return "gearshape"
-        case .macSettings: return "gearshape.2"
-        case .snippets: return "text.append"
-        case .clipboard: return "doc.on.clipboard"
-        case .emoji: return "face.smiling"
-        case .folders: return "folder"
-        case .answers: return "info.circle"
-        case .calculator: return "equal.square"
-        case .selection: return "text.cursor"
-        case .links: return "bookmark"
-        case .files: return "doc.text.magnifyingglass"
-        case .killProcess: return "xmark.octagon"
-        // Bento: launcher
-        case .browserTabs: return "square.on.square"
-        case .bookmarks: return "book"
-        case .history: return "clock.arrow.circlepath"
-        case .contacts: return "person.crop.circle"
-        case .calendar: return "calendar"
-        case .recentDocuments: return "doc.badge.clock"
-        case .scriptCommands: return "chevron.left.forwardslash.chevron.right"
-        case .ai: return "sparkles"
-        case .screenHistory: return "rectangle.dashed.and.paperclip"
-        case .recentSearches: return "clock"
+        case .actions: ("wand.and.rays", nil)
+        case .apps: ("square.grid.2x2", "app.")
+        case .menus: ("filemenu.and.selection", "menu.")
+        case .windows: ("macwindow", "window.")
+        case .quitApps: ("xmark.circle", "quit.")
+        case .uninstallApps: ("trash", "uninstall.")
+        case .settingsPages: ("gearshape", "settings.")
+        case .macSettings: ("gearshape.2", "macsettings.")
+        case .snippets: ("text.append", "snippet.")
+        case .clipboard: ("doc.on.clipboard", "clipboard.")
+        case .emoji: ("face.smiling", "emoji.")
+        case .folders: ("folder", "folder.")
+        case .answers: ("info.circle", "answer.")
+        case .calculator: ("equal.square", nil)
+        case .selection: ("text.cursor", "selection.")
+        case .links: ("bookmark", "link.")
+        case .files: ("doc.text.magnifyingglass", "file.")
+        case .killProcess: ("xmark.octagon", "kill.")
+        case .browserTabs: ("square.on.square", "tab.")
+        case .bookmarks: ("book", "bookmark.")
+        case .history: ("clock.arrow.circlepath", "history.")
+        case .contacts: ("person.crop.circle", "contact.")
+        case .calendar: ("calendar", "event.")
+        case .recentDocuments: ("doc.badge.clock", "recent.")
+        case .scriptCommands: ("chevron.left.forwardslash.chevron.right", "rscript.")
+        case .ai: ("sparkles", "ai.")
+        case .screenHistory: ("rectangle.dashed.and.paperclip", "recall.")
+        case .recentSearches: ("clock", "typed.")
         }
     }
 
+    var symbolName: String { row.symbolName }
+
     /// The row ids this source owns. The catalog keeps to these prefixes.
-    var idPrefix: String? {
-        switch self {
-        case .actions: return nil
-        case .apps: return "app."
-        case .menus: return "menu."
-        case .windows: return "window."
-        case .quitApps: return "quit."
-        case .uninstallApps: return "uninstall."
-        case .settingsPages: return "settings."
-        case .macSettings: return "macsettings."
-        case .snippets: return "snippet."
-        case .clipboard: return "clipboard."
-        case .emoji: return "emoji."
-        case .folders: return "folder."
-        case .answers: return "answer."
-        case .calculator: return nil
-        case .selection: return "selection."
-        case .links: return "link."
-        case .files: return "file."
-        case .killProcess: return "kill."
-        // Bento: launcher
-        case .browserTabs: return "tab."
-        case .bookmarks: return "bookmark."
-        case .history: return "history."
-        case .contacts: return "contact."
-        case .calendar: return "event."
-        case .recentDocuments: return "recent."
-        case .scriptCommands: return "rscript."
-        case .ai: return "ai."
-        case .screenHistory: return "recall."
-        case .recentSearches: return "typed."
-        }
-    }
+    var idPrefix: String? { row.idPrefix }
 }
 
 /// Everything the person decides about the bar: which kinds of result it may

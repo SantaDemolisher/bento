@@ -19,7 +19,7 @@ struct PanelPortManagerView: View {
             controls
             if service.refreshFailed {
                 Label(strings.loadFailed, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    .typeset(10.5, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .panelCard()
@@ -55,8 +55,7 @@ struct PanelPortManagerView: View {
                 appDelegate()?.openSettingsWindow()
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .typeset(12, .secondary)
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
@@ -70,8 +69,7 @@ struct PanelPortManagerView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(strings.listeningCaption)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .typeset(10, .secondary)
                 Spacer()
                 Text(String(format: strings.openFormat, service.filteredEntries.count))
                     .font(.system(size: 9.5, weight: .semibold, design: .rounded))
@@ -121,14 +119,11 @@ struct PanelPortManagerView: View {
     private var emptyState: some View {
         VStack(spacing: 4) {
             Image(systemName: "network.slash")
-                .font(.system(size: 16))
-                .foregroundStyle(.tertiary)
+                .typeset(16, .tertiary)
             Text(strings.empty)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .typeset(10.5, .medium, .secondary)
             Text(strings.emptyHint)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
+                .typeset(9.5, .tertiary)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 72)
@@ -149,8 +144,7 @@ struct PanelPortManagerView: View {
     private func portRow(_ entry: PortManagerEntry) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "network")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .typeset(11, .semibold, Color.accentColor)
                 .frame(width: 18)
 
             VStack(alignment: .leading, spacing: 1) {

@@ -20,8 +20,7 @@ struct BrightnessSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 if service.displays.isEmpty {
                     Text(strings.noDisplays)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .secondary)
                 } else {
                     ForEach(service.displays) { display in
                         row(display)
@@ -29,8 +28,7 @@ struct BrightnessSection: View {
                 }
                 if let failure = service.displayControlFailure {
                     Text(displayControlFailureText(failure, strings: strings))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.red)
+                        .typeset(10.5, .red)
                 }
                 if service.keyboardLightEnabled != nil {
                     Divider()
@@ -74,8 +72,7 @@ struct BrightnessSection: View {
                         service.syncWithPreferences()
                     }
                 Text(strings.keysCaption)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(9.5, .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if brightnessKeysEnabled, !permissions.accessibility {
                     Button {
@@ -103,8 +100,7 @@ struct BrightnessSection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .semibold, .secondary)
                     .frame(width: 16)
                 Text(display.name)
                     .font(.system(size: 11.5, weight: .medium))
@@ -117,8 +113,7 @@ struct BrightnessSection: View {
                         .foregroundStyle(.secondary)
                 } else if !display.isActive {
                     Text(strings.displayOff)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .typeset(10.5, .medium, .secondary)
                 }
                 DisplayPowerButton(display: display, compact: true)
             }
@@ -142,8 +137,7 @@ struct BrightnessSection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "keyboard")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(10.5, .semibold, .secondary)
                     .frame(width: 16)
                 Text(strings.keyboardLight)
                     .font(.system(size: 11.5, weight: .medium))
@@ -186,8 +180,7 @@ struct MonitorSpeakerVolumeRow: View {
                     BrightnessService.shared.requestSpeakers(.set(volume: nil, muted: !muted), target: audio.target)
                 } label: {
                     Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: compact ? 10 : 12, weight: .semibold))
-                        .foregroundStyle(muted ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .typeset(compact ? 10 : 12, .semibold, muted ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
@@ -196,8 +189,7 @@ struct MonitorSpeakerVolumeRow: View {
                 .accessibilityLabel("\(displayName): \(muted ? strings.unmute : strings.mute)")
             } else {
                 Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: compact ? 10 : 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .typeset(compact ? 10 : 12, .semibold, .secondary)
                     .frame(width: 16)
             }
             Slider(value: Binding(get: { audio.volume }, set: { volume in

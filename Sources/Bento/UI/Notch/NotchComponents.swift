@@ -145,8 +145,7 @@ struct NotchIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(selected ? .white : .white.opacity(0.55))
+                .typeset(12, .medium, selected ? .white : .white.opacity(0.55))
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: symbol)
                 .frame(width: 28, height: 28)
@@ -177,8 +176,7 @@ struct NotchEmptyGlyph: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 26, weight: .light))
-            .foregroundStyle(.white.opacity(0.65))
+            .typeset(26, .light, .white.opacity(0.65))
             .frame(width: 56, height: 56)
             .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .accessibilityHidden(true)
@@ -242,8 +240,7 @@ struct NotchEmptyView<Actions: View>: View {
 
     private var label: some View {
         Text(message)
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .typeset(12, .secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -263,9 +260,7 @@ struct NotchPillButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: prominent ? .semibold : .medium))
-                .foregroundStyle(.white.opacity(prominent ? 1 : 0.7))
-                .lineLimit(1)
+                .typeset(12, prominent ? .semibold : .medium, .white.opacity(prominent ? 1 : 0.7), lines: 1)
                 .padding(.horizontal, 14)
                 .frame(height: 28)
                 .background(.white.opacity(prominent ? 0.14 : 0), in: Capsule())
@@ -293,8 +288,7 @@ struct NotchArtwork: View {
             } else {
                 Color.black.overlay {
                     Image(systemName: "music.note")
-                        .font(.system(size: size * 0.3, weight: .light))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .typeset(size * 0.3, .light, .white.opacity(0.45))
                 }
             }
         }
@@ -771,8 +765,7 @@ struct NotchBandBackButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .typeset(12, .semibold, .white.opacity(0.55))
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
@@ -803,8 +796,7 @@ struct NotchBandMenuLabel: View {
             Text(title).lineLimit(1).truncationMode(truncation)
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(.white.opacity(0.85))
+        .typeset(12, .medium, .white.opacity(0.85))
         .padding(.horizontal, 7)
         .frame(height: 28)
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))

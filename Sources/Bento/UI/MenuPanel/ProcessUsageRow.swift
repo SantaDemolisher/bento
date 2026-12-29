@@ -55,9 +55,8 @@ struct ProcessUsageRow: View {
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             Text(value)
-                .font(.system(size: 10.5, weight: .medium))
+                .typeset(10.5, .medium, .secondary)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
         .padding(.leading, leadingPadding)

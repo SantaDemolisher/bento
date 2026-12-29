@@ -21,8 +21,7 @@ struct WallpaperThumbnailView: View {
                         .scaledToFill()
                 } else {
                     Image(systemName: "photo")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.secondary)
+                        .typeset(16, .secondary)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))

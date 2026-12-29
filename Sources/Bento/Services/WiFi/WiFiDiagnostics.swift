@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import Combine
-import Darwin
 import Foundation
 
 final class WiFiDiagnostics: ObservableObject {

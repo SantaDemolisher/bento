@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import Foundation
 
 /// Real selection methods run with controlled capture replies and inert panels.
 enum ScreenshotSelectionRefreshContract {

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
-import CoreGraphics
 
 /// Exercise the production toggle without changing any real window or setting.
 enum WindowStageManagerMaximizerTests {

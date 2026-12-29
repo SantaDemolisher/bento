@@ -3,7 +3,6 @@
 
 import AppKit
 import Combine
-import CoreGraphics
 
 /// The raw mouse wheel tap, appended after the smooth-scroll tap: linear
 /// scrolling's cap, horizontal redirection, scroll speed, zoom and the

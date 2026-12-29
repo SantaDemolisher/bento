@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import Foundation
 
 /// Made-up elements that answer through `AccessibilityPort` instead of macOS.
 /// Every question is written down, so a test can also say what was never asked.

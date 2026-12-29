@@ -446,7 +446,7 @@ struct HowToRow: View {
                     .frame(width: 18, height: 18)
                     .background(Circle().fill(Color.accentColor))
             } else {
-                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(.tint).frame(width: 18)
+                Image(systemName: symbol).typeset(12, .tint).frame(width: 18)
             }
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }

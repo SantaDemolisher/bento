@@ -126,8 +126,7 @@ struct RecentCapturesView: View {
     private var content: some View {
         if foundEntries.isEmpty {
             Text(visibleEntries.isEmpty ? text.empty : "No recent capture has these words.")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+                .typeset(10.5, .tertiary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .frame(height: notchSize == nil ? 92 : nil)
@@ -163,14 +162,11 @@ struct RecentCapturesView: View {
                     .help(entry.title ?? "")
                 if entry.kind == .recording, let name = entry.recordingURL?.lastPathComponent {
                     Text(name)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .typeset(9.5, .secondary, lines: 1)
                         .truncationMode(.middle)
                 }
                 Text(entry.createdAt, style: .relative)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
+                    .typeset(9.5, .tertiary)
                 HStack(spacing: 6) {
                     Button(entry.kind == .screenshot ? text.restore : text.open) {
                         history.open(entry)
@@ -234,15 +230,11 @@ struct RecentCapturesView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             } else {
                 Image(systemName: entry.kind == .screenshot ? "photo" : "film")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .typeset(20, .medium, .tertiary)
             }
         }
         .frame(width: 104, height: 68)
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-        )
+        .outline(Color.primary.opacity(0.1), corner: 7)
     }
 }
 

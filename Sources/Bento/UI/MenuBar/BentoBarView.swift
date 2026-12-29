@@ -100,8 +100,7 @@ struct BentoBarView: View {
                      ? (model.accessibility ? "Nothing hidden. ⌘-drag icons left of the │ divider to hide them."
                                             : "Bento lists items macOS has a position for; allow Accessibility to see every item.")
                      : "No menu bar item matches “\(model.query)”.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+                    .typeset(11.5, .secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 8)
             } else if model.searchMode {
@@ -115,22 +114,15 @@ struct BentoBarView: View {
                 Label(model.searchMode ? "Allow Accessibility to open items directly; until then Bento opens their app."
                                        : "Allow Accessibility to open items directly",
                       systemImage: "hand.raised")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .typeset(10, .tertiary)
                     .padding(.horizontal, 4)
             }
         }
         .padding(8)
         .frame(width: model.searchMode ? 340 : nil)
         .frame(minWidth: 160)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.regularMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10), lineWidth: 0.7)
-        )
+        .plate(.regularMaterial, corner: 12)
+        .outline(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10), corner: 12, width: 0.7)
         .onAppear { if model.searchMode { searchFocused = true } }
         .onChange(of: model.searchMode) { _, value in if value { searchFocused = true } }
     }
@@ -138,8 +130,7 @@ struct BentoBarView: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(12, .semibold, .secondary)
             TextField("Search menu bar items", text: $model.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
@@ -154,7 +145,7 @@ struct BentoBarView: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .plate(Color.primary.opacity(0.06), corner: 8)
     }
 
     /// Icons in one row, in menu bar order (left to right).
@@ -206,8 +197,7 @@ struct BentoBarView: View {
             : item.section == .alwaysHidden ? "Always hidden" : nil
         if let text {
             Text(text)
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .typeset(9.5, .semibold, .secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(Color.primary.opacity(0.07)))
@@ -243,10 +233,7 @@ private struct BentoBarButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : (hovering ? 0.08 : 0)))
-            )
+            .plate(Color.primary.opacity(configuration.isPressed ? 0.14 : (hovering ? 0.08 : 0)), corner: 6)
             .onHover { hovering = $0 }
     }
 }

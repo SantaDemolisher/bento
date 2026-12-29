@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
+
 @testable import Bento
 
 /// Which windows and apps the switcher finds, and what a session shows of them.

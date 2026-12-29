@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import ApplicationServices
 
 /// One menu bar item as Bento shows it in Settings, the search and the
 /// Bento Bar.

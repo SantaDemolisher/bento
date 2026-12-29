@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
-import ApplicationServices
 
 extension CGEventType {
     /// Media, brightness and volume keys. CoreGraphics leaves this one unnamed.
