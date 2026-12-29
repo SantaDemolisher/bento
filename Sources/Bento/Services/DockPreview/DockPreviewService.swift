@@ -14,20 +14,214 @@ private func requestDockPreviewApplicationQuit(_ item: SwitcherItem) -> Bool {
     return app.terminate()
 }
 
-final class DockPreviewService: ObservableObject {
+/// The windows one preview shows, and what people can do with them. The Dock's own preview and the pinned
+/// copies of one differ only in when they are open, how they are picked from and what closes them.
+class DockPreviewWindows: ObservableObject {
+    @Published fileprivate(set) var windows: [SwitcherItem] = []
+    @Published fileprivate(set) var previews: [CGWindowID: CGImage] = [:]
+    @Published fileprivate(set) var selectedWindowID: CGWindowID?
+    @Published fileprivate(set) var currentAppName: String?
+    /// Which edge the Dock is on, so the panel can run its cards along it.
+    @Published fileprivate(set) var orientation = DockPreviewOrientation.bottom
+    fileprivate var pendingMinimizeConfirmations: [CGWindowID: DockPreviewMinimizeConfirmation] = [:]
+
+    fileprivate init() {}
+
+    var isPinned: Bool { false }
+    /// Asked again by everything that finishes later.
+    var isVisible: Bool { true }
+    func preview(_ item: SwitcherItem) {}
+    func endPreview(_ item: SwitcherItem) {}
+    func commit(_ item: SwitcherItem) {}
+    func togglePinned() {}
+    func closePreviewPanel() {}
+    /// Fits the panel to the windows that are left.
+    fileprivate func resizePanel() {}
+
+    func selectAdjacentWindow(offset: Int) {
+        guard isVisible, windows.count > 1,
+              let id = DockPreviewSupport.adjacentWindowID(selectedWindowID: selectedWindowID,
+                                                           windowIDs: windows.compactMap(\.windowID),
+                                                           offset: offset),
+              let next = windows.first(where: { $0.windowID == id })
+        else { return }
+        preview(next)
+    }
+
+    // MARK: - Dragging a card out
+
+    /// Only the Dock's own preview has a session to end, so a pinned one is not dragged from.
+    func beginWindowDrag(_ item: SwitcherItem) {}
+    func updateWindowDrag() {}
+    func endWindowDrag(_ item: SwitcherItem) {}
+
+    // MARK: - Closing
+
+    func closeWindow(_ item: SwitcherItem) {
+        close(item, quitAppOnClose: false)
+    }
+
+    func close(_ item: SwitcherItem) {
+        close(item, quitAppOnClose: UserDefaults.standard.bool(forKey: DefaultsKey.dockPreviewQuitAppOnClose))
+    }
+
+    private func close(_ item: SwitcherItem, quitAppOnClose: Bool) {
+        guard isVisible,
+              windows.contains(item),
+              let windowID = item.windowID
+        else { return }
+
+        DockPreviewSupport.performCloseAction(
+            quitAppOnClose: quitAppOnClose,
+            requestQuit: { [weak self] in
+                let accepted = requestDockPreviewApplicationQuit(item)
+                if accepted { self?.closePreviewPanel() }
+                return accepted
+            },
+            closeWindow: {
+                WindowActivator.closeWindowIncludingHiddenState(item) { [weak self] didClose in
+                    guard didClose, let self else { return }
+                    if self.selectedWindowID == windowID {
+                        self.selectedWindowID = nil
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+                        self?.finishClosing(item, windowID: windowID, attempt: 0)
+                    }
+                }
+            }
+        )
+    }
+
+    private func finishClosing(_ item: SwitcherItem, windowID: CGWindowID, attempt: Int) {
+        guard isVisible, windows.contains(where: { $0.windowID == windowID }) else { return }
+
+        let refreshed = WindowEnumerator.listWindows(for: item.pid, maximumCount: 12)
+        guard !refreshed.contains(where: { $0.windowID == windowID }) else {
+            guard attempt < 2 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.finishClosing(item, windowID: windowID, attempt: attempt + 1)
+            }
+            return
+        }
+
+        let state = DockPreviewSupport.closeState(
+            afterRemoving: windowID,
+            windowIDs: windows.compactMap(\.windowID),
+            selectedWindowID: selectedWindowID
+        )
+        let remaining = Set(state.remainingWindowIDs)
+        windows = windows.filter { $0.windowID.map(remaining.contains) == true }
+        previews = previews.filter { remaining.contains($0.key) }
+        selectedWindowID = state.selectedWindowID
+        if state.shouldEndSession {
+            closePreviewPanel()
+        } else {
+            resizePanel()
+        }
+    }
+
+    // MARK: - Minimizing
+
+    func toggleMinimized(_ item: SwitcherItem) {
+        guard isVisible,
+              let current = windows.first(where: { $0.id == item.id && $0.windowOwnerPID == item.windowOwnerPID }),
+              let windowID = current.windowID,
+              !current.isFullscreen
+        else { return }
+
+        let request = DockPreviewMinimizeConfirmation(current: current.isMinimized,
+                                                      pending: pendingMinimizeConfirmations[windowID])
+        guard WindowActivator.setWindowMinimized(request.minimized,
+                                                 windowID: windowID,
+                                                 pid: current.windowOwnerPID) else { return }
+        pendingMinimizeConfirmations[windowID] = request
+        scheduleMinimizeConfirmation(windowID: windowID,
+                                     pid: current.windowOwnerPID,
+                                     request: request,
+                                     attempt: 0)
+    }
+
+    private func scheduleMinimizeConfirmation(windowID: CGWindowID,
+                                              pid: pid_t,
+                                              request: DockPreviewMinimizeConfirmation,
+                                              attempt: Int) {
+        let delay = DockPreviewMinimizeConfirmation.delay(for: attempt)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.confirmMinimizedState(windowID: windowID, pid: pid, request: request, attempt: attempt)
+        }
+    }
+
+    private func confirmMinimizedState(windowID: CGWindowID,
+                                       pid: pid_t,
+                                       request: DockPreviewMinimizeConfirmation,
+                                       attempt: Int) {
+        guard isVisible, pendingMinimizeConfirmations[windowID] == request else { return }
+
+        // Finish even if the window is gone, or the next click would reverse
+        // a request nobody is waiting for.
+        let isListed = windows.contains { $0.windowID == windowID && $0.windowOwnerPID == pid }
+        let observed = isListed ? WindowActivator.windowMinimizedState(windowID: windowID, pid: pid) : nil
+        switch request.outcome(observed: observed, attempt: attempt, isListed: isListed) {
+        case .finished(let state):
+            pendingMinimizeConfirmations.removeValue(forKey: windowID)
+            if let state { applyMinimizedState(windowID: windowID, minimized: state) }
+        case .retry:
+            _ = WindowActivator.setWindowMinimized(request.minimized, windowID: windowID, pid: pid)
+            scheduleMinimizeConfirmation(windowID: windowID, pid: pid, request: request, attempt: attempt + 1)
+        }
+    }
+
+    private func applyMinimizedState(windowID: CGWindowID,
+                                     minimized: Bool) {
+        windows = windows.map { candidate in
+            candidate.windowID == windowID ? candidate.withMinimized(minimized) : candidate
+        }
+
+        selectedWindowID = DockPreviewMinimizeConfirmation.selection(afterUpdating: windowID,
+                                                                     minimized: minimized,
+                                                                     selected: selectedWindowID)
+    }
+
+    // MARK: - Panel
+
+    fileprivate func makePanel(_ content: DockPreviewPanelView, transient: Bool) -> NSPanel {
+        let panel = OverlayPanel(contentRect: .zero,
+                                 styleMask: [.borderless, .nonactivatingPanel],
+                                 backing: .buffered,
+                                 defer: false)
+        panel.level = .statusBar
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isMovable = true
+        panel.hidesOnDeactivate = false
+        panel.animationBehavior = .none
+        panel.isReleasedWhenClosed = false
+        panel.acceptsMouseMovedEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        if transient { panel.collectionBehavior.insert(.transient) }
+        panel.contentViewController = NSHostingController(rootView: content)
+        return panel
+    }
+
+    fileprivate func clampedPanelFrame(_ frame: CGRect) -> CGRect {
+        DockPreviewSupport.clampedPanelFrame(frame, screenVisibleFrame: visibleFrameForScreen(containing: frame))
+    }
+
+    fileprivate func visibleFrameForScreen(containing rect: CGRect) -> CGRect {
+        let point = rect.center
+        return (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.withMouse)?.visibleFrame
+            ?? NSScreen.pointerVisibleFrame
+    }
+}
+
+final class DockPreviewService: DockPreviewWindows {
     static let shared = DockPreviewService()
 
     @Published private(set) var isRunning = false
     @Published private(set) var blockedReason: DockPreviewBlockedReason?
     /// The user’s auto-hide preference, excluding our temporary session hold.
     @Published private(set) var dockAutohide = false
-    @Published private(set) var windows: [SwitcherItem] = []
-    @Published private(set) var previews: [CGWindowID: CGImage] = [:]
-    @Published private(set) var selectedWindowID: CGWindowID?
-    @Published private(set) var currentAppName: String?
-    @Published private(set) var isPinned = false
-    /// Which edge the Dock is on, so the panel can run its cards along it.
-    @Published private(set) var orientation: DockPreviewOrientation = .bottom
     private var isDraggingWindow = false
 
     private var tap: EventTap?
@@ -55,7 +249,6 @@ final class DockPreviewService: ObservableObject {
     private var activeCorridor: HoverCorridor?
     private var activeIconFrame: CGRect?
     private var activeDockPreferences: DockPreviewPreferences?
-    private var pendingMinimizeConfirmations: [CGWindowID: DockPreviewMinimizeConfirmation] = [:]
     private var pinnedPanels: [UUID: DockPreviewPinnedPanel] = [:]
     private var pinnedPanelWindows: [UUID: NSPanel] = [:]
     private var dockPIDCache: pid_t?
@@ -63,9 +256,9 @@ final class DockPreviewService: ObservableObject {
     private var currentSpaceOnly = false
     private var spaceChangeObserver: NSObjectProtocol?
 
-    private init() {}
+    private override init() {}
 
-    var isVisible: Bool {
+    override var isVisible: Bool {
         panel?.isVisible == true
     }
 
@@ -153,7 +346,7 @@ final class DockPreviewService: ObservableObject {
         blockedReason = nil
     }
 
-    func preview(_ item: SwitcherItem) {
+    override func preview(_ item: SwitcherItem) {
         guard isVisible, windows.contains(item) else { return }
         cancelPendingHide()
         selectedWindowID = item.windowID
@@ -171,24 +364,16 @@ final class DockPreviewService: ObservableObject {
     /// the listen-only tap here never sees that mouseDown.
     func dockClickWasHandled() {
         cancelPendingHover()
-        guard isVisible else { return }
-        let decision = DockPreviewSupport.mouseDownDecision(isVisible: isVisible,
-                                                            isPinned: isPinned,
-                                                            isInsidePanel: false)
-        if decision.shouldEndSession {
-            endSession()
-        } else {
-            cancelPendingHide()
-        }
+        if isVisible { endSession() }
     }
 
-    func endPreview(_ item: SwitcherItem) {
+    override func endPreview(_ item: SwitcherItem) {
         guard isVisible else { return }
         guard selectedWindowID == item.windowID else { return }
         selectedWindowID = nil
     }
 
-    func commit(_ item: SwitcherItem) {
+    override func commit(_ item: SwitcherItem) {
         guard windows.contains(item) else { return }
         let generation = dockFrameRestorationGeneration
         let restoreFrame = dockFrameRestoration?.restoration(for: item) { [weak self] in
@@ -205,69 +390,15 @@ final class DockPreviewService: ObservableObject {
         restoreFrame?()
     }
 
-    func closePreviewPanel() {
+    override func closePreviewPanel() {
         guard isVisible else { return }
         endSession()
-    }
-
-    func closeWindow(_ item: SwitcherItem) {
-        close(item, quitAppOnClose: false)
-    }
-
-    func close(_ item: SwitcherItem) {
-        close(item, quitAppOnClose: UserDefaults.standard.bool(forKey: DefaultsKey.dockPreviewQuitAppOnClose))
-    }
-
-    private func close(_ item: SwitcherItem, quitAppOnClose: Bool) {
-        guard isVisible,
-              windows.contains(item),
-              let windowID = item.windowID
-        else { return }
-
-        DockPreviewSupport.performCloseAction(
-            quitAppOnClose: quitAppOnClose,
-            requestQuit: { [weak self] in
-                let accepted = requestDockPreviewApplicationQuit(item)
-                if accepted { self?.endSession() }
-                return accepted
-            },
-            closeWindow: {
-                WindowActivator.closeWindowIncludingHiddenState(item) { [weak self] didClose in
-                    guard didClose, let self else { return }
-                    if self.selectedWindowID == windowID {
-                        self.selectedWindowID = nil
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-                        self?.finishClosing(item, windowID: windowID, attempt: 0)
-                    }
-                }
-            }
-        )
-    }
-
-    func toggleMinimized(_ item: SwitcherItem) {
-        guard isVisible,
-              let current = windows.first(where: { $0.id == item.id && $0.windowOwnerPID == item.windowOwnerPID }),
-              let windowID = current.windowID,
-              !current.isFullscreen
-        else { return }
-
-        let request = DockPreviewMinimizeConfirmation(current: current.isMinimized,
-                                                      pending: pendingMinimizeConfirmations[windowID])
-        guard WindowActivator.setWindowMinimized(request.minimized,
-                                                 windowID: windowID,
-                                                 pid: current.windowOwnerPID) else { return }
-        pendingMinimizeConfirmations[windowID] = request
-        scheduleMinimizeConfirmation(windowID: windowID,
-                                     pid: current.windowOwnerPID,
-                                     request: request,
-                                     attempt: 0)
     }
 
     // MARK: - Drag to place
 
     /// Lifts a preview card into a pointer-following stand-in.
-    func beginWindowDrag(_ item: SwitcherItem) {
+    override func beginWindowDrag(_ item: SwitcherItem) {
         guard isVisible,
               windows.contains(item),
               DockPreviewSupport.canDragToPlace(hasWindowID: item.windowID != nil,
@@ -282,7 +413,7 @@ final class DockPreviewService: ObservableObject {
         DockPreviewDragGhost.shared.begin(image: image, at: NSEvent.mouseLocation)
     }
 
-    func updateWindowDrag() {
+    override func updateWindowDrag() {
         guard isDraggingWindow else { return }
         DockPreviewDragGhost.shared.move(to: NSEvent.mouseLocation)
     }
@@ -290,7 +421,7 @@ final class DockPreviewService: ObservableObject {
     /// Drops the window where the stand-in was: its top-left corner goes to the
     /// pointer and the window keeps the size the user gave it, restored and
     /// carried to this desktop if it was somewhere else.
-    func endWindowDrag(_ item: SwitcherItem) {
+    override func endWindowDrag(_ item: SwitcherItem) {
         guard isDraggingWindow else { return }
         isDraggingWindow = false
         DockPreviewDragGhost.shared.end()
@@ -318,29 +449,10 @@ final class DockPreviewService: ObservableObject {
         }
     }
 
-    func togglePinned() {
+    override func togglePinned() {
         guard isVisible, let panel, !windows.isEmpty else { return }
         createPinnedPanel(from: panel.frame)
         endSession()
-    }
-
-    func selectPreviousWindow() {
-        selectAdjacentWindow(offset: -1)
-    }
-
-    func selectNextWindow() {
-        selectAdjacentWindow(offset: 1)
-    }
-
-    private func selectAdjacentWindow(offset: Int) {
-        guard isVisible, windows.count > 1 else { return }
-        let ids = windows.compactMap(\.windowID)
-        guard let nextWindowID = DockPreviewSupport.adjacentWindowID(selectedWindowID: selectedWindowID,
-                                                                     windowIDs: ids,
-                                                                     offset: offset),
-              let next = windows.first(where: { $0.windowID == nextWindowID })
-        else { return }
-        preview(next)
     }
 
     // MARK: - Event tap
@@ -458,17 +570,6 @@ final class DockPreviewService: ObservableObject {
         lastAppKitMousePoint = point
 
         if isVisible {
-            if isPinned {
-                switch currentZone(point: point, axPoint: axPoint) {
-                case .panel:
-                    hasEnteredPanel = true
-                case .openingPath, .ownIcon, .otherIcon, .outside:
-                    break
-                }
-                cancelPendingHide()
-                cancelPendingHover()
-                return
-            }
             switch currentZone(point: point, axPoint: axPoint) {
             case .panel:
                 hasEnteredPanel = true
@@ -558,10 +659,7 @@ final class DockPreviewService: ObservableObject {
 
         let point = NSScreen.flipped(axPoint)
         let isInsidePanel = activePanelFrame?.contains(point) == true
-        let initialDecision = DockPreviewSupport.mouseDownDecision(isVisible: isVisible,
-                                                                   isPinned: isPinned,
-                                                                   isInsidePanel: isInsidePanel)
-        if !initialDecision.shouldEndSession {
+        if isInsidePanel {
             cancelPendingHide()
             cancelPendingHover()
             return
@@ -570,7 +668,7 @@ final class DockPreviewService: ObservableObject {
     }
 
     private func scheduleHideIfStillOutside() {
-        guard !isPinned, !isDraggingWindow else { return }
+        guard !isDraggingWindow else { return }
         guard pendingHide == nil else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -663,7 +761,6 @@ final class DockPreviewService: ObservableObject {
     }
 
     private func beginSession(_ hit: DockHit) {
-        guard !(isPinned && isVisible) else { return }
         // A prefetched list counts only for the app it was taken for: a hover
         // handed over to a neighbouring icon must not open on the previous
         // app's windows.
@@ -688,7 +785,6 @@ final class DockPreviewService: ObservableObject {
         }
 
         currentSessionPID = hit.app.processIdentifier
-        isPinned = false
         hasEnteredPanel = false
         currentAppName = hit.app.localizedName ?? hit.app.bundleIdentifier ?? ""
         windows = list
@@ -727,20 +823,18 @@ final class DockPreviewService: ObservableObject {
         panel?.orderOut(nil)
         releaseDockAutohideHold()
         tearDownVisuals()
-        isPinned = false
     }
 
     /// Clears all per-app panel state while leaving the panel window available
     /// so the same session can be re-pointed during a Dock switch.
     private func tearDownVisuals() {
-        cancelPendingMinimizeConfirmations()
+        pendingMinimizeConfirmations.removeAll()
 
         windows = []
         previews = [:]
         selectedWindowID = nil
         currentAppName = nil
         currentSessionPID = nil
-        isPinned = false
         activePanelFrame = nil
         activeCorridor = nil
         activeIconFrame = nil
@@ -756,91 +850,6 @@ final class DockPreviewService: ObservableObject {
     private func cancelPendingHide() {
         pendingHide?.cancel()
         pendingHide = nil
-    }
-
-    private func cancelPendingMinimizeConfirmations() {
-        pendingMinimizeConfirmations.removeAll()
-    }
-
-    private func scheduleMinimizeConfirmation(windowID: CGWindowID,
-                                              pid: pid_t,
-                                              request: DockPreviewMinimizeConfirmation,
-                                              attempt: Int) {
-        let delay = DockPreviewMinimizeConfirmation.delay(for: attempt)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.confirmMinimizedState(windowID: windowID, pid: pid, request: request, attempt: attempt)
-        }
-    }
-
-    private func confirmMinimizedState(windowID: CGWindowID,
-                                       pid: pid_t,
-                                       request: DockPreviewMinimizeConfirmation,
-                                       attempt: Int) {
-        guard isVisible, pendingMinimizeConfirmations[windowID] == request else { return }
-
-        // Finish even if the window is gone, or the next click would reverse
-        // a request nobody is waiting for.
-        let isListed = windows.contains { $0.windowID == windowID && $0.windowOwnerPID == pid }
-        let observed = isListed ? WindowActivator.windowMinimizedState(windowID: windowID, pid: pid) : nil
-        switch request.outcome(observed: observed, attempt: attempt, isListed: isListed) {
-        case .finished(let state):
-            pendingMinimizeConfirmations.removeValue(forKey: windowID)
-            if let state { applyMinimizedState(windowID: windowID, minimized: state) }
-        case .retry:
-            _ = WindowActivator.setWindowMinimized(request.minimized, windowID: windowID, pid: pid)
-            scheduleMinimizeConfirmation(windowID: windowID, pid: pid, request: request, attempt: attempt + 1)
-        }
-    }
-
-    private func applyMinimizedState(windowID: CGWindowID,
-                                     minimized: Bool) {
-        windows = windows.map { candidate in
-            candidate.windowID == windowID ? candidate.withMinimized(minimized) : candidate
-        }
-
-        selectedWindowID = DockPreviewMinimizeConfirmation.selection(afterUpdating: windowID,
-                                                                     minimized: minimized,
-                                                                     selected: selectedWindowID)
-    }
-
-    private func finishClosing(_ item: SwitcherItem, windowID: CGWindowID, attempt: Int) {
-        guard isVisible,
-              currentSessionPID == item.pid,
-              windows.contains(where: { $0.windowID == windowID })
-        else { return }
-
-        let refreshed = WindowEnumerator.listWindows(for: item.pid, maximumCount: 12)
-        guard !refreshed.contains(where: { $0.windowID == windowID }) else {
-            guard attempt < 2 else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                self?.finishClosing(item, windowID: windowID, attempt: attempt + 1)
-            }
-            return
-        }
-
-        applyClosedWindowRemoval(windowID)
-    }
-
-    private func applyClosedWindowRemoval(_ closedWindowID: CGWindowID) {
-        let state = DockPreviewSupport.closeState(
-            afterRemoving: closedWindowID,
-            windowIDs: windows.compactMap(\.windowID),
-            selectedWindowID: selectedWindowID
-        )
-        let remaining = Set(state.remainingWindowIDs)
-
-        windows = windows.filter { item in
-            guard let windowID = item.windowID else { return false }
-            return remaining.contains(windowID)
-        }
-        previews = previews.filter { remaining.contains($0.key) }
-        selectedWindowID = state.selectedWindowID
-
-        if state.shouldEndSession {
-            endSession()
-        } else {
-            resizePanelForCurrentWindows()
-        }
     }
 
     // MARK: - Panel
@@ -874,7 +883,7 @@ final class DockPreviewService: ObservableObject {
         panel.orderFrontRegardless()
     }
 
-    private func resizePanelForCurrentWindows() {
+    override fileprivate func resizePanel() {
         guard let panel,
               panel.isVisible,
               let iconFrame = activeIconFrame,
@@ -957,42 +966,10 @@ final class DockPreviewService: ObservableObject {
         dockHoldObservers.removeAll()
     }
 
-    private func clampedPanelFrame(_ frame: CGRect) -> CGRect {
-        let visibleFrame = visibleFrameForScreen(containing: frame)
-        let padding = DockPreviewSupport.edgePadding
-        let minX = visibleFrame.minX + padding
-        let maxX = visibleFrame.maxX - frame.width - padding
-        let minY = visibleFrame.minY + padding
-        let maxY = visibleFrame.maxY - frame.height - padding
-
-        func clamped(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
-            min(max(value, lower), max(lower, upper))
-        }
-
-        return CGRect(x: clamped(frame.minX, lower: minX, upper: maxX),
-                      y: clamped(frame.minY, lower: minY, upper: maxY),
-                      width: frame.width,
-                      height: frame.height)
-    }
-
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
 
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.isMovable = true
-        panel.hidesOnDeactivate = false
-        panel.animationBehavior = .none
-        panel.isReleasedWhenClosed = false
-        panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        panel.contentViewController = NSHostingController(rootView: DockPreviewPanelView(service: self))
+        let panel = makePanel(DockPreviewPanelView(list: self), transient: true)
         self.panel = panel
         return panel
     }
@@ -1008,7 +985,7 @@ final class DockPreviewService: ObservableObject {
                 self?.closePinnedPanel(id)
             }
         )
-        let panel = makePinnedPanel(for: pinned)
+        let panel = pinned.makePanel(DockPreviewPanelView(list: pinned), transient: false)
         pinned.panel = panel
         let frame = clampedPanelFrame(sourceFrame)
 
@@ -1018,25 +995,6 @@ final class DockPreviewService: ObservableObject {
         panel.setFrame(frame, display: true, animate: false)
         panel.contentViewController?.view.layoutSubtreeIfNeeded()
         panel.orderFrontRegardless()
-    }
-
-    private func makePinnedPanel(for pinned: DockPreviewPinnedPanel) -> NSPanel {
-        let panel = OverlayPanel(contentRect: .zero,
-                                 styleMask: [.borderless, .nonactivatingPanel],
-                                 backing: .buffered,
-                                 defer: false)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.isMovable = true
-        panel.hidesOnDeactivate = false
-        panel.animationBehavior = .none
-        panel.isReleasedWhenClosed = false
-        panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.contentViewController = NSHostingController(rootView: DockPreviewPinnedPanelView(panel: pinned))
-        return panel
     }
 
     private func closePinnedPanel(_ id: UUID) {
@@ -1051,12 +1009,6 @@ final class DockPreviewService: ObservableObject {
         for id in Array(pinnedPanelWindows.keys) {
             closePinnedPanel(id)
         }
-    }
-
-    private func visibleFrameForScreen(containing rect: CGRect) -> CGRect {
-        let point = rect.center
-        return (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.withMouse)?.visibleFrame
-            ?? NSScreen.pointerVisibleFrame
     }
 
     // MARK: - Dock hit testing
@@ -1266,16 +1218,12 @@ private extension CGRect {
     }
 }
 
-final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
+final class DockPreviewPinnedPanel: DockPreviewWindows, Identifiable {
     private static let refreshInterval: TimeInterval = 0.75
     private static let maximumWindowCount = 12
 
     let id = UUID()
-    @Published private(set) var windows: [SwitcherItem]
-    @Published private(set) var previews: [CGWindowID: CGImage]
-    @Published private(set) var selectedWindowID: CGWindowID?
-    let currentAppName: String?
-
+    override var isPinned: Bool { true }
     weak var panel: NSPanel?
 
     private let appPID: pid_t
@@ -1283,7 +1231,6 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
     private let previewProvider = WindowPreviewProvider()
     private var previewCaptureTask: Task<Void, Never>?
     private var refreshTimer: Timer?
-    private var pendingMinimizeConfirmations: [CGWindowID: DockPreviewMinimizeConfirmation] = [:]
 
     init(appPID: pid_t,
          windows: [SwitcherItem],
@@ -1292,30 +1239,26 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
          currentAppName: String?,
          onClose: @escaping (UUID) -> Void) {
         self.appPID = appPID
+        self.onClose = onClose
+        super.init()
         self.windows = windows
         self.previews = previews
         self.selectedWindowID = selectedWindowID
         self.currentAppName = currentAppName
-        self.onClose = onClose
         startRefreshTimer()
     }
 
     deinit {
         refreshTimer?.invalidate()
-        pendingMinimizeConfirmations.removeAll()
         previewCaptureTask?.cancel()
     }
 
-    func preview(_ item: SwitcherItem) {
+    override func preview(_ item: SwitcherItem) {
         guard windows.contains(item) else { return }
         selectedWindowID = item.windowID
     }
 
-    func endPreview(_ item: SwitcherItem) {
-        guard selectedWindowID == item.windowID else { return }
-    }
-
-    func commit(_ item: SwitcherItem) {
+    override func commit(_ item: SwitcherItem) {
         guard windows.contains(item) else { return }
         guard WindowEnumerator.dockPreviewMayActivate(item) else {
             refreshWindows()
@@ -1328,117 +1271,15 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
         )
     }
 
-    func closeWindow(_ item: SwitcherItem) {
-        close(item, quitAppOnClose: false)
-    }
+    /// The pin of a pinned preview closes it.
+    override func togglePinned() { closePreviewPanel() }
 
-    func close(_ item: SwitcherItem) {
-        close(item, quitAppOnClose: UserDefaults.standard.bool(forKey: DefaultsKey.dockPreviewQuitAppOnClose))
-    }
-
-    private func close(_ item: SwitcherItem, quitAppOnClose: Bool) {
-        guard windows.contains(item),
-              let windowID = item.windowID
-        else { return }
-
-        DockPreviewSupport.performCloseAction(
-            quitAppOnClose: quitAppOnClose,
-            requestQuit: { [weak self] in
-                let accepted = requestDockPreviewApplicationQuit(item)
-                if accepted { self?.closePreviewPanel() }
-                return accepted
-            },
-            closeWindow: {
-                WindowActivator.closeWindowIncludingHiddenState(item) { [weak self] didClose in
-                    guard didClose else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-                        self?.finishClosing(item, windowID: windowID, attempt: 0)
-                    }
-                }
-            }
-        )
-    }
-
-    func toggleMinimized(_ item: SwitcherItem) {
-        guard let current = windows.first(where: { $0.id == item.id && $0.windowOwnerPID == item.windowOwnerPID }),
-              let windowID = current.windowID,
-              !current.isFullscreen
-        else { return }
-
-        let request = DockPreviewMinimizeConfirmation(current: current.isMinimized,
-                                                      pending: pendingMinimizeConfirmations[windowID])
-        guard WindowActivator.setWindowMinimized(request.minimized,
-                                                 windowID: windowID,
-                                                 pid: current.windowOwnerPID) else { return }
-        pendingMinimizeConfirmations[windowID] = request
-        scheduleMinimizeConfirmation(windowID: windowID,
-                                     pid: current.windowOwnerPID,
-                                     request: request,
-                                     attempt: 0)
-    }
-
-    func closePreviewPanel() {
+    override func closePreviewPanel() {
         refreshTimer?.invalidate()
         pendingMinimizeConfirmations.removeAll()
         previewCaptureTask?.cancel()
         previewCaptureTask = nil
         onClose(id)
-    }
-
-    func selectPreviousWindow() {
-        selectAdjacentWindow(offset: -1)
-    }
-
-    func selectNextWindow() {
-        selectAdjacentWindow(offset: 1)
-    }
-
-    private func selectAdjacentWindow(offset: Int) {
-        let ids = windows.compactMap(\.windowID)
-        guard let nextWindowID = DockPreviewSupport.adjacentWindowID(selectedWindowID: selectedWindowID,
-                                                                     windowIDs: ids,
-                                                                     offset: offset)
-        else { return }
-        selectedWindowID = nextWindowID
-    }
-
-    private func scheduleMinimizeConfirmation(windowID: CGWindowID,
-                                              pid: pid_t,
-                                              request: DockPreviewMinimizeConfirmation,
-                                              attempt: Int) {
-        let delay = DockPreviewMinimizeConfirmation.delay(for: attempt)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.confirmMinimizedState(windowID: windowID, pid: pid, request: request, attempt: attempt)
-        }
-    }
-
-    private func confirmMinimizedState(windowID: CGWindowID,
-                                       pid: pid_t,
-                                       request: DockPreviewMinimizeConfirmation,
-                                       attempt: Int) {
-        guard pendingMinimizeConfirmations[windowID] == request else { return }
-
-        // Finish even if the window is gone, or the next click would reverse
-        // a request nobody is waiting for.
-        let isListed = windows.contains { $0.windowID == windowID && $0.windowOwnerPID == pid }
-        let observed = isListed ? WindowActivator.windowMinimizedState(windowID: windowID, pid: pid) : nil
-        switch request.outcome(observed: observed, attempt: attempt, isListed: isListed) {
-        case .finished(let state):
-            pendingMinimizeConfirmations.removeValue(forKey: windowID)
-            if let state { applyMinimizedState(windowID: windowID, minimized: state) }
-        case .retry:
-            _ = WindowActivator.setWindowMinimized(request.minimized, windowID: windowID, pid: pid)
-            scheduleMinimizeConfirmation(windowID: windowID, pid: pid, request: request, attempt: attempt + 1)
-        }
-    }
-
-    private func applyMinimizedState(windowID: CGWindowID, minimized: Bool) {
-        windows = windows.map { candidate in
-            candidate.windowID == windowID ? candidate.withMinimized(minimized) : candidate
-        }
-        selectedWindowID = DockPreviewMinimizeConfirmation.selection(afterUpdating: windowID,
-                                                                     minimized: minimized,
-                                                                     selected: selectedWindowID)
     }
 
     private func startRefreshTimer() {
@@ -1510,31 +1351,8 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
         }
     }
 
-    private func finishClosing(_ item: SwitcherItem, windowID: CGWindowID, attempt: Int) {
-        guard windows.contains(where: { $0.windowID == windowID }) else { return }
-
-        let refreshed = WindowEnumerator.listWindows(for: item.pid, maximumCount: 12)
-        guard !refreshed.contains(where: { $0.windowID == windowID }) else {
-            guard attempt < 2 else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                self?.finishClosing(item, windowID: windowID, attempt: attempt + 1)
-            }
-            return
-        }
-
-        windows.removeAll { $0.windowID == windowID }
-        previews.removeValue(forKey: windowID)
-        if selectedWindowID == windowID {
-            selectedWindowID = windows.first?.windowID
-        }
-        if windows.isEmpty {
-            closePreviewPanel()
-        } else {
-            resizePanel()
-        }
-    }
-
-    private func resizePanel() {
+    override fileprivate func resizePanel() {
+        if selectedWindowID == nil { selectedWindowID = windows.first?.windowID }
         guard let panel else { return }
         let size = DockPreviewSupport.panelSize(itemCount: windows.count,
                                                 screenVisibleFrame: visibleFrameForScreen(containing: panel.frame),
@@ -1543,29 +1361,5 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
         frame.size = size
         panel.setFrame(clampedPanelFrame(frame), display: true, animate: true)
         panel.contentViewController?.view.layoutSubtreeIfNeeded()
-    }
-
-    private func clampedPanelFrame(_ frame: CGRect) -> CGRect {
-        let visibleFrame = visibleFrameForScreen(containing: frame)
-        let padding = DockPreviewSupport.edgePadding
-        let minX = visibleFrame.minX + padding
-        let maxX = visibleFrame.maxX - frame.width - padding
-        let minY = visibleFrame.minY + padding
-        let maxY = visibleFrame.maxY - frame.height - padding
-
-        func clamped(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
-            min(max(value, lower), max(lower, upper))
-        }
-
-        return CGRect(x: clamped(frame.minX, lower: minX, upper: maxX),
-                      y: clamped(frame.minY, lower: minY, upper: maxY),
-                      width: frame.width,
-                      height: frame.height)
-    }
-
-    private func visibleFrameForScreen(containing rect: CGRect) -> CGRect {
-        let point = rect.center
-        return (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.withMouse)?.visibleFrame
-            ?? NSScreen.pointerVisibleFrame
     }
 }

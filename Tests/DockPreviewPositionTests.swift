@@ -33,7 +33,6 @@ enum DockPreviewPositionTests {
         typealias Zone = DockPreviewPositionTests.Zone
         var panel: Panel? = Panel()
         var isVisible: Bool { panel?.isVisible == true }
-        var isPinned = false
         var isDraggingWindow = false
         var hasEnteredPanel = false
         var activePanelFrame: CGRect?
@@ -52,6 +51,9 @@ enum DockPreviewPositionTests {
         var revealedDockHit: DockHit?
         func ensurePanel() -> Panel { panel! }
         func visibleFrameForScreen(containing rect: CGRect) -> CGRect { screenVisibleFrame }
+        func clampedPanelFrame(_ frame: CGRect) -> CGRect {
+            DockPreviewSupport.clampedPanelFrame(frame, screenVisibleFrame: screenVisibleFrame)
+        }
         enum NSScreen { static func flipped(_ point: CGPoint) -> CGPoint { point } }
         func cancelPendingHide() { pendingHide = false }
         func cancelPendingHover() { pendingHover = nil }
@@ -115,7 +117,7 @@ enum DockPreviewPositionTests {
                              "hovering keeps the \(orientation) preview at its opening position")
 
                 service.windows = [1]
-                service.resizePanelForCurrentWindows()
+                service.resizePanel()
                 let resizedFrame = service.panel!.frame
                 let keepsDockFacingEdge: Bool
                 switch orientation {

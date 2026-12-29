@@ -127,10 +127,6 @@ enum DockPreviewCloseAction: Equatable {
     case quitApp
 }
 
-struct DockPreviewMouseDownDecision: Equatable {
-    let shouldEndSession: Bool
-}
-
 /// A thin keep-alive region connecting a Dock icon to its preview panel.
 struct HoverCorridor: Equatable {
     let rects: [CGRect]
@@ -510,15 +506,6 @@ enum DockPreviewSupport {
         return windowIDs[nextIndex]
     }
 
-    static func mouseDownDecision(isVisible: Bool,
-                                  isPinned: Bool,
-                                  isInsidePanel: Bool) -> DockPreviewMouseDownDecision {
-        guard isVisible, !isPinned, !isInsidePanel else {
-            return DockPreviewMouseDownDecision(shouldEndSession: false)
-        }
-        return DockPreviewMouseDownDecision(shouldEndSession: true)
-    }
-
     /// The keep-alive corridor for a session: the icon and panel (each with a
     /// little forgiveness) plus a narrow bridge spanning the gap between them,
     /// laid along the cursor's natural path for the Dock's orientation.
@@ -555,6 +542,15 @@ enum DockPreviewSupport {
         }
 
         return HoverCorridor(rects: [icon, panel, bridge])
+    }
+
+    /// Keeps a panel inside its screen, or at the bottom left of one too small for it.
+    static func clampedPanelFrame(_ frame: CGRect, screenVisibleFrame: CGRect) -> CGRect {
+        let room = screenVisibleFrame.insetBy(dx: edgePadding, dy: edgePadding)
+        return CGRect(x: min(max(frame.minX, room.minX), max(room.minX, room.maxX - frame.width)),
+                      y: min(max(frame.minY, room.minY), max(room.minY, room.maxY - frame.height)),
+                      width: frame.width,
+                      height: frame.height)
     }
 
     static func closeState(afterRemoving closedWindowID: CGWindowID,

@@ -250,11 +250,27 @@ enum DockPreviewModelTests {
             suite.expect(Support.adjacentWindowID(selectedWindowID: selected, windowIDs: ids, offset: offset) == next,
                          "\(offset) from \(selected ?? 0) in \(ids) wraps to \(next ?? 0)")
         }
-        for (pinned, isInside) in [(true, false), (false, true), (false, false)] {
-            suite.expect(Support.mouseDownDecision(isVisible: true, isPinned: pinned,
-                                                   isInsidePanel: isInside).shouldEndSession
-                            == (!pinned && !isInside), "only a click outside an unpinned panel closes it")
+        var closings = 0
+        let pinned = DockPreviewPinnedPanel(appPID: 1, windows: [window(11), window(22), window(33)], previews: [:],
+                                            selectedWindowID: 11, currentAppName: "App") { _ in closings += 1 }
+        pinned.selectAdjacentWindow(offset: -1)
+        suite.expect(pinned.selectedWindowID == 33, "a pinned preview steps around its windows")
+        pinned.preview(window(22))
+        pinned.endPreview(window(22))
+        pinned.preview(window(44))
+        suite.expect(pinned.selectedWindowID == 22, "it keeps its choice when the pointer leaves, among its own windows")
+        pinned.togglePinned()
+        suite.expect(closings == 1 && pinned.isPinned, "its pin closes it")
+
+        let screen = CGRect(x: 0, y: 0, width: 800, height: 600), pad = Support.edgePadding
+        func clamped(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 200) -> CGRect {
+            Support.clampedPanelFrame(CGRect(x: x, y: y, width: width, height: 100), screenVisibleFrame: screen)
         }
+        suite.expect(clamped(300, 200).origin == CGPoint(x: 300, y: 200)
+                     && clamped(-50, 900).origin == CGPoint(x: pad, y: 500 - pad)
+                     && clamped(700, -9).origin == CGPoint(x: 600 - pad, y: pad)
+                     && clamped(90, 200, 900) == CGRect(x: pad, y: 200, width: 900, height: 100),
+                     "a panel stays inside its screen, and one too wide for it starts at the left")
         for (closed, ids, selected, remaining, selection) in [
             (22, [11, 22, 33], 22, [11, 33], nil), (22, [11, 22, 33], 11, [11, 33], 11), (44, [44], 44, [], nil),
         ] as [(CGWindowID, [CGWindowID], CGWindowID, [CGWindowID], CGWindowID?)] {

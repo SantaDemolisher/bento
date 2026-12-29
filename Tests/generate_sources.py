@@ -974,13 +974,12 @@ def main():
           + "}\n")
     write("DockPreviewPosition.swift", "import CoreGraphics\nimport Foundation\n"
           + "extension DockPreviewPositionTests.Service {\n"
-          + "".join(declaration(dock, prefix, scope="final class DockPreviewService:")
-                    .replace("private func", "func", 1)
+          + "".join(re.sub("(override file|)private func", "func", declaration(dock, prefix, scope="final class DockPreviewService:"),
+                           count=1)
                     for prefix in ["    private func handleMouseMoved(",
                                    "    private func currentZone(",
                                    "    private func showPanel(",
-                                   "    private func resizePanelForCurrentWindows()",
-                                   "    private func clampedPanelFrame("])
+                                   "    override fileprivate func resizePanel()"])
           + "}\n")
     write("DockPreviewFrameRetry.swift", "import Foundation\nextension DockPreviewFrameRestorationTests {\n"
           + declaration("Sources/Bento/Services/DockPreview/DockPreviewFrameRestoration.swift",
@@ -996,12 +995,12 @@ def main():
           + "}\n")
     write("DockAutohideInput.swift", "import CoreGraphics\nimport Foundation\nextension DockAutohideHoldTests.Service {\n"
           + "".join(declaration(dock, prefix, scope="final class DockPreviewService:")
-                    .replace("private func", "func", 1)
+                    .replace("private func", "func", 1).replace("override func", "func", 1)
                     for prefix in ["    private func beginDockAutohideHold()",
                                    "    private func releaseDockAutohideHold()",
                                    "    private func dockHoldInputArrived()",
                                    "    private func handle(type:",
-                                   "    func commit("])
+                                   "    override func commit("])
           + "}\n")
     # The raw wheel tap runs as shipped: linear scrolling's cap, carry and
     # write-back, then the direction change. Only the services it asks and
@@ -2879,7 +2878,7 @@ def main():
           + "".join(declaration(selection, prefix).replace("private func", "func", 1)
                     for prefix in ["    private func nudgePointer(", "    private func panelUnderMouse()"])
           + "}\nextension PointerDisplayLookupContract.Dock {\n"
-          + declaration(dock, "    func endWindowDrag(")
+          + declaration(dock, "    override func endWindowDrag(", scope="final class DockPreviewService:").replace("override func", "func", 1)
           + "}\n")
 
     write("AgentUsageEventDelivery.swift", "import Foundation\n"

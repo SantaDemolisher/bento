@@ -5,72 +5,35 @@ import SwiftUI
 import AppKit
 
 struct DockPreviewPanelView: View {
-    @ObservedObject var service: DockPreviewService
+    @ObservedObject var list: DockPreviewWindows
 
     var body: some View {
         DockPreviewPanelContent(
-            windows: service.windows,
-            previews: service.previews,
-            selectedWindowID: service.selectedWindowID,
-            currentAppName: service.currentAppName,
-            isPinned: service.isPinned,
-            orientation: service.orientation,
-            onPreview: service.preview,
-            onEndPreview: service.endPreview,
-            onCommit: service.commit,
-            onCloseWindow: service.close,
-            onMiddleClick: service.closeWindow,
-            onToggleMinimized: service.toggleMinimized,
-            onTogglePinned: service.togglePinned,
-            onClosePanel: service.closePreviewPanel,
-            onSelectPrevious: {
-                service.selectPreviousWindow()
-                return service.selectedWindowID
-            },
-            onSelectNext: {
-                service.selectNextWindow()
-                return service.selectedWindowID
-            },
-            onBeginDrag: service.beginWindowDrag,
-            onUpdateDrag: service.updateWindowDrag,
-            onEndDrag: service.endWindowDrag
+            windows: list.windows,
+            previews: list.previews,
+            selectedWindowID: list.selectedWindowID,
+            currentAppName: list.currentAppName,
+            isPinned: list.isPinned,
+            orientation: list.orientation,
+            onPreview: list.preview,
+            onEndPreview: list.endPreview,
+            onCommit: list.commit,
+            onCloseWindow: list.close,
+            onMiddleClick: list.closeWindow,
+            onToggleMinimized: list.toggleMinimized,
+            onTogglePinned: list.togglePinned,
+            onClosePanel: list.closePreviewPanel,
+            onSelectPrevious: { select(-1) },
+            onSelectNext: { select(1) },
+            onBeginDrag: list.beginWindowDrag,
+            onUpdateDrag: list.updateWindowDrag,
+            onEndDrag: list.endWindowDrag
         )
     }
-}
 
-struct DockPreviewPinnedPanelView: View {
-    @ObservedObject var panel: DockPreviewPinnedPanel
-
-    var body: some View {
-        DockPreviewPanelContent(
-            windows: panel.windows,
-            previews: panel.previews,
-            selectedWindowID: panel.selectedWindowID,
-            currentAppName: panel.currentAppName,
-            isPinned: true,
-            orientation: .bottom,
-            onPreview: panel.preview,
-            onEndPreview: panel.endPreview,
-            onCommit: panel.commit,
-            onCloseWindow: panel.close,
-            onMiddleClick: panel.closeWindow,
-            onToggleMinimized: panel.toggleMinimized,
-            onTogglePinned: panel.closePreviewPanel,
-            onClosePanel: panel.closePreviewPanel,
-            onSelectPrevious: {
-                panel.selectPreviousWindow()
-                return panel.selectedWindowID
-            },
-            onSelectNext: {
-                panel.selectNextWindow()
-                return panel.selectedWindowID
-            },
-            // A pinned panel is a detached copy with no session to end, so it
-            // carries the tap and button actions but not drag-to-place.
-            onBeginDrag: { _ in },
-            onUpdateDrag: {},
-            onEndDrag: { _ in }
-        )
+    private func select(_ offset: Int) -> CGWindowID? {
+        list.selectAdjacentWindow(offset: offset)
+        return list.selectedWindowID
     }
 }
 
