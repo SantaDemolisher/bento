@@ -170,12 +170,10 @@ final class CommandBarService: ObservableObject {
     private let hotkey = QuickToolHotkey(id: 20)
     private let spotlightShortcut = CommandBarSpotlightShortcut()
     private var rowHotkeys: [String: QuickToolHotkey] = [:]
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var keyMonitor: Any?
-    private var outsideClickMonitor: Any?
-    private var localClickMonitor: Any?
+    private let dismissMonitors = PanelDismissMonitors()
     private var flagsMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
 
     private var catalog: [CommandBarEntry] = [] { didSet { foldedSections[.catalog] = nil } }
     /// Bento: launcher — the kinds of row the catalog has at all, so a chip
@@ -4378,26 +4376,9 @@ final class CommandBarService: ObservableObject {
 
     // MARK: - Panel
 
-    /// Borderless panels refuse key status by default, and the bar's field
-    /// needs it for typing while the target app stays active.
-    private final class KeyableBarPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let panel = KeyableBarPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 380),
-                                    styleMask: [.borderless, .nonactivatingPanel],
-                                    backing: .buffered,
-                                    defer: false)
-        panel.title = "Bento"
-        panel.isReleasedWhenClosed = false
-        panel.isMovableByWindowBackground = false
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let panel = FloatingPanel(width: 560, height: 380)
         panel.contentViewController = CommandBarPanelContent.host { [weak self] height in
             guard let self, height > 0 else { return }
             self.panelContentHeight = height
@@ -4629,7 +4610,7 @@ final class CommandBarService: ObservableObject {
             default:
                 // ⌘1…⌘9 run by position; plain digits belong to the field.
                 if event.modifierFlags.contains(.command),
-                   let index = Self.digitIndex(for: event.keyCode) {
+                   let index = PanelDismissMonitors.digitIndex(for: event.keyCode) {
                     self.run(at: index)
                     return nil
                 }
@@ -4675,59 +4656,15 @@ final class CommandBarService: ObservableObject {
             if held != self.commandIsHeld { self.commandIsHeld = held }
             return event
         }
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hide()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hide()
-            }
-        }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                  app.bundleIdentifier != AssistiveKeyboard.bundleID
-            else { return }
-            self.hide()
-        }
+        dismissMonitors.install(for: panel) { [weak self] _ in self?.hide() }
     }
 
     private func removeMonitors() {
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-            self.keyMonitor = nil
-        }
-        if let localClickMonitor {
-            NSEvent.removeMonitor(localClickMonitor)
-            self.localClickMonitor = nil
-        }
-        if let outsideClickMonitor {
-            NSEvent.removeMonitor(outsideClickMonitor)
-            self.outsideClickMonitor = nil
-        }
-        if let flagsMonitor {
-            NSEvent.removeMonitor(flagsMonitor)
-            self.flagsMonitor = nil
-        }
+        for monitor in [keyMonitor, flagsMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
+        keyMonitor = nil
+        flagsMonitor = nil
         commandIsHeld = false
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
-        }
+        dismissMonitors.remove()
     }
 
     /// True while an input method is still composing in the field. The panel
@@ -4735,24 +4672,5 @@ final class CommandBarService: ObservableObject {
     private func fieldIsComposing(in panel: NSPanel) -> Bool {
         guard let responder = panel.firstResponder as? NSTextView else { return false }
         return responder.hasMarkedText()
-    }
-
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
-    }
-
-    private static func digitIndex(for keyCode: UInt16) -> Int? {
-        switch Int(keyCode) {
-        case kVK_ANSI_1, kVK_ANSI_Keypad1: return 0
-        case kVK_ANSI_2, kVK_ANSI_Keypad2: return 1
-        case kVK_ANSI_3, kVK_ANSI_Keypad3: return 2
-        case kVK_ANSI_4, kVK_ANSI_Keypad4: return 3
-        case kVK_ANSI_5, kVK_ANSI_Keypad5: return 4
-        case kVK_ANSI_6, kVK_ANSI_Keypad6: return 5
-        case kVK_ANSI_7, kVK_ANSI_Keypad7: return 6
-        case kVK_ANSI_8, kVK_ANSI_Keypad8: return 7
-        case kVK_ANSI_9, kVK_ANSI_Keypad9: return 8
-        default: return nil
-        }
     }
 }

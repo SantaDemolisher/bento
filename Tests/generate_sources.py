@@ -98,7 +98,9 @@ def main():
           + "}\n}\n")
     recent_captures = "Sources/Bento/Services/QuickTools/RecentCaptureService.swift"
     write("RecentCapturePanel.swift", "import Foundation\nimport Carbon.HIToolbox\n"
-          + "extension RecentCapturePanelTests {\nfinal class Service: Fixture {\n"
+          + "extension RecentCapturePanelTests {\n"
+          + declaration("Sources/Bento/Services/Clipboard/PanelDismissMonitors.swift", "final class PanelDismissMonitors {")
+          + "final class Service: Fixture {\n"
           + "".join(declaration(recent_captures, prefix).replace("private func", "func", 1)
                     for prefix in ["    private func installPanelMonitors(",
                                    "    private func removePanelMonitors()", "    func hideHistoryWindow()"])
@@ -2182,7 +2184,6 @@ def main():
           + declaration(service, "    func moveSelection(")
           + declaration(service, "    func select(")
           + declaration(service, "    func handlePanelKey(")
-          + declaration(service, "    private static func digitIndex(")
           + "}\nstruct Tile {\nvar keepAwake = State()\nvar micMute = State()\nvar recorder = State()\n"
           + declaration(view, "    private func icon(for item: QuickLauncherItem)")
           + declaration(view, "    private func isActive(_ item: QuickLauncherItem)")

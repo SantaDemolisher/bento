@@ -64,11 +64,9 @@ final class QuickLauncherService: ObservableObject {
         forKey: DefaultsKey.quickLauncherHiddenItems) ?? ""
 
     private let hotkey = QuickToolHotkey(id: 14)
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var keyMonitor: Any?
-    private var localClickMonitor: Any?
-    private var outsideClickMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
+    private let dismissMonitors = PanelDismissMonitors()
 
     private init() {
         hotkey.onPress = { [weak self] in self?.toggle() }
@@ -335,49 +333,21 @@ final class QuickLauncherService: ObservableObject {
 
     // MARK: - Panel
 
-    /// Borderless panels refuse key status by default, and the launcher needs
-    /// it for arrows, digits and Esc.
-    private final class KeyableLauncherPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let panel = KeyableLauncherPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 380),
-                                         styleMask: [.borderless, .nonactivatingPanel],
-                                         backing: .buffered,
-                                         defer: false)
-        panel.title = "Bento"
-        panel.isReleasedWhenClosed = false
-        // Item drag-to-reorder needs the mouse drag for itself; a background-
-        // movable window would win the gesture and drag the whole panel.
-        panel.isMovableByWindowBackground = false
-        panel.hidesOnDeactivate = false
-        panel.level = .floating
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingController(rootView: QuickLauncherView())
-        host.sizingOptions = .preferredContentSize
-        panel.contentViewController = host
+        // Not movable by its background: dragging an item to another place
+        // needs the mouse drag, and the window would win it.
+        let panel = FloatingPanel(width: 420, height: 380)
+        panel.host(QuickLauncherView())
         self.panel = panel
         return panel
     }
 
     /// Spotlight-style placement: centered on the screen with the mouse,
     /// a bit above the middle so the eyes land on it naturally.
-    private func position(_ panel: NSPanel) {
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize ?? NSSize(width: 420, height: 380)
-        let screen = NSScreen.pointerVisibleFrame
-        let x = screen.midX - size.width / 2
-        let y = screen.minY + (screen.height - size.height) * 0.62
-        panel.setFrame(NSRect(x: max(screen.minX + 16, min(x, screen.maxX - size.width - 16)),
-                              y: max(screen.minY + 16, y),
-                              width: size.width,
-                              height: size.height),
-                       display: true,
-                       animate: false)
+    private func position(_ panel: FloatingPanel) {
+        let size = panel.fittingSize
+        panel.center(size: size) { $0.minY + ($0.height - size.height) * 0.62 }
     }
 
     // MARK: - Monitors
@@ -421,7 +391,7 @@ final class QuickLauncherService: ObservableObject {
             moveSelection(.down, flow: flow)
             return nil
         default:
-            if let index = Self.digitIndex(for: event.keyCode) {
+            if let index = PanelDismissMonitors.digitIndex(for: event.keyCode) {
                 activate(at: index)
                 return nil
             }
@@ -439,67 +409,13 @@ final class QuickLauncherService: ObservableObject {
         // launcher is a small working window, not a transient HUD: it must
         // survive its own file dialogs and admin prompts, and clicks in other
         // apps to drag a file onto its drop zones.
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, self.dismissesOnOutsideInteraction else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hide()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible, self.dismissesOnOutsideInteraction else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hide()
-            }
-        }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  self.dismissesOnOutsideInteraction,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                  app.bundleIdentifier != AssistiveKeyboard.bundleID
-            else { return }
-            self.hide()
-        }
+        dismissMonitors.install(for: panel, while: { [weak self] in self?.dismissesOnOutsideInteraction ?? false },
+                                dismiss: { [weak self] _ in self?.hide() })
     }
 
     private func removeMonitors() {
-        for monitor in [keyMonitor, localClickMonitor, outsideClickMonitor].compactMap({ $0 }) {
-            NSEvent.removeMonitor(monitor)
-        }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        localClickMonitor = nil
-        outsideClickMonitor = nil
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
-        }
-    }
-
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
-    }
-
-    private static func digitIndex(for keyCode: UInt16) -> Int? {
-        switch Int(keyCode) {
-        case kVK_ANSI_1, kVK_ANSI_Keypad1: return 0
-        case kVK_ANSI_2, kVK_ANSI_Keypad2: return 1
-        case kVK_ANSI_3, kVK_ANSI_Keypad3: return 2
-        case kVK_ANSI_4, kVK_ANSI_Keypad4: return 3
-        case kVK_ANSI_5, kVK_ANSI_Keypad5: return 4
-        case kVK_ANSI_6, kVK_ANSI_Keypad6: return 5
-        case kVK_ANSI_7, kVK_ANSI_Keypad7: return 6
-        case kVK_ANSI_8, kVK_ANSI_Keypad8: return 7
-        case kVK_ANSI_9, kVK_ANSI_Keypad9: return 8
-        default: return nil
-        }
+        dismissMonitors.remove()
     }
 }

@@ -52,7 +52,7 @@ enum OverlayPanelTests {
         ]
         for path in surfaces {
             let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(source.range(of: #"\bOverlayPanel\(contentRect|:\s*OverlayPanel\b"#,
+            suite.expect(source.range(of: #"\bOverlayPanel\(contentRect|:\s*OverlayPanel\b|\bFloatingPanel\(width"#,
                                       options: .regularExpression) != nil
                          && !source.contains("NSPanel(contentRect")
                          && source.range(of: #"class \w+:\s*NSPanel\b"#, options: .regularExpression) == nil,

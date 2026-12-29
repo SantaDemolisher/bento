@@ -1264,7 +1264,7 @@ final class ClipboardHistoryService: ObservableObject {
         resetQuickSelection()
         position(panel)
         installKeyMonitor(for: panel)
-        dismissMonitors.install(for: panel) { [weak self] in self?.hideHistoryWindow() }
+        dismissMonitors.install(for: panel) { [weak self] _ in self?.hideHistoryWindow() }
         // A copy made just before opening is read while the panel does not
         // hold the keys yet, so it keeps the app it came from.
         captureIfChanged()

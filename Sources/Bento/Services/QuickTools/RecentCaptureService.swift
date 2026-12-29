@@ -22,11 +22,9 @@ final class RecentCaptureService: ObservableObject {
     private let thumbnailCache = NSCache<NSString, NSImage>()
     private lazy var store = RecentCaptureStore(directoryURL: root)
     private var clearGeneration = 0
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
     private var panelKeyMonitor: Any?
-    private var panelLocalClickMonitor: Any?
-    private var panelGlobalClickMonitor: Any?
-    private var panelActivationObserver: NSObjectProtocol?
+    private let dismissMonitors = PanelDismissMonitors()
 
     private init() {
         thumbnailCache.countLimit = ScreenshotSupport.recentCaptureLimit
@@ -87,31 +85,14 @@ final class RecentCaptureService: ObservableObject {
         panel?.orderOut(nil)
     }
 
-    private final class KeyableHistoryPanel: OverlayPanel {
-        override var canBecomeKey: Bool { true }
-    }
-
-    private func ensurePanel() -> NSPanel {
+    private func ensurePanel() -> FloatingPanel {
         if let panel { return panel }
-        let panel = KeyableHistoryPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 468, height: 360),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
+        let panel = FloatingPanel(width: 468, height: 360)
         panel.title = FeatureStrings.recentCaptures(L10n.shared.language).title
-        panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = true
-        // The palette is summoned from other apps.
-        panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
         panel.hasShadow = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingController(rootView: historyView())
-        host.sizingOptions = .preferredContentSize
-        panel.contentViewController = host
+        panel.host(historyView())
         self.panel = panel
         return panel
     }
@@ -120,10 +101,8 @@ final class RecentCaptureService: ObservableObject {
         AnyView(RecentCapturesWindowView(onClose: { [weak self] in self?.hideHistoryWindow() }).id(UUID()))
     }
 
-    private func position(_ panel: NSPanel, over anchor: NSWindow?) {
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize
-            ?? NSSize(width: 468, height: 360)
+    private func position(_ panel: FloatingPanel, over anchor: NSWindow?) {
+        let size = panel.fittingSize
         let screen = anchor?.screen?.visibleFrame ?? NSScreen.pointerVisibleFrame
         let center = anchor.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
             ?? CGPoint(x: screen.midX, y: screen.midY)
@@ -138,8 +117,7 @@ final class RecentCaptureService: ObservableObject {
 
     private func refreshPanelLayout() {
         guard let panel, panel.isVisible else { return }
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize ?? panel.frame.size
+        let size = panel.fittingSize
         let screen = panel.screen?.visibleFrame ?? NSScreen.pointerVisibleFrame
         var frame = panel.frame
         frame.origin.y = min(max(frame.maxY - size.height, screen.minY + 16),
@@ -161,43 +139,13 @@ final class RecentCaptureService: ObservableObject {
             }
             return event
         }
-        panelLocalClickMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown]) { [weak self, weak panel] event in
-                // The Clear history confirmation is a sheet, a window of its own
-                // attached to the palette.
-                if event.window !== panel, event.window?.sheetParent !== panel {
-                    self?.hideHistoryWindow()
-                }
-                return event
-            }
-        panelGlobalClickMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                self?.hideHistoryWindow()
-            }
-        panelActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main) { [weak self] notification in
-                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
-                    as? NSRunningApplication,
-                      app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                      app.bundleIdentifier != AssistiveKeyboard.bundleID
-                else { return }
-                self?.hideHistoryWindow()
-            }
+        dismissMonitors.install(for: panel) { [weak self] _ in self?.hideHistoryWindow() }
     }
 
     private func removePanelMonitors() {
         if let panelKeyMonitor { NSEvent.removeMonitor(panelKeyMonitor) }
-        if let panelLocalClickMonitor { NSEvent.removeMonitor(panelLocalClickMonitor) }
-        if let panelGlobalClickMonitor { NSEvent.removeMonitor(panelGlobalClickMonitor) }
-        if let panelActivationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(panelActivationObserver)
-        }
         panelKeyMonitor = nil
-        panelLocalClickMonitor = nil
-        panelGlobalClickMonitor = nil
-        panelActivationObserver = nil
+        dismissMonitors.remove()
     }
 
     private var root: URL? {
