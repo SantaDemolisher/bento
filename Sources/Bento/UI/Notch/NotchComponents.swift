@@ -501,6 +501,13 @@ final class NotchBackdropPresentation: ObservableObject {
     /// The menu bar a floating capsule leaves below itself, part of the
     /// surface height a fade is planned in.
     var floatingGap: CGFloat = 0
+    /// Blended into the menu bar or out of sight, the resting island is
+    /// drawn by the canvas alone, and the backdrop's black steps aside.
+    @Published var blends = false
+    /// How far the surface has grown past the closed strip.
+    var growth: CGFloat { contourBottom + floatingGap - stripHeight }
+    /// This black is back as the island opens, in step with the canvas's.
+    var blackBeneath: Double { blends ? Double(NotchRestingLook.opened(grownBy: growth)) : 1 }
 
     /// Measured from the top edge, as the fade is planned: a floating
     /// capsule's contour starts below it and ends above the surface's bottom.
@@ -569,7 +576,7 @@ struct NotchSurfaceBackground: View {
             // the glass has opened, and the glass exists only while that
             // black lets it show, so the window's resizes at either end of a
             // transition happen in plain black.
-            Color.black.opacity(showsGlass || showsTranslucent ? presentation.restingBlack : 1)
+            Color.black.opacity((showsGlass || showsTranslucent ? presentation.restingBlack : 1) * presentation.blackBeneath)
 #if compiler(>=6.2)
             if #available(macOS 26, *), showsGlass, presentation.restingBlack < 1 {
                 let shape = NotchBackdropShape(contour: presentation.contour)

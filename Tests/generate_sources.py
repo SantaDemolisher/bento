@@ -1774,7 +1774,9 @@ def main():
           + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
               "    private func syncMirrors()", "    private func mirrorSurface(", "    private func mirrorSideRoom(",
               "    private func closeMirrors()", "    private func updateFullscreenDisplays()",
-              "    private func bringIsland("])
+              "    private func bringIsland(", "    private func restsEmpty(", "    private func restingLook(",
+              "    private func passesMouse("])
+          .replace("NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast", "false")
           .replace("NotchSupport.hidesUntilHover()", "hidesUntilHover")
           .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
           .replace("NotchSupport.coversMenus()", "coversMenus")

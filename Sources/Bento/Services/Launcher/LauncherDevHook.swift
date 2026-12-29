@@ -71,6 +71,16 @@ enum LauncherDevHook {
             appDelegate()?.closePanelForProbe()
         case "notes":
             ScratchpadStatusController.shared.toggleDropdown()
+        case "island":
+            switch argument {
+            case "timer": _ = NotchTimerService.shared.start(mode: .timer, minutes: 15)
+            case "timerstop": NotchTimerService.shared.cancel()
+            case "notice": NotchService.shared.show(NotchNotice(event: .accessory, title: "Connected",
+                                                                detail: "Studio Headphones", symbol: "headphones"))
+            case "open": NotchService.shared.open()
+            case "close": NotchService.shared.collapse()
+            default: break
+            }
         case "clickreset":
             MenuBarClickProbe.reset()
         #endif

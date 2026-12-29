@@ -52,6 +52,11 @@ enum NotchMirrorContract {
         func hide(animated: Bool) { hides += 1; hideAnimations.append(animated); panel.isVisible = false }
         func close() { closes += 1; panel.isVisible = false }
         func setOutline(enabled: Bool, color: NSColor) { outline = (enabled, color) }
+        var look: NotchRestingLook?, passesMouse = false
+        func setRestingLook(_ look: NotchRestingLook, passesMouse: Bool, animated: Bool) {
+            self.look = look
+            self.passesMouse = passesMouse
+        }
         func setActivationArea(_ rect: CGRect, title: String, willPress: @escaping () -> Void, activate: @escaping () -> Void) {
             activationRect = rect
             self.activate = activate
@@ -93,6 +98,7 @@ enum NotchMirrorContract {
             mascotVisible && (geometry.floats || geometry.restingWingWidth > 0)
         }
         var expanded = false, peeking = false, canFollowPointer = true
+        var surroundings: [CGDirectDisplayID: NotchSurroundings] = [:], darkMenuBar = true
         var hidesUntilHover = false, hiddenShowsActivity = false, coversMenus = true, showsInCaptures = true
         var outlineEnabled = false, hidesInFullscreen = false
         let openTitle = "Open"

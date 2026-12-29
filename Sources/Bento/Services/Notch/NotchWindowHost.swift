@@ -32,6 +32,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var hidesWhenSettled = false
     private var targetUsesGlass = false
     private var mouseEventsBeforeHide: Bool?
+    private var passesMouseThrough = false
     private var frameProbe: NotchFrameProbe?
     private var missionControlTimer: Timer?
     private var concealedForMissionControl = false
@@ -123,12 +124,24 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         // island is concealed or on its way out.
         if concealedForMissionControl { missionControlMouseEvents = ignored }
         if mouseEventsBeforeHide != nil { mouseEventsBeforeHide = ignored }
-        let effective = ignored || concealedForMissionControl || hidesWhenSettled
+        let effective = ignored || passesMouseThrough || concealedForMissionControl || hidesWhenSettled
         if panel.ignoresMouseEvents != effective { panel.ignoresMouseEvents = effective }
     }
 
     func setOutline(enabled: Bool, color: NSColor) {
         canvas.setOutline(enabled: enabled, color: color)
+    }
+
+    /// Draws the closed island for its surroundings. Out of sight over an
+    /// app's own content it takes no clicks or hover either.
+    func setRestingLook(_ look: NotchRestingLook, passesMouse: Bool, animated: Bool) {
+        let animated = animated && isPresented && !relocationHidden
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        canvas.setRestingLook(look, animated: animated)
+        canvas.setContentOutOfSight(passesMouse, animated: animated)
+        guard passesMouseThrough != passesMouse else { return }
+        passesMouseThrough = passesMouse
+        setMouseEventsIgnored(passesMouse)
     }
 
     /// The companion stands in the window's own layer while it steps into a
@@ -282,6 +295,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         targetUsesGlass = usesGlass
         if canvas.backdropPresentation.stripHeight != geometry.stripHeight {
             canvas.backdropPresentation.stripHeight = geometry.stripHeight
+            canvas.updateCanvasBlack()
         }
         if canAnimate && changesFrame && (usesGlass || canvas.usesGlass) {
             // Glass closing into a black strip shuts as its page leaves, so the
@@ -552,7 +566,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     }
 
     func containsHover(_ screenPoint: CGPoint) -> Bool {
-        guard isPresented, !concealedForMissionControl else { return false }
+        guard isPresented, !concealedForMissionControl, !passesMouseThrough else { return false }
         // Hover follows the destination bounds, not a transient mask edge.
         if currentGeometry.contains(screenPoint, in: targetSize) { return true }
         guard let container = quickAccessContainer else { return false }
@@ -1052,7 +1066,7 @@ private final class NotchCanvas: NSView {
         let color = (increasedContrast ? NSColor.white : outlineColor).withAlphaComponent(
             outlineEnabled ? (increasedContrast ? 0.85 : 0.65) : (increasedContrast ? 0.45 : 0)).cgColor
         let lineWidth: CGFloat = outlineEnabled ? NotchLayout.outlineWidth : 0.5
-        let opacity: Float = outlineEnabled || contentSize.height > 64 ? 1 : 0
+        let opacity: Float = (outlineEnabled && restingLook != .tucked) || contentSize.height > 64 ? 1 : 0
         guard edge.strokeColor != color || edge.lineWidth != lineWidth || edge.opacity != opacity else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1295,14 +1309,54 @@ private final class NotchCanvas: NSView {
     /// SwiftUI backdrop's, which reaches the screen a frame late whenever it
     /// changes: left to the backdrop alone, the island could vanish for a
     /// frame as it began to open or settled after closing.
-    func updateCanvasBlack() {
-        let alpha = usesGlass ? CGFloat(backdropPresentation.restingBlack) : 1
-        let color = NSColor.black.withAlphaComponent(alpha).cgColor
-        guard layer?.backgroundColor != color else { return }
+    func updateCanvasBlack(animated: Bool = false) {
+        let glass = usesGlass ? CGFloat(backdropPresentation.restingBlack) : 1
+        let fill = restingLook == .solid ? (white: 0, alpha: 1)
+            : restingLook.fill(grownBy: backdropPresentation.growth)
+        let color = NSColor(white: fill.white, alpha: fill.alpha * glass).cgColor
+        guard let layer, layer.backgroundColor != color else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = color
+        layer.removeAnimation(forKey: Self.fillKey)
+        if animated {
+            let fade = CABasicAnimation(keyPath: "backgroundColor")
+            fade.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+            fade.duration = 0.22
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(fade, forKey: Self.fillKey)
+        }
+        layer.backgroundColor = color
         CATransaction.commit()
+    }
+
+    /// The content holds clicks with a fill too faint to notice on a menu
+    /// bar, but not on a white page beneath it.
+    func setContentOutOfSight(_ hidden: Bool, animated: Bool) {
+        let alpha: CGFloat = hidden ? 0 : 1
+        guard host.alphaValue != alpha else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animated && hidden ? 0.22 : 0
+            host.animator().alphaValue = alpha
+        }
+    }
+
+    private static let fillKey = "notch.fill"
+    private(set) var restingLook = NotchRestingLook.solid
+
+    func setRestingLook(_ look: NotchRestingLook, animated: Bool) {
+        guard restingLook != look else { return }
+        restingLook = look
+        updateCanvasBlack(animated: animated)
+        if look != .solid {
+            if !backdropPresentation.blends { backdropPresentation.blends = true }
+        } else if backdropPresentation.blends {
+            // The backdrop's own black would cut a fade to black short.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.25 : 0)) { [weak self] in
+                guard let self, self.restingLook == .solid, self.backdropPresentation.blends else { return }
+                self.backdropPresentation.blends = false
+            }
+        }
+        updateContrast()
     }
 
     /// SwiftUI draws the material a frame after it is told, while the mask

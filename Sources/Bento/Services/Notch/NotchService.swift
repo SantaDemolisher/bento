@@ -449,6 +449,15 @@ final class NotchService: ObservableObject {
     private var fullscreenDisplays: Set<CGDirectDisplayID> = []
     /// The part of `fullscreenDisplays` that shows a full-screen Space.
     private var fullscreenSpaceDisplays: Set<CGDirectDisplayID> = []
+    /// What the closed island sits against on each display without a camera.
+    private var surroundings: [CGDirectDisplayID: NotchSurroundings] = [:]
+    private var darkMenuBar = true
+    private var surroundingsTimer: Timer?
+    private var menuBarRevealMonitor: Any?
+    private var menuBarRevealWork: DispatchWorkItem?
+    /// Whether the menu bar's own text is light, asked of the status item,
+    /// which the system colors for the wallpaper behind the bar.
+    var readsDarkMenuBar: (() -> Bool?)?
     /// Copies an app's own full screen hid with motion, so they return with it.
     private var mirrorsHiddenByApp: Set<CGDirectDisplayID> = []
     private var pointerMonitors: [Any] = []
@@ -1197,6 +1206,7 @@ final class NotchService: ObservableObject {
         updateFullscreenDisplays()
         updateScreen()
         syncAppFullscreenMonitoring()
+        syncSurroundingsMonitoring()
         syncPointerFollowing()
         syncGestures()
         tell(.timer, .sync)
@@ -1307,6 +1317,7 @@ final class NotchService: ObservableObject {
         cancelRelocation()
         screenRefreshWork?.cancel(); screenRefreshWork = nil
         stopAppFullscreenMonitoring()
+        stopSurroundingsMonitoring()
         waits.cancel(.nextMascotVisit)
         mascotVisitWork?.cancel(); mascotVisitWork = nil
         mascotStepBackWork?.cancel(); mascotStepBackWork = nil
@@ -1605,6 +1616,7 @@ final class NotchService: ObservableObject {
             if unnamesMusic { syncMenuSpaceMonitoring() }
             refreshPresentation()
         }
+        if inside != wasInside { syncRestingLook(animated: true) }
         defer { syncHoverExitMonitoring(entered: entered, point: point) }
         // Out of sight, hidden until hover or kept out of full screen, the
         // island hears every move on screen.
@@ -2847,6 +2859,7 @@ final class NotchService: ObservableObject {
         // Preferences can change computed dimensions without publishing a
         // service property.
         if let windowHost, windowHost.targetSize != size { objectWillChange.send() }
+        syncRestingLook(animated: animated)
         windowHost?.setOutline(enabled: !fullscreenCompact && UserDefaults.standard.bool(forKey: DefaultsKey.notchOutlineEnabled),
                                color: compactActivityIsVisible && compactActivity == .timer ? .systemOrange : .white)
         // Something else took the place the stand-in was headed for, as music
@@ -3357,6 +3370,8 @@ final class NotchService: ObservableObject {
             let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
             if mirror.host.panel.sharingType != sharing { mirror.host.panel.sharingType = sharing }
             let revealing = !mirror.model.shown
+            mirror.host.setRestingLook(restingLook(on: base, display: id, isEmpty: restsEmpty(on: base), hovered: false),
+                                       passesMouse: passesMouse(on: id, isEmpty: restsEmpty(on: base)), animated: !revealing)
             // Where an app's full screen eased the copy away, it eases back in.
             let afterApp = revealing && mirrorsHiddenByApp.remove(id) != nil
             let previous = mirror.model.activity
@@ -3434,6 +3449,105 @@ final class NotchService: ObservableObject {
         let displays = port.screens().map(\.notchDisplayID)
         fullscreenSpaceDisplays = Set(displays.filter { topology.isFullscreen(on: $0, separateSpaces: separate) })
         fullscreenDisplays = Set(displays.filter { fullscreenSpaceDisplays.contains($0) || covered.contains($0) })
+    }
+
+    // MARK: Surroundings
+
+    /// Whether the closed island on `geometry` has nothing to show.
+    private func restsEmpty(on geometry: NotchGeometry) -> Bool {
+        compactActivity == nil && idleContent == .none && !mascotShows(on: geometry)
+    }
+
+    private func restingLook(on geometry: NotchGeometry, display: CGDirectDisplayID?, isEmpty: Bool,
+                             hovered: Bool) -> NotchRestingLook {
+        // A camera is black, and the island around it with it.
+        guard !geometry.isNotched, let display, let surroundings = surroundings[display] else { return .solid }
+        return .resolve(surroundings: surroundings, isEmpty: isEmpty, hovered: hovered, floats: geometry.floats,
+                        darkBar: darkMenuBar,
+                        increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+    }
+
+    private func passesMouse(on display: CGDirectDisplayID?, isEmpty: Bool) -> Bool {
+        isEmpty && display.flatMap { surroundings[$0] } == .noBar
+    }
+
+    private func syncRestingLook(animated: Bool) {
+        let isEmpty = restsEmpty(on: geometry) && notice == nil && captureControls == nil
+        // An open island keeps the look it closes back into; its fill turns
+        // black as it grows, and back as it returns.
+        let open = expanded || peeking || dragPlaceholder
+        windowHost?.setRestingLook(restingLook(on: geometry, display: displayID, isEmpty: isEmpty, hovered: inside),
+                                   passesMouse: !open && !geometry.isNotched && passesMouse(on: displayID, isEmpty: isEmpty),
+                                   animated: animated)
+    }
+
+    /// Windows fill a display, and menu bars come and go, with nothing to
+    /// announce it. One window list a second follows that, only while the
+    /// island shows on a display without a camera.
+    private func syncSurroundingsMonitoring() {
+        guard running, !suspended, windowHost != nil, !geometry.isNotched || showsOnAllDisplays else {
+            stopSurroundingsMonitoring()
+            return
+        }
+        readSurroundings()
+        guard surroundingsTimer == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.readSurroundings() }
+        timer.tolerance = 0.3
+        surroundingsTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopSurroundingsMonitoring() {
+        surroundingsTimer?.invalidate(); surroundingsTimer = nil
+        menuBarRevealWork?.cancel(); menuBarRevealWork = nil
+        menuBarRevealMonitor.map(NSEvent.removeMonitor)
+        menuBarRevealMonitor = nil
+        surroundings = [:]
+    }
+
+    /// Only a change redraws the island.
+    private func readSurroundings() {
+        guard running, !suspended, windowHost != nil, let windows = NotchAppFullscreen.onScreenWindows() else { return }
+        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var next: [CGDirectDisplayID: NotchSurroundings] = [:]
+        for screen in NSScreen.screens where screen.safeAreaInsets.top <= 0 {
+            let id = screen.notchDisplayID
+            guard id == displayID || showsOnAllDisplays else { continue }
+            next[id] = .read(windows: windows, display: CGDisplayBounds(id),
+                             barHeight: id == displayID ? geometry.menuBarHeight : baseGeometry(for: screen).menuBarHeight,
+                             frontmostPID: frontmost, ownPID: getpid())
+        }
+        let dark = readsDarkMenuBar?() ?? (UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
+        guard next != surroundings || dark != darkMenuBar else { return }
+        surroundings = next
+        darkMenuBar = dark
+        syncMenuBarReveal()
+        syncRestingLook(animated: true)
+        syncMirrors()
+    }
+
+    /// In full screen the menu bar slides in as the pointer reaches the top
+    /// edge, and the island comes with it, ready to click, without waiting
+    /// for the next reading.
+    private func syncMenuBarReveal() {
+        guard surroundings.values.contains(.noBar) else {
+            menuBarRevealMonitor.map(NSEvent.removeMonitor)
+            menuBarRevealMonitor = nil
+            return
+        }
+        guard menuBarRevealMonitor == nil else { return }
+        menuBarRevealMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            guard let self, self.menuBarRevealWork == nil, let top = self.surroundings.first(where: { $0.value == .noBar }),
+                  let location = CGEvent(source: nil)?.location else { return }
+            let display = CGDisplayBounds(top.key)
+            guard display.contains(location), location.y <= display.minY + 2 else { return }
+            let work = DispatchWorkItem { [weak self] in
+                self?.menuBarRevealWork = nil
+                self?.readSurroundings()
+            }
+            self.menuBarRevealWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
     }
 
     /// A click on a copy brings the island to its display, open, closing it
@@ -3893,6 +4007,7 @@ final class NotchService: ObservableObject {
         }
         observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] in
             self?.fullscreenEnvironmentDidChange()
+            self?.readSurroundings()
         }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observe(workspace, name) { [weak self] in
@@ -3900,7 +4015,10 @@ final class NotchService: ObservableObject {
                 self.invalidateMenuSpace()
             }
         }
-        observe(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] in self?.applicationDidActivate() }
+        observe(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] in
+            self?.applicationDidActivate()
+            self?.readSurroundings()
+        }
         observe(workspace, NSWorkspace.willSleepNotification) { [weak self] in
             self?.updateSession { $0.sleeping = true }
         }

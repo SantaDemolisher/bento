@@ -99,6 +99,9 @@ enum NotchHoverTests {
     class State {
         var noticeFitsInPlace = false
         func schedulePointerFollow() {}
+        /// Whether the pointer was inside each time the closed look was asked for.
+        var restingLooks: [Bool] = []
+        func syncRestingLook(animated: Bool) { restingLooks.append(inside) }
         var hiddenInFullscreen = false
         var fullscreenCompact: Bool { hiddenInFullscreen && !expanded && !peeking }
         var showsSystemFeedback = true, acceptsSystemFeedback = true, routesNotices = true
