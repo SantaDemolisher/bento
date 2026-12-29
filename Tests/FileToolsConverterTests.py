@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -12,6 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "Resources/FileTools/converter.py"
+# The build copies the script's folder into the app, and a cache there names this Mac's folders.
+sys.dont_write_bytecode = True
 SPEC = importlib.util.spec_from_file_location("bento_converter", SCRIPT)
 converter = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(converter)

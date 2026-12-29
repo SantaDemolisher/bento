@@ -13,6 +13,9 @@ dist/
 *.mobileprovision
 *.keychain-db
 
+# Python's caches
+__pycache__/
+
 # Local-only working notes
 
 # macOS noise

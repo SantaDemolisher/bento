@@ -69,6 +69,12 @@ codesign -v --deep --strict \
     -R='identifier "com.sachinmitra.bento" and anchor apple generic and certificate leaf[subject.OU] = "QGS5WC3XA6"' \
     "$APP" || { echo "✗ The build isn't signed by the Bento team; installed copies would refuse it."; restore_plist; exit 1; }
 
+if grep -rlF "$HOME/" "$APP"; then
+    echo "✗ The files above name folders on this Mac, and a release is public."
+    restore_plist
+    exit 1
+fi
+
 # build/Bento is this app's executable before build.sh stripped it. Keep a
 # private copy, so crash reports can be matched to function names.
 macho_uuid() { xcrun dwarfdump --uuid "$1" | awk '{ print $2 }'; }
