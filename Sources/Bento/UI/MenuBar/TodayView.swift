@@ -367,7 +367,7 @@ struct TodayView: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
             }
-            .focusable()
+            .focusable(interactions: .activate)
             .onKeyPress(.return) { open(); return .handled }
             .onKeyPress(.space) { open(); return .handled }
             .accessibilityElement(children: .combine)

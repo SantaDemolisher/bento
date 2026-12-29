@@ -892,9 +892,10 @@ final class RadialMenuService: ObservableObject {
         else { return }
         // The flags a real press carries, so arrow and F keys work (#401).
         keyDown.flags = shortcut.syntheticEventFlags
+        // Read before the press, which counts as holding them.
+        keyUp.flags = CGEventSource.flagsState(.hidSystemState)
         keyDown.post(tap: .cghidEventTap)
         _ = await pause(0.04)
-        keyUp.flags = CGEventSource.flagsState(.hidSystemState)
         keyUp.post(tap: .cghidEventTap)
     }
 

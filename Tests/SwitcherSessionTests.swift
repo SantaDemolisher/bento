@@ -1070,7 +1070,9 @@ enum SwitcherSessionTests {
                 show(rig)
                 let before = rig.panel.size
                 step(rig)
-                suite.expect(before.width > 0 && rig.panel.size.width < before.width, "the panel shrinks after \(name)")
+                let after = rig.panel.size
+                // A narrow screen wraps five windows but not four, so either side may be the one that shrinks.
+                suite.expect(after.width * after.height < before.width * before.height, "the panel shrinks after \(name)")
             }
         }
         rig([DefaultsKey.switcherSearchPinEnabled: true]) { rig in

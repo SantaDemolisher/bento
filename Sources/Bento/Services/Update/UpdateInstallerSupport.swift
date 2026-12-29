@@ -105,7 +105,8 @@ enum UpdateInstallerSupport {
                     note fail-verify
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null; then
                         note fail-swap
-                        BACKUP="$WORK/old"
+                        # A rename in the same folder works even when another user owns the app.
+                        BACKUP="$WORK.old"
                         if { [ ! -d "$DEST" ] || /bin/mv "$DEST" "$BACKUP"; } \
                             && /bin/mv "$STAGE" "$DEST"; then
                             LAUNCH="$DEST"
@@ -148,7 +149,6 @@ enum UpdateInstallerSupport {
             finalize
             relaunch "$APP"
         fi
-        # A failed rollback leaves its backup safe in the nonempty directory.
         [ -n "$WORK" ] && /bin/rmdir "$WORK" 2>/dev/null
         cleanup_script
         """

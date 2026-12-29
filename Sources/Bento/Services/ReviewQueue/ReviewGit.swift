@@ -74,9 +74,12 @@ struct ReviewGit {
     ]
 
     static func arguments(_ root: String, _ command: [String]) -> [String] {
-        // A saved checkout may have lost its .git. Never discover a parent repository instead.
-        ["--no-optional-locks", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-         "-C", root, "--git-dir=.git", "--work-tree=."] + command
+        ["--no-optional-locks", "--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", root] + command
+    }
+
+    /// A saved checkout may have lost its .git. Git must not take a folder above it instead.
+    static func confined(to root: String, _ environment: [String: String] = environment) -> [String: String] {
+        environment.merging(["GIT_CEILING_DIRECTORIES": (root as NSString).deletingLastPathComponent]) { $1 }
     }
 
     /// Submodules are compared by commit only: looking inside one would run
@@ -106,7 +109,7 @@ struct ReviewGit {
         var environment = Self.environment
         func git(_ command: [String], bytes: Int = 64 * 1024) -> BoundedProcessRunner.Result {
             BoundedProcessRunner.run(path, Self.arguments(root, command), timeout: max(0.1, deadline.timeIntervalSinceNow),
-                                     maxOutputBytes: bytes, environment: environment)
+                                     maxOutputBytes: bytes, environment: Self.confined(to: root, environment))
         }
         let gitFile = try? String(contentsOfFile: root + "/.git", encoding: .utf8)
         let repository = ReviewCheckout.repository(root: root, gitFile: gitFile)
@@ -164,7 +167,7 @@ struct ReviewGit {
     /// Those of `heads` no other one contains.
     func independent(_ root: String, _ heads: [String]) -> [String]? {
         let run = BoundedProcessRunner.run(path, Self.arguments(root, ["merge-base", "--independent"] + heads), timeout: timeout,
-                                           maxOutputBytes: 1024 * 1024, environment: Self.environment)
+                                           maxOutputBytes: 1024 * 1024, environment: Self.confined(to: root))
         guard run.status == 0 else { return nil }
         return String(decoding: run.output, as: UTF8.self).split(separator: "\n").map(String.init)
     }
