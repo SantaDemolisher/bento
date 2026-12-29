@@ -88,10 +88,12 @@ struct QuickTogglesList: View {
     /// Closes whatever surface hosts the list, so actions that take over the
     /// screen (lock, Trash confirmation) never fight the open panel.
     let dismissSurface: () -> Void
+    @State private var dragging: QuickToggleAction?
 
     var body: some View {
         PanelRowList(editing: editing,
-                     includes: { $0 != .keyboardLight || brightness.keyboardLightEnabled != nil }) { item in
+                     includes: { $0 != .keyboardLight || brightness.keyboardLightEnabled != nil },
+                     dragging: $dragging) { item in
             row(item).disabled(toggles.state(for: item) == .running)
         }
         .onAppear {

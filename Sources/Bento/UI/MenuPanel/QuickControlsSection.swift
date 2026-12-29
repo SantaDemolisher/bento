@@ -108,6 +108,7 @@ struct QuickControlsSection: View {
     @AppStorage(DefaultsKey.superKeySource) private var superKeySource = SuperKeySource.capsLock.rawValue
     @StateObject private var saved = SettingsWatch(ControlPanelItem.settingKeys
         + ControlPanelItem.allCases.flatMap(\.feature.enabledKeys))
+    @State private var dragging: ControlPanelItem?
     var collapsible = true
 
     var body: some View {
@@ -117,7 +118,7 @@ struct QuickControlsSection: View {
                 ForEach(ControlCategory.allCases) { category in
                     let items = ControlPanelItem.rows(editing: editing).filter { $0.category == category }
                     if !items.isEmpty {
-                        ControlCategoryView(category: category, items: items, editing: editing) {
+                        ControlCategoryView(category: category, items: items, editing: editing, dragging: $dragging) {
                             row($0, editing: editing)
                         }
                     }
@@ -302,14 +303,16 @@ private struct ControlCategoryView<Row: View>: View {
     let category: ControlCategory
     let items: [ControlPanelItem]
     let editing: Bool
+    @Binding var dragging: ControlPanelItem?
     let row: (ControlPanelItem) -> Row
     @AppStorage private var isExpanded: Bool
 
-    init(category: ControlCategory, items: [ControlPanelItem], editing: Bool,
+    init(category: ControlCategory, items: [ControlPanelItem], editing: Bool, dragging: Binding<ControlPanelItem?>,
          @ViewBuilder row: @escaping (ControlPanelItem) -> Row) {
         self.category = category
         self.items = items
         self.editing = editing
+        _dragging = dragging
         self.row = row
         _isExpanded = AppStorage(wrappedValue: false, category.expandedKey)
     }
@@ -324,7 +327,7 @@ private struct ControlCategoryView<Row: View>: View {
             .buttonStyle(.plain)
             .disabled(editing)
             if editing || isExpanded {
-                PanelRowList(editing: editing, includes: { $0.category == category }, row: row)
+                PanelRowList(editing: editing, includes: { $0.category == category }, dragging: $dragging, row: row)
             }
         }
     }

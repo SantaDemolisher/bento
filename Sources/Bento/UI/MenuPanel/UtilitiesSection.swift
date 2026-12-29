@@ -51,6 +51,7 @@ struct UtilitiesSection: View {
     /// The tool shown in place of the list, which turns the panel into a work
     /// surface. Screenshot stands for the recent captures.
     @State private var openTool: UtilityPanelItem?
+    @State private var dragging: UtilityPanelItem?
     var collapsible = true
     var startCleaning: () -> Void
 
@@ -60,7 +61,7 @@ struct UtilitiesSection: View {
                      editButtonVisible: openTool == nil,
                      resetAction: UtilityPanelItem.resetPanelDefaults) { editing in
             switch openTool {
-            case nil: PanelRowList(editing: editing) { row($0, editing: editing) }
+            case nil: PanelRowList(editing: editing, dragging: $dragging) { row($0, editing: editing) }
             case .uninstaller: PanelUninstallerView(onClose: closeTool)
             case .cleaner: PanelCleanerView(onClose: closeTool)
             case .cleanURL: PanelURLCleanerView(onClose: closeTool)

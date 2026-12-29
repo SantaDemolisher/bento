@@ -41,7 +41,8 @@ extension Binding where Value == Bool {
 }
 
 /// Redraws a view when one of these settings changes. `@AppStorage` does that for a name written in
-/// the view; this is for names that come from a table.
+/// the view; this is for names that come from a table. Changes another app makes aren't announced, so
+/// they show at the next redraw.
 final class SettingsWatch: ObservableObject {
     private let keys: [String]
     private var last: [NSObject?] = []
@@ -73,19 +74,25 @@ final class SettingsWatch: ObservableObject {
 struct PanelRowList<Item: PanelRowItem, Row: View>: View {
     let editing: Bool
     var includes: (Item) -> Bool = { _ in true }
+    /// The row being dragged, shared by cards that split one list so a new drag replaces the last.
+    @Binding var dragging: Item?
     @ViewBuilder let row: (Item) -> Row
     @StateObject private var saved = SettingsWatch(Item.settingKeys)
-    @State private var dragging: Item?
 
     var body: some View {
         PanelRowGroup(items: Item.rows(editing: editing).filter(includes), showsDragHandles: editing) { item in
             PanelReorderableItem(item: item, isEnabled: editing, previewsAsCard: true,
                                  order: PanelLayout.orderBinding(PanelLayout.itemOrder(Item.self, key: Item.orderKey),
                                                                  key: Item.orderKey),
-                                 dragging: $dragging) {
+                                 dragging: ownDragging) {
                 row(item)
             }
         }
+    }
+
+    /// A row of another card can't be moved over this one.
+    private var ownDragging: Binding<Item?> {
+        Binding { dragging.flatMap { includes($0) ? $0 : nil } } set: { dragging = $0 }
     }
 }
 
