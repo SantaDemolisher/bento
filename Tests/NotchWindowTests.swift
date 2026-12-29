@@ -293,6 +293,11 @@ enum NotchWindowTests {
         suite.expect(polling() == nil && restored?.isValid == false, "a hidden island stops watching")
         (mac.overview, mac.animatesFrames) = (true, true)
         suite.expect(mac.host.blocksHoverReveal(), "but looks once more before a hover reveals it")
+        suite.expect(polling()?.timeInterval == 0.08, "and then waits for the desktop to return")
+        mac.overview = false
+        let looks = mac.overviewReads
+        for _ in 0..<2 { _ = mac.host.isConcealedForMissionControl }
+        suite.expect(mac.overviewReads <= looks + 1, "without looking again at every question")
     }
 
     private static func lifeChecks(_ suite: TestSuite, _ mac: NotchDesktop) {

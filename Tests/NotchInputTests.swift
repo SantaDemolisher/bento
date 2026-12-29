@@ -214,6 +214,11 @@ enum NotchInputTests {
         mac.settle()
         _ = service.presentCommandBar()
         suite.expect(mac.host.targetSize == before, "and a bar no longer shown leaves none behind")
+        service.updateCommandBarHeight(320)
+        service.collapse()
+        _ = service.presentCommandBar()
+        mac.settle()
+        suite.expect(mac.host.targetSize == before, "nor does one closed and opened again at once")
     }
 
     private static func toolChecks(_ suite: TestSuite, _ mac: NotchDesktop) {
@@ -250,6 +255,9 @@ enum NotchInputTests {
         suite.expect(holds("UI/Notch/NotchSectionsView.swift",
                            ["gallery.accessibilityHidden(sections.isEmpty).overlay{ifsections.isEmpty{NotchEmptyView("]),
                      "Explore keeps its gallery mounted under No results, so typing a search keeps the query")
+        suite.expect(holds("Services/Notch/NotchPort.swift",
+                           ["varmenuBarOwner={NSWorkspace.shared.menuBarOwningApplication?"]),
+                     "the camera strip follows the app whose menus are showing, not the one in front")
         suite.expect(holds("Services/QuickTools/ScreenshotQuickPreviewController.swift",
                            ["dismiss:{[weakself]inself?.close()},"]),
                      "a click elsewhere closes the screenshot preview")

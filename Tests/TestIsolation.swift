@@ -11,6 +11,7 @@ enum TestIsolation {
 
     static func start() {
         AudioPort.current = SoundServer.silent.port
+        Sudoers.isOffLimits = true
         takeOwnName()
         for name in ["initWithSuiteName:", "persistentDomainForName:", "removePersistentDomainForName:"] { replace(name) }
         replaceSetDomain()
