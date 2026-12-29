@@ -41,6 +41,7 @@ final class KeyboardDebounceService: ObservableObject {
         }
 
         guard nextConfig.enabled, EventTap.mayRun else { return suspend() }
+        // Also what a tap stopped mid-press left behind.
         forgetPresses()
         if let tap {
             tap.resume()
@@ -56,7 +57,6 @@ final class KeyboardDebounceService: ObservableObject {
     func suspend() {
         tap?.stop()
         tap = nil
-        forgetPresses()
         publishRunning()
     }
 

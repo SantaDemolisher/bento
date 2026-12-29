@@ -1085,6 +1085,11 @@ def main():
           + declaration(smooth, "    private static func pixelField(").replace("private static", "static", 1)
           + smooth_post.replace("event.postToPid(target.processID)", "SmoothScrollRoutingTests.record(event, to: target.processID)")
           + "}\n")
+    write("AutoClickerEscape.swift", "import Carbon.HIToolbox\nimport CoreGraphics\n"
+          + "extension HomeWorkstreamTests.Clicker {\n"
+          + declaration("Sources/Bento/Services/AutoClicker/AutoClickerService.swift",
+                        "    private func installEscapeTap()").replace("private func", "func", 1)
+          + "}\n")
     write("KeyboardDebounceTap.swift", "import ApplicationServices\nimport CoreGraphics\nimport Foundation\n"
           + "extension KeyboardDebounceTapTests.Service {\n"
           + declaration("Sources/Bento/Services/KeyboardDebounce/KeyboardDebounceService.swift",

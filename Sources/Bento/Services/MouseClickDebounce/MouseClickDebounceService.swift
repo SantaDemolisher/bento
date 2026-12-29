@@ -51,6 +51,8 @@ final class MouseClickDebounceService {
         guard shouldRun else { return suspend() }
         installSleepObservers()
         if let tap { return tap.resume() }
+        // The last tap can still have been handling a press while it was stopped.
+        eventLock.withLock { state.reset() }
         tap = EventTap(Self.events, at: .cghidEventTap, on: Self.thread, resumes: { [self] in
             eventLock.withLock { state.reset() }
             return EventTap.mayRun
@@ -61,7 +63,6 @@ final class MouseClickDebounceService {
         removeSleepObservers()
         tap?.stop()
         tap = nil
-        eventLock.withLock { state.reset() }
     }
 
     private func installSleepObservers() {

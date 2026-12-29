@@ -3427,6 +3427,8 @@ enum MusicLaunchBlockerContract {
         launch(disabled)
         suite.expect(disabled.forceCalls == 0 && !service.isMonitoring && service.lastMediaKeyAt == nil,
                      "an untrusted gap detected at launch drops the trigger and reports unavailable")
+        service.mediaKeyTap?.turnOff()
+        suite.expect(service.isMonitoring, "until macOS reports the gap and the tap goes on")
         for missing in ["preference", "feature", "permission"] {
             reset()
             service.syncWithPreferences()

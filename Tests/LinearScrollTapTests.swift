@@ -49,7 +49,6 @@ enum LinearScrollTapTests {
         // Events built here carry this process's id, which the shipped tap
         // skips as its own glide frames.
         static let ownProcessID: Int64 = -1
-        let tapStateLock = NSLock()
         var lastGesturePhaseTimestamp: UInt64?
         var linearCarryVertical: Double = 0
         var linearCarryHorizontal: Double = 0

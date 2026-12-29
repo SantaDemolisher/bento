@@ -218,7 +218,6 @@ final class CleaningModeManager: ObservableObject {
         if isDown {
             mouseReleaseGate.buttonDown(button)
         } else if mouseReleaseGate.buttonUp(button) {
-            // Never remove the tap from its own callback: finish next turn.
             scheduleUserDeactivation()
         }
         return true

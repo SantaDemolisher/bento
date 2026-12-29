@@ -5,6 +5,15 @@ import Foundation
 import os
 
 enum HomeWorkstreamTests {
+    final class Clicker {
+        typealias EventTap = EventTapStandIn
+        typealias AutoClickerService = Clicker
+        static let shared = Clicker()
+        var tap: EventTap?
+        var stops: [String] = []
+        func stop(message: String) { stops.append(message) }
+    }
+
     static func run(_ suite: TestSuite) {
         hue(suite)
         hueRoutineTargets(suite)
@@ -553,13 +562,20 @@ enum HomeWorkstreamTests {
     }
 
     private static func clicker(_ suite: TestSuite) {
-        suite.expect(AutoClickerEmergencyStop(event: .keyDown, keyCode: Int64(kVK_Escape)) == .escape
-                     && AutoClickerEmergencyStop(event: .keyUp, keyCode: Int64(kVK_Escape)) == nil
-                     && AutoClickerEmergencyStop(event: .keyDown, keyCode: Int64(kVK_Return)) == nil,
-                     "only an Esc key-down stops the clicker")
-        suite.expect(AutoClickerEmergencyStop(event: .tapDisabledByTimeout, keyCode: 0) == .tapDisabled
-                     && AutoClickerEmergencyStop(event: .tapDisabledByUserInput, keyCode: 0) == .tapDisabled,
-                     "both event-tap interruptions stop the clicker")
+        let service = Clicker.shared
+        func press(_ key: Int, down: Bool = true) -> Bool {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: down)!
+            return EventTapStandIn.send(event) === event
+        }
+        suite.expect(service.installEscapeTap() && press(kVK_Return) && press(kVK_Escape, down: false)
+                     && service.stops.isEmpty, "the clicker runs on while other keys are used")
+        suite.expect(press(kVK_Escape) && service.stops.count == 1, "an Esc key-down stops it, and still reaches its app")
+        service.tap?.turnOff()
+        suite.expect(service.stops.count == 2 && service.tap?.isEnabled == false,
+                     "losing the key that stops it stops it too")
+        EventTapStandIn.refuses = true
+        suite.expect(!service.installEscapeTap(), "and without that key it does not start")
+        EventTapStandIn.reset()
         var configuration = AutoClickerConfiguration()
         suite.expect(!configuration.limitReached(clicks: 0, elapsed: 0), "an explicit start begins below either limit")
         suite.expect(configuration.limitReached(clicks: 50, elapsed: 2), "count limit ends a session")

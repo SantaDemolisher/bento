@@ -143,15 +143,14 @@ final class AutoClickerService: ObservableObject {
     }
 
     private func installEscapeTap() -> Bool {
-        func stop(_ reason: AutoClickerEmergencyStop) {
-            MainActor.assumeIsolated { AutoClickerService.shared.stop(message: reason.message) }
+        func stop(_ message: String) {
+            MainActor.assumeIsolated { AutoClickerService.shared.stop(message: message) }
         }
         tap = EventTap([.keyDown], options: .listenOnly, resumes: {
-            stop(.tapDisabled)
+            stop("Clicking stopped because the emergency shortcut was unavailable.")
             return false
-        }, handler: { type, event in
-            let key = event.getIntegerValueField(.keyboardEventKeycode)
-            if let reason = AutoClickerEmergencyStop(event: type, keyCode: key) { stop(reason) }
+        }, handler: { _, event in
+            if event.getIntegerValueField(.keyboardEventKeycode) == kVK_Escape { stop("Emergency stop.") }
             return Unmanaged.passUnretained(event)
         })
         return tap?.isEnabled == true

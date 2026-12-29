@@ -43,7 +43,8 @@ final class MusicLaunchBlocker: ObservableObject {
             mediaKeyTap = EventTap([.systemDefined], options: .listenOnly, resumes: { [self] in
                 // A gap in observation invalidates the pending launch decision.
                 lastMediaKeyAt = nil
-                return isEnabled && AXIsProcessTrusted()
+                isMonitoring = isEnabled && AXIsProcessTrusted()
+                return isMonitoring
             }, lost: syncWithPreferences, handler: handleMediaKeyEvent)
         }
         guard mediaKeyTap?.isEnabled == true else { return stop() }

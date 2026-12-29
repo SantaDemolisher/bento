@@ -25,7 +25,7 @@ enum KeyboardDebounceTapTests {
         var config = MouseClickDebounceConfig(enabled: false, windowMilliseconds: 25)
         var tap: EventTap?
         func installSleepObservers() {}
-        func suspend() { state.reset() }
+        func suspend() { tap = nil }
     }
 
     static func run(_ suite: TestSuite) {
@@ -105,5 +105,10 @@ enum KeyboardDebounceTapTests {
         mouse.syncWithPreferences()
         suite.expect(!mousePasses(.leftMouseDragged, after: 162) && !mousePasses(.leftMouseUp, after: 164),
                      "a window change during a filtered click still consumes its drag and release")
+        _ = mousePasses(.leftMouseDown, after: 1000)
+        mouse.suspend()
+        mouse.syncWithPreferences()
+        suite.expect(mousePasses(.leftMouseDown, after: 2000),
+                     "a press whose release came while debounce was off does not swallow the next one")
     }
 }

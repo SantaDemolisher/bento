@@ -1,27 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Carbon.HIToolbox
-import CoreGraphics
 import Foundation
-
-enum AutoClickerEmergencyStop: Equatable {
-    case escape, tapDisabled
-
-    init?(event: CGEventType, keyCode: Int64) {
-        switch event {
-        case .keyDown where keyCode == kVK_Escape: self = .escape
-        case .tapDisabledByTimeout, .tapDisabledByUserInput: self = .tapDisabled
-        default: return nil
-        }
-    }
-
-    var message: String {
-        switch self {
-        case .escape: return "Emergency stop."
-        case .tapDisabled: return "Clicking stopped because the emergency shortcut was unavailable."
-        }
-    }
-}
 
 struct AutoClickerConfiguration: Codable, Equatable {
     enum Click: String, Codable, CaseIterable, Identifiable {
