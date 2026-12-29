@@ -121,7 +121,8 @@ struct TextSnippetsSettings: View {
             Text(snippet.expansion == .immediate ? text.expansionImmediate : text.expansionDelimiter)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-            Toggle("", isOn: Binding(get: { snippet.enabled }, set: { on in
+            Toggle(snippet.name.isEmpty ? snippet.trigger : snippet.name,
+                   isOn: Binding(get: { snippet.enabled }, set: { on in
                 var switched = snippet
                 switched.enabled = on
                 replace(snippet.id, with: switched)
