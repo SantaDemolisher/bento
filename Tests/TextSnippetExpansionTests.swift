@@ -17,6 +17,25 @@ enum TextSnippetExpansionTests {
     static var textBefore: String?
     static var ownWindowIsKey = false
     static var onModifiersReleased: (() -> Void)?
+    static var onPost: (() -> Void)?
+
+    /// Holds the parts of the service that keep keys back while a snippet waits to be pasted.
+    final class Typing {
+        typealias CGEvent = TextSnippetExpansionTests.CGEvent
+        static let syntheticMarker = TextSnippetExpansionTests.syntheticMarker
+        let inputLock = NSLock()
+        var heldKeys: [CGEvent]?
+        var buffer = ""
+        static func text(of event: CGEvent) -> String { event.text }
+        /// Whether the key was kept back.
+        func type(_ text: String) -> [Bool] {
+            text.map {
+                let key = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
+                key.text = String($0)
+                return holdKey(key)
+            }
+        }
+    }
 
     final class CGEventSource {
         var userData: Int64 = 0
@@ -28,15 +47,26 @@ enum TextSnippetExpansionTests {
         let keyDown: Bool
         var flags: CGEventFlags = []
         var text = ""
+        var isMarked = false
+        var type = CGEventType.keyDown
         init?(keyboardEventSource: CGEventSource?, virtualKey: CGKeyCode, keyDown: Bool) {
             keyCode = virtualKey
             self.keyDown = keyDown
+        }
+        func copy() -> CGEvent? {
+            let copy = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: keyDown)
+            copy?.text = text
+            return copy
+        }
+        func setIntegerValueField(_ field: CGEventField, value: Int64) {
+            isMarked = field == .eventSourceUserData && value == syntheticMarker
         }
         func keyboardSetUnicodeString(stringLength: Int, unicodeString: [UInt16]) {
             text = String(decoding: unicodeString.prefix(stringLength), as: UTF16.self)
         }
         func post(tap: CGEventTapLocation) {
-            guard keyDown else { return }
+            guard keyDown, type == .keyDown else { return }
+            onPost?()
             if !text.isEmpty {
                 log.append(text)
             } else {
@@ -91,6 +121,7 @@ enum TextSnippetExpansionTests {
             textBefore = nil
             ownWindowIsKey = false
             onModifiersReleased = nil
+            onPost = nil
         }
         defer { reset() }
         let completion = (range: NSRange(location: 6, length: 2), textLength: 8)
@@ -172,5 +203,32 @@ enum TextSnippetExpansionTests {
         _ = postExpansion(deleteCount: 0, typedTrigger: "", text: "StartEnd", trailingKeyCode: nil, trailingFlags: [])
         suite.expect(log == ["StartEnd"],
                      "an insertion with no trigger to clear never asks the field or deletes")
+
+        reset()
+        let typing = Typing()
+        suite.expect(typing.type("a") == [false], "no key is kept back while no snippet waits")
+        typing.heldKeys = []
+        suite.expect(typing.type("hi") == [true, true] && log.isEmpty, "keys typed while a snippet waits are kept back")
+        onPost = {
+            onPost = nil
+            suite.expect(typing.type("!") == [true], "a key typed while the others go out waits its turn")
+        }
+        typing.releaseHeldKeys(typing: true)
+        suite.expect(log == ["h", "i", "!"] && typing.heldKeys == nil && typing.type("b") == [false],
+                     "they follow the snippet in order, then typing is free again: \(log)")
+        suite.expect(typing.buffer == "hi!", "and can begin another trigger")
+
+        for key in [" ", "\r", "\u{7F}", "\u{F702}"] {
+            typing.heldKeys = []
+            _ = typing.type(key + "x")
+            typing.releaseHeldKeys(typing: true)
+            suite.expect(typing.buffer == "x", "a space, Return, Delete or arrow among them starts a trigger over")
+        }
+
+        log = []
+        typing.heldKeys = []
+        _ = typing.type("no")
+        typing.releaseHeldKeys(typing: false)
+        suite.expect(log.isEmpty && typing.heldKeys == nil, "they are dropped when the caret has gone elsewhere, and none stays back")
     }
 }

@@ -33,7 +33,11 @@ enum TransientPasteTests {
     final class GeneralPasteboardAccess {
         static let shared = GeneralPasteboardAccess()
         var completions = 0
-        func async(_ work: @escaping () -> Void) { DispatchQueue.main.async(execute: work) }
+        /// Set while the clipboard's owner doesn't answer.
+        var waiting: [() -> Void]?
+        func async(_ work: @escaping () -> Void) {
+            if waiting == nil { DispatchQueue.main.async(execute: work) } else { waiting?.append(work) }
+        }
         func async<T>(_ work: @escaping () -> T, then completion: @escaping (T) -> Void) {
             DispatchQueue.main.async {
                 let value = work()
@@ -202,5 +206,23 @@ enum TransientPasteTests {
                      "a copy during forwarding cancels before callbacks or synthetic keys")
         suite.expect(pasteboard.string(forType: .string) == "new media copy",
                      "cancelled forwarding preserves the newer clipboard")
+
+        reset()
+        CGEventSource.held = []
+        before = 0; posted = 0; failed = 0
+        GeneralPasteboardAccess.shared.waiting = []
+        suite.expect(host.paste("too late", willPostShortcut: { before += 1 },
+                                didPostShortcut: { posted += 1 }, didFail: { failed += 1 }),
+                     "a paste is admitted before its clipboard answers")
+        pump { failed == 1 }
+        suite.expect(failed == 1, "a clipboard that never answers fails the paste in time")
+        let late = GeneralPasteboardAccess.shared.waiting ?? []
+        GeneralPasteboardAccess.shared.waiting = nil
+        late.forEach { $0() }
+        pump { pasteboard.string(forType: .string) == "too late" }
+        pump { pasteboard.string(forType: .string) == "original" }
+        suite.expect(before == 0 && posted == 0 && failed == 1 && CGEvent.inserted.isEmpty
+                     && pasteboard.string(forType: .string) == "original",
+                     "and an answer after that pastes nothing and puts the clipboard back")
     }
 }

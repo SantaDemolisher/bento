@@ -163,6 +163,9 @@ def main():
           + "extension TextSnippetExpansionTests {\n"
           + declaration("Sources/Bento/Services/Snippets/TextSnippetService.swift",
                         "    static func postExpansion(")
+          + "}\nextension TextSnippetExpansionTests.Typing {\n"
+          + "".join(declaration("Sources/Bento/Services/Snippets/TextSnippetService.swift", prefix).replace("private ", "", 1)
+                    for prefix in ["    private func holdKey(", "    private func releaseHeldKeys("])
           + "}\n")
     cleaner_view = "Sources/Bento/UI/Cleaner/CleanerView.swift"
     feature_hub = "Sources/Bento/UI/Settings/FeatureHubSettings.swift"

@@ -701,7 +701,7 @@ enum LauncherTests {
         let body = LauncherAIWire.anthropicBody(model: "claude-sonnet-5-5", system: "Be brief", messages: messages)
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         suite.expect(body?["model"] as? String == "claude-sonnet-5-5" && body?["stream"] as? Bool == true
-                     && body?["system"] as? String == "Be brief" && body?["max_tokens"] as? Int == 2048,
+                     && body?["system"] as? String == "Be brief" && body?["max_tokens"] as? Int == 8192,
                      "Anthropic request body")
         let ollamaBody = LauncherAIWire.ollamaChatBody(model: "llama3.2", system: "Be brief", messages: messages)
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }

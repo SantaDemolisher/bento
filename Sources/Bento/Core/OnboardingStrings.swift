@@ -27,7 +27,7 @@ struct OnboardingStrings {
     let keepShortcutFormat = "Keep %@"
     let optionSpaceNote = "Spotlight keeps ⌘ Space."
     let commandSpaceNote = "Bento uses ⌘ Space instead of Spotlight while it’s running. Spotlight gets it back when Bento quits, and you can change it in Settings › Launcher."
-    let launcherAINote = "AI chat in the launcher is optional. It uses Ollama on this Mac if you install it, or your own Anthropic key. Bento never downloads a model."
+    let launcherAINote = "AI in the launcher is optional. It uses Apple Intelligence or Ollama on this Mac, or your own Anthropic key. Bento never downloads a model."
     let extrasTitle = "Optional extras"
     let extrasCaption = "Off unless you pick them. They rely on other software or downloads."
     let exactTitle = "Choose exact features"
@@ -61,7 +61,7 @@ struct OnboardingStrings {
     let recallNote = "Recall reads screen history from screenpipe, a separate app you install and run yourself. screenpipe records your screen all the time and keeps it on this Mac, which can take several gigabytes. Bento downloads nothing for it, and you can turn it off any time in Settings › Features."
     let selectionActions = Card(title: "Selection actions",
                                 detail: "A toolbar for selected text: translate, rewrite, copy and more.")
-    let selectionActionsNote = "Translate uses Apple’s on-device language packs, and macOS asks before downloading each language. Rewrite uses Ollama only if you install it. Bento downloads nothing itself, and you can turn this off any time in Settings › Features."
+    let selectionActionsNote = "Translate uses Apple’s on-device language packs, and macOS asks before downloading each language. Rewrite uses Apple Intelligence, or Ollama if you install it. Bento downloads nothing itself, and you can turn this off any time in Settings › Features."
 
     func card(_ point: OnboardingStartingPoint) -> Card {
         switch point {

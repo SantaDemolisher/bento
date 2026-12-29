@@ -145,6 +145,7 @@ final class TextSnippetService {
         inputLock.withLock {
             buffer = ""
             inputGeneration &+= 1
+            heldKeys = nil
         }
     }
 
@@ -176,14 +177,19 @@ final class TextSnippetService {
         }
         // Shortcuts are commands, not text.
         if !event.flags.intersection([.maskCommand, .maskControl]).isEmpty {
-            resetBuffer()
+            if event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid()) {
+                // Bento pasting the snippet. What was held still has to follow it.
+                inputLock.withLock { buffer = "" }
+            } else {
+                resetBuffer()
+            }
             return Unmanaged.passUnretained(event)
         }
+        if holdKey(event) { return nil }
 
         let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
         switch keyCode {
         case kVK_Delete:
-            if holdKey(event) { return nil }
             inputLock.withLock {
                 if event.flags.contains(.maskAlternate) {
                     // The target may have erased a word rather than a glyph.
@@ -201,12 +207,8 @@ final class TextSnippetService {
             break
         }
 
-        var length = 0
-        var characters = [UniChar](repeating: 0, count: 4)
-        event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &length, unicodeString: &characters)
-        guard length > 0 else { return Unmanaged.passUnretained(event) }
-        if holdKey(event) { return nil }
-        let typed = String(utf16CodeUnits: characters, count: length)
+        let typed = Self.text(of: event)
+        guard !typed.isEmpty else { return Unmanaged.passUnretained(event) }
 
         if let first = typed.first, TextSnippetSupport.delimiters.contains(first) {
             // A delimiter can complete an afterDelimiter trigger.
@@ -261,6 +263,13 @@ final class TextSnippetService {
 
     // MARK: - Expansion
 
+    private static func text(of event: CGEvent) -> String {
+        var length = 0
+        var characters = [UniChar](repeating: 0, count: 4)
+        event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &length, unicodeString: &characters)
+        return String(utf16CodeUnits: characters, count: length)
+    }
+
     private func holdKey(_ event: CGEvent) -> Bool {
         inputLock.withLock {
             guard heldKeys != nil, let copy = event.copy() else { return false }
@@ -272,12 +281,19 @@ final class TextSnippetService {
     /// Types what was held, in order, or drops it when the caret has gone elsewhere.
     private func releaseHeldKeys(typing: Bool) {
         while let keys = inputLock.withLock({ () -> [CGEvent]? in
+            guard typing, let keys = heldKeys, !keys.isEmpty else {
+                heldKeys = nil
+                return nil
+            }
             // Keys that arrive meanwhile wait their turn.
-            defer { heldKeys = heldKeys?.isEmpty == false ? [] : nil }
-            return heldKeys?.isEmpty == false ? heldKeys : nil
+            heldKeys = []
+            return keys
         }) {
-            guard typing else { continue }
             for key in keys {
+                let typed = Self.text(of: key)
+                let isText = typed.unicodeScalars.allSatisfy { $0.properties.isGraphemeBase && !$0.properties.isWhitespace }
+                // The start of another trigger may be among them.
+                inputLock.withLock { buffer = isText ? TextSnippetSupport.bufferAppending(buffer, typed: typed) : "" }
                 key.setIntegerValueField(.eventSourceUserData, value: Self.syntheticMarker)
                 key.post(tap: .cghidEventTap)
                 key.type = .keyUp
