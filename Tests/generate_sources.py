@@ -1120,6 +1120,8 @@ def main():
                                             "    private func offer(").replace("private func offer(", "static func offer(")
           + "}\nfinal class Delegate: WindowHost {\n"
           + declaration("Sources/Bento/App/AppDelegate.swift", "    func openUninstaller(for ")
+          + "}\nfinal class Bar: BarHost {\n"
+          + declaration(bar, "    private func runningApplication(for ").replace("private func", "func", 1)
           + "}\n}\n")
     homebrew = "Sources/Bento/Services/Homebrew/HomebrewManager.swift"
     write("AppUpdatesOperationLog.swift", "extension HomebrewOperationLogRetentionTests.Updates {\n"

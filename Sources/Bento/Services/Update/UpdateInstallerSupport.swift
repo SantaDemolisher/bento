@@ -76,6 +76,7 @@ enum UpdateInstallerSupport {
         SRC="$(/usr/bin/find "$MNT" -maxdepth 1 -name '*.app' -print -quit)"
         LAUNCH="$APP"
         INSTALLED=0
+        WORK=""
         if [ -z "$SRC" ]; then
             note fail-no-app-in-dmg
         else
@@ -89,12 +90,11 @@ enum UpdateInstallerSupport {
                 DEST="$APP"
                 NAME="$(/usr/bin/basename "$APP")"
             fi
-            # Stage the full copy first so a failed copy never leaves no app.
-            # The hidden name keeps Spotlight from listing the staged copy.
-            STAGE="$DIR/.$NAME.update-new"
-            /bin/rm -rf "$STAGE" "$DEST.update-new"
+            # Own both paths for this run. Never sweep matching neighbors.
             note fail-copy
-            if /usr/bin/ditto "$SRC" "$STAGE"; then
+            if WORK="$(/usr/bin/mktemp -d "$DIR/.bento-update.XXXXXXXX")" \
+                && /usr/bin/ditto "$SRC" "$WORK/new"; then
+                STAGE="$WORK/new"
                 # FinderInfo from the DMG breaks strict signature verification.
                 /usr/bin/xattr -cr "$STAGE" 2>/dev/null
                 note fail-version
@@ -105,10 +105,7 @@ enum UpdateInstallerSupport {
                     note fail-verify
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null; then
                         note fail-swap
-                        # Unique per run: a root-owned backup from an elevated
-                        # install must never block a later swap.
-                        BACKUP="$DEST.update-old.$PID"
-                        /bin/rm -rf "$DEST".update-old "$DEST".update-old.* 2>/dev/null
+                        BACKUP="$WORK/old"
                         if { [ ! -d "$DEST" ] || /bin/mv "$DEST" "$BACKUP"; } \
                             && /bin/mv "$STAGE" "$DEST"; then
                             LAUNCH="$DEST"
@@ -123,7 +120,7 @@ enum UpdateInstallerSupport {
                     fi
                 fi
             fi
-            /bin/rm -rf "$STAGE"
+            [ -n "$WORK" ] && /bin/rm -rf "$WORK/new"
         fi
         /usr/bin/hdiutil detach "$MNT" -quiet 2>/dev/null \
             || /usr/bin/hdiutil detach "$MNT" -force -quiet 2>/dev/null \
@@ -151,6 +148,8 @@ enum UpdateInstallerSupport {
             finalize
             relaunch "$APP"
         fi
+        # A failed rollback leaves its backup safe in the nonempty directory.
+        [ -n "$WORK" ] && /bin/rmdir "$WORK" 2>/dev/null
         cleanup_script
         """
     }

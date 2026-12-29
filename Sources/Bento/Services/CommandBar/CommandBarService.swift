@@ -3064,7 +3064,7 @@ final class CommandBarService: ObservableObject {
         let bar = FeatureStrings.commandBar(L10n.shared.language)
         var actions: [RowAction] = []
         if let app = installedApp(for: entry) {
-            if let running = runningApplication(for: app) {
+            if let running = runningApplication(for: app, requireExactPath: true) {
                 actions.append(RowAction(id: "quitApp",
                                          title: String(format: bar.quitFormat, app.name),
                                          symbolName: "xmark.circle") { [weak self] in
@@ -3228,7 +3228,8 @@ final class CommandBarService: ObservableObject {
         return KillProcessService.shared.entries.first { $0.pid == pid }
     }
 
-    private func runningApplication(for app: InstalledApps.InstalledApp) -> NSRunningApplication? {
+    private func runningApplication(for app: InstalledApps.InstalledApp,
+                                    requireExactPath: Bool = false) -> NSRunningApplication? {
         let running = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular && !$0.isTerminated
         }
@@ -3238,7 +3239,8 @@ final class CommandBarService: ObservableObject {
         }) {
             return exact
         }
-        guard let bundleID = app.bundleID,
+        // Another build with this identifier may be running outside the app index.
+        guard !requireExactPath, let bundleID = app.bundleID,
               cachedApps.lazy.filter({ $0.bundleID == bundleID }).prefix(2).count == 1 else {
             return nil
         }
