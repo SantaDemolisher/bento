@@ -206,6 +206,7 @@ enum SwitcherFrontAppTests {
 
     static func run(_ suite: TestSuite) {
         freshWindowChecks(suite)
+        abandonedPressChecks(suite)
         repeatChecks(suite)
         openPanelChecks(suite)
         originChecks(suite)
@@ -391,6 +392,23 @@ enum SwitcherFrontAppTests {
                 suite.expect(rig.fronted.count == (test.result == nil ? 1 : 2) && !rig.ownsKeyboard,
                              "\(test.name): the next press switches as ever, got \(rig.fronted)")
             }
+        }
+    }
+
+    /// Something changes in the moment between the check of a released press and its switch.
+    private static func abandonedPressChecks(_ suite: TestSuite) {
+        rig { rig in
+            var looks: Int?
+            DesktopPort.current.isSecureInput = {
+                looks = looks.map { $0 + 1 }
+                return looks == 2
+            }
+            _ = flick(rig) { _ in looks = 0 }
+            suite.expect(looks == 2 && rig.fronted.isEmpty && !rig.ownsKeyboard,
+                         "a press whose app changed under it switches nothing, got \(rig.fronted)")
+            looks = nil
+            _ = flick(rig)
+            suite.expect(rig.fronted == [1] && !rig.ownsKeyboard, "and the next press works, got \(rig.fronted)")
         }
     }
 
