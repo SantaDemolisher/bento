@@ -46,7 +46,8 @@ struct PanelUninstallerView: View {
     @ViewBuilder
     private var content: some View {
         if uninstaller.phase != .empty {
-            UninstallerProgress(place: .panel, onCancel: uninstaller.reset, onRemove: remove, onAnother: uninstaller.reset)
+            UninstallerProgress(place: .panel, onCancel: uninstaller.reset, onRemove: remove,
+                                onAnother: uninstaller.reset)
                 .panelCard()
         } else if showingAppPicker {
             appPickerState

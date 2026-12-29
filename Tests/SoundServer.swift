@@ -18,6 +18,8 @@ final class SoundServer {
     var readOnly: Set<AudioProperty> = []
     var refusesListening: (AudioProperty) -> Bool = { _ in false }
     var removalStatus: (AudioProperty) -> OSStatus = { _ in noErr }
+    /// Runs once a listener is in, before whoever added it hears so.
+    var onListen: ((AudioProperty) -> Void)?
     /// Runs after the answer was taken and before it is given.
     var onRead: ((AudioProperty) -> Void)?
     private var reads: [AudioProperty] = []
@@ -87,6 +89,7 @@ final class SoundServer {
         port.listen = { [unowned self] property, callback, client in
             guard !refusesListening(property) else { return kAudioHardwareUnspecifiedError }
             lock.withLock { listeners.append((property, callback, client)) }
+            onListen?(property)
             return noErr
         }
         // Dropped listeners can outlive the test that made them.

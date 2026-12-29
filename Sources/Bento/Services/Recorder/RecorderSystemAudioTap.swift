@@ -507,7 +507,9 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         AudioProperty.processes(of: pid).filter { $0 != own }
     }
 
-    private static func sampleRate(of device: AudioObjectID) -> Double { AudioProperty.sampleRate(of: device) ?? 48_000 }
+    private static func sampleRate(of device: AudioObjectID) -> Double {
+        AudioProperty.sampleRate(of: device) ?? 48_000
+    }
 
     /// The device that clocks the aggregate: the current default output, the same choice the volume
     /// mixer makes.

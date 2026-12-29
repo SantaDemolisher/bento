@@ -43,7 +43,8 @@ struct AccessibilityPort {
     }
     var canWrite: (AXUIElement, String) -> Bool = { element, attribute in
         var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success && settable.boolValue
+        let answer = AXUIElementIsAttributeSettable(element, attribute as CFString, &settable)
+        return answer == .success && settable.boolValue
     }
     var elementAt: (AXUIElement, CGPoint) -> AXUIElement? = { root, point in
         var element: AXUIElement?

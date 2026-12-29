@@ -2195,7 +2195,7 @@ enum AppManagementFeatureTests {
             "func unconfirmedClose() -> pid_t? {",
             "guard WindowServerSupport.contains(point, inCloseButtonOf: candidate.frame) else { return nil }",
             "if let element, !element.axIsApplication,",
-            "AutoQuitSupport.isWindowButtonOtherThanClose(subrole: element.axString(kAXSubroleAttribute)) { return nil }",
+            "AutoQuitSupport.isWindowButtonOtherThanClose(subrole: element.axString(kAXSubroleAttribute)) {",
         ]
         let missingUnconfirmedCloseCode = unconfirmedCloseCode.filter {
             autoQuitServiceCodeLines(containing: $0).isEmpty

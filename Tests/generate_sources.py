@@ -115,11 +115,11 @@ def main():
                                    "    private func invalidatePendingStart()", "    var hasActiveCapture:",
                                    "    func stopOrCancelActiveCapture()", "    func prepareForSelection()"])
           + "}\n}\n")
+    tap = "Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift"
     write("RecorderSystemAudioTapLifecycle.swift", "import CoreAudio\nimport Foundation\n"
           + "extension RecorderSystemAudioTapLifecycleTests {\nfinal class Tap: Fixture, @unchecked Sendable {\n"
-          + declaration("Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift", "    func stop() async")
+          + declaration(tap, "    func stop() async") + declaration(tap, "    private func teardownPipeline()")
           + "}\n}\n")
-    tap = "Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift"
     write("RecorderSystemAudioTrust.swift", "import Accelerate\nimport AVFoundation\nimport Darwin\n"
           + "extension RecorderSystemAudioTrustTests {\n"
           + declaration(tap, "final class RecorderAudioFlag {")

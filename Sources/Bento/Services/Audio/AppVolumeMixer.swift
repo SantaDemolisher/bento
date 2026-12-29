@@ -2557,7 +2557,8 @@ final class AppVolumeMixer: ObservableObject {
                                                 dataSourceName: outputDataSourceName(for: deviceID),
                                                 terminalTypes: terminalTypes),
                                              isAirPlay: transportType == kAudioDeviceTransportTypeAirPlay,
-                                             canBeDefaultOutput: canBeDefault(kAudioDevicePropertyDeviceCanBeDefaultDevice),
+                                             canBeDefaultOutput: canBeDefault(
+                                                kAudioDevicePropertyDeviceCanBeDefaultDevice),
                                              canBeDefaultSystemOutput: canBeDefault(
                                                 kAudioDevicePropertyDeviceCanBeDefaultSystemDevice),
                                              priorityTier: MixerRoutingSupport.PriorityTier(
@@ -2831,15 +2832,17 @@ final class LevelCompensationWatch {
     /// Before `queue` first runs.
     private func listen() {
         let listeners = AudioListeners { [weak self] object, _ in self?.changed(object) }
-        listeners.follow(followed)
+        // First, for a change announced while the listeners are still being added.
         self.listeners = listeners
+        listeners.follow(followed)
     }
 
     /// The device list of a process announces changes only on the output scope.
     private var followed: Set<AudioProperty> {
-        var followed = Set(objects.map { AudioProperty($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput) })
-        if excluded != nil { followed.insert(AudioProperty(AudioProperty.server, kAudioHardwarePropertyProcessObjectList)) }
-        return followed
+        let processList = AudioProperty(AudioProperty.server, kAudioHardwarePropertyProcessObjectList)
+        return Set(objects.map {
+            AudioProperty($0, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput)
+        }).union(excluded == nil ? [] : [processList])
     }
 
     /// Picks up the processes that arrived and lets go of those that left,
@@ -3143,7 +3146,8 @@ private final class TapGainEngine: GainEngine {
             levelWatch = LevelCompensationWatch.started(objects: objects) { compensation.value = $0 }
         }
 
-        guard let aggregate = PrivateAudioDevice.make(name: "Bento Mixer", clock: outputDeviceUID, tap: capture.uid) else {
+        guard let aggregate = PrivateAudioDevice.make(name: "Bento Mixer", clock: outputDeviceUID,
+                                                      tap: capture.uid) else {
             // Fully initialized from here, so deinit calls stop() too. One
             // stop() tears down once and leaves nothing for the second.
             stop()
@@ -3307,9 +3311,9 @@ private final class TapGainEngine: GainEngine {
         guard let format = MixerTapConfiguration.read(MixerTapConfiguration.format(of: stream)),
               let startingChannel = AudioProperty(stream, kAudioStreamPropertyStartingChannel).value(UInt32(0))
         else { return nil }
-        guard MixerTapFormat.usesDeviceStream(processDevices: objects.map(AudioProperty.outputs(of:)), outputDevice: device,
-                                              streamCount: streams.count, startingChannel: startingChannel,
-                                              format: format) else { return nil }
+        guard MixerTapFormat.usesDeviceStream(processDevices: objects.map(AudioProperty.outputs(of:)),
+                                              outputDevice: device, streamCount: streams.count,
+                                              startingChannel: startingChannel, format: format) else { return nil }
         return MixerTapConfiguration.Source(device: device, stream: stream, format: format)
     }
 
@@ -3404,7 +3408,8 @@ private final class AirPlayGainEngine: GainEngine {
         let compensation = compensationBox
         levelWatch = LevelCompensationWatch.started(objects: objects) { compensation.value = $0 }
 
-        guard let aggregate = PrivateAudioDevice.make(name: "Bento AirPlay", clock: clockDeviceUID, tap: uuid.uuidString) else {
+        guard let aggregate = PrivateAudioDevice.make(name: "Bento AirPlay", clock: clockDeviceUID,
+                                                      tap: uuid.uuidString) else {
             // Not fully initialized yet, so no deinit follows: clean up here.
             levelWatch?.stop()
             AudioHardwareDestroyProcessTap(tapID)
@@ -3472,7 +3477,9 @@ private final class AirPlayGainEngine: GainEngine {
     /// the same way the device engines follow it for their limiter.
     private func startWatchingSampleRate() {
         let listeners = AudioListeners { [weak ringBuffer] device, _ in
-            TapGainEngine.rateQueue.async { ringBuffer?.sampleRate = AudioProperty.sampleRate(of: device) ?? AudioRingBuffer.usualRate }
+            TapGainEngine.rateQueue.async {
+                ringBuffer?.sampleRate = AudioProperty.sampleRate(of: device) ?? AudioRingBuffer.usualRate
+            }
         }
         listeners.follow([AudioProperty(aggregateID, kAudioDevicePropertyNominalSampleRate)])
         rateListeners = listeners

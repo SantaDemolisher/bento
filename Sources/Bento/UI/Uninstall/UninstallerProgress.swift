@@ -274,7 +274,8 @@ struct UninstallerProgress: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Label(String(format: l10n.s.uninstallerHomebrewPackageFormat, package.displayName), systemImage: "shippingbox")
+            Label(String(format: l10n.s.uninstallerHomebrewPackageFormat, package.displayName),
+                  systemImage: "shippingbox")
                 .font(font)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

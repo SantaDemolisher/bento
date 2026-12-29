@@ -184,8 +184,11 @@ private final class NotchAudioLevelReader {
     private lazy var listeners = AudioListeners { [weak self] _, selectors in
         guard let self else { return }
         self.queue.async {
+            // One call can announce both.
             if selectors.contains(kAudioHardwarePropertyProcessObjectList) { self.scheduleProcessCheck() }
-            else { self.rebuildIfDeviceChanged() }
+            if selectors.contains(where: { $0 != kAudioHardwarePropertyProcessObjectList }) {
+                self.rebuildIfDeviceChanged()
+            }
         }
     }
     private var processCheck: DispatchWorkItem?

@@ -34,11 +34,12 @@ struct AudioPort {
         var address = $0.address
         return AudioObjectSetPropertyData($0.object, &address, 0, nil, UInt32($1.count), value)
     }
-    var listen: (AudioProperty, @escaping AudioObjectPropertyListenerProc, UnsafeMutableRawPointer?) -> OSStatus = {
+    typealias Listening = (AudioProperty, @escaping AudioObjectPropertyListenerProc, UnsafeMutableRawPointer?) -> OSStatus
+    var listen: Listening = {
         var address = $0.address
         return AudioObjectAddPropertyListener($0.object, &address, $1, $2)
     }
-    var stopListening: (AudioProperty, @escaping AudioObjectPropertyListenerProc, UnsafeMutableRawPointer?) -> OSStatus = {
+    var stopListening: Listening = {
         var address = $0.address
         return AudioObjectRemovePropertyListener($0.object, &address, $1, $2)
     }
@@ -167,8 +168,8 @@ extension AudioProperty {
     }
 
     static func tapChannels(of tap: AudioObjectID) -> Int {
-        let channels = AudioProperty(tap, kAudioTapPropertyFormat).value(AudioStreamBasicDescription())?.mChannelsPerFrame ?? 0
-        return channels > 0 ? Int(channels) : 2
+        let format = AudioProperty(tap, kAudioTapPropertyFormat).value(AudioStreamBasicDescription())
+        return format.flatMap { $0.mChannelsPerFrame > 0 ? Int($0.mChannelsPerFrame) : nil } ?? 2
     }
 
     /// Every connected device with streams in `scope`, except the private
@@ -267,7 +268,8 @@ final class AudioListeners {
 
     /// The ones that are gone. An object that vanished took its listener with
     /// it; any other refusal leaves the listener in, to be taken out later.
-    private static func remove(_ properties: Set<AudioProperty>, _ number: UInt, _ port: AudioPort) -> Set<AudioProperty> {
+    private static func remove(_ properties: Set<AudioProperty>, _ number: UInt,
+                               _ port: AudioPort) -> Set<AudioProperty> {
         properties.filter {
             let status = port.stopListening($0, callback, UnsafeMutableRawPointer(bitPattern: number))
             return status == noErr || status == kAudioHardwareBadObjectError

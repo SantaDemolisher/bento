@@ -16,6 +16,7 @@ enum MixerLevelCompensationContract {
     static func run(_ suite: TestSuite) {
         listeners(suite)
         followedProcesses(suite)
+        arrivalWhileStarting(suite)
         level(suite)
     }
 
@@ -88,6 +89,21 @@ enum MixerLevelCompensationContract {
                 suite.expect(weakWatch == nil, "\(name) leaves no watch behind")
                 server.announce(outputs(process))
             }
+        }
+    }
+
+    private static func arrivalWhileStarting(_ suite: TestSuite) {
+        SoundServer.use { server in
+            server.onListen = { property in
+                guard property == processList else { return }
+                server.values[processList] = [process]
+                server.announce(processList)
+                usleep(20_000)
+            }
+            let watch = LevelCompensationWatch.started(everyProcessExcept: []) { _ in }
+            watch.queue.sync {}
+            suite.expect(Set(server.listened) == [processList, outputs(process)],
+                         "a process that arrives while the watch is still starting is followed")
         }
     }
 
