@@ -18,6 +18,8 @@ enum MouseSpacesGestureTapTests {
     final class Service {
         typealias UserDefaults = StandardDefaults
         typealias MouseAppExceptions = Exceptions
+        typealias EventTap = EventTapStandIn
+        enum NSEvent { static var pressedMouseButtons = 0 }
         static let replayedPressMarker: Int64 = 0x564F5253
         static var isCaptureActive = false
         var isCapturing = false
@@ -25,7 +27,7 @@ enum MouseSpacesGestureTapTests {
         var isDraining = false
         var restartAfterDrain = false
         var isRunning = true
-        var tap: EventTapStandIn?
+        var tap: EventTap?
         var mappings: [Int64: GlobalShortcut] = [:]
         var consumedButtons: Set<Int64> = []
         var sideWheelGesture = MouseButtonShortcutSupport.SideWheelGestureGate()
@@ -168,6 +170,25 @@ enum MouseSpacesGestureTapTests {
                 && capture.actions.isEmpty && capture.replayed.isEmpty,
                      "ending Spaces capture during notification still consumes the whole middle click")
         capture.onInputSeen = nil
+
+        // A tap macOS turned off for a moment may have missed a release.
+        for (wanted, restarts, held) in [(true, false, true), (true, false, false), (true, true, true),
+                                         (true, true, false), (false, false, true), (false, false, false)] {
+            let gap = service()
+            if !wanted { gap.spacesButton = nil }
+            gap.consumedButtons = [3]
+            gap.restartAfterDrain = restarts
+            Service.NSEvent.pressedMouseButtons = held ? 1 << 3 : 0
+            let onlyDrains = !wanted || restarts
+            suite.expect(gap.resumesAfterGap() == (!onlyDrains || held)
+                    && gap.consumedButtons == (held ? [3] : []) && gap.isDraining == (onlyDrains && held),
+                         "after a gap a tap keeps the buttons still down, and one being replaced stays only for those "
+                         + "(wanted: \(wanted), restarts: \(restarts), held: \(held))")
+            EventTapStandIn.mayRun = false
+            suite.expect(!gap.resumesAfterGap(), "no tap resumes without Accessibility or its session")
+            EventTapStandIn.mayRun = true
+        }
+        Service.NSEvent.pressedMouseButtons = 0
 
         let shortcutCapture = service()
         shortcutCapture.setCapturing(true)

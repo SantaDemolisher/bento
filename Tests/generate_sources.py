@@ -1055,6 +1055,8 @@ def main():
                     .replace("AppFeature.mouseButtonShortcuts.isAvailable",
                              "AppFeature.mouseButtonShortcuts.isAvailable(in: UserDefaults.standard)")
                     for prefix in ["    private struct SpacesGesturePress {", "    func setCapturing(",
+                                   "    private var isEnabled:", "    private var isWanted:",
+                                   "    private func resumesAfterGap()",
                                    "    private func handle(type:", "    private func armSpacesGesture(",
                                    "    private func advanceSpacesGesture("])
           + spaces_replay.replace("down.tapPostEvent(proxy)", "recordReplay(down, proxy)")
