@@ -53,6 +53,7 @@ struct WindowLayoutSettings: View {
                 }
             }
             if hasLayout {
+                DeskSettings() // Bento: desks
                 gestureSection
                 Section(FeatureStrings.windowLayoutIgnoredApps(L10n.shared.language).sectionTitle) {
                     AppBundleList(FeatureStrings.windowLayoutIgnoredApps(L10n.shared.language),

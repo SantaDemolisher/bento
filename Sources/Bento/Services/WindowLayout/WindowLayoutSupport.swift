@@ -1052,7 +1052,7 @@ struct WindowLayoutSettledFrame: Equatable {
     var pressedAction: WindowLayoutAction? = nil
 }
 
-struct WindowLayoutWindowKey: Hashable {
+struct WindowLayoutWindowKey: Hashable, Codable {
     let processID: pid_t
     let processLaunchTime: TimeInterval
     let windowID: CGWindowID

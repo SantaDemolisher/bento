@@ -510,7 +510,8 @@ enum SettingsDirectory {
                                                          WindowEdgeSnapRestoreStrings.localized(language).title,
                                                          FeatureStrings.windowLayout(language).gestureEnable,
                                                          FeatureStrings.windowLayout(language).gestureResize,
-                                                         FeatureStrings.windowLayoutIgnoredApps(language).listTitle]),
+                                                         FeatureStrings.windowLayoutIgnoredApps(language).listTitle,
+                                                         DeskStrings().remember, DeskStrings().title]), // Bento: desks
                                         (.windowMaximizer,
                                          [s.windowMaximizeName,
                                           FeatureStrings.windowMaximizerExclusions(language).listTitle]),

@@ -1140,6 +1140,8 @@ enum DefaultsKey {
     // Unregistered, so these two stay out of backups: [TodayEvent.alertKey: event end], and a date.
     static let eventAlertsMarked = "eventAlertsMarked"
     static let eventAlertsMutedUntil = "eventAlertsMutedUntil"
+    // Bento: desks
+    static let desksRemember = "desksRemember" // the windows of each display setup; places and titles are in a private file
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2222,6 +2224,8 @@ enum Defaults {
         DefaultsKey.eventAlertsEnabled: false,
         DefaultsKey.eventAlertsLead: 1,
         DefaultsKey.eventAlertsCalendars: [String](),
+        // Bento: desks
+        DefaultsKey.desksRemember: false,
     ]
 
     static func register() {
