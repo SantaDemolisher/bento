@@ -29,13 +29,10 @@ enum KeyboardDebounceTapTests {
 
     static func run(_ suite: TestSuite) {
         let service = Service()
-        let timebase = EventTimestamp.machTimebase
-        func ticks(milliseconds: UInt64) -> UInt64 {
-            milliseconds * 1_000_000 * timebase.denom / timebase.numer
-        }
+        let ticks = EventTimestamp.ticks
         // Stamped in mach ticks like hardware keys at the HID tap, shortly
         // before now so every reading stays near the current uptime.
-        let pressed = mach_absolute_time() - ticks(milliseconds: 500)
+        let pressed = mach_absolute_time() - ticks(500)
         func key(down: Bool, at timestamp: UInt64, repeating: Bool = false) -> CGEvent? {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: 13, keyDown: down)
             event?.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
@@ -59,19 +56,19 @@ enum KeyboardDebounceTapTests {
         let unmarkedCopy = hardwareKeyDown?.copy()
         suite.expect(!passes(unmarkedCopy), "the same copy without the marker is dropped as chatter")
 
-        let released = pressed + ticks(milliseconds: 80)
+        let released = pressed + ticks(80)
         suite.expect(passes(key(down: false, at: released)), "releasing the key passes")
-        suite.expect(!passes(key(down: true, at: released + ticks(milliseconds: 20))),
+        suite.expect(!passes(key(down: true, at: released + ticks(20))),
                      "a new press 20 ms after the release is dropped")
-        suite.expect(!passes(key(down: true, at: released + ticks(milliseconds: 40), repeating: true)),
+        suite.expect(!passes(key(down: true, at: released + ticks(40), repeating: true)),
                      "auto-repeat from the filtered press is dropped")
-        suite.expect(!passes(key(down: false, at: released + ticks(milliseconds: 45))),
+        suite.expect(!passes(key(down: false, at: released + ticks(45))),
                      "the release of the filtered press is dropped")
-        suite.expect(passes(key(down: true, at: released + ticks(milliseconds: 55))),
+        suite.expect(passes(key(down: true, at: released + ticks(55))),
                      "a press 55 ms after the release, just past the 50 ms window, passes")
-        suite.expect(passes(key(down: true, at: released + ticks(milliseconds: 70), repeating: true)),
+        suite.expect(passes(key(down: true, at: released + ticks(70), repeating: true)),
                      "auto-repeat from the accepted press still passes")
-        suite.expect(passes(key(down: false, at: released + ticks(milliseconds: 75))),
+        suite.expect(passes(key(down: false, at: released + ticks(75))),
                      "the release of the accepted press still passes")
 
         let name = "com.sachinmitra.bento.tests.mouse-debounce.\(UUID().uuidString)"
@@ -92,7 +89,7 @@ enum KeyboardDebounceTapTests {
             let event = CGEvent(mouseEventSource: nil, mouseType: type,
                                 mouseCursorPosition: .zero, mouseButton: .left)!
             event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
-            event.timestamp = pressed + ticks(milliseconds: milliseconds)
+            event.timestamp = pressed + ticks(milliseconds)
             return mouse.handle(type: type, event: event) != nil
         }
         suite.expect(mousePasses(.leftMouseDown, after: 100), "the initial click passes")
@@ -104,7 +101,8 @@ enum KeyboardDebounceTapTests {
         mouse.syncWithPreferences()
         suite.expect(!mousePasses(.leftMouseDragged, after: 162) && !mousePasses(.leftMouseUp, after: 164),
                      "a window change during a filtered click still consumes its drag and release")
-        _ = mousePasses(.leftMouseDown, after: 1000)
+        suite.expect(mousePasses(.leftMouseDown, after: 1000),
+                     "a click long after the last one passes, whatever unit the Mac's event clock counts in")
         mouse.suspend()
         mouse.syncWithPreferences()
         suite.expect(mousePasses(.leftMouseDown, after: 2000),

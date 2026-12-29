@@ -74,6 +74,18 @@ enum PointerInputFeatureTests {
         let fastConfig = KeyboardDebounceConfig(enabled: true,
                                                 globalWindowMs: 10,
                                                 keyWindows: [:])
+        debounceState.reset()
+        _ = debounceDown(51, at: 30.000, config: debounceConfig)
+        _ = debounceUp(51, at: 30.100, config: debounceConfig)
+        suite.expect(!debounceDown(51, at: 30.110, repeat: true, config: debounceConfig)
+                     && !debounceDown(51, at: 30.120, config: debounceConfig),
+               "a new press of a key that is down isn't measured against an older release")
+        debounceState.reset()
+        _ = debounceDown(51, at: 32.000, config: debounceConfig)
+        _ = debounceUp(51, at: 32.010, config: debounceConfig)
+        suite.expect(debounceDown(51, at: 32.020, config: debounceConfig)
+                     && debounceUp(51, at: 40.000, config: debounceConfig),
+               "a filtered press held for seconds takes its release with it")
         let defaultDebounceConfig = KeyboardDebounceConfig(enabled: true,
                                                            globalWindowMs: Defaults.defaultKeyboardDebounceWindowMs,
                                                            keyWindows: [:])
@@ -655,6 +667,9 @@ enum PointerInputFeatureTests {
                 == SmoothScrollSupport.continuousDistance(
                     fixedPointDelta: 3, pointDelta: 0, step: Double(SmoothScrollSupport.defaultStep)),
                "the glide measures a linear notch as its lines, not the driver's accelerated points")
+        suite.expect(SmoothScrollSupport.continuousDistance(
+                fixedPointDelta: 0, pointDelta: 10, step: Double(SmoothScrollSupport.defaultStep) * 2) == 20,
+               "the chosen distance per notch also counts for a mouse that reports points")
         let uninstalledInverter = ScrollDirectionPreferences(isAvailable: { $0 != .scrollInverter },
                                                              boolFor: { _ in true },
                                                              stringFor: { _ in nil })

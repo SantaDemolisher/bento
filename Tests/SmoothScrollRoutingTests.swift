@@ -141,6 +141,37 @@ enum SmoothScrollRoutingTests {
                 && $0.event.timestamp != original.timestamp
         } && original.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 1,
                      "glide frames are marked continuous copies with fresh timestamps and leave the input intact")
+
+        let turning = Service()
+        _ = tick(turning, wheel())
+        _ = tick(turning, wheel(flags: .maskShift))
+        suite.expect(turning.engine.remainingVertical == 0 && turning.engine.remainingHorizontal == 40,
+                     "pressing Shift ends the glide down the page and starts one sideways")
+        _ = tick(turning, wheel())
+        Switcher.shared.scrollNavigationActive = true
+        let inSwitcher = wheel()
+        suite.expect(tick(turning, inSwitcher) === inSwitcher && !turning.engine.isActive && !turning.scheduled,
+                     "the window switcher gets the wheel notch by notch, without a glide running on")
+        Switcher.shared.scrollNavigationActive = false
+        let ownScroll = wheel()
+        ownScroll.setIntegerValueField(.eventSourceUnixProcessID, value: Service.ownProcessID)
+        suite.expect(tick(turning, ownScroll) === ownScroll && !turning.engine.isActive,
+                     "scrolling this app made itself is never smoothed again")
+
+        // Fingers on a trackpad, then a mouse that reports points like one.
+        func continuous(after milliseconds: UInt64, phase: Int64 = 0) -> CGEvent {
+            let event = wheel()
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.setIntegerValueField(.scrollWheelEventScrollCount, value: 1)
+            event.timestamp = mach_absolute_time() - EventTimestamp.ticks(milliseconds: 3000 - milliseconds)
+            return event
+        }
+        let both = Service()
+        suite.expect(tick(both, continuous(after: 0, phase: 2)) != nil && tick(both, continuous(after: 500)) != nil
+                        && tick(both, continuous(after: 1500)) == nil,
+                     "a mouse wheel glides again a second after the trackpad, whatever unit the event clock counts in")
+
         let remaining = service.engine.remainingVertical
         _ = tick(service, wheel())
         suite.expectClose(service.engine.remainingVertical, remaining + 40,

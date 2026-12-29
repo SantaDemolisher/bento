@@ -56,6 +56,13 @@ final class TapServer {
     }
 }
 
+extension EventTimestamp {
+    /// The clock hardware events are stamped with.
+    static func ticks(milliseconds: UInt64) -> UInt64 {
+        milliseconds * 1_000_000 * machTimebase.denom / machTimebase.numer
+    }
+}
+
 enum EventTapTests {
     static func run(_ suite: TestSuite) {
         TapServer.use { handlerChecks(suite, $0) }
@@ -63,6 +70,8 @@ enum EventTapTests {
         TapServer.use { stopChecks(suite, $0) }
         retryChecks(suite)
         ownerChecks(suite)
+        TapServer.use { forgottenPressChecks(suite, $0) }
+        TapServer.use { deadTapChecks(suite, $0) }
     }
 
     private static func pass(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -227,6 +236,54 @@ enum EventTapTests {
                   isRunning: { QuitProtectionService.shared.isRunning }),
         ]
         for owner in owners { TapServer.use { check(suite, owner, $0) } }
+    }
+
+    /// What was typed before key debounce stopped says nothing about the next press.
+    private static func forgottenPressChecks(_ suite: TestSuite, _ server: TapServer) {
+        let defaults = UserDefaults.standard, service = KeyboardDebounceService.shared
+        let settings: [String: Any] = [AppFeature.keyboardDebounce.availabilityKey: true,
+                                       DefaultsKey.keyboardDebounceEnabled: true, DefaultsKey.keyboardDebounceWindowMs: 50]
+        for (key, value) in settings { defaults.set(value, forKey: key) }
+        service.syncWithPreferences()
+        let start = mach_absolute_time() - EventTimestamp.ticks(milliseconds: 500)
+        func passes(down: Bool, after milliseconds: UInt64) -> Bool {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: 13, keyDown: down)!
+            event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            event.timestamp = start + EventTimestamp.ticks(milliseconds: milliseconds)
+            return server.running.first?.send(down ? .keyDown : .keyUp, event) == true
+        }
+        suite.expect(passes(down: true, after: 0) && passes(down: false, after: 20) && !passes(down: true, after: 30)
+                        && !passes(down: false, after: 32), "key debounce drops a bounce")
+        server.running.forEach { $0.turnOff() }
+        suite.expect(passes(down: true, after: 40), "but not the first press after macOS had turned it off")
+        suite.expect(passes(down: false, after: 60), "whose release passes too")
+        service.suspend()
+        service.syncWithPreferences()
+        suite.expect(passes(down: true, after: 70), "nor the first one after it was stopped and started again")
+        service.suspend()
+        for key in settings.keys { defaults.removeObject(forKey: key) }
+    }
+
+    /// A tap that died in the middle of a press never hears its release.
+    private static func deadTapChecks(_ suite: TestSuite, _ server: TapServer) {
+        let defaults = UserDefaults.standard, service = MouseButtonShortcutService.shared
+        let settings: [String: Any] = [AppFeature.mouseButtonShortcuts.availabilityKey: true,
+                                       DefaultsKey.mouseButtonShortcutsEnabled: true,
+                                       DefaultsKey.mouseButtonShortcuts: ["3": "command:11"]]
+        for (key, value) in settings { defaults.set(value, forKey: key) }
+        // Settings asks for a button here, so the press is kept without its shortcut being typed.
+        service.setCapturing(true)
+        let press = CGEvent(mouseEventSource: nil, mouseType: .otherMouseDown, mouseCursorPosition: .zero, mouseButton: .center)!
+        press.setIntegerValueField(.mouseEventButtonNumber, value: 4)
+        suite.expect(server.running.first?.send(.otherMouseDown, press) == false, "a button pressed for Settings is kept")
+        for tap in server.running { tap.isOn = false }
+        service.setCapturing(false)
+        suite.expect(service.isRunning && server.running.count == 1,
+                     "the buttons work again at once when the tap holding a press died, instead of waiting for its release")
+        // Nothing may be typed or clicked for real when this fails.
+        server.allows = false
+        service.suspend()
+        for key in settings.keys { defaults.removeObject(forKey: key) }
     }
 
     private static func check(_ suite: TestSuite, _ owner: Owner, _ server: TapServer) {

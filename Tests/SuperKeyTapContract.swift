@@ -285,6 +285,17 @@ enum SuperKeyTapContract {
         }
         restart()
         suite.expect(EventTap.chain.count == 2, "the Super key hears keys, and the clicks its modifiers join")
+        var endings: [Bool] = []
+        service.onHoldEnded = { endings.append($0) }
+        EventTap.send(key(trigger))
+        Queue.main.drain()
+        suite.expect(endings.isEmpty, "a held Super key keeps the radial menu open")
+        EventTap.send(key(trigger, down: false))
+        Queue.main.drain()
+        suite.expect(endings == [true], "and letting go tells it so, once")
+        service.onHoldEnded = nil
+        State.inputSourceChanges = 0
+        restart()
         service.eventModifiers = [.control, .option, .command]
         var captured: [(Int64, GlobalShortcutModifiers)] = []
         let capture: (Int64, GlobalShortcutModifiers, CGEventFlags) -> Void = { code, modifiers, _ in
