@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-31d",
-  "size": 263197231,
-  "sha256": "1a5fc1e292f56d473d6d29330e7689b5e9d790f54fe01a2c7798eeb795af8c3b",
-  "note": "Scores card, fold-out notes, rules for each screen, and this pop-up."
+  "version": "2026-12-31e",
+  "size": 262979919,
+  "sha256": "54a70fae783927b93c8237b52004349f86492f4479f7fc336dd4184dd0829c4d",
+  "note": "Settings window, backup and restore, Undo for pictures, and rainy pictures work again."
 }
