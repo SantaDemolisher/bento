@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-31e",
-  "size": 262979919,
-  "sha256": "54a70fae783927b93c8237b52004349f86492f4479f7fc336dd4184dd0829c4d",
-  "note": "Settings window, backup and restore, Undo for pictures, and rainy pictures work again."
+  "version": "2026-12-31f",
+  "size": 262989444,
+  "sha256": "6f25c227dfdebcf62736c8f7881c0edead45ff4dbe08c6cd958b556e47c4aeab",
+  "note": "Big bug hunt: the snap grid works on every screen, updates keep your settings, about 45 fixes."
 }
